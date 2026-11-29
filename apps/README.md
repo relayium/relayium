@@ -72,8 +72,8 @@ the public URLs determine the version currently offered.
   its own Kotlin implementation, held to the same frozen wire fixtures by the
   always-on `compat.yml` gate.
 - `windows/` — Windows desktop client (`com.relayium.windows`), Electron +
-  Svelte. **Public unsigned x64 preview 0.0.7**, available at
-  [windows-v0.0.7](https://github.com/relayium/relayium/releases/tag/windows-v0.0.7).
+  Svelte. **Public unsigned x64 preview 0.0.8**, available at
+  [windows-v0.0.8](https://github.com/relayium/relayium/releases/tag/windows-v0.0.8).
   Long Device Inbox messages can be individually expanded or collapsed.
   Email/password sign-in runs inside the app; browser authorization is optional.
   The NSIS installer is unsigned and automatic updating is not enabled. The

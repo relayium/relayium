@@ -3,14 +3,14 @@
   "android": {
     "available": true,
     "applicationId": "com.relayium.android",
-    "versionCode": 15,
-    "versionName": "0.3.6",
-    "downloadUrl": "https://github.com/relayium/relayium/releases/download/android-v0.3.6/Relayium-0.3.6-15.apk",
-    "sha256": "413dd16549b4fb7334c017dcfaf5afde8656c976bd3ba4cc81c41c1ae1764692",
+    "versionCode": 16,
+    "versionName": "0.3.7",
+    "downloadUrl": "https://github.com/relayium/relayium/releases/download/android-v0.3.7/Relayium-0.3.7-16.apk",
+    "sha256": "9d7389e8f73d8f0666ded855b94e0b3fbdce62bca2d0fca455c06cf28904f27f",
     "size": 46074442,
     "notes": {
-      "en": "Long Device Inbox texts open as a compact preview. Expand each message separately and copy the whole original text at any time.",
-      "zh": "设备收件箱的长文本默认显示短预览，每条都可单独展开或收起，复制始终保留全文。"
+      "en": "Search Device Inbox by device, message text or filename, then select a result to jump to the matching record.",
+      "zh": "在设备页按设备名、文本或文件名搜索，点选结果即可定位到那条记录。"
     }
   }
 }
