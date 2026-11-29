@@ -92,6 +92,21 @@ final class DeviceInboxCheckNowUITests: XCTestCase {
                       "the second check did not deliver through the real receiver")
         labelContains(answer, "Check complete", timeout: 10,
                       "the check that found the delivery was not answered as complete")
+
+        let search = app.textFields["inbox-history-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("BRIEF.TXT")
+        let prefix = "inbox-search-result."
+        let hit = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix)).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10))
+        let entryID = String(hit.identifier.dropFirst(prefix.count))
+        XCTAssertFalse(entryID.isEmpty)
+        hit.tap()
+        let target = element("inbox-entry." + entryID)
+        XCTAssertTrue(target.waitForExistence(timeout: 15))
+        XCTAssertTrue(target.frame.intersects(app.frame), "the matching receipt must be on screen")
+
     }
 
     /// Under Ask, Check now looks again and answers nothing: the held deliveries
