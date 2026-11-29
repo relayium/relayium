@@ -1105,6 +1105,12 @@ export interface Messages {
     signedOutLead: string;
     signInCta: string;
     createAccountCta: string;
+    historySave: string;
+    historyRetention: string;
+    historyFailed: string;
+    historyTitle: string;
+    historySearch: string;
+    historyEmpty: string;
     signedInLead: (email: string) => string;
     /** Heading over the account's own device rows, which carry the send
      *  controls. This block is the primary journey; /me is not on the path. */

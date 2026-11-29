@@ -59,6 +59,7 @@
   import CommandBlock from "./CommandBlock.svelte";
   import Icon from "./Icon.svelte";
   import Help from "./ui/Help.svelte";
+  import DeviceHistory from "./DeviceHistory.svelte";
   import DeviceSendList from "./DeviceSendList.svelte";
   import releases from "../../native-releases.json";
   import windowsRelease from "../../windows-release.json";
@@ -389,6 +390,9 @@
 
     {#if session().user}
       <p class="lead">{t.deviceInboxPage.signedInLead(session().user!.email)}</p>
+      {#key session().user!.id}
+        <DeviceHistory account={session().user!.id} {devices} selected={selectedDeviceID} onSelect={(peer) => selectedDeviceID = peer} />
+      {/key}
       <p class="next" data-di="next-step">
         {#if step === "unknown"}{t.deviceInboxPage.stateUnknown}
         {:else if step === "checking"}{t.deviceInboxPage.startChecking}

@@ -1,0 +1,55 @@
+<script lang="ts">
+  import { tick } from "svelte";
+  import { changeSavedHistory, historyStorage, deviceRecords, matchRecord, type DeviceHistoryRecord } from "./device-history.svelte";
+  import { lang, messages } from "./i18n.svelte";
+  import type { DeviceRow } from "./device-list";
+  let { account, devices, selected, onSelect }: { account: string; devices: DeviceRow[]; selected: string; onSelect: (peer: string) => void } = $props();
+  let query = $state("");
+  let focus = $state<DeviceHistoryRecord | null>(null);
+  const copy = $derived(messages[lang()].deviceInboxPage);
+  const rows = $derived(deviceRecords(account));
+  const names = $derived(new Map(devices.map(d => [d.ID, d.Name])));
+  const matches = $derived(rows.flatMap(row => {
+    const snippet = matchRecord(row, query, names.get(row.peer) || row.device);
+    return snippet === null ? [] : [{ row, snippet }];
+  }));
+  async function locate(row: DeviceHistoryRecord) {
+    focus = row;
+    onSelect(row.peer);
+    await tick();
+    const element = document.getElementById("sent-history-" + row.id);
+    element?.focus({ preventScroll: true });
+    element?.scrollIntoView({ block: "center" });
+  }
+</script>
+<section aria-label={copy.historyTitle}>
+  <label class="preference"><input type="checkbox" checked={historyStorage().enabled} disabled={historyStorage().busy}
+    onchange={event => void changeSavedHistory(account, event.currentTarget.checked)} /> {copy.historySave}</label>
+  <p>{copy.historyRetention}</p>
+  {#if historyStorage().failed}<p role="status">{copy.historyFailed}</p>{/if}
+  <label>{copy.historySearch}<input type="search" bind:value={query} /></label>
+  {#if query.trim()}
+    {#if !matches.length}<p role="status">{copy.historyEmpty}</p>{/if}
+    <ul>{#each matches as hit (hit.row.id)}<li><button type="button" onclick={() => void locate(hit.row)}>{names.get(hit.row.peer) || hit.row.device} · {hit.snippet} · {new Date(hit.row.at * 1000).toLocaleString()}</button></li>{/each}</ul>
+  {/if}
+  {#if selected || (focus && !names.has(focus.peer))}
+    {@const peer = selected || focus?.peer}
+    {#if rows.some(row => row.peer === peer)}
+      <h3>{copy.historyTitle} · {names.get(peer ?? "") || focus?.device}</h3>
+      {#each rows.filter(row => row.peer === peer) as row (row.id)}
+        <article tabindex="-1" id={"sent-history-" + row.id} class:located={focus?.id === row.id}>
+          <time>{new Date(row.at * 1000).toLocaleString()}</time>
+          {#each row.fields as field}<p>{field}</p>{/each}
+        </article>
+      {/each}
+    {/if}
+  {/if}
+</section>
+<style>
+  label { display: grid; gap: .35rem; }
+  .preference { display: flex; align-items: center; }
+  input { font: inherit; padding: .5rem; }
+  article { padding: .65rem; }
+  article p { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .located { outline: 2px solid currentColor; }
+</style>

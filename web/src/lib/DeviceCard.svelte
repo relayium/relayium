@@ -11,6 +11,7 @@
   import { onDestroy } from "svelte";
   import { lang, messages, type Messages } from "./i18n.svelte";
   import { session } from "./auth.svelte";
+  import { recordDeviceSend } from "./device-history.svelte";
   import { formatSize } from "./format";
   import { hasFiles, filesFromDataTransfer, pickedFromInput, type PickedFile } from "./drag";
   import { confirmDialog } from "./confirm-dialog.svelte";
@@ -366,6 +367,7 @@
       dropRejected = true;
       return;
     }
+    const sender = accountId;
     const mine = ++gen;
     clearPoll();
     task = null;
@@ -408,6 +410,7 @@
         },
       );
       if (mine !== gen) return;
+      recordDeviceSend(sender, { id: created.ID, peer: device.ID, device: device.Name, at: created.CreatedAt, fields: picked.map(item => item.path || item.file.name) });
       task = created;
       local = null;
       armPoll();
@@ -441,6 +444,7 @@
     const message = draft;
     const size = textDraftSize(message);
     if (!size.sendable) return;
+    const sender = accountId;
     const mine = ++gen;
     clearPoll();
     task = null;
@@ -485,6 +489,7 @@
         },
       );
       if (mine !== gen) return;
+      recordDeviceSend(sender, { id: created.ID, peer: device.ID, device: device.Name, at: created.CreatedAt, fields: [message] });
       task = created;
       local = null;
       // Emptied ONLY here, and only when central actually holds the task:
