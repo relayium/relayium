@@ -1223,3 +1223,6 @@
 "mac.nearby.emptyRosterOpen" = "让对方设备连接同一网络，打开 Relayium 或下方网址，并保持打开：";
 "mac.pair.createHeading" = "我需要配对码";
 "mac.pair.joinHeading" = "我有配对码";
+
+"inbox.searchHistory" = "搜索设备、文本或文件名";
+"inbox.searchEmpty" = "没有匹配的记录";

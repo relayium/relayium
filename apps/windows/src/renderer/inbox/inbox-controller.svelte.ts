@@ -456,6 +456,11 @@ export class InboxController {
   }
 
   /** Open one message. The body is fetched only when the user asks for it. */
+  async readText(id: string): Promise<string> {
+    const epoch = this.#epoch;
+    const answer = await this.bridge.open({ id }).catch(() => null);
+    return this.#epoch === epoch && answer && "text" in answer ? answer.text : "";
+  }
   async open(id: string): Promise<void> {
     if (this.openId === id) {
       this.openId = null;

@@ -1004,6 +1004,20 @@ final class DeviceInboxUITests: XCTestCase {
     /// INSTEAD of the conversation, so pressing it made the history the user was
     /// reading disappear. Nothing in a source scan sees that; the page either has
     /// both halves on screen at once or it does not.
+    func testHistorySearchLocatesTheMatchingFilename() {
+        launch(["--relayium-ui-testing-signed-in", "--relayium-ui-testing-inbox-result"])
+        let window = openDeviceInboxDestination()
+        let input = revealed("inbox-history-search", in: window, timeout: 45)
+        input.click()
+        input.typeText("BRIEF.TXT")
+        let hit = window.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@", "inbox-search-result.", "brief.txt")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 15))
+        pressOnScreen(hit, "search result for brief.txt", in: window)
+        let name = window.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@", "brief.txt", "brief.txt")).firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        assertOnScreen(name, "the file selected from search", in: window)
+    }
+
     func testADeviceConversationCarriesItsHistoryAndItsComposerOnOnePage() {
         launch(["--relayium-ui-testing-signed-in", "--relayium-ui-testing-inbox-result"])
         let window = openDeviceInboxDestination()

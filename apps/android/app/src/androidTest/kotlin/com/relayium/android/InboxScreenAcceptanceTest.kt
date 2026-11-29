@@ -584,7 +584,7 @@ class InboxScreenAcceptanceTest {
         clickText(R.string.inbox_send_choose_files)
         assertTrue(recorder.saw("files:$peerId"))
 
-        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("four o'clock")
+        compose.onNode(hasSetTextAction() and hasText(s(R.string.inbox_send_message_label))).performScrollTo().performTextInput("four o'clock")
         clickText(R.string.inbox_send_message)
         assertTrue(recorder.saw("text:$peerId:four o'clock"))
     }
@@ -908,7 +908,11 @@ class InboxScreenAcceptanceTest {
             InboxActions(loadMessage = { if (it.id == sent.id) "the meeting moved to four" else null }),
         )
 
-        clickText(R.string.inbox_history_open)
+        compose.onNode(hasSetTextAction() and hasText(s(R.string.inbox_search_history)))
+            .performScrollTo().performTextInput("MOVED")
+        val hit = hasClickAction() and hasText("the meeting moved to four", substring = true)
+        compose.waitUntil(5_000) { compose.onAllNodes(hit).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hit).performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("the meeting moved to four").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(s(R.string.inbox_sent_saved)).performScrollTo().assertIsDisplayed()

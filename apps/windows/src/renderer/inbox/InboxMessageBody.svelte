@@ -2,10 +2,11 @@
   import { t } from "../i18n/index.svelte.js";
   import { collapsedMessagePreview } from "./conversation.js";
 
-  let { text, testID }: { text: string; testID: string } = $props();
+  let { text, testID, located = false }: { text: string; testID: string; located?: boolean } = $props();
   const contentID = $props.id();
   const preview = $derived(collapsedMessagePreview(text));
   let expanded = $state(false);
+  $effect(() => { if (located) expanded = true; });
 </script>
 
 <p class="body" id={contentID} data-test={testID}>{expanded ? text : (preview ?? text)}</p>

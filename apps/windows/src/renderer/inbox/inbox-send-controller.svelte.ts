@@ -330,6 +330,11 @@ export class InboxSendController {
       await this.refreshHistory();
     } finally { if (this.#epoch === epoch) this.cancellingDelivery = null; }
   }
+  async readSentText(id: string): Promise<string> {
+    const epoch = this.#epoch;
+    const result = await this.bridge.open?.({ jobId: id }).catch(() => null);
+    return epoch === this.#epoch ? result?.text ?? "" : "";
+  }
   async openSent(id: string): Promise<void> {
     const epoch = this.#epoch; const seq = ++this.#openSentSeq;
     this.openSentText = "";

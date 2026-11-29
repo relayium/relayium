@@ -57,6 +57,7 @@ struct DeviceConversationPage: View {
     /// Relayium" decorations already applied. Resolved once by the list so the
     /// two surfaces cannot name the same device differently.
     let peerName: String
+    var searchEntry: String? = nil
     @ObservedObject var deliveries: InboxSendModel
     /// Where a refusal whose remedy is the account goes.
     let onAccount: () -> Void
@@ -169,6 +170,7 @@ struct DeviceConversationPage: View {
                 discardStagedDevice()
             }
         receiveSection
+            .onAppear { if let searchEntry { expandedEntries.insert(searchEntry) } }
         activeSection
         composeSection
         timelineSection
@@ -572,7 +574,7 @@ struct DeviceConversationPage: View {
             CardRows {
                 if let conversation, !conversation.entries.isEmpty {
                     CardRowList(conversation.entries) { entry in
-                        entryRow(entry)
+                        entryRow(entry).background(entry.id == searchEntry ? Color.accentColor.opacity(0.14) : Color.clear).id(entry.id)
                     }
                 } else {
                     CardBlockRow {

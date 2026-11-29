@@ -1950,6 +1950,8 @@ public enum L10nKey: String, CaseIterable, Sendable {
     /// received". The bodies are rendered beneath it; nothing else in the
     /// product prints one.
     case inboxMessagesHeading = "inbox.messagesHeading"
+    case inboxSearchHistory = "inbox.searchHistory"
+    case inboxSearchEmpty = "inbox.searchEmpty"
     case inboxConversationsHeading = "inbox.conversationsHeading"
     case inboxConversationLegacy = "inbox.conversationLegacy"
     case inboxConversationMessageMissing = "inbox.conversationMessageMissing"

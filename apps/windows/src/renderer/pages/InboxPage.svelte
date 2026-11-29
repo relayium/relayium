@@ -28,9 +28,9 @@
   nothing on screen telling them which of the four to fix.
 -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import ConversationHistory from "../inbox/ConversationHistory.svelte";
-  import { conversationRows } from "../inbox/conversation.js";
+  import { conversationRows, type ConversationRow } from "../inbox/conversation.js";
   import { t } from "../i18n/index.svelte.js";
   import Card from "../shell/Card.svelte";
   import { sendGate } from "../send/send-gate.svelte.js";
@@ -295,6 +295,54 @@
         eligible: target?.eligible === true, refusal: target?.refusal ?? null };
     });
   });
+  let query = $state("");
+  let hits = $state<{ row: ConversationRow; label: string; device: string }[]>([]);
+  let searching = $state(false);
+  let focusID = $state("");
+  $effect(() => {
+    const epoch = inbox.view.epoch;
+    return () => { query = ""; focusID = ""; hits = []; };
+  });
+  $effect(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    const snapshot = rows;
+    const names = new Map(peers.map(p => [p.id, p.name]));
+    let cancelled = false;
+    hits = [];
+    searching = !!needle;
+    if (!needle) return;
+    const timer = setTimeout(async () => {
+      const found: typeof hits = [];
+      for (const row of snapshot) {
+        if (cancelled) return;
+        const device = names.get(row.peer) ?? row.peer;
+        const labels = row.kind === "sent" ? (row.sent.kind === "text" ?
+          [await send.readSentText(row.sent.id)] : row.sent.items.map(i => i.name)) :
+          row.kind === "files" ? row.delivery.items.map(i => i.name) : [await inbox.readText(row.message.id)];
+        if (cancelled) return;
+        const match = labels.find(s => s.toLocaleLowerCase().includes(needle));
+        if (!match && !device.toLocaleLowerCase().includes(needle)) continue;
+        const text = match || labels[0] || "";
+        const offset = Math.max(0, text.toLocaleLowerCase().indexOf(needle) - 25);
+        found.push({ row, device, label: (offset ? "…" : "") + text.slice(offset, offset + 110) });
+      }
+      if (!cancelled) { hits = found; searching = false; }
+    }, 175);
+    return () => { cancelled = true; clearTimeout(timer); };
+  });
+  async function locate(row: ConversationRow) {
+    if (send.busy) return;
+    const epoch = inbox.view.epoch;
+    send.choosePeer(row.peer);
+    focusID = row.id;
+    if (row.kind === "sent" && row.sent.kind === "text" && send.openSentID !== row.sent.id) await send.openSent(row.sent.id);
+    if (row.kind === "message" && inbox.openId !== row.message.id) await inbox.open(row.message.id);
+    await tick();
+    if (epoch !== inbox.view.epoch || send.conversationPeer !== row.peer) return;
+    const target = document.getElementById("history-" + row.id);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center" });
+  }
   const peerName = $derived(peers.find((peer) => peer.id === send.conversationPeer)?.name ?? t("conversationHistory"));
   const activeTarget = $derived(!send.targetsUnavailable && send.selected.length === 1 && send.selected[0] === send.conversationPeer ?
     send.targets.find((target) => target.deviceID === send.conversationPeer && target.eligible) : undefined);
@@ -523,6 +571,11 @@
   {/if}
 
   <Card title={t("conversationDevices")}>
+    <label>{t("historySearch")} <input type="search" data-test="history-search" bind:value={query} /></label>
+    {#if query.trim()}
+      {#if !searching && !hits.length}<p role="status">{t("historyNoMatches")}</p>{/if}
+      <ul>{#each hits as hit (hit.row.id)}<li><button data-test="history-search-result" disabled={send.busy} onclick={() => void locate(hit.row)}>{hit.device} · {hit.label} · {when(hit.row.at)}</button></li>{/each}</ul>
+    {/if}
     <p class="dim">{t("conversationChoose")}</p>
     <div class="peers" data-test="conversation-devices">
       {#each peers as peer (peer.id)}
@@ -722,7 +775,7 @@
       {/if}
     </div>
     {:else}<p class="dim" data-test="conversation-readonly">{t("conversationReadOnly")}</p>{/if}
-    <ConversationHistory {inbox} {send} />
+    <ConversationHistory {inbox} {send} {focusID} />
   </Card>
   {/if}
 

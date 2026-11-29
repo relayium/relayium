@@ -1,7 +1,10 @@
-@file:OptIn(ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 
 package com.relayium.android.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -629,7 +632,7 @@ private fun SendCard(state: InboxModel.State, target: InboxSendTarget, actions: 
                     onValueChange = { message = it },
                     label = { Text(stringResource(R.string.inbox_send_message_label)) },
                     colors = accentFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("inbox-send-text-input"),
                 )
                 SecondaryAction(
                     label = stringResource(R.string.inbox_send_message),
@@ -910,6 +913,8 @@ private fun stopText(reason: InboxSendCoordinator.Result.Reason): Int = when (re
 private fun HistoryCard(state: InboxModel.State, actions: InboxActions) {
     // A peer device id: central's identifier, no content in it.
     var openPeer by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var focused by remember { mutableStateOf<String?>(null) }
     val conversation = state.conversations.firstOrNull { it.peerDeviceId == openPeer }
 
     // Where received files and messages actually live is a standing fact about
@@ -919,8 +924,37 @@ private fun HistoryCard(state: InboxModel.State, actions: InboxActions) {
         footnote = stringResource(R.string.inbox_storage_note),
     ) {
         if (conversation != null) {
-            ConversationDetail(state, conversation, actions) { openPeer = null }
+            ConversationDetail(state, conversation, actions, focused) { openPeer = null; focused = null }
         } else {
+            OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
+                label = { Text(stringResource(R.string.inbox_search_history)) }, modifier = Modifier.fillMaxWidth())
+            if (query.isNotBlank()) {
+                val labels = state.conversations.associate { it.peerDeviceId to deviceLabel(state, it.peerDeviceId) }
+                val hits by produceState<List<Pair<InboxConversationEntry, String>>?>(null, query, state.conversations, labels) {
+                    value = null
+                    kotlinx.coroutines.delay(180)
+                    val term = query.trim()
+                    val found = mutableListOf<Pair<InboxConversationEntry, String>>()
+                    for (peer in state.conversations) {
+                        for (entry in peer.entries) {
+                            kotlinx.coroutines.yield()
+                            val fields = if (entry.kind == InboxConversationEntry.Kind.MESSAGE)
+                                listOfNotNull(actions.loadMessage(entry)) else entry.names
+                            val match = fields.firstOrNull { it.contains(term, ignoreCase = true) }
+                            if (match == null && labels[peer.peerDeviceId]?.contains(term, ignoreCase = true) != true) continue
+                            val text = match ?: fields.firstOrNull().orEmpty()
+                            found += entry to text.drop((text.indexOf(term, ignoreCase = true) - 25).coerceAtLeast(0)).take(120)
+                        }
+                    }
+                    value = found.sortedByDescending { it.first.at }
+                }
+                if (hits?.isEmpty() == true) Text(stringResource(R.string.inbox_search_empty))
+                hits.orEmpty().forEach { (entry, snippet) ->
+                    TextButton(onClick = { focused = entry.id; openPeer = entry.peerDeviceId }) {
+                        Text("${labels[entry.peerDeviceId]} · $snippet")
+                    }
+                }
+            }
             if (state.conversations.isEmpty()) {
                 Text(
                     stringResource(R.string.inbox_history_empty),
@@ -971,6 +1005,7 @@ private fun ConversationDetail(
     state: InboxModel.State,
     conversation: InboxConversation,
     actions: InboxActions,
+    focused: String?,
     onBack: () -> Unit,
 ) {
     // Exactly the entries the user was SHOWN, captured when the detail opened.
@@ -999,7 +1034,17 @@ private fun ConversationDetail(
             // The entry id, which is also what scopes this row's test tag.
             key(entry.id) {
                 GroupDivider()
-                EntryRow(state, entry, actions) { deleting = entry }
+                val requester = remember { BringIntoViewRequester() }
+                val located = focused == entry.id
+                Column(Modifier.bringIntoViewRequester(requester).background(
+                    if (located) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+                )) { EntryRow(state, entry, actions, located) { deleting = entry } }
+                LaunchedEffect(located) {
+                    if (located) {
+                        androidx.compose.runtime.withFrameNanos { }
+                        requester.bringIntoView()
+                    }
+                }
             }
         }
     }
@@ -1030,6 +1075,7 @@ private fun EntryRow(
     state: InboxModel.State,
     entry: InboxConversationEntry,
     actions: InboxActions,
+    located: Boolean,
     onDelete: () -> Unit,
 ) {
     Column(
@@ -1050,7 +1096,7 @@ private fun EntryRow(
             style = MaterialTheme.typography.labelLarge,
         )
         if (entry.kind == InboxConversationEntry.Kind.MESSAGE) {
-            MessageBody(state, entry, actions)
+            MessageBody(state, entry, actions, located)
         } else {
             Text(
                 pluralStringResource(R.plurals.inbox_entry_files, entry.names.size, entry.names.size),
@@ -1123,6 +1169,7 @@ private fun MessageBody(
     state: InboxModel.State,
     entry: InboxConversationEntry,
     actions: InboxActions,
+    located: Boolean,
 ) {
     // A holder rather than a bare nullable, because "still loading" and "the
     // body is not here" are different facts with different copy — and a screen
@@ -1149,7 +1196,7 @@ private fun MessageBody(
         return
     }
     val preview = remember(body) { collapsedMessagePreview(body) }
-    var expanded by remember(state.authority, entry.id) { mutableStateOf(false) }
+    var expanded by remember(state.authority, entry.id, located) { mutableStateOf(located) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Metrics.tight)) {
         OutlinedButton(
             onClick = { clipboard.setText(AnnotatedString(body)) },

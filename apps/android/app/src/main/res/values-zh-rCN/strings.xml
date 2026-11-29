@@ -452,4 +452,6 @@
     <string name="files_drop_active">松开即可向当前连接的设备发送文件。</string>
     <string name="files_drop_preparing">正在准备所选文件…</string>
     <string name="files_drop_rejected">这些文件未能发送，请重新选择文件，或重新连接设备。</string>
+    <string name="inbox_search_history">搜索设备、文本或文件名</string>
+    <string name="inbox_search_empty">没有匹配的记录</string>
 </resources>

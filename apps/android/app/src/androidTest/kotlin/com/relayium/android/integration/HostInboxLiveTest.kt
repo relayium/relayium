@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -601,7 +602,7 @@ class HostInboxLiveTest {
         // box, revealed by selecting a target. Matching on the label's text
         // instead would depend on whether a `TextField` merges its label into
         // its own semantics, which is not a promise worth resting a live leg on.
-        reach(compose.onNode(hasSetTextAction())).performTextInput(text)
+        reach(compose.onNodeWithTag("inbox-send-text-input")).performTextInput(text)
         click(R.string.inbox_send_message)
 
         val appleId = appleDeviceId()

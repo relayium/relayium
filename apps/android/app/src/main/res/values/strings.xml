@@ -518,4 +518,6 @@
     <string name="files_drop_active">Release to send files to the connected device.</string>
     <string name="files_drop_preparing">Preparing your file selection…</string>
     <string name="files_drop_rejected">These files could not be sent. Choose them again, or reconnect.</string>
+    <string name="inbox_search_history">Search devices, messages or filenames</string>
+    <string name="inbox_search_empty">No matching records</string>
 </resources>

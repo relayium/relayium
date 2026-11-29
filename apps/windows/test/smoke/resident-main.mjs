@@ -1568,6 +1568,12 @@ async function scenarioInboxMessages(win) {
   check("the message's own bytes reached the clipboard", bottomCopied === true);
   check("and the control says it worked", (await shown(win, "inbox-copy")).trim() === "Copied");
 
+  await js(win, `(() => { const input = document.querySelector('[data-test="history-search"]'); input.value = "END全文"; input.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await waitInbox(win, "search found the hidden tail", `document.querySelector('[data-test="history-search-result"]')?.textContent.includes("END全文")`);
+  check("search result opens", await clickTest(win, "history-search-result"));
+  const located = await waitInbox(win, "search locates the exact full message",
+    `document.activeElement?.matches('[data-test="conversation-row"].located') && document.querySelector('[data-test="conversation-received-body"]')?.textContent.endsWith("END全文")`);
+  check("search focuses the matching history row", located === true);
   check("delete was clicked", await clickTest(win, "conversation-delete-row"));
   check("local deletion needs confirmation", await present(win, "conversation-confirm-delete"));
   check("local deletion confirmed", await clickTest(win, "conversation-confirm-delete"));

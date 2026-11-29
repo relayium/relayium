@@ -32,12 +32,14 @@ struct DeviceInboxDestination: View {
     var body: some View {
         // A stack of reference cards like every other destination: the
         // scaffold's 660pt column and its one scroll view.
+        ScrollViewReader { proxy in
         DestinationScaffold(title: L10n.t(.inboxTitle),
                             surface: .deviceInbox,
                             subtitle: L10n.t(.navDeviceInboxTagline)) {
             DeviceInboxSurface { intent in
                 navigation.selectAccount(intent: intent)
-            }
+            } scrollToEntry: { proxy.scrollTo($0, anchor: .center) }
+        }
         }
         .onAppear { setVisible(scenePhase == .active) }
         .onDisappear { setVisible(false) }

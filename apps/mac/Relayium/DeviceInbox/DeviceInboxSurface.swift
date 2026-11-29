@@ -51,7 +51,14 @@ struct DeviceInboxSurface: View {
     /// the settings scene has to bring that window up first. What both must NOT
     /// do is open a website, which is what this feature's signed-out state used
     /// to offer instead of an action.
+    var scrollToEntry: (String) -> Void = { _ in }
+    private var searchEntry: String? { deliveries.focusedEntryID }
     let onAccount: (AuthMode) -> Void
+
+    init(onAccount: @escaping (AuthMode) -> Void, scrollToEntry: @escaping (String) -> Void = { _ in }) {
+        self.onAccount = onAccount
+        self.scrollToEntry = scrollToEntry
+    }
 
     @EnvironmentObject private var inbox: InboxController
     /// The SEND half of the same capability.
@@ -118,7 +125,7 @@ struct DeviceInboxSurface: View {
                 // the account while its page is up returns the user to the list
                 // on the same redraw rather than leaving a page about nothing.
                 if let peer = openPeer {
-                    DeviceConversationPage(peerID: peer.id, peerName: peer.name,
+                    DeviceConversationPage(peerID: peer.id, peerName: peer.name, searchEntry: searchEntry,
                                            deliveries: deliveries,
                                            onAccount: { onAccount(.signIn) },
                                            onBack: { closePeer() })
@@ -146,6 +153,9 @@ struct DeviceInboxSurface: View {
                         // rename, a refreshed device list — must not erase what
                         // the user is in the middle of writing.
                         .id(peer.id)
+                        .task(id: searchEntry) {
+                            if let searchEntry { await Task.yield(); scrollToEntry(searchEntry) }
+                        }
                 } else {
                     // Keep unanswered offers and receiving readiness first.
                     // A listed peer carries its conversation on the device row;
@@ -162,6 +172,9 @@ struct DeviceInboxSurface: View {
                     if inbox.folder.url == nil {
                         folderSection
                     }
+                    InboxHistorySearch(inbox: inbox) { peer, record in
+                        deliveries.focusPeer(peer, entryID: record)
+                    }.id(inbox.activeAccountID)
                     DeviceSendSection(deliveries: deliveries,
                                       conversations: inbox.conversations,
                                       conversationSummary: conversationSummary,

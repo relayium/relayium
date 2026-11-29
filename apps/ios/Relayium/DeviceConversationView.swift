@@ -36,6 +36,7 @@ import RelayiumKit
 /// this session is still working.
 struct DeviceConversationView: View {
     let peerID: String
+    var searchEntry: String? = nil
     @ObservedObject var inbox: InboxController
     @ObservedObject var deliveries: InboxSendModel
     let onOpenAccount: () -> Void
@@ -79,11 +80,18 @@ struct DeviceConversationView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        DestinationPage {
+        ScrollViewReader { proxy in
+            DestinationPage {
             headerSection
             activeSection
             composeSection
             timelineSection
+            }.task(id: searchEntry) {
+                guard let searchEntry else { return }
+                expandedEntries.insert(searchEntry)
+                await Task.yield()
+                proxy.scrollTo(searchEntry, anchor: .center)
+            }
         }
         .navigationTitle(peerName)
         .navigationBarTitleDisplayMode(.inline)
@@ -512,7 +520,7 @@ struct DeviceConversationView: View {
                 .controlSize(.large)
                 .accessibilityIdentifier("inbox-conversation-delete")
                 ForEach(conversation.entries) { entry in
-                    entryRow(entry)
+                    entryRow(entry).background(entry.id == searchEntry ? Color.accentColor.opacity(0.14) : Color.clear).id(entry.id)
                 }
             } else {
                 Text(L10n.t(.inboxTimelineEmpty))

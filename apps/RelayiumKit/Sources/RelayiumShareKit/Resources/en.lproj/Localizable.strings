@@ -1247,3 +1247,6 @@
 "mac.nearby.emptyRosterOpen" = "Connect the other device to the same network. Open Relayium or this address on that device and leave it open:";
 "mac.pair.createHeading" = "I need a pairing code";
 "mac.pair.joinHeading" = "I have a pairing code";
+
+"inbox.searchHistory" = "Search devices, messages or filenames";
+"inbox.searchEmpty" = "No matching records";

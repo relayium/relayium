@@ -74,6 +74,7 @@ struct DeviceInboxView: View {
     /// Deliberately not persisted: this is a disclosure over a control, not a
     /// preference, and the answer it is about is already durable in the
     /// receiver.
+    private var searchEntry: String? { deliveries.focusedEntryID }
     @State private var showsSettings = false
 
     var body: some View {
@@ -85,7 +86,7 @@ struct DeviceInboxView: View {
             }
             .navigationTitle(L10n.t(.inboxTitle))
             .navigationDestination(for: String.self) { peerID in
-                DeviceConversationView(peerID: peerID, inbox: inbox,
+                DeviceConversationView(peerID: peerID, searchEntry: searchEntry, inbox: inbox,
                                        deliveries: deliveries,
                                        onOpenAccount: onOpenAccount)
             }
@@ -546,6 +547,9 @@ struct DeviceInboxView: View {
                                detail: L10n.t(.sendDeviceNoneHelp))
             }
 
+            InboxHistorySearch(inbox: inbox) { peer, record in
+                deliveries.focusPeer(peer, entryID: record)
+            }.id(inbox.activeAccountID)
             ForEach(rows, id: \.peerID) { row in
                 deviceRow(row)
             }

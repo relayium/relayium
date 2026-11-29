@@ -61,6 +61,7 @@ public final class InboxSendModel: ObservableObject {
     /// a removed device, or the read-only bucket that predates authenticated
     /// attribution. Whether that peer is a legal SEND target is a separate
     /// question, answered by `selectedCandidate` below and never by this.
+    @Published public private(set) var focusedEntryID: String?
     @Published public private(set) var focusedPeerID: String?
     /// Every send this account still has outstanding, newest first.
     @Published public private(set) var items: [InboxSendItem] = []
@@ -311,6 +312,7 @@ public final class InboxSendModel: ObservableObject {
         rows = []
         devices = []
         candidates = []
+        focusedEntryID = nil
         focusedPeerID = nil
         directory = .idle
         refusal = nil
@@ -495,7 +497,8 @@ public final class InboxSendModel: ObservableObject {
     /// Idempotent: opening the peer that is already open leaves the same value
     /// in place and is not an error. Nothing observes a transition, so nothing
     /// is missed when there is not one.
-    public func focusPeer(_ id: String?) {
+    public func focusPeer(_ id: String?, entryID: String? = nil) {
+        focusedEntryID = id == nil ? nil : entryID
         refusal = nil
         focusedPeerID = id
     }
@@ -508,6 +511,7 @@ public final class InboxSendModel: ObservableObject {
     /// with two doors into it and different admission rules on each.
     public func selectTarget(_ id: String?) {
         refusal = nil
+        focusedEntryID = nil
         guard let id else { focusedPeerID = nil; return }
         guard candidates.first(where: { $0.id == id })?.isSendable == true else { return }
         focusedPeerID = id
