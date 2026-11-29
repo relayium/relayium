@@ -620,7 +620,7 @@ describe("the five things the signed-in block may say", () => {
   it("lists only device kinds this build can describe", async () => {
     const root = await signedIn({ fetchDevices: async () => [READY_DEVICE, BROWSER_DEVICE] });
     expect(rowsOf(root)).toHaveLength(1);
-    expect(root.textContent).not.toContain("this browser");
+    expect(rowsOf(root)[0].textContent).not.toContain(BROWSER_DEVICE.Name);
     // …and the count agrees with the list, rather than with the raw response.
     expect(root.querySelector('[data-di="next-step"]')!.textContent!.trim()).toBe(en().stateReady(1));
   });
