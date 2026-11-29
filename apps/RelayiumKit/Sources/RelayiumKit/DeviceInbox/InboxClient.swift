@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// The device half of the Device Inbox HTTP API.
 ///
@@ -100,6 +101,8 @@ public protocol InboxWakeTransport: InboxTransport {
 public final class InboxClient: InboxWakeTransport, @unchecked Sendable {
     private let baseURL: URL
     private let session: URLSession
+    private let blobSession: URLSession
+    private let ownsBlobSession: Bool
     private let token: String
     private let wakeLock = NSLock()
     private var wakeAdvertised = false
@@ -127,6 +130,8 @@ public final class InboxClient: InboxWakeTransport, @unchecked Sendable {
         self.deviceID = checked
         self.token = token
         self.session = session
+        ownsBlobSession = session === URLSession.shared
+        blobSession = ownsBlobSession ? URLSession(configuration: .ephemeral) : session
     }
 
     // MARK: - device discovery
@@ -211,6 +216,8 @@ public final class InboxClient: InboxWakeTransport, @unchecked Sendable {
         try await sendDiscardingBody(request(.post, url: devicePath("inbox/offline")))
     }
 
+    deinit { if ownsBlobSession { blobSession.invalidateAndCancel() } }
+
     // MARK: - queue
 
     public func pending(limit: Int) async throws -> [InboxTask] {
@@ -279,6 +286,8 @@ public final class InboxClient: InboxWakeTransport, @unchecked Sendable {
         guard state != .saved || committed else { throw InboxError.savedNotAsserted }
         struct Body: Decodable { let task: InboxTask }
         var req = request(.post, url: try taskPath(taskID, "report"))
+        req.timeoutInterval = 12
+        req.networkServiceType = .responsiveData
         req.httpBody = try encode([
             "claimToken": claimToken, "state": state.rawValue,
             "errorCode": errorCode.rawValue, "committed": committed,
@@ -378,6 +387,11 @@ public final class InboxClient: InboxWakeTransport, @unchecked Sendable {
         } catch let e as InboxError {
             throw e
         } catch {
+            if req.url?.lastPathComponent == "report" {
+                let code = (error as NSError).code
+                Logger(subsystem: "com.relayium.inbox", category: "receive")
+                    .notice("Receipt request failed, transport code \(code, privacy: .public)")
+            }
             // Deliberately drops the underlying error. `URLError` composes its
             // description from the request URL, which would put a device id and a
             // server host into any log line that formatted it.
@@ -426,7 +440,7 @@ public final class InboxClient: InboxWakeTransport, @unchecked Sendable {
             var delegate: InboxBlobDelegate!
             let http: HTTPURLResponse = try await withCheckedThrowingContinuation { cont in
                 delegate = InboxBlobDelegate(responseCont: cont)
-                let task = session.dataTask(with: req)
+                let task = blobSession.dataTask(with: req)
                 task.delegate = delegate
                 // Terminating the stream cancels the transfer. Without this, a
                 // caller that stops reading — which the receiver does on a lost

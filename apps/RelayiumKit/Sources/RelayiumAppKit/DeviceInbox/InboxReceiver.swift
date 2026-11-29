@@ -222,9 +222,11 @@ public struct InboxReceiver: Sendable {
             throw InboxClassify.filesystem(error)
         }
         defer { writer.closeAll() }
+        let checkpoint = InboxCipherCheckpoint(journals: journals, delivery: delivery)
+
         do {
             onProgress?(fileProgress(delivery, manifest: manifest, received: 0, total: total))
-            try await stream(delivery, key: key, sink: writer, total: total, onReconnect: { bytes in
+            try await stream(delivery, key: key, sink: writer, total: total, checkpoint: checkpoint, onReconnect: { bytes in
                 onProgress?(fileProgress(delivery, manifest: manifest, received: bytes,
                                          total: total, phase: .reconnecting))
             }) { bytes in
@@ -276,6 +278,7 @@ public struct InboxReceiver: Sendable {
         }
 
         InboxCommit.cleanStaging(root: root, taskID: task.id)
+        checkpoint?.discard()
         log?(.committed(taskID: task.id, files: journal.plan.count, bytes: total))
         return .committed
     }
@@ -536,17 +539,34 @@ public struct InboxReceiver: Sendable {
     /// re-feeds a partial frame and never skips one.
     private func stream(_ delivery: InboxDelivery, key: [UInt8], sink: InboxPayloadSink,
                         total: Int64,
+                        checkpoint: InboxCipherCheckpoint? = nil,
                         onReconnect: (@Sendable (Int64) -> Void)? = nil,
                         onBytes: (@Sendable (Int64) -> Void)? = nil) async throws {
         let writer = sink
         let decryptor = StoreDecryptor(key: key)
         var lastRenew = now()
+        if let checkpoint {
+            do {
+                try checkpoint.replay { chunk in
+                    try Task.checkCancellation()
+                    for plain in try decryptor.push([UInt8](chunk)) { try writer.write(plain) }
+                }
+            } catch is CancellationError { throw CancellationError() }
+            catch { checkpoint.discard(); throw InboxClassify.filesystem(error) }
+            decryptor.resetBuffer()
+            if decryptor.decryptedBytes > 0 { onBytes?(Int64(decryptor.decryptedBytes)) }
+        }
 
+        let pulse = InboxLeasePulse()
+        defer { pulse.cancel() }
         var attempt = 1
         while true {
+            checkpoint?.rewind(to: decryptor.consumedCipher)
+            if checkpoint != nil && decryptor.consumedCipher > 0 &&
+                Int64(decryptor.consumedCipher) == delivery.task.ciphertextBytes { break }
             do {
                 try await streamOnce(delivery, decryptor: decryptor, writer: writer,
-                                     lastRenew: &lastRenew, total: total, onBytes: onBytes)
+                                     lastRenew: &lastRenew, total: total, pulse: pulse, checkpoint: checkpoint, onBytes: onBytes)
                 if attempt < streamAttempts, Int64(decryptor.consumedCipher) < delivery.task.ciphertextBytes,
                    Int64(decryptor.decryptedBytes) < total {
                     throw URLError(.networkConnectionLost)
@@ -575,6 +595,11 @@ public struct InboxReceiver: Sendable {
             }
         }
 
+        // A downloading report must settle before the verifying transition.
+        // Ambiguous network errors are settled by the authenticated verifying
+        // report before any file can be committed.
+        try await pulse.settle()
+
         // `end` is the completeness proof: it rejects trailing bytes (a truncated
         // final frame) and any total length other than what the manifest declared.
         do { try decryptor.end(expectedBytes: Int(total)) }
@@ -589,7 +614,7 @@ public struct InboxReceiver: Sendable {
     }
 
     private func streamOnce(_ delivery: InboxDelivery, decryptor: StoreDecryptor,
-                            writer: InboxPayloadSink, lastRenew: inout Date, total: Int64,
+                            writer: InboxPayloadSink, lastRenew: inout Date, total: Int64, pulse: InboxLeasePulse, checkpoint: InboxCipherCheckpoint?,
                             onBytes: (@Sendable (Int64) -> Void)?) async throws {
         try Task.checkCancellation()
         let start = Int64(decryptor.consumedCipher)
@@ -615,9 +640,11 @@ public struct InboxReceiver: Sendable {
         var lastPublishedAt = now()
         for try await chunk in stream.chunks {
             try Task.checkCancellation()
+            try pulse.check()
             let plaintexts: [[UInt8]]
             do { plaintexts = try decryptor.push([UInt8](chunk)) }
             catch { throw InboxClassify.crypto(error) }
+            checkpoint?.append(chunk)
             for plaintext in plaintexts {
                 do { try writer.write(plaintext) }
                 catch { throw InboxClassify.filesystem(error) }
@@ -636,8 +663,10 @@ public struct InboxReceiver: Sendable {
                 // A refused renewal means the lease is gone. Finishing the download
                 // would be work this receiver is no longer authorised to assert, so
                 // it stops here rather than at the end.
-                try await renew(delivery, state: .downloading)
-                lastRenew = now()
+                if pulse.start({
+                    try await transport.report(taskID: delivery.task.id, claimToken: delivery.claimToken,
+                                               state: .downloading, errorCode: .none, committed: false)
+                }) { lastRenew = now() }
             }
         }
     }
@@ -645,16 +674,112 @@ public struct InboxReceiver: Sendable {
     /// Re-report the current state. An idempotent no-op that renews the lease;
     /// any refusal means the lease is gone.
     private func renew(_ delivery: InboxDelivery, state: InboxTaskState) async throws {
-        do {
-            try await transport.report(taskID: delivery.task.id,
-                                       claimToken: delivery.claimToken,
-                                       state: state, errorCode: .none, committed: false)
-        } catch {
-            log?(.abandoned(taskID: delivery.task.id, cause: .leaseRenewalRefused))
-            throw InboxAbandon(.leaseRenewalRefused)
+        for attempt in 0..<3 {
+            try Task.checkCancellation()
+            do {
+                try await transport.report(taskID: delivery.task.id,
+                                           claimToken: delivery.claimToken,
+                                           state: state, errorCode: .none, committed: false)
+                return
+            } catch {
+                try Task.checkCancellation()
+                if attempt < 2, InboxLeasePulse.isAmbiguous(error) {
+                    try await Task.sleep(nanoseconds: UInt64(attempt + 1) * 300_000_000)
+                    continue
+                }
+                log?(.abandoned(taskID: delivery.task.id, cause: .leaseRenewalRefused))
+                throw InboxAbandon(.leaseRenewalRefused)
+            }
         }
     }
 
+}
+
+/// Account-local encrypted cache. Replay re-authenticates every frame before
+/// allowing its plaintext back into fresh staging under the current claim.
+private final class InboxCipherCheckpoint {
+    private let url: URL
+    private var handle: FileHandle?
+
+    init?(journals: InboxJournalStore, delivery: InboxDelivery) {
+        let size = delivery.task.ciphertextBytes
+        guard size >= 4 << 20, size <= 512 << 20,
+              let id = try? InboxJournalStore.checkedTaskID(delivery.task.id) else { return nil }
+        url = journals.directory.appendingPathComponent(id + ".cipherpart")
+        let fd = Darwin.open(url.path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0o600)
+        guard fd >= 0 else { return nil }
+        var st = stat()
+        guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_nlink == 1,
+              st.st_uid == getuid(), st.st_size <= size,
+              InboxSpace.hasRoom(at: journals.directory, for: size - st.st_size,
+                                 freeBytes: InboxSpace.freeBytes) else { Darwin.close(fd); return nil }
+        handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
+    func replay(_ consume: (Data) throws -> Void) throws {
+        while let data = try handle?.read(upToCount: 256 << 10), !data.isEmpty { try consume(data) }
+    }
+
+    func rewind(to offset: Int) {
+        do {
+            try handle?.truncate(atOffset: UInt64(offset))
+            try handle?.seek(toOffset: UInt64(offset))
+        } catch { discard() }
+    }
+
+    func append(_ data: Data) {
+        do { try handle?.write(contentsOf: data) } catch { discard() }
+    }
+
+    func discard() {
+        try? handle?.close()
+        handle = nil
+        _ = unlink(url.path)
+    }
+}
+
+/// Keep consuming a slow data connection while an independent control request
+/// renews the claim. A lost response does not prove central rejected the lease.
+private final class InboxLeasePulse: @unchecked Sendable {
+    private let lock = NSLock()
+    private var worker: Task<Void, Never>?
+    private var refused = false
+
+    static func isAmbiguous(_ error: Error) -> Bool {
+        switch error {
+        case InboxError.network, is URLError: return true
+        case InboxError.api(let status, _): return status == 408 || status == 429 || status >= 500
+        default: return false
+        }
+    }
+
+    func start(_ send: @escaping @Sendable () async throws -> InboxTask) -> Bool {
+        lock.withLock {
+            guard worker == nil, !refused else { return false }
+            worker = Task {
+                var definitive = false
+                do { _ = try await send() }
+                catch { definitive = !Self.isAmbiguous(error) }
+                lock.withLock {
+                    refused = definitive
+                    worker = nil
+                }
+            }
+            return true
+        }
+    }
+
+    func check() throws {
+        if lock.withLock({ refused }) { throw InboxAbandon(.leaseRenewalRefused) }
+    }
+
+    func settle() async throws {
+        let active = lock.withLock { worker }
+        await active?.value
+        try check()
+    }
+
+    func cancel() { lock.withLock { worker }?.cancel() }
 }
 
 /// Where a delivery's decrypted payload goes while it is still unproven.
