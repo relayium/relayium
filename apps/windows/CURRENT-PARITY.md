@@ -1,9 +1,7 @@
-> Windows 0.0.6 unsigned x64 public preview was published on 2026-11-27 from
-> `7409f16e9f6885169ac881e8f8c50dde1b3a908f`. Long Device Inbox messages fold independently.
-> Copy preserves the full body with the message expanded or collapsed. Download:
-> https://github.com/relayium/relayium/releases/tag/windows-v0.0.6
-> Updates are manual. The Windows clipboard and installed-artifact tests passed.
-> The earlier candidate records below retain their original scope.
+> Windows 0.0.7 is an unsigned x64 public preview with Electron 44.9.1.
+> Source commit `f246a86e7828c2fcfe85239ce89743a19dd35814`.
+> Download and run the installer to update manually.
+> https://github.com/relayium/relayium/releases/tag/windows-v0.0.7
 
 # Windows candidate against macOS 1.5.2
 
