@@ -2436,3 +2436,52 @@ func TestSchemaStateCheckCoversExactlyThePRDSet(t *testing.T) {
 		}
 	}
 }
+
+func TestInboxWaitWakesForMatchingCommittedTask(t *testing.T) {
+	h := newTaskHarness(t)
+	u := h.user(t, "wake@example.test")
+	a := h.enrolTarget(t, u, "target", inbox.AutoAcceptAuto, true)
+	b := h.enrolTarget(t, u, "other", inbox.AutoAcceptAuto, true)
+	path := "/api/devices/" + a.deviceID + "/inbox/wait"
+	if resp := h.do(t, "GET", path, withBearer(b.token)); resp.StatusCode != 404 {
+		t.Fatal(resp.StatusCode)
+	}
+	done := make(chan *http.Response, 1)
+	go func() { done <- h.do(t, "GET", path, withBearer(a.token)) }()
+	deadline := time.Now().Add(time.Second)
+	for {
+		h.svc.inboxWaitMu.Lock()
+		waiting := len(h.svc.inboxWaiters) > 0
+		h.svc.inboxWaitMu.Unlock()
+		if waiting {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("listener did not register")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	h.queueTask(t, b, "unrelated")
+	select {
+	case <-done:
+		t.Fatal("other device woke listener")
+	default:
+	}
+	start := time.Now()
+	task := h.queueTask(t, a, "match")
+	select {
+	case resp := <-done:
+		if resp.StatusCode != 200 || decodeJSONBody(t, resp)["ready"] != true {
+			t.Fatal("missing wake")
+		}
+		t.Logf("queue and receiver notification over loopback: %v", time.Since(start))
+	case <-time.After(time.Second):
+		t.Fatal("missed enqueue")
+	}
+	if state := h.taskState(t, a, task["ID"].(string))["State"]; state != "queued" {
+		t.Fatalf("wake changed state: %v", state)
+	}
+	if got := decodeJSONBody(t, h.do(t, "GET", path, withBearer(a.token)))["ready"]; got != true {
+		t.Fatal("missed pre-existing task")
+	}
+}

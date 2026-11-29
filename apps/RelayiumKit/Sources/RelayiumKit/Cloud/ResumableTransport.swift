@@ -215,7 +215,7 @@ public struct HTTPResumableTransport: PipelinedResumableTransport {
         // A server that does not know this packing hint keeps its 8 MiB default.
         // The server chooses the actual size. Larger batches use more client
         // buffer, within unchanged server caps, framing and request concurrency.
-        if purpose == .share, size >= 64 << 20 {
+        if size >= 64 << 20 {
             req.setValue("large-v1", forHTTPHeaderField: "X-Relayium-Upload-Chunk")
         }
         let (data, http) = try await send(req)

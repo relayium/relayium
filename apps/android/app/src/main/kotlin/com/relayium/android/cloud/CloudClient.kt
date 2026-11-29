@@ -349,6 +349,7 @@ class CloudClient(
             .header("Accept", "application/json")
             .header("User-Agent", userAgent)
             .header("Authorization", "Bearer $token")
+            .apply { if (payloadTotal >= 64L * 1024 * 1024) header("X-Relayium-Upload-Chunk", "large-v1") }
             .post(header.toRequestBody(OCTETS))
             .build()
         val (status, text) = execute(authed.newCall(request))
@@ -371,8 +372,7 @@ class CloudClient(
         }
         ResumableSession(
             id, chunk.toInt(),
-            purpose == StoredUploadPurpose.SHARE &&
-                (parsed["uploadPipeline"] as? Json.Str)?.value == "ordered-v1",
+            (parsed["uploadPipeline"] as? Json.Str)?.value == "ordered-v1",
         )
     }
 

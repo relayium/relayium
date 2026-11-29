@@ -15,18 +15,22 @@ across nodes or change the stored format.
 
 ## Negotiation and compatibility
 
-Share session initialization and status advertise `uploadPipeline: "ordered-v1"`.
+Eligible Share, Device Inbox and pairing-room session initialization and status advertise `uploadPipeline: "ordered-v1"`.
 A participating PATCH sends `X-Relayium-Upload-Pipeline: ordered-v1` and the usual
 Content-Range. Missing or unknown capabilities use the existing serial path.
 Older clients need no changes. A mixed backend deployment may refuse a future
 offset with its ordinary 409; the new client recovers against the same session.
-Device Inbox, pair-room uploads and persisted native recovery plans keep their
-existing serial behavior. Web background and capped-speed modes also keep their
+The current client source also uses this negotiation for fresh Device Inbox
+uploads on Apple platforms, Android and web, and for browser pairing-room
+pre-uploads. Windows shares the negotiated packing target across Share and
+Inbox and sends each append serially. Persisted native recovery plans remain
+serial. Pairing-room pre-uploads keep their 1 MiB target, recheck the room
+before accepting bytes, and renew its join deadline on committed progress. Web background and capped-speed modes also keep their
 existing pacing; changing the speed setting drains the pipeline before recovery.
 
 ## Server bounds
 
-Only an authenticated, owned, open share session can wait for a future offset.
+Only an authenticated, owned, open eligible upload session can wait for a future offset.
 A current-offset request bypasses the waiting admission. One future waiter per
 session per service observes the authoritative SQLite offset through commit
 notifications and bounded polling, including commits made by another instance.
@@ -43,7 +47,7 @@ reserve length plus one byte; unknown lengths reserve the maximum plus one.
 Oversize, truncated or failed reads are never handed to storage. Buffer references
 are cleared before releasing their reservations, and close is idempotent.
 
-Read-ahead requires at least an ordinary 8 MiB offset gap. An owned session gets
+Read-ahead is limited to Share and Device Inbox uploads and requires at least an 8 MiB offset gap. An owned session gets
 another read-ahead allowance only after its durable prefix reaches the previous
 staged start, including when the previous staging was canceled. Admission metadata
 is bounded to 4096 entries and expires after one hour. Resource exhaustion,

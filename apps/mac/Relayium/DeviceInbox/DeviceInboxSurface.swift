@@ -474,6 +474,13 @@ struct DeviceInboxSurface: View {
             if let progress = inbox.receiveProgress {
                 InboxReceiveProgressView(progress: progress)
             }
+            ForEach(inbox.interruptedDownloads, id: \.taskID) { item in
+                if item.taskID != inbox.receiveProgress?.taskID {
+                    Text(L10n.t(.inboxDownloadInterrupted, [item.fileNames.joined(separator: " · ")]))
+                        .font(.callout)
+                        .textSelection(.enabled)
+                }
+            }
             // Pause is offered only where it means something. A paused inbox
             // already renders Resume as its recovery action above, and pausing
             // an inbox that is Off or has no folder would be a control with no
@@ -1012,9 +1019,17 @@ struct InboxCheckControl: View {
 struct InboxReceiveProgressView: View {
     let progress: InboxReceiveProgress
 
+    private var phaseLabel: L10nKey {
+        switch progress.phase {
+        case .receiving: return .inboxStatusWorking
+        case .reconnecting: return .inboxReceiveReconnecting
+        case .verifying: return .sendStateVerifying
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.tight) {
-            Text(L10n.t(progress.phase == .receiving ? .inboxStatusWorking : .sendStateVerifying))
+            Text(L10n.t(phaseLabel))
                 .font(.callout.weight(.semibold))
             Text(progress.fileNames.prefix(3).joined(separator: " · "))
                 .font(.callout)

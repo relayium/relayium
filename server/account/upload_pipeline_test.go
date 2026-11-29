@@ -106,13 +106,13 @@ func waitPipelineWaiter(t *testing.T, s *Service, want int) {
 	}
 }
 
-func TestUploadPipelineCapabilityIsShareOnly(t *testing.T) {
+func TestUploadPipelineCapabilityRequiresValidPurposeAndRoom(t *testing.T) {
 	for _, tc := range []struct {
 		purpose, room string
 		want          bool
 	}{
-		{StoredPurposeShare, "", true}, {"", "", true}, {StoredPurposeDeviceTask, "", false},
-		{StoredPurposePairRoom, "room", false}, {StoredPurposeShare, "room", false},
+		{StoredPurposeShare, "", true}, {"", "", true}, {StoredPurposeDeviceTask, "", true}, {StoredPurposeDeviceTask, "room", false},
+		{StoredPurposePairRoom, "room", true}, {StoredPurposePairRoom, "", false}, {"unknown", "", false}, {StoredPurposeShare, "room", false},
 	} {
 		body := withUploadPipeline(map[string]any{"received": int64(0)}, UploadSessionRow{Purpose: tc.purpose, PairRoomID: tc.room})
 		_, got := body["uploadPipeline"]
@@ -469,5 +469,32 @@ func TestUploadPipelineHandsOverAlreadyCurrentWaitingSlot(t *testing.T) {
 	}
 	if h.meter(t) != 900 || !bytes.Equal(h.blob(t, id), data) {
 		t.Fatal("handover corrupted bytes or meter")
+	}
+}
+
+func TestPairRoomUploadPipelineOnlyCommittedBytesAdvanceRoom(t *testing.T) {
+	h := newPairHarness(t)
+	h.mintCode("671204", "")
+	data := bytes.Repeat([]byte("x"), 900)
+	status, id, _ := h.initPairUpload(t, "671204", len(data), "")
+	if status != http.StatusOK {
+		t.Fatal(status)
+	}
+	h.advance(120)
+	before := h.codes.codes["671204"].exp
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	tail := pipelineRequest(ctx, h.ts, h.cookie, id, data[400:], 400, true)
+	waitPipelineWaiter(t, h.svc, 1)
+	if got := h.codes.codes["671204"].exp; got != before {
+		t.Fatal("future offset renewed room")
+	}
+	head := pipelineAnswer(t, pipelineRequest(ctx, h.ts, h.cookie, id, data[:400], 0, true))
+	last := pipelineAnswer(t, tail)
+	if head.status != 200 || head.received != 400 || last.status != 200 || last.received != 900 {
+		t.Fatalf("unexpected commits: %+v %+v", head, last)
+	}
+	if got := h.codes.codes["671204"].exp; got != h.now+pairRoomJoinWindow {
+		t.Fatal("missing committed-byte renewal")
 	}
 }

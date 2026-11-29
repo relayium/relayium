@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { uploadFileResumable, uploadBufferPeak } from "./stored-file";
+import { uploadFileResumable, uploadBufferPeak, type UploadOptions } from "./stored-file";
 import { decodeKey, importStoreKey, StoreDecryptor, STORE_CHUNK_SIZE, FRAME_OVERHEAD, cipherSizeFor } from "./store-crypto";
 import { saveSpeedPref } from "./transfer-control";
 import { UPLOAD_PIPELINE_V1 } from "./upload-pipeline";
@@ -65,9 +65,15 @@ async function decrypted(key:string,ciphertext:Uint8Array,size:number){
   for(const p of parts){result.set(p,at);at+=p.length;}return result;
 }
 
-it("sends the next ciphertext while confirmation is held and finalizes only after all owners finish",async()=>{
+const purposes: UploadOptions[] = [
+  { purpose: "share", burnAfterRead: false, ttl: 0 },
+  { purpose: "device_task", burnAfterRead: false, ttl: 3600, sealedManifest: new Uint8Array([1]) },
+  { purpose: "pair_room", code: "123456" },
+];
+
+it.each(purposes)("overlaps confirmed ciphertext ranges for $purpose and drains before finalize", async options => {
   const h=fixture();const progress:number[]=[];
-  const running=uploadFileResumable([h.file],{burnAfterRead:false,ttl:0},p=>{if(p.phase==="uploading")progress.push(p.sent);});
+  const running=uploadFileResumable([h.file],options,p=>{if(p.phase==="uploading")progress.push(p.sent);});
   await vi.waitFor(()=>expect(h.requests).toHaveLength(2));
   expect(h.active()).toBe(2);expect(h.retained().length).toBe(0);expect(h.finalized()).toBe(0);
   let at=0;

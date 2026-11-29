@@ -84,6 +84,7 @@ class FakeInboxTransport: InboxTransport, @unchecked Sendable {
     /// bytes. Nil never fails.
     var blobFailAttempt: Int?
     var blobFailAfter = 0
+    var blobEarlyEOF = false
     /// Answer a resumed read with a full `200` instead of a `206`.
     var blobIgnoresRange = false
     /// Throw this instead of opening a stream.
@@ -163,7 +164,7 @@ class FakeInboxTransport: InboxTransport, @unchecked Sendable {
         var index = tail.startIndex
         while index < tail.endIndex {
             if let failAfter, sent >= failAfter {
-                stream.finish(throwing: URLError(.networkConnectionLost))
+                stream.finish(throwing: blobEarlyEOF ? nil : URLError(.networkConnectionLost))
                 break
             }
             let end = tail.index(index, offsetBy: chunkSize, limitedBy: tail.endIndex)
@@ -173,7 +174,7 @@ class FakeInboxTransport: InboxTransport, @unchecked Sendable {
             index = end
         }
         if let failAfter, sent >= failAfter, failAfter < tail.count {
-            stream.finish(throwing: URLError(.networkConnectionLost))
+            stream.finish(throwing: blobEarlyEOF ? nil : URLError(.networkConnectionLost))
         } else {
             stream.finish()
         }

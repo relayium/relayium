@@ -1,4 +1,4 @@
-# Native large-share upload packing
+# Native large-file upload packing
 
 Source implementation introduced 2026-10-20. This document records the source
 and client contract; it is not an app release or a production deployment
@@ -10,7 +10,7 @@ capability is in
 
 ## Negotiation and compatibility
 
-The native INIT request for a Share with declared ciphertext size at least
+In the current Apple, Android and Windows client source, the native INIT request for a Share or Device Inbox file with declared ciphertext size at least
 64 MiB offers `X-Relayium-Upload-Chunk: large-v1`. The server returns its normal
 `chunkSize` field. For this exact offer and purpose, the target is
 `min(16 MiB, maxAppendBytes) - (MaxFrameCT + 4)` = 16,580,332 bytes with the
@@ -33,7 +33,8 @@ about 16.13 MiB to 31.88 MiB; this is not a process RSS measurement.
 | New / old, or capability withdrawn | Old server's 8 MiB default |
 | Old / new; missing or unknown offer | 8 MiB |
 | Small or size-unknown Share | 8 MiB |
-| Device Inbox / pair-room | Existing 8 MiB / 1 MiB |
+| Large Device Inbox upload with a negotiated offer | 16,580,332-byte target |
+| Pairing-room pre-upload | 1 MiB |
 
 The threshold is a conservative scope choice, not an established optimum. No
 app-version comparison, minimum-version increase or persisted session flag is

@@ -61,6 +61,19 @@ export const MAX_ACCEPTED_CHUNK_BYTES = 8 * 1024 * 1024;
 /** What the Web client falls back to when the answer carries no usable value. */
 export const FALLBACK_CHUNK_BYTES = 8 * 1024 * 1024;
 
+const LARGE_UPLOAD_THRESHOLD = 64 * 1024 * 1024;
+const LARGE_CHUNK_CEILING = 16 * 1024 * 1024;
+
+export function packingHeaders(cipherBytes: number): Record<string, string> {
+  return cipherBytes >= LARGE_UPLOAD_THRESHOLD ? { "X-Relayium-Upload-Chunk": "large-v1" } : {};
+}
+
+export function negotiatedChunkBytes(declared: unknown, cipherBytes: number): number {
+  if (typeof declared !== "number" || !Number.isSafeInteger(declared) || declared <= 0) return FALLBACK_CHUNK_BYTES;
+  const limit = cipherBytes >= LARGE_UPLOAD_THRESHOLD ? LARGE_CHUNK_CEILING : MAX_ACCEPTED_CHUNK_BYTES;
+  return Math.min(Math.max(declared, MIN_ACCEPTED_CHUNK_BYTES), limit);
+}
+
 export type UploadTransportFailure =
   | "network"
   | "timeout"
@@ -351,7 +364,7 @@ export class UploadTransport implements UploadByteTransport {
       this.url(`/api/uploads${query}`),
       {
         method: "POST",
-        headers: this.headers({ "content-type": "application/octet-stream" }),
+        headers: this.headers({ "content-type": "application/octet-stream", ...packingHeaders(declaredCipherBytes) }),
         body: body as Uint8Array<ArrayBuffer>,
       },
       withDeadline(this.requestTimeoutMs, signal),
@@ -368,11 +381,7 @@ export class UploadTransport implements UploadByteTransport {
       // Refused, not escaped: this value is interpolated into every later URL.
       throw new UploadTransportError("malformed");
     }
-    const declared = integer(parsed["chunkSize"]) ?? 0;
-    const chunkSize =
-      declared <= 0
-        ? FALLBACK_CHUNK_BYTES
-        : Math.min(Math.max(declared, MIN_ACCEPTED_CHUNK_BYTES), MAX_ACCEPTED_CHUNK_BYTES);
+    const chunkSize = negotiatedChunkBytes(parsed["chunkSize"], declaredCipherBytes);
     return { uploadId, chunkSize };
   }
 

@@ -594,9 +594,9 @@ const pairRoomChunkSize = 1 << 20 // 1 MiB
 // target by one frame, so leave that headroom below the original 16 MiB ceiling.
 // This is an opt-in packing hint only: it grants no additional write budget and
 // changes neither persisted offsets nor the byte ledger. Legacy/unknown peers,
-// small shares, device deliveries and pair rooms keep their existing hint.
+// small uploads and pair rooms keep their existing hint.
 func negotiatedUploadChunkSize(purpose string, declared int64, capability string) int64 {
-	if purpose != StoredPurposeShare || declared < 64<<20 || capability != "large-v1" {
+	if (purpose != StoredPurposeShare && purpose != StoredPurposeDeviceTask) || declared < 64<<20 || capability != "large-v1" {
 		return chunkSizeFor(purpose)
 	}
 	target := min(int64(16<<20), maxAppendBytes) - int64(storecrypto.MaxFrameCT+4)
@@ -739,6 +739,12 @@ func (s *Service) handleUploadChunk(w http.ResponseWriter, r *http.Request, u Us
 		}
 	}()
 	if r.Header.Get(uploadPipelineHeader) == uploadPipelineV1 {
+		if sess.PairRoomID != "" && start > sess.Received {
+			if _, err := s.pairRoomStillOpen(ctx, sess.PairRoomID); err != nil {
+				writePairRoomError(w, err)
+				return
+			}
+		}
 		// The predecessor can be served here or on another instance. Refresh
 		// the complete owned row before entering the unchanged append path.
 		sess, ok, err = s.awaitUploadOffset(ctx, sess, start, r)

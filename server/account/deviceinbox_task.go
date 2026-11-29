@@ -57,6 +57,7 @@ func (s *Service) registerDeviceInboxTaskRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/devices/{id}/inbox/tasks", s.RequireAuth(s.handleListInboxTasks))
 	mux.HandleFunc("GET /api/devices/{id}/inbox/tasks/{taskId}", s.RequireAuth(s.handleGetInboxTask))
 	mux.HandleFunc("DELETE /api/devices/{id}/inbox/tasks/{taskId}", s.RequireAuth(s.handleDeleteInboxTask))
+	mux.HandleFunc("GET /api/devices/{id}/inbox/wait", s.RequireAuth(s.handleInboxWait))
 	mux.HandleFunc("GET /api/devices/{id}/inbox/pending", s.RequireAuth(s.handleInboxPending))
 	mux.HandleFunc("POST /api/devices/{id}/inbox/claim", s.RequireAuth(s.handleClaimInboxTasks))
 	mux.HandleFunc("GET /api/devices/{id}/inbox/tasks/{taskId}/blob", s.RequireAuth(s.handleInboxTaskBlob))
@@ -344,6 +345,13 @@ func (s *Service) handleCreateInboxTask(w http.ResponseWriter, r *http.Request, 
 	code := http.StatusOK // a converged retry is 200; a new task is 201
 	if created {
 		code = http.StatusCreated
+		key := [2]string{u.ID, deviceID}
+		s.inboxWaitMu.Lock()
+		if ch := s.inboxWaiters[key]; ch != nil {
+			delete(s.inboxWaiters, key)
+			close(ch)
+		}
+		s.inboxWaitMu.Unlock()
 	}
 	httpx.WriteJSON(w, code, map[string]any{
 		"task":    newInboxTaskView(saved),
@@ -488,6 +496,7 @@ func (s *Service) handleInboxPending(w http.ResponseWriter, r *http.Request, u U
 		"maxClaimBatch":          inbox.MaxClaimBatch,
 		"heartbeatIntervalSecs":  int(inbox.HeartbeatInterval.Seconds()),
 		"maxPendingPerDeviceRow": inbox.MaxPendingTasksPerDevice,
+		"wakeSupported":          true,
 	})
 }
 
@@ -684,4 +693,56 @@ func (s *Service) writeInboxTaskError(w http.ResponseWriter, err error) {
 	default:
 		http.Error(w, "server error", http.StatusInternalServerError)
 	}
+}
+
+// Register before checking durable state so a commit racing the subscription
+// is observed by at least one path. No database connection is held while idle.
+func (s *Service) handleInboxWait(w http.ResponseWriter, r *http.Request, u User) {
+	id := r.PathValue("id")
+	w.Header().Set("Cache-Control", "no-store")
+	if !s.deviceSelf(r, u.ID, id) {
+		http.NotFound(w, r)
+		return
+	}
+	key := [2]string{u.ID, id}
+	ch := make(chan struct{})
+	s.inboxWaitMu.Lock()
+	if s.inboxWaiters[key] != nil || len(s.inboxWaiters) >= 4096 {
+		s.inboxWaitMu.Unlock()
+		http.Error(w, "already waiting or busy", http.StatusTooManyRequests)
+		return
+	}
+	if s.inboxWaiters == nil {
+		s.inboxWaiters = make(map[[2]string]chan struct{})
+	}
+	s.inboxWaiters[key] = ch
+	s.inboxWaitMu.Unlock()
+	defer func() {
+		s.inboxWaitMu.Lock()
+		if s.inboxWaiters[key] == ch {
+			delete(s.inboxWaiters, key)
+		}
+		s.inboxWaitMu.Unlock()
+	}()
+	ready, err := s.store.HasNewInboxTask(r.Context(), id, u.ID, s.now().Unix())
+	if err != nil {
+		http.Error(w, "server error", 500)
+		return
+	}
+	if !ready {
+		timer := time.NewTimer(25 * time.Second)
+		defer timer.Stop()
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ch:
+			ready = true
+		case <-timer.C:
+		}
+	}
+	if !s.deviceSelf(r, u.ID, id) {
+		http.NotFound(w, r)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]bool{"ready": ready})
 }

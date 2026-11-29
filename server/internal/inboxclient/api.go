@@ -400,17 +400,30 @@ func (c *Client) Offline(ctx context.Context) error {
 // Pending is the cheap "is there work" poll. It marks queued tasks notified and
 // leases nothing, so it is safe to call on a backoff schedule.
 func (c *Client) Pending(ctx context.Context, limit int) ([]Task, error) {
+	tasks, _, err := c.pendingWithWake(ctx, limit)
+	return tasks, err
+}
+
+func (c *Client) pendingWithWake(ctx context.Context, limit int) ([]Task, bool, error) {
 	u := c.devicePath("/inbox/pending")
 	if limit > 0 {
 		u += "?limit=" + strconv.Itoa(limit)
 	}
 	var out struct {
-		Tasks []Task `json:"tasks"`
+		Tasks         []Task `json:"tasks"`
+		WakeSupported bool   `json:"wakeSupported"`
 	}
 	if err := c.do(ctx, "poll pending", http.MethodGet, u, nil, &out); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return out.Tasks, nil
+	return out.Tasks, out.WakeSupported, nil
+}
+
+func (c *Client) waitForWork(ctx context.Context) error {
+	var out struct {
+		Ready bool `json:"ready"`
+	}
+	return c.do(ctx, "wait for inbox", http.MethodGet, c.devicePath("/inbox/wait"), nil, &out)
 }
 
 // Claim leases work and is the ONLY source of delivery material. leaseSeconds is

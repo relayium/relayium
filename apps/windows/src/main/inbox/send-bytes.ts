@@ -18,6 +18,8 @@
 // this design exists to avoid.
 import {
   UploadTransportError,
+  negotiatedChunkBytes,
+  packingHeaders,
   type AppendReceipt,
   type FinalizeReceipt,
   type FinalizeRecoveryReceipt,
@@ -30,9 +32,6 @@ import {
 const OBJECT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_JSON_BYTES = 512 * 1024;
 const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
-const MIN_ACCEPTED_CHUNK_BYTES = 64 * 1024;
-const MAX_ACCEPTED_CHUNK_BYTES = 8 * 1024 * 1024;
-const FALLBACK_CHUNK_BYTES = 8 * 1024 * 1024;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -101,6 +100,7 @@ export class DeviceTaskByteTransport implements UploadByteTransport {
         headers: {
           authorization: `Bearer ${this.bearer}`,
           accept: "application/json",
+          ...packingHeaders(declaredCipherBytes),
           "content-type": "application/octet-stream",
         },
         redirect: "error",
@@ -137,13 +137,7 @@ export class DeviceTaskByteTransport implements UploadByteTransport {
       // Refused, not escaped: this value is interpolated into every later URL.
       throw new UploadTransportError("malformed");
     }
-    const declared = typeof parsed["chunkSize"] === "number" && Number.isSafeInteger(parsed["chunkSize"])
-      ? (parsed["chunkSize"] as number)
-      : 0;
-    const chunkSize =
-      declared <= 0
-        ? FALLBACK_CHUNK_BYTES
-        : Math.min(Math.max(declared, MIN_ACCEPTED_CHUNK_BYTES), MAX_ACCEPTED_CHUNK_BYTES);
+    const chunkSize = negotiatedChunkBytes(parsed["chunkSize"], declaredCipherBytes);
     return { uploadId, chunkSize };
   }
 

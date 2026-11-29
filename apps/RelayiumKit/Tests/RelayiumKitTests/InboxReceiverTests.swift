@@ -330,6 +330,29 @@ final class InboxReceiverTests: XCTestCase {
     /// The resume offset is `consumedCipher`, which only advances past frames that
     /// already authenticated — so a resumed request never re-feeds a partial frame
     /// and never skips one.
+    func test40MiBFileResumesAfterCleanEOFAt3MiB() async throws {
+        let h = try await harness()
+        let bytes = [UInt8](repeating: 0xac, count: 40 << 20)
+        let built = try InboxFixture.delivery(files: [("download.bin", bytes)], deviceKey: h.deviceKey)
+        h.transport.blobBody = built.ciphertext
+        h.transport.blobChunkSize = 32 << 10
+        h.transport.blobFailAttempt = 1
+        h.transport.blobFailAfter = 3 << 20
+        h.transport.blobEarlyEOF = true
+        let progress = ReceiveProgressRecorder()
+        var receiving = receiver(h)
+        receiving.onProgress = { progress.append($0) }
+        _ = try await receiving.deliver(built.delivery)
+        let offsets = h.transport.calls.compactMap { call -> Int64? in
+            if case .blob(_, _, let offset) = call { return offset }
+            return nil
+        }
+        XCTAssertEqual(offsets, [0, Int64(15 * (STORE_CHUNK_SIZE + 20))])
+        XCTAssertTrue(progress.events.contains { $0.phase == .reconnecting && $0.fileNames == ["download.bin"] })
+        let saved = try Data(contentsOf: h.root.appendingPathComponent("download.bin"))
+        XCTAssertEqual(SHA256.hash(data: saved), SHA256.hash(data: Data(bytes)))
+    }
+
     func testAnInterruptedStreamResumesFromACompleteFrameBoundary() async throws {
         let h = try await harness()
         let bytes = [UInt8](repeating: 5, count: STORE_CHUNK_SIZE * 2)

@@ -71,6 +71,7 @@ export interface FacadeApi {
     readonly RevokedAt: number;
   }[]>;
   pending(limit: number, signal: AbortSignal): Promise<PendingResult>;
+  waitForWork?(signal: AbortSignal): Promise<boolean>;
   accept(taskID: string, accept: boolean, signal: AbortSignal): Promise<WireTask>;
   claim(max: number, signal: AbortSignal): Promise<{ readonly deliveries: readonly ClaimedDelivery[]; readonly leaseSeconds: number }>;
   report(
@@ -746,6 +747,13 @@ export class InboxFacade {
     const bound = this.require();
     return bound.jobs.run((jobSignal) =>
       bound.api.pending(limit, AbortSignal.any([signal, jobSignal])),
+    );
+  }
+
+  waitForWork(signal: AbortSignal): Promise<boolean> {
+    const bound = this.require();
+    return bound.jobs.run((jobSignal) =>
+      bound.api.waitForWork?.(AbortSignal.any([signal, jobSignal])) ?? Promise.resolve(false),
     );
   }
 

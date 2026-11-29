@@ -17,12 +17,15 @@ const uploadPipelineV1 = "ordered-v1"
 const uploadPipelineHeader = "X-Relayium-Upload-Pipeline"
 const uploadPipelineMaxWait = 30 * time.Second
 
-func pipelineShare(row UploadSessionRow) bool {
-	return row.PairRoomID == "" && (row.Purpose == StoredPurposeShare || row.Purpose == "")
+func pipelineEligible(row UploadSessionRow) bool {
+	if row.Purpose == StoredPurposePairRoom {
+		return row.PairRoomID != ""
+	}
+	return row.PairRoomID == "" && (row.Purpose == StoredPurposeShare || row.Purpose == StoredPurposeDeviceTask || row.Purpose == "")
 }
 
 func withUploadPipeline(body map[string]any, row UploadSessionRow) map[string]any {
-	if pipelineShare(row) {
+	if pipelineEligible(row) {
 		body["uploadPipeline"] = uploadPipelineV1
 	}
 	return body
@@ -87,7 +90,7 @@ func (p *uploadPipelineWaiters) notify(userID, uploadID string) {
 // occupied waiting slot leaves the normal gap response intact. The request's
 // original absolute read deadline and context remain in force throughout.
 func (s *Service) awaitUploadOffset(ctx context.Context, row UploadSessionRow, start int64, request *http.Request) (UploadSessionRow, bool, error) {
-	if !pipelineShare(row) || start <= row.Received || start > row.MaxSize || start-row.Received > maxAppendBytes {
+	if !pipelineEligible(row) || start <= row.Received || start > row.MaxSize || start-row.Received > maxAppendBytes {
 		return row, true, nil
 	}
 	wait := s.uploadPipelineWaitTimeout
@@ -229,7 +232,7 @@ func (b *pipelineReadAhead) Close() error {
 }
 func (p *uploadPipelineWaiters) readAhead(ctx context.Context, row UploadSessionRow, start int64, request *http.Request) error {
 	limit := min(maxAppendBytes, row.MaxSize-start)
-	if limit <= 0 {
+	if row.PairRoomID != "" || limit <= 0 {
 		return nil
 	}
 	if request.ContentLength > limit {

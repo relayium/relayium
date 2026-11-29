@@ -191,6 +191,7 @@ export interface PresenceResult {
 }
 
 export interface PendingResult {
+  readonly wakeSupported?: boolean;
   readonly tasks: readonly WireTask[];
   readonly leaseSeconds: number;
   readonly heartbeatIntervalSecs: number;
@@ -292,6 +293,7 @@ export class InboxApi {
     target: URL,
     body: unknown,
     signal: AbortSignal,
+    timeoutMs = this.timeoutMs,
   ): Promise<unknown> {
     const headers = this.headers(body === undefined ? undefined : { "content-type": "application/json" });
     let response: Response;
@@ -300,7 +302,7 @@ export class InboxApi {
         method,
         headers,
         redirect: "error",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
     } catch (error) {
@@ -700,7 +702,13 @@ export class InboxApi {
     }
     const leaseSeconds = safeInt(parsed["leaseSeconds"] ?? 0) ?? 0;
     const heartbeatIntervalSecs = safeInt(parsed["heartbeatIntervalSecs"] ?? 0) ?? 0;
-    return { tasks: Object.freeze(out), leaseSeconds, heartbeatIntervalSecs };
+    return { tasks: Object.freeze(out), leaseSeconds, heartbeatIntervalSecs,
+      ...(parsed["wakeSupported"] === true ? { wakeSupported: true } : {}) };
+  }
+
+  async waitForWork(signal: AbortSignal): Promise<boolean> {
+    const reply = await this.json("GET", this.url("/inbox/wait"), undefined, signal, 30_000);
+    return isRecord(reply) && reply["ready"] === true;
   }
 
   /**

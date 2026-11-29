@@ -77,10 +77,11 @@ type Options struct {
 
 // Worker is the resident receive loop for one device.
 type Worker struct {
-	opt   Options
-	clock Clock
-	log   Logger
-	rnd   func() float64
+	idleWake bool
+	opt      Options
+	clock    Clock
+	log      Logger
+	rnd      func() float64
 
 	// leaseSeconds is what CENTRAL says a lease lasts, learned from the claim
 	// response rather than assumed from the compiled-in constant, so a server
@@ -221,6 +222,19 @@ func (w *Worker) Run(ctx context.Context) error {
 		if w.opt.Once {
 			return err
 		}
+		if err == nil && w.idleWake {
+			untilHeartbeat := w.heartbeatInterval - w.clock.Now().Sub(lastHeartbeat)
+			if untilHeartbeat <= 0 {
+				continue
+			}
+			waitCtx, cancel := context.WithTimeout(ctx, min(untilHeartbeat, 25*time.Second))
+			waitErr := w.opt.Client.waitForWork(waitCtx)
+			timedOut := waitCtx.Err() == context.DeadlineExceeded
+			cancel()
+			if waitErr == nil || timedOut {
+				continue
+			}
+		}
 		if err := w.clock.Sleep(ctx, w.jitter(next)); err != nil {
 			return nil
 		}
@@ -305,6 +319,7 @@ func (w *Worker) sayGoodbye() {
 
 // pass does one poll/claim/deliver cycle and reports whether it did any work.
 func (w *Worker) pass(ctx context.Context) (bool, error) {
+	w.idleWake = false
 	if !w.dirReady {
 		// Refuse to claim into a directory that just failed its write probe.
 		// Claiming would take a lease this worker cannot honour and would leave
@@ -320,11 +335,12 @@ func (w *Worker) pass(ctx context.Context) (bool, error) {
 		w.recovered = false
 	}
 
-	pending, err := w.opt.Client.Pending(ctx, claimBatch)
+	pending, wake, err := w.opt.Client.pendingWithWake(ctx, claimBatch)
 	if err != nil {
 		return false, err
 	}
 	if len(pending) == 0 {
+		w.idleWake = wake
 		_ = w.opt.Store.Journals().Prune(w.clock.Now())
 		return false, nil
 	}

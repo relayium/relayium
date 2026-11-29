@@ -68,6 +68,9 @@ interface InboxBlobStream {
 
 /** The calls a RECEIVING device makes. Every one is device-self. */
 interface InboxDeviceTransport {
+    val supportsWake: Boolean get() = false
+    suspend fun waitForWork(): Boolean = false
+
 
     /**
      * The device row this bearer authenticates as.

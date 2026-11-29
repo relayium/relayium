@@ -92,10 +92,25 @@ public protocol InboxTransport: AnyObject, Sendable {
     func clearInbox() async throws
 }
 
-public final class InboxClient: InboxTransport, @unchecked Sendable {
+public protocol InboxWakeTransport: InboxTransport {
+    var supportsWake: Bool { get }
+    func waitForWork() async throws -> Bool
+}
+
+public final class InboxClient: InboxWakeTransport, @unchecked Sendable {
     private let baseURL: URL
     private let session: URLSession
     private let token: String
+    private let wakeLock = NSLock()
+    private var wakeAdvertised = false
+    public var supportsWake: Bool { wakeLock.withLock { wakeAdvertised } }
+
+    public func waitForWork() async throws -> Bool {
+        struct Reply: Decodable { let ready: Bool }
+        let reply: Reply = try await send(request(.get, url: devicePath("inbox/wait")))
+        return reply.ready
+    }
+
     private let deviceID: String
 
     /// `deviceID` is checked, not escaped, at construction: it is composed into
@@ -199,13 +214,14 @@ public final class InboxClient: InboxTransport, @unchecked Sendable {
     // MARK: - queue
 
     public func pending(limit: Int) async throws -> [InboxTask] {
-        struct Body: Decodable { let tasks: [InboxTask] }
+        struct Body: Decodable { let tasks: [InboxTask]; let wakeSupported: Bool? }
         var url = devicePath("inbox/pending")
         if limit > 0, var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
             comps.queryItems = [URLQueryItem(name: "limit", value: String(limit))]
             url = comps.url ?? url
         }
         let body: Body = try await send(request(.get, url: url))
+        wakeLock.withLock { wakeAdvertised = body.wakeSupported == true }
         return body.tasks
     }
 
@@ -229,7 +245,9 @@ public final class InboxClient: InboxTransport, @unchecked Sendable {
         if offset > 0 {
             req.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range")
         }
+        req.timeoutInterval = 30
         let (http, stream) = try await streamedChunks(req)
+        stream.monitorNetworkIdle(for: 15)
         guard (200..<300).contains(http.statusCode) else {
             // Drain rather than abandon: the body of a rejection is small and
             // carries the machine-readable token, and leaving it unread would

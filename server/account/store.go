@@ -2244,6 +2244,7 @@ type Store interface {
 	// CountPendingInboxTasks counts a device's unfinished rows, for the
 	// per-device row bound.
 	CountPendingInboxTasks(ctx context.Context, deviceID, userID string) (int64, error)
+	HasNewInboxTask(ctx context.Context, deviceID, userID string, now int64) (bool, error)
 	// NotifyInboxTasks marks a device's queued tasks as notified and returns the
 	// pending set. Device-self: it is the device saying "I am asking", which is
 	// exactly what makes `notified` true.

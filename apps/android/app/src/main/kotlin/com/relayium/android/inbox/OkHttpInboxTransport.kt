@@ -262,12 +262,18 @@ class OkHttpInboxTransport private constructor(
 
     // ── queue ───────────────────────────────────────────────────────────────
 
+    @Volatile override var supportsWake: Boolean = false
+        private set
+
+    override suspend fun waitForWork(): Boolean = Wire.bool(getJson(devicePath("inbox/wait")), "ready")
+
     override suspend fun pending(limit: Int): List<InboxTaskRow> {
         var url = devicePath("inbox/pending")
         if (limit > 0) {
             url = url.newBuilder().addQueryParameter("limit", limit.toString()).build()
         }
         val body = getJson(url)
+        supportsWake = body["wakeSupported"] != null && Wire.bool(body, "wakeSupported")
         return Wire.arr(body, "tasks")
             .map { requireTargets(InboxTaskRow.read(Wire.obj(it, "tasks[]")), device()) }
     }
@@ -465,6 +471,7 @@ class OkHttpInboxTransport private constructor(
             url = url.newBuilder().addQueryParameter("limit", limit.toString()).build()
         }
         val body = getJson(url)
+        supportsWake = body["wakeSupported"] != null && Wire.bool(body, "wakeSupported")
         return Wire.arr(body, "tasks")
             .map { requireTargets(InboxTaskRow.read(Wire.obj(it, "tasks[]")), target) }
     }

@@ -31,7 +31,7 @@ final class UploadChunkNegotiationTests: XCTestCase {
         let session = URLSession(configuration: config); defer { session.invalidateAndCancel() }
         let transport = HTTPResumableTransport(baseURL: URL(string:"https://chunk-hint.invalid")!, session:session)
         for (purpose, size, offered) in [(UploadPurpose.share, 70_000_000, true), (.share,64<<20,true),
-                                        (.share,(64<<20)-1,false),(.share,0,false),(.deviceTask,70_000_000,false)] {
+                                        (.share,(64<<20)-1,false),(.share,0,false),(.deviceTask,70_000_000,true)] {
             for serverChunk in [8<<20, (16<<20)-(192*1024+16+256+4)] {
                 ChunkHintWireProtocol.state.reset(chunk:serverChunk)
                 let result = try await transport.initPipelinedUpload(header:[0,0,0,1,1],purpose:purpose,

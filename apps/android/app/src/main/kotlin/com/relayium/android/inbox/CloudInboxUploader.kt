@@ -3,6 +3,8 @@ package com.relayium.android.inbox
 import com.relayium.android.cloud.CloudClient
 import com.relayium.android.cloud.CloudException
 import com.relayium.android.cloud.CloudFailure
+import com.relayium.android.cloud.OrderedUploadPipeline
+import com.relayium.android.cloud.ResumableSession
 import com.relayium.android.cloud.FinalizeAnswer
 import com.relayium.android.cloud.StoredUploadPurpose
 import com.relayium.protocol.stored.uploadHeader
@@ -11,6 +13,9 @@ import java.io.RandomAccessFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -159,6 +164,7 @@ class CloudInboxUploader(
         if (total == 0L) return publishEmpty(job, store, bearer, manifest)
 
         var current = job
+        var freshSession: ResumableSession? = null
         if (current.uploadId == null) {
             val session = try {
                 client.initUpload(
@@ -182,6 +188,7 @@ class CloudInboxUploader(
                 // does not eliminate it.
                 throw InboxUploadException(ambiguous = false, e)
             }
+            freshSession = session
             // Durable BEFORE a byte is appended: a death here must resume this
             // session rather than open a second one.
             current = try {
@@ -195,7 +202,7 @@ class CloudInboxUploader(
         }
 
         val uploadId = requireNotNull(current.uploadId)
-        append(uploadId, spool, total, bearer)
+        append(uploadId, spool, total, bearer, freshSession)
 
         // The ATTEMPT is durable before the call, so a lost answer cannot be
         // mistaken for "never finalized".
@@ -215,7 +222,7 @@ class CloudInboxUploader(
      * carries the authoritative offset. Both are acted on as the number the
      * server gave.
      */
-    private suspend fun append(uploadId: String, spool: File, total: Long, bearer: String) {
+    private suspend fun append(uploadId: String, spool: File, total: Long, bearer: String, fresh: ResumableSession?) {
         var offset = checkedOffset(
             try {
                 client.uploadOffset(uploadId, bearer)
@@ -231,7 +238,37 @@ class CloudInboxUploader(
             },
             total,
         )
-        val buffer = ByteArray(APPEND_CHUNK)
+        if (offset == total) return
+        val chunk = minOf(fresh?.chunkSize ?: APPEND_CHUNK, 16 * 1024 * 1024)
+        if (fresh?.orderedPipeline == true && offset == 0L) {
+            val context = currentCoroutineContext()
+            try {
+                offset = OrderedUploadPipeline(
+                    total = total, chunkSize = chunk,
+                    read = { at, bytes, length ->
+                        withContext(io) {
+                            RandomAccessFile(spool, "r").use { file ->
+                                file.seek(at)
+                                file.readFully(bytes, 0, length)
+                            }
+                        }
+                    },
+                    send = { at, bytes, length, sent ->
+                        client.patchChunk(uploadId, bytes, length, at, total, bearer,
+                            orderedPipeline = true, onBodySent = sent) {}
+                    },
+                    status = { client.uploadOffset(uploadId, bearer) },
+                    owns = { context.isActive }, onConfirmed = {},
+                ).run(offset)
+            } catch (e: CloudException) {
+                throw InboxUploadException(ambiguous = e.failure.kind == CloudFailure.Kind.UPLOAD_SESSION_GONE, e)
+            } catch (e: java.io.IOException) {
+                throw InboxUploadException(ambiguous = false, e)
+            }
+            context.ensureActive()
+            if (offset == total) return
+        }
+        val buffer = ByteArray(minOf(chunk.toLong(), total - offset).toInt())
         // Bounds a server that never converges. A 409 reports an authoritative
         // offset and is a legitimate answer, so a single non-advancing reply is
         // not an error — but a run of them, or two offsets that OSCILLATE, will
@@ -243,7 +280,7 @@ class CloudInboxUploader(
         // append per chunk plus slack for legitimate short acknowledgements.
         var stalls = 0
         var appends = 0
-        val maxAppends = total / APPEND_CHUNK * 2 + MIN_APPEND_BUDGET
+        val maxAppends = total / minOf(chunk, APPEND_CHUNK) * 2 + MIN_APPEND_BUDGET
         while (offset < total) {
             if (++appends > maxAppends) {
                 throw InboxUploadException(ambiguous = false)

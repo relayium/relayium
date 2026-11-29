@@ -590,8 +590,7 @@ async function chunkedUpload(
   // the server's is used: a pair room keeps 1 MiB, an ordinary upload 8 MiB.
   const sliceMax = legacySliceMax(init.chunkSize);
   const pairRoom = isPairRoom(opts);
-  const usePipeline = init.uploadPipeline === UPLOAD_PIPELINE_V1 && !pairRoom &&
-    (opts.purpose ?? "share") === "share" && typeof XMLHttpRequest !== "undefined" && currentSpeedPref().mode === "fast";
+  const usePipeline = init.uploadPipeline === UPLOAD_PIPELINE_V1 && typeof XMLHttpRequest !== "undefined" && currentSpeedPref().mode === "fast";
 
   // 打包缓冲：贪婪填到 >= 本次切片大小就发。容量留出一整帧的余量，因为最后一帧可能
   // 跨过切片的界 —— 上传块边界不需要对齐帧边界，服务端看到的只是不透明
@@ -630,7 +629,7 @@ async function chunkedUpload(
   // exactly the one whose caller needs it. `offset` is read at call time, so the
   // tick still reports the confirmed position it was published at.
   const noteDeadline = (expiresAt?: number, date?: string | null) => {
-    if (expiresAt === undefined) return;
+    if (expiresAt === undefined || (deadline && expiresAt < deadline.expiresAtSec)) return;
     if (typeof expiresAt === "number" && Number.isFinite(expiresAt)) {
       const serverNow = date ? Date.parse(date) : NaN;
       deadline = { expiresAtSec: expiresAt, serverNowMs: Number.isFinite(serverNow) ? serverNow : Date.now(), receivedAtMono: mono() };
@@ -669,9 +668,12 @@ async function chunkedUpload(
             onProgress?.({ phase: "uploading", sent: offset, total: cipherSize, onWire: true });
           }
           highestSent = noteAttempt(stats, highestSent, start, start + bytes.length);
-          const baseBudget = ctl.watchdogMs(bytes.length, { pairRoom: false, stalls: 0 });
+          const baseBudget = ctl.watchdogMs(bytes.length, {
+            pairRoom, stalls: 0,
+            roomRemainingMs: pairRoom && deadline ? roomRemainingMs(deadline, mono()) : undefined,
+          });
           // Only a future offset includes the negotiated bounded queue wait.
-          const budget = baseBudget !== undefined && start > offset ? baseBudget + UPLOAD_PIPELINE_WAIT_MS : baseBudget;
+          const budget = baseBudget !== undefined && start > offset && !pairRoom ? baseBudget + UPLOAD_PIPELINE_WAIT_MS : baseBudget;
           const began = mono();
           const answer = await sendPipelineSlice(uploadId, bytes, start, cipherSize, ownedSignal, budget, bodySent, noteDeadline);
           const elapsed = mono() - began; stats.requestMs += elapsed;

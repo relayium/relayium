@@ -1199,3 +1199,11 @@ func terminateTasksForKey(ctx context.Context, tx *sql.Tx, deviceID, keyID strin
 		inbox.TaskRevoked, inbox.TaskErrKeyRevoked, now, now, deviceID, keyID)
 	return err
 }
+
+func (s *SQLiteStore) HasNewInboxTask(ctx context.Context, deviceID, userID string, now int64) (bool, error) {
+	var exists bool
+	err := s.reader().QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inbox_tasks
+        WHERE target_device_id = ? AND user_id = ? AND state IN ('queued','attention_required')
+        AND next_attempt_at <= ? AND expires_at > ?)`, deviceID, userID, now, now).Scan(&exists)
+	return exists, err
+}

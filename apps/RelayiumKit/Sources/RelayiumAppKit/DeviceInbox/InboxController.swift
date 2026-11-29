@@ -277,6 +277,11 @@ final class InboxPassRecord: @unchecked Sendable {
     private var _sawPending = false
     private var _blocker: InboxDeviceErrorCode?
     private var _progress: InboxReceiveProgress?
+    private var interruptedID: String?
+    func interrupted(_ id: String) { sync { interruptedID = id } }
+    var interruptedProgress: InboxReceiveProgress? {
+        sync { _progress?.taskID == interruptedID ? _progress : nil }
+    }
 
     var receipts: [InboxReceipt] { sync { _receipts } }
     var pending: [InboxTask] { sync { _pending } }
@@ -348,6 +353,7 @@ public final class InboxController: ObservableObject {
     /// The user's last "check now", published for the status card.
     @Published public private(set) var manualCheck: InboxManualCheck = .none
     @Published public private(set) var receiveProgress: InboxReceiveProgress?
+    @Published public private(set) var interruptedDownloads: [InboxReceiveProgress] = []
     /// The user's own answer, mirrored for the settings control.
     @Published public private(set) var policy: InboxAutoAccept = .off
     @Published public private(set) var folder: InboxFolderSummary = .none
@@ -568,6 +574,7 @@ public final class InboxController: ObservableObject {
     }
 
     private func reset() {
+        interruptedDownloads = []
         results = []
         messages = []
         conversations = []
@@ -710,7 +717,7 @@ public final class InboxController: ObservableObject {
                         adoptPending(pending)
                         if case .asking = state { state = .ready(policy) }
                         failures = 0
-                        await nap(2, generation)
+                        await nap(2, generation, listening: engine.transport)
                         continue
                     }
                 }
@@ -739,7 +746,7 @@ public final class InboxController: ObservableObject {
                 if let answering {
                     answerManualCheck(answering, foundNothing ? .nothingNew : .checked)
                 }
-                await nap(delay, generation)
+                await nap(delay, generation, listening: foundNothing ? engine.transport : nil)
             } catch {
                 guard isCurrent(generation) else { return }
                 failures += 1
@@ -803,7 +810,12 @@ public final class InboxController: ObservableObject {
                     }
                     self.state = .working
                 }
-            case .reported(_, let reported, let code):
+            case .abandoned(let id, let cause):
+                if cause == .leaseRenewalRefused || cause == .staleClaim { record.interrupted(id) }
+            case .reportFailed(let id, let state):
+                if state == .failedRetryable { record.interrupted(id) }
+            case .reported(let id, let reported, let code):
+                if reported == .failedRetryable { record.interrupted(id) }
                 if reported == .attentionRequired || reported == .failedRetryable
                     || reported == .failedTerminal {
                     record.block(code)
@@ -832,6 +844,15 @@ public final class InboxController: ObservableObject {
         // the decision about to be made.
         passToken += 1
         guard isCurrent(generation) else { return (runtime.backoff.idle, false) }
+        if let progress = record.progress {
+            interruptedDownloads.removeAll { $0.taskID == progress.taskID }
+        }
+        if let progress = record.interruptedProgress {
+            interruptedDownloads.insert(progress, at: 0)
+            interruptedDownloads = Array(interruptedDownloads.prefix(20))
+        }
+        let landed = Set(record.receipts.map(\.taskID))
+        interruptedDownloads.removeAll { landed.contains($0.taskID) }
         let delay = apply(result, record: record, generation: generation, policy: policy)
         // Nothing new means exactly this: this pass READ the pending list and
         // central listed nothing for this device, and nothing is waiting on an
@@ -1312,7 +1333,8 @@ public final class InboxController: ObservableObject {
         state = next
     }
 
-    private func nap(_ seconds: TimeInterval, _ generation: InboxGeneration) async {
+    private func nap(_ seconds: TimeInterval, _ generation: InboxGeneration,
+                     listening transport: InboxTransport? = nil) async {
         guard isCurrent(generation) else { return }
         // A check is outstanding, so the next pass is now rather than after the
         // interval. Read on the main actor, where `checkNow` sets it.
@@ -1326,7 +1348,23 @@ public final class InboxController: ObservableObject {
         // `checkNow` (or any other wake) that lands in the hop into the sleeper is
         // not lost; a wake from before this point is not replayed.
         let mark = runtime.sleeper.wakeMark()
-        await runtime.sleeper.sleep(seconds, unlessWokenSince: mark)
+        if let listener = transport as? InboxWakeTransport, listener.supportsWake {
+            // Keep lifecycle changes and Check Now as local wake sources. On a
+            // server failure restore the original poll delay before trying again.
+            let sleeper = runtime.sleeper
+            let wake = Task {
+                do {
+                    if try await !listener.waitForWork() { return }
+                } catch {
+                    try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                }
+                if !Task.isCancelled { sleeper.wake() }
+            }
+            await sleeper.sleep(min(25, runtime.backoff.idle), unlessWokenSince: mark)
+            wake.cancel()
+        } else {
+            await runtime.sleeper.sleep(seconds, unlessWokenSince: mark)
+        }
     }
 
     private func answerManualCheck(_ serial: Int, _ outcome: InboxManualCheck) {

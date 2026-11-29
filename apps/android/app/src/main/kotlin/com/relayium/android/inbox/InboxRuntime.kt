@@ -355,8 +355,21 @@ class InboxRuntime(
      * there keeps working; a wake only cancels that wait. Nothing else is
      * interrupted, because the loop only ever naps between passes.
      */
-    private suspend fun nap(session: Session, millis: Long) = coroutineScope {
-        val sleeping = launch { pause(millis) }
+    private suspend fun nap(session: Session, millis: Long, device: InboxDeviceTransport? = null) = coroutineScope {
+        val listener = device?.takeIf { it.supportsWake }
+        val sleeping = launch { pause(if (listener == null) millis else minOf(25_000L, session.heartbeatSeconds * 1000L)) }
+        val remote = listener?.let {
+            launch {
+                try {
+                    if (it.waitForWork()) sleeping.cancel()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    pause(millis)
+                    sleeping.cancel()
+                }
+            }
+        }
         try {
             while (sleeping.isActive) {
                 val woken = select<Boolean> {
@@ -366,6 +379,7 @@ class InboxRuntime(
                 if (woken) break
             }
         } finally {
+            remote?.cancel()
             sleeping.cancel()
         }
     }
@@ -764,7 +778,7 @@ class InboxRuntime(
                                             else InboxReceiving.UNAVAILABLE,
                             )
                         }
-                        nap(session, 2_000L)
+                        nap(session, 2_000L, services.device)
                         continue
                     }
                 }
@@ -807,7 +821,8 @@ class InboxRuntime(
                 )
             }
             if (result is InboxReceiveEngine.PassResult.Worked) continue
-            nap(session, if (inboxVisible) 2_000L else session.heartbeatSeconds * 1000L)
+            nap(session, if (inboxVisible) 2_000L else session.heartbeatSeconds * 1000L,
+                services.device.takeIf { result is InboxReceiveEngine.PassResult.Idle && session.pending.isEmpty() })
         }
     }
 

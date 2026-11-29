@@ -151,6 +151,8 @@ type Config struct {
 }
 
 type Service struct {
+	inboxWaitMu     sync.Mutex
+	inboxWaiters    map[[2]string]chan struct{}
 	adminAccess     AdminAccessPolicy
 	store           Store
 	mailer          Mailer

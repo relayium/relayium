@@ -480,6 +480,7 @@ export class InboxService {
   #userPaused = false;
   /** A `wake()` that arrived with no waiter. Consumed by the next `nap`. */
   #woken = false;
+  #listenWhileIdle = false;
   #disposed = false;
 
   /** The last published view, so an unchanged pass pushes nothing. */
@@ -790,6 +791,7 @@ export class InboxService {
       const control = new AbortController();
       this.#pass = control;
       let wait: number;
+      this.#listenWhileIdle = false;
       try {
         wait = await this.pass(AbortSignal.any([signal, control.signal]));
         this.#failures = 0;
@@ -888,7 +890,11 @@ export class InboxService {
       this.assertLive(bound, signal);
       if (this.admissionClosed() || this.receivingStopped()) return this.backoff.idle;
       this.#pending = pending.tasks.map(recordOfTask);
-      if (pending.tasks.length === 0) { this.publish(); return 2; }
+      if (pending.tasks.length === 0) {
+        this.#listenWhileIdle = pending.wakeSupported === true;
+        this.publish();
+        return 2;
+      }
     }
 
     // ---- 4. destination --------------------------------------------------
@@ -1005,6 +1011,7 @@ export class InboxService {
     this.#pending = pending.tasks.map(recordOfTask);
 
     this.publish();
+    this.#listenWhileIdle = !worked && pending.tasks.length === 0 && pending.wakeSupported === true;
     return worked ? this.backoff.afterWork : this.foregroundPolling ? 2 : this.backoff.idle;
   }
 
@@ -1181,16 +1188,28 @@ export class InboxService {
         resolve();
         return;
       }
+      const listener = this.#listenWhileIdle && !this.receivingStopped() ? this.#facade : null;
+      const remote = new AbortController();
+      let fallback: ReturnType<typeof setTimeout> | undefined;
       let done = false;
       const finish = (): void => {
         if (done) return;
         done = true;
+        remote.abort();
+        clearTimeout(fallback);
         clearTimeout(timer);
         this.#waiters.delete(finish);
         signal.removeEventListener("abort", finish);
         resolve();
       };
-      const timer = setTimeout(finish, seconds * 1000);
+      const timer = setTimeout(finish, (listener ? Math.min(25, this.backoff.idle) : seconds) * 1000);
+      if (listener) {
+        void listener.waitForWork(remote.signal).then((ready) => {
+          if (ready) finish();
+        }).catch(() => {
+          if (!done) fallback = setTimeout(finish, seconds * 1000);
+        });
+      }
       (timer as unknown as { unref?: () => void }).unref?.();
       this.#waiters.add(finish);
       signal.addEventListener("abort", finish, { once: true });

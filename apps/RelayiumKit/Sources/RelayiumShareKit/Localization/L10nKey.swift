@@ -1834,6 +1834,8 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case inboxStatusReadyAsk = "inbox.statusReadyAsk"
     case inboxStatusPaused = "inbox.statusPaused"
     case inboxReceiveBytes = "inbox.receiveBytes"
+    case inboxReceiveReconnecting = "inbox.receiveReconnecting"
+    case inboxDownloadInterrupted = "inbox.downloadInterrupted"
     case inboxReceiveNoProgress = "inbox.receiveNoProgress"
     case inboxStatusWorking = "inbox.statusWorking"
     case inboxStatusOffline = "inbox.statusOffline"

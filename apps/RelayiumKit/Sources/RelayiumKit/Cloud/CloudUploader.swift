@@ -857,17 +857,30 @@ extension CloudUploader {
         // debit can result, because the reaped session never finalized.)
         try Task.checkCancellation()
         trace.enter(.openingSession)
-        let (issuedId, chunkSize) = try await transport.initUpload(
-            header: header, purpose: purpose, burnAfterRead: false,
-            ttl: ttl, size: total, token: token)
+        let issuedId: String, chunkSize: Int
+        var pipeline: (any PipelinedResumableTransport)?
+        if let capable = transport as? any PipelinedResumableTransport {
+            let session = try await capable.initPipelinedUpload(header: header, purpose: purpose,
+                burnAfterRead: false, ttl: ttl, size: total, token: token)
+            issuedId = session.uploadId
+            chunkSize = session.chunkSize
+            if session.supportsPipeline { pipeline = capable }
+        } else {
+            (issuedId, chunkSize) = try await transport.initUpload(header: header, purpose: purpose,
+                burnAfterRead: false, ttl: ttl, size: total, token: token)
+        }
         guard validUploadChunkSize(chunkSize) else { throw CloudError.decoding }
         let id = try StoredObjectID.checked(issuedId)
         try onUploadSession(id, chunkSize)
         if total > 0 {
             let enc = try ChunkEncryptor(key: key, sources: sources, resumingAt: 0)
-            try await pump(enc: enc, uploadId: id, chunkSize: chunkSize,
-                           from: 0, total: total, token: token, trace: trace,
-                           onProgress: onProgress)
+            if let pipeline {
+                try await pumpPipeline(enc: enc, uploadId: id, chunkSize: chunkSize, total: total,
+                                       token: token, parallel: pipeline, trace: trace, onProgress: onProgress)
+            } else {
+                try await pump(enc: enc, uploadId: id, chunkSize: chunkSize, from: 0, total: total,
+                               token: token, trace: trace, onProgress: onProgress)
+            }
         } else {
             onProgress(0, 0)
         }
