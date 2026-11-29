@@ -586,6 +586,16 @@ describe("lifecycle adapters", () => {
     });
   });
 
+  it("uses the authenticated device wait route after the server advertises wake support", async () => {
+    const { fetchImpl, calls } = stubFetch(({ url }) => url.endsWith("/wait")
+      ? ok({ ready: true }) : ok({ tasks: [], wakeSupported: true }));
+    const api = new InboxApi({ context: CONTEXT, fetchImpl });
+    const signal = new AbortController().signal;
+    expect((await api.pending(1, signal)).wakeSupported).toBe(true);
+    expect(await api.waitForWork(signal)).toBe(true);
+    expect(calls[1]!.url).toBe(`${ORIGIN}/api/devices/dev-1/inbox/wait`);
+  });
+
   it("bounds the pending limit and the reply", async () => {
     const { fetchImpl, calls } = stubFetch(() =>
       ok({ tasks: [serverDelivery(), serverDelivery({ ID: "task-2" })], leaseSeconds: 300, heartbeatIntervalSecs: 30 }),

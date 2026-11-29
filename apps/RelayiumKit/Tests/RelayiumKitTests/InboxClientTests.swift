@@ -177,6 +177,22 @@ final class InboxClientTests: XCTestCase {
         XCTAssertEqual(request.url?.query, "limit=1")
     }
 
+    func testEnqueueWakeRequiresCapabilityAndUsesDeviceCredentials() async throws {
+        let api = try client()
+        respond(200, #"{"tasks":[]}"#)
+        _ = try await api.pending(limit: 1)
+        XCTAssertFalse(api.supportsWake)
+        respond(200, #"{"tasks":[],"wakeSupported":true}"#)
+        _ = try await api.pending(limit: 1)
+        XCTAssertTrue(api.supportsWake)
+        respond(200, #"{"ready":true}"#)
+        let ready = try await api.waitForWork()
+        XCTAssertTrue(ready)
+        let req = try XCTUnwrap(StubURLProtocol.lastRequest)
+        XCTAssertEqual(req.url?.path, "/api/devices/\(deviceID)/inbox/wait")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer \(token)")
+    }
+
     func testClaimPostsAMaximumAndReadsTheLease() async throws {
         respond(200, "{\"tasks\":[\(taskJSON(state: "downloading", delivery: true))],\"leaseSeconds\":300}")
         let claimed = try await client().claim(max: 1)

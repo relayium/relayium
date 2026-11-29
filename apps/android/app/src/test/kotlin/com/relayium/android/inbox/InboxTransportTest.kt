@@ -194,6 +194,27 @@ class InboxTransportTest {
         }
     }
 
+    @Test
+    fun `the device learns wake support and waits with its own bearer`() {
+        val server = RecordingHttpServer { request, out: OutputStream ->
+            val body = if (request.path.endsWith("/wait")) """{"ready":true}"""
+                       else """{"tasks":[],"wakeSupported":true}"""
+            RecordingHttpServer.respond(out, body = body.toByteArray())
+        }
+        server.use {
+            runBlocking {
+                val device = receiver(server.origin)
+                assertFalse(device.supportsWake)
+                assertTrue(device.pending(1).isEmpty())
+                assertTrue(device.supportsWake)
+                assertTrue(device.waitForWork())
+            }
+            val req = server.received.last()
+            assertTrue(req.path.endsWith("/inbox/wait"))
+            assertEquals("Bearer rlm_cli_test", req.header("Authorization"))
+        }
+    }
+
     // ── credentials and paths ───────────────────────────────────────────────
 
     /** A claim token is a lease bearer. In a request target it would land in
