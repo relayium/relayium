@@ -53,9 +53,9 @@ final class BundleVersionTests: XCTestCase {
 
     /// macOS: two products, each with its Share extension.
     func testTheMacAppAndItsExtensionShipOneVersion() throws {
-        // Both macOS channels carry the native transfer wakeup in 1.5.3 (51).
-        try assertOneVersion("mac", key: "MARKETING_VERSION", expected: "1.5.3", occurrences: 10)
-        try assertOneVersion("mac", key: "CURRENT_PROJECT_VERSION", expected: "51", occurrences: 10)
+        // Both macOS channels carry the Device Inbox search in 1.5.5 (54).
+        try assertOneVersion("mac", key: "MARKETING_VERSION", expected: "1.5.5", occurrences: 10)
+        try assertOneVersion("mac", key: "CURRENT_PROJECT_VERSION", expected: "54", occurrences: 10)
     }
 
     /// macOS: both shipped products and both Share extensions are Apple Silicon
@@ -131,7 +131,7 @@ final class BundleVersionTests: XCTestCase {
         // provider readback 2026-10-12). The next internal candidate takes a
         // new visible version, 0.5.1 (12); it did not touch that draft.
         // The private iPad candidate consumed 0.5.4 (15).
-        try assertOneVersion("ios", key: "MARKETING_VERSION", expected: "0.5.5", occurrences: 4)
-        try assertOneVersion("ios", key: "CURRENT_PROJECT_VERSION", expected: "16", occurrences: 4)
+        try assertOneVersion("ios", key: "MARKETING_VERSION", expected: "0.5.7", occurrences: 4)
+        try assertOneVersion("ios", key: "CURRENT_PROJECT_VERSION", expected: "18", occurrences: 4)
     }
 }

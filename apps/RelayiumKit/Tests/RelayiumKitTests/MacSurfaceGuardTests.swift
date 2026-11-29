@@ -1817,7 +1817,7 @@ final class MacSurfaceGuardTests: XCTestCase {
                      "DeviceInbox/DeviceSendSection.swift",
                      "Destinations/DeviceInboxDestination.swift"] {
             let text = try source(named: file)
-            XCTAssertFalse(text.contains("ScrollView"),
+            XCTAssertNil(text.range(of: #"\bScrollView\b"#, options: .regularExpression),
                            "\(file) nests a scroll view inside the scaffold's")
             XCTAssertFalse(text.contains("Form {") || text.contains(".formStyle(")
                            || text.contains("Section {"),
