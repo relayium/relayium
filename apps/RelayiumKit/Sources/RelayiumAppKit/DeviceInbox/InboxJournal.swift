@@ -189,6 +189,7 @@ public struct InboxJournalStore: Sendable {
         if unlink(url.path) != 0, errno != ENOENT {
             throw InboxJournalError.system(errno)
         }
+        _ = unlink(directory.appendingPathComponent(taskID + ".cipherpart").path)
         Self.fsyncDirectory(directory)
     }
 
@@ -200,6 +201,14 @@ public struct InboxJournalStore: Sendable {
     public func prune(now: Date) {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else {
             return
+        }
+        for name in names where name.hasSuffix(".cipherpart") {
+            let file = directory.appendingPathComponent(name)
+            var st = stat()
+            if lstat(file.path, &st) == 0, st.st_mode & S_IFMT == S_IFREG,
+               now.timeIntervalSince1970 - Double(st.st_mtimespec.tv_sec) > 86400 {
+                _ = unlink(file.path)
+            }
         }
         let cutoff = Int64(now.addingTimeInterval(-Self.retention).timeIntervalSince1970)
         for name in names where name.hasSuffix(".json") {

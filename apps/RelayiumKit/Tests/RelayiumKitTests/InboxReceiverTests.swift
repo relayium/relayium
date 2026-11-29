@@ -330,6 +330,48 @@ final class InboxReceiverTests: XCTestCase {
     /// The resume offset is `consumedCipher`, which only advances past frames that
     /// already authenticated — so a resumed request never re-feeds a partial frame
     /// and never skips one.
+    func testNewClaimReauthenticatesCachedPrefixAfterInterruptedDownload() async throws {
+        let h = try await harness()
+        let bytes = [UInt8](repeating: 0x74, count: 8 << 20)
+        let built = try InboxFixture.delivery(files: [("cached.bin", bytes)], deviceKey: h.deviceKey)
+        h.transport.blobBody = built.ciphertext
+        h.transport.blobChunkSize = 32 << 10
+        h.transport.blobFailAttempt = 1
+        h.transport.blobFailAfter = 3 << 20
+        var first = receiver(h)
+        first.streamAttempts = 1
+        do {
+            _ = try await first.deliver(built.delivery)
+            XCTFail("incomplete delivery committed")
+        } catch is InboxFailure {}
+        XCTAssertEqual(try delivered(h.root), [])
+        let second = receiver(h)
+        _ = try await second.deliver(built.delivery)
+        let offsets = h.transport.calls.compactMap { call -> Int64? in
+            if case .blob(_, _, let offset) = call { return offset }
+            return nil
+        }
+        XCTAssertEqual(offsets, [0, Int64(15 * (STORE_CHUNK_SIZE + 20))])
+        let saved = try Data(contentsOf: h.root.appendingPathComponent("cached.bin"))
+        XCTAssertEqual(SHA256.hash(data: saved), SHA256.hash(data: Data(bytes)))
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: h.journals.directory.path)
+            .contains { $0.hasSuffix(".cipherpart") })
+    }
+
+    func testLostDownloadingRenewalResponseStillRequiresSuccessfulVerifyingBeforeCommit() async throws {
+        let h = try await harness()
+        let bytes = [UInt8](repeating: 6, count: 4 << 20)
+        let built = try InboxFixture.delivery(files: [("renew.bin", bytes)], deviceKey: h.deviceKey)
+        h.transport.blobBody = built.ciphertext
+        h.transport.reportErrors[.downloading] = [InboxError.network]
+        let clock = TickingClock(start: epoch, step: 60)
+        _ = try await receiver(h, renewInterval: 30, now: { clock.next() }).deliver(built.delivery)
+        let calls = h.transport.calls
+        XCTAssertTrue(calls.contains { if case .report(_, .downloading, _, _) = $0 { return true }; return false })
+        XCTAssertTrue(calls.contains { if case .report(_, .verifying, _, _) = $0 { return true }; return false })
+        XCTAssertEqual(try Data(contentsOf: h.root.appendingPathComponent("renew.bin")), Data(bytes))
+    }
+
     func test40MiBFileResumesAfterCleanEOFAt3MiB() async throws {
         let h = try await harness()
         let bytes = [UInt8](repeating: 0xac, count: 40 << 20)
