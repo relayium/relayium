@@ -1,4 +1,5 @@
 import { forgetAllUploadKeys } from "./upload-keys";
+import { setHistoryAccount } from "./device-history.svelte";
 import { clearHistory } from "./history";
 // Session + account state for Relayium, driven by Svelte 5 runes. The LAN transfer
 // flow does not depend on this; login only gates future cross-network features.
@@ -77,8 +78,10 @@ export async function refreshSession(): Promise<void> {
   if (res.ok) {
     const body = (await res.json()) as { user: SessionUser };
     user = body.user;
+    setHistoryAccount(user?.id ?? "");
   } else {
     user = null;
+    setHistoryAccount("");
   }
 }
 
@@ -108,6 +111,7 @@ export async function logout(): Promise<void> {
     /* offline — clear local state regardless so the UI reflects signed-out */
   }
   user = null;
+  setHistoryAccount("");
   try {
     for (const k of ROLE_KEYS) sessionStorage.removeItem(k);
   } catch {
@@ -181,6 +185,7 @@ async function readSignedInBody(res: Response): Promise<SignInResult> {
   }
   if (!body.user) return { ok: false, error: "error" };
   user = body.user;
+  setHistoryAccount(user?.id ?? "");
   return { ok: true };
 }
 
@@ -388,7 +393,7 @@ export async function confirmAccountDeletion(token: string): Promise<{ ok: boole
   const res = await apiSend("/api/account/delete/confirm", { method: "POST", body: JSON.stringify({ token }) });
   if (!res) return { ok: false, error: "network" };
   if (!res.ok) return { ok: false, error: await errorCode(res) };
-  await refreshSession().catch(() => { user = null; });
+  await refreshSession().catch(() => { user = null; setHistoryAccount(""); });
   return { ok: true };
 }
 
