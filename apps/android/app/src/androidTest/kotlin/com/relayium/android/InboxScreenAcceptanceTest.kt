@@ -914,7 +914,8 @@ class InboxScreenAcceptanceTest {
         compose.waitUntil(5_000) { compose.onAllNodes(hit).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hit).performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("the meeting moved to four").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("inbox-entry-message-body:${sent.id}", useUnmergedTree = true)
+            .assertIsDisplayed().assertTextEquals("the meeting moved to four")
         compose.onNodeWithText(s(R.string.inbox_sent_saved)).performScrollTo().assertIsDisplayed()
     }
 
