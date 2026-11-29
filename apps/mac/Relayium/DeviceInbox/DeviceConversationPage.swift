@@ -248,6 +248,13 @@ struct DeviceConversationPage: View {
             if let progress = inbox.receiveProgress, progress.sourceDeviceID == peerID {
                 InboxReceiveProgressView(progress: progress)
             }
+            ForEach(inbox.interruptedDownloads, id: \.taskID) { item in
+                if item.taskID != inbox.receiveProgress?.taskID && item.sourceDeviceID == peerID {
+                    Text(L10n.t(.inboxDownloadInterrupted, [item.fileNames.joined(separator: " · ")]))
+                        .font(.callout)
+                        .textSelection(.enabled)
+                }
+            }
         }
     }
 

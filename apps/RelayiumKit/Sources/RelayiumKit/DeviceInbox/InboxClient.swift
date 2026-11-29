@@ -229,7 +229,9 @@ public final class InboxClient: InboxTransport, @unchecked Sendable {
         if offset > 0 {
             req.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range")
         }
+        req.timeoutInterval = 30
         let (http, stream) = try await streamedChunks(req)
+        stream.monitorNetworkIdle(for: 15)
         guard (200..<300).contains(http.statusCode) else {
             // Drain rather than abandon: the body of a rejection is small and
             // carries the machine-readable token, and leaving it unread would

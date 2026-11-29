@@ -1264,6 +1264,25 @@ final class InboxControllerTests: XCTestCase {
     /// Repeated presses there must not restart the generation, must not start a
     /// second pass, and must leave the delivery to finish and be receipted
     /// exactly once. The check is then answered by the one pass that follows.
+    func testInterruptedFileRemainsNamedUntilTheRetryLands() async throws {
+        let harness = try makeHarness()
+        try await seedKey(harness, account: accountA)
+        try enable(harness, account: accountA, policy: .auto)
+        try queueDelivery(harness, account: accountA)
+        let api = transport(harness, accountA)
+        api.blobError = InboxError.network
+        harness.controller.session(identity(accountA))
+        await waitUntil({ harness.controller.interruptedDownloads.count == 1 }, "interruption disappeared")
+        XCTAssertEqual(harness.controller.interruptedDownloads.first?.fileNames, ["a.txt"])
+        XCTAssertTrue(harness.controller.results.isEmpty)
+        api.blobError = nil
+        try queueDelivery(harness, account: accountA)
+        XCTAssertTrue(harness.controller.checkNow())
+        await waitUntil({ !harness.controller.results.isEmpty }, "retried file never landed")
+        XCTAssertTrue(harness.controller.interruptedDownloads.isEmpty)
+        harness.controller.signedOut()
+    }
+
     func testACheckDuringAnActualDownloadIsSerializedAndTheDeliveryLandsOnce() async throws {
         let harness = try makeHarness()
         try await seedKey(harness, account: accountA)

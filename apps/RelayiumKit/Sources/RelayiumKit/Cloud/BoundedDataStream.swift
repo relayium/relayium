@@ -56,6 +56,40 @@ public final class BoundedDataStream: AsyncSequence, @unchecked Sendable {
     }
     private var taskControl: TaskControl?
     private var taskSuspended = false
+    private var waitBegan: DispatchTime?
+    private var idleTimer: DispatchSourceTimer?
+
+    /// Time only an empty stream with a consumer waiting. Decryption, disk writes
+    /// and intentional high-water backpressure never consume the idle budget.
+    func monitorNetworkIdle(for interval: TimeInterval) {
+        let timer = DispatchSource.makeTimerSource()
+        timer.schedule(deadline: .now() + interval, repeating: interval)
+        timer.setEventHandler { [weak self] in self?.expireIdleWait(after: interval) }
+        lock.lock()
+        timer.activate()
+        if terminal == nil {
+            idleTimer = timer
+        } else {
+            timer.cancel()
+        }
+        lock.unlock()
+    }
+
+    private func expireIdleWait(after interval: TimeInterval) {
+        lock.lock()
+        guard terminal == nil, let waiting = waiter, let began = waitBegan,
+              DispatchTime.now() >= began + interval else { lock.unlock(); return }
+        let error = URLError(.timedOut)
+        terminal = .failure(error)
+        waiter = nil
+        let ownedTask = taskControl
+        taskControl = nil
+        idleTimer?.cancel()
+        idleTimer = nil
+        lock.unlock()
+        ownedTask?.cancel()
+        waiting.resume(throwing: error)
+    }
 
     public init(highWaterBytes: Int = 1 << 20, lowWaterBytes: Int = 1 << 19) {
         precondition(highWaterBytes > 0)
@@ -97,6 +131,7 @@ public final class BoundedDataStream: AsyncSequence, @unchecked Sendable {
         if terminal == nil {
             if let waiting = waiter {
                 waiter = nil
+                waitBegan = nil
                 direct = waiting
             } else {
                 queue.append(data)
@@ -118,6 +153,8 @@ public final class BoundedDataStream: AsyncSequence, @unchecked Sendable {
         lock.lock()
         guard terminal == nil else { lock.unlock(); return }
         terminal = error.map { .failure($0) } ?? .success(())
+        idleTimer?.cancel()
+        idleTimer = nil
         taskControl = nil // completion happened; break task→delegate→stream retention
         taskSuspended = false
         if queueHead == queue.count {
@@ -142,6 +179,8 @@ public final class BoundedDataStream: AsyncSequence, @unchecked Sendable {
             bufferedBytes = 0
             waiting = waiter
             waiter = nil
+            idleTimer?.cancel()
+            idleTimer = nil
             ownedTask = taskControl
             taskControl = nil
             taskSuspended = false
@@ -179,6 +218,7 @@ public final class BoundedDataStream: AsyncSequence, @unchecked Sendable {
                 return
             }
             precondition(waiter == nil, "BoundedDataStream supports one consumer")
+            waitBegan = .now()
             waiter = continuation
             lock.unlock()
         }

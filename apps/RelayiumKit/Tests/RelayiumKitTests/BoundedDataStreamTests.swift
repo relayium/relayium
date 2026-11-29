@@ -35,6 +35,18 @@ final class BoundedDataStreamTests: XCTestCase {
         XCTAssertEqual(cancels, 0, "a fully consumed completed task is not cancelled")
     }
 
+    func testStalledDownloadWakesConsumerWithRetryableTimeout() async throws {
+        let stream = BoundedDataStream()
+        let cancelled = expectation(description: "stalled HTTP request cancelled")
+        stream.attach(suspend: {}, resume: {}, cancel: { cancelled.fulfill() })
+        stream.monitorNetworkIdle(for: 0.01)
+        let reader = stream.makeAsyncIterator()
+        await XCTAssertBoundedStreamThrows(try await reader.next()) { error in
+            XCTAssertEqual((error as? URLError)?.code, .timedOut)
+        }
+        await fulfillment(of: [cancelled], timeout: 1)
+    }
+
     func testAbandoningIteratorCancelsTheOwnedTaskAndDiscardsBufferedCiphertext() async throws {
         let stream = BoundedDataStream(highWaterBytes: 8, lowWaterBytes: 4)
         let lock = NSLock()

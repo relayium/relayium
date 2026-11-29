@@ -61,7 +61,7 @@ public typealias InboxLog = @Sendable (InboxLogEvent) -> Void
 /// manifest and never enter InboxLogEvent, server reports, or durable history.
 /// A full byte count means downloaded, not saved: only a receipt proves commit.
 public struct InboxReceiveProgress: Equatable, Sendable {
-    public enum Phase: Equatable, Sendable { case receiving, verifying }
+    public enum Phase: Equatable, Sendable { case receiving, reconnecting, verifying }
     public let taskID: String
     public let sourceDeviceID: String
     public let fileNames: [String]
@@ -224,7 +224,10 @@ public struct InboxReceiver: Sendable {
         defer { writer.closeAll() }
         do {
             onProgress?(fileProgress(delivery, manifest: manifest, received: 0, total: total))
-            try await stream(delivery, key: key, sink: writer, total: total) { bytes in
+            try await stream(delivery, key: key, sink: writer, total: total, onReconnect: { bytes in
+                onProgress?(fileProgress(delivery, manifest: manifest, received: bytes,
+                                         total: total, phase: .reconnecting))
+            }) { bytes in
                 onProgress?(fileProgress(delivery, manifest: manifest, received: bytes, total: total))
             }
         } catch {
@@ -533,6 +536,7 @@ public struct InboxReceiver: Sendable {
     /// re-feeds a partial frame and never skips one.
     private func stream(_ delivery: InboxDelivery, key: [UInt8], sink: InboxPayloadSink,
                         total: Int64,
+                        onReconnect: (@Sendable (Int64) -> Void)? = nil,
                         onBytes: (@Sendable (Int64) -> Void)? = nil) async throws {
         let writer = sink
         let decryptor = StoreDecryptor(key: key)
@@ -543,6 +547,10 @@ public struct InboxReceiver: Sendable {
             do {
                 try await streamOnce(delivery, decryptor: decryptor, writer: writer,
                                      lastRenew: &lastRenew, total: total, onBytes: onBytes)
+                if attempt < streamAttempts, Int64(decryptor.consumedCipher) < delivery.task.ciphertextBytes,
+                   Int64(decryptor.decryptedBytes) < total {
+                    throw URLError(.networkConnectionLost)
+                }
                 break
             } catch let abandon as InboxAbandon {
                 throw abandon
@@ -562,6 +570,7 @@ public struct InboxReceiver: Sendable {
                 }
                 decryptor.resetBuffer()
                 attempt += 1
+                onReconnect?(Int64(decryptor.decryptedBytes))
                 log?(.streamInterrupted(taskID: delivery.task.id, attempt: attempt))
             }
         }

@@ -78,7 +78,7 @@ public final class StoreDecryptor {
             consumedCipher += 4 + len
             out.append(pt)
         }
-        buf = off < buf.count ? Array(buf[off...]) : []
+        if off > 0 { buf.removeFirst(off) }
         return out
     }
 
