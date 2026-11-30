@@ -53,9 +53,9 @@ final class BundleVersionTests: XCTestCase {
 
     /// macOS: two products, each with its Share extension.
     func testTheMacAppAndItsExtensionShipOneVersion() throws {
-        // Both macOS channels carry the Device Inbox search in 1.5.5 (54).
-        try assertOneVersion("mac", key: "MARKETING_VERSION", expected: "1.5.5", occurrences: 10)
-        try assertOneVersion("mac", key: "CURRENT_PROJECT_VERSION", expected: "54", occurrences: 10)
+        // Both macOS channels carry the Device Inbox download recovery in 1.5.6 (56).
+        try assertOneVersion("mac", key: "MARKETING_VERSION", expected: "1.5.6", occurrences: 10)
+        try assertOneVersion("mac", key: "CURRENT_PROJECT_VERSION", expected: "56", occurrences: 10)
     }
 
     /// macOS: both shipped products and both Share extensions are Apple Silicon
