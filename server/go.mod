@@ -15,7 +15,7 @@ require (
 	github.com/pion/webrtc/v4 v4.2.29
 	github.com/redis/go-redis/v9 v9.24.0
 	golang.org/x/crypto v0.59.0
-	golang.org/x/net v0.62.0
+	golang.org/x/net v0.63.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
