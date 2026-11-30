@@ -6,14 +6,14 @@
     <language>en</language>
 <title>Relayium for macOS updates</title>
         <item>
-            <title>1.5.4</title>
-            <pubDate>Fri, 27 Nov 2026 14:11:05 +0000</pubDate>
-            <sparkle:version>53</sparkle:version>
-            <sparkle:shortVersionString>1.5.4</sparkle:shortVersionString>
+            <title>1.5.6</title>
+            <pubDate>Mon, 30 Nov 2026 06:47:27 +0000</pubDate>
+            <sparkle:version>56</sparkle:version>
+            <sparkle:shortVersionString>1.5.6</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <sparkle:criticalUpdate sparkle:version="25"></sparkle:criticalUpdate>
-            <enclosure url="https://github.com/relayium/relayium/releases/download/macos-v1.5.4/Relayium.dmg" length="21522644" type="application/octet-stream" sparkle:edSignature="Zvv8l1y07kKi+Q8PhKqt0B3umnYudyp6MHOtGBg39Ijuws78zQCC6HLU0DSublUDQvOrRMyvhHVAbSkLbjSZCQ=="/>
+            <enclosure url="https://github.com/relayium/relayium/releases/download/macos-v1.5.6/Relayium.dmg" length="21602028" type="application/octet-stream" sparkle:edSignature="tE/2w7zyxyiKjMFNduwg07gXELB5vzZRTRVIz/kNvMmlAtCt5HleIlR2B4YSVJQqh2HKEfGJIjpY2xksjxFdBA=="/>
         </item>
     </channel>
 </rss>
