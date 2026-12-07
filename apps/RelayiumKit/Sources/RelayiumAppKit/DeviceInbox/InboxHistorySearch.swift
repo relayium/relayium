@@ -6,6 +6,8 @@ public struct InboxHistorySearch: View {
     let open: (String, String) -> Void
     @State private var query = ""
     @State private var matches: [Match] = []
+    private static let pageSize = 20
+    @State private var visibleCount = Self.pageSize
     @State private var complete = false
 
     struct Match: Identifiable {
@@ -28,7 +30,7 @@ public struct InboxHistorySearch: View {
                 .accessibilityIdentifier("inbox-history-search")
             if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if complete && matches.isEmpty { Text(L10n.t(.inboxSearchEmpty)).font(.caption) }
-                ForEach(matches) { hit in
+                ForEach(matches.prefix(visibleCount)) { hit in
                     Button { open(hit.peer, hit.id) } label: {
                         VStack(alignment: .leading) {
                             Text(hit.device).bold()
@@ -38,8 +40,13 @@ public struct InboxHistorySearch: View {
                     }
                     .accessibilityIdentifier("inbox-search-result." + hit.id)
                 }
+                if matches.count > visibleCount {
+                    Button(L10n.t(.inboxSearchMore)) { visibleCount += Self.pageSize }
+                }
             }
         }
+        .onChange(of: query) { _ in visibleCount = Self.pageSize }
+        .onChange(of: inbox.activeAccountID) { _ in visibleCount = Self.pageSize }
         .task(id: SearchKey(query: query, conversations: inbox.conversations, account: inbox.activeAccountID)) {
             matches = []
             complete = false

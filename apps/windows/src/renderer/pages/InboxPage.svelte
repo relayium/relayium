@@ -295,13 +295,15 @@
         eligible: target?.eligible === true, refusal: target?.refusal ?? null };
     });
   });
+  const historyPageSize = 20;
+  let visibleCount = $state(historyPageSize);
   let query = $state("");
   let hits = $state<{ row: ConversationRow; label: string; device: string }[]>([]);
   let searching = $state(false);
   let focusID = $state("");
   $effect(() => {
     const epoch = inbox.view.epoch;
-    return () => { query = ""; focusID = ""; hits = []; };
+    return () => { visibleCount = historyPageSize; query = ""; focusID = ""; hits = []; };
   });
   $effect(() => {
     const needle = query.trim().toLocaleLowerCase();
@@ -571,10 +573,13 @@
   {/if}
 
   <Card title={t("conversationDevices")}>
-    <label>{t("historySearch")} <input type="search" data-test="history-search" bind:value={query} /></label>
+    <label>{t("historySearch")} <input type="search" data-test="history-search" bind:value={query} oninput={() => { visibleCount = historyPageSize; }} /></label>
     {#if query.trim()}
       {#if !searching && !hits.length}<p role="status">{t("historyNoMatches")}</p>{/if}
-      <ul>{#each hits as hit (hit.row.id)}<li><button data-test="history-search-result" disabled={send.busy} onclick={() => void locate(hit.row)}>{hit.device} · {hit.label} · {when(hit.row.at)}</button></li>{/each}</ul>
+      <ul>{#each hits.slice(0, visibleCount) as hit (hit.row.id)}<li><button data-test="history-search-result" disabled={send.busy} onclick={() => void locate(hit.row)}>{hit.device} · {hit.label} · {when(hit.row.at)}</button></li>{/each}</ul>
+      {#if hits.length > visibleCount}
+        <button type="button" data-test="history-search-more" onclick={() => { visibleCount += historyPageSize; }}>{t("historyMore")}</button>
+      {/if}
     {/if}
     <p class="dim">{t("conversationChoose")}</p>
     <div class="peers" data-test="conversation-devices">

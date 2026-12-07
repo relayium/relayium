@@ -1228,3 +1228,4 @@
 
 "inbox.searchHistory" = "搜索设备、文本或文件名";
 "inbox.searchEmpty" = "没有匹配的记录";
+"inbox.searchMore" = "显示更多结果";

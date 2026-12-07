@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
@@ -888,6 +889,29 @@ class InboxScreenAcceptanceTest {
         )
         clickText(R.string.inbox_history_open)
         compose.onNodeWithText(s(R.string.inbox_action_open)).assertDoesNotExist()
+    }
+
+    @Test
+    fun historySearchExpandsAndResetsForAnotherTerm() {
+        val entries = (1..45).map { index ->
+            receivedFiles().copy(id = "file-$index", names = listOf("batch-$index.pdf"), at = index.toLong())
+        }
+        host(ready().copy(conversations = listOf(conversationOf(*entries.toTypedArray()))), InboxActions())
+        val input = compose.onNode(hasSetTextAction() and hasText(s(R.string.inbox_search_history)))
+        val hits = compose.onAllNodes(hasClickAction() and hasText("batch-", substring = true))
+        fun expectHits(count: Int) {
+            compose.waitUntil(5_000) { hits.fetchSemanticsNodes().size == count }
+        }
+
+        input.performScrollTo().performTextInput("batch")
+        expectHits(20)
+        clickText(R.string.inbox_search_more)
+        expectHits(40)
+        clickText(R.string.inbox_search_more)
+        expectHits(45)
+        compose.onNodeWithText(s(R.string.inbox_search_more)).assertDoesNotExist()
+        input.performScrollTo().performTextReplacement(".pdf")
+        expectHits(20)
     }
 
     /** A message body is fetched on demand, in either direction. */

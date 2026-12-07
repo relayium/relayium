@@ -909,11 +909,14 @@ private fun stopText(reason: InboxSendCoordinator.Result.Reason): Int = when (re
 
 // ── history ─────────────────────────────────────────────────────────────────
 
+private const val HISTORY_RESULT_PAGE_SIZE = 20
+
 @Composable
 private fun HistoryCard(state: InboxModel.State, actions: InboxActions) {
     // A peer device id: central's identifier, no content in it.
     var openPeer by rememberSaveable { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    var visibleCount by remember(query) { mutableStateOf(HISTORY_RESULT_PAGE_SIZE) }
     var focused by remember { mutableStateOf<String?>(null) }
     val conversation = state.conversations.firstOrNull { it.peerDeviceId == openPeer }
 
@@ -949,9 +952,14 @@ private fun HistoryCard(state: InboxModel.State, actions: InboxActions) {
                     value = found.sortedByDescending { it.first.at }
                 }
                 if (hits?.isEmpty() == true) Text(stringResource(R.string.inbox_search_empty))
-                hits.orEmpty().forEach { (entry, snippet) ->
+                hits.orEmpty().take(visibleCount).forEach { (entry, snippet) ->
                     TextButton(onClick = { focused = entry.id; openPeer = entry.peerDeviceId }) {
                         Text("${labels[entry.peerDeviceId]} · $snippet")
+                    }
+                }
+                if (hits.orEmpty().size > visibleCount) {
+                    TextButton(onClick = { visibleCount += HISTORY_RESULT_PAGE_SIZE }) {
+                        Text(stringResource(R.string.inbox_search_more))
                     }
                 }
             }

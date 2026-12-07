@@ -1252,3 +1252,4 @@
 
 "inbox.searchHistory" = "Search devices, messages or filenames";
 "inbox.searchEmpty" = "No matching records";
+"inbox.searchMore" = "Show more results";
