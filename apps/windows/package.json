@@ -39,6 +39,7 @@
     "electron-builder": "26.15.3",
     "svelte": "^5.57.0",
     "svelte-check": "^4.7.6",
+    "tar": "file:build/node-gyp-tar",
     "typescript": "~6.0.2",
     "vite": "^8.3.8",
     "vitest": "^4.1.12"
@@ -50,6 +51,12 @@
   "overrides": {
     "@electron/get@3.1.0": {
       "global-agent": "4.1.3"
+    },
+    "app-builder-lib": {
+      "tar": "8.1.5"
+    },
+    "node-gyp@12.4.0": {
+      "tar": "$tar"
     }
   }
 }

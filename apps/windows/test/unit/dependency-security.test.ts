@@ -138,7 +138,11 @@ describe("the packager's dependency graph", () => {
     // Keyed on @electron/get@3.1.0 exactly: when electron-builder moves to a
     // different @electron/get, the override stops matching and the graph tests
     // above say whether it is still needed.
-    expect(pkg.overrides).toEqual({ "@electron/get@3.1.0": { "global-agent": "4.1.3" } });
+    expect(pkg.overrides).toEqual({
+      "@electron/get@3.1.0": { "global-agent": "4.1.3" },
+      "app-builder-lib": { tar: "8.1.5" },
+      "node-gyp@12.4.0": { tar: "$tar" },
+    });
     expect(pkg.devDependencies.electron).toBe("44.9.1");
     expect(pkg.devDependencies["electron-builder"]).toBe("26.15.3");
     expect(lock.packages["node_modules/electron"].version).toBe("44.9.1");
