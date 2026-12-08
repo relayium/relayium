@@ -296,11 +296,6 @@ describe("a peer that cannot be reached does not look pressable", () => {
   const source = readFileSync(resolve(import.meta.dirname, "..", "App.svelte"), "utf8");
   const css = /<style>([\s\S]*)<\/style>/.exec(source)?.[1] ?? "";
 
-  /** Svelte's `:global(x)` is not a selector jsdom can match; the browser sees
-   *  the inner compound, scoped away. Unwrapping it keeps those rules in the
-   *  comparison instead of silently dropping the ones we most want to check. */
-  const plain = (sel: string) => sel.replace(/:global\(([^()]*)\)/g, "$1");
-
   let sheet: CSSStyleSheet;
   let routing: HTMLElement;
   let unreachable: HTMLElement;
@@ -308,7 +303,9 @@ describe("a peer that cannot be reached does not look pressable", () => {
   beforeEach(() => {
     expect(css).not.toBe("");
     const style = document.createElement("style");
-    style.textContent = css;
+    // Lower Svelte's :global() before CSS parsing. An unknown pseudo-class
+    // invalidates its entire selector list, including the reachable hover rule.
+    style.textContent = css.replace(/:global\(([^()]*)\)/g, "$1");
     document.head.append(style);
     sheet = style.sheet!;
     // A stylesheet that failed to parse would make every "no affordance" claim
@@ -340,7 +337,7 @@ describe("a peer that cannot be reached does not look pressable", () => {
     // this style land if the pointer were over the card?"
     const hoverRules = [...sheet.cssRules]
       .filter((r): r is CSSStyleRule => r instanceof CSSStyleRule && r.selectorText.includes(":hover"))
-      .map((r) => plain(r.selectorText).replace(/:hover/g, ""));
+      .map((r) => r.selectorText.replace(/:hover/g, ""));
     expect(hoverRules.length).toBeGreaterThan(0);
 
     const applies = (el: HTMLElement) =>
@@ -357,7 +354,7 @@ describe("a peer that cannot be reached does not look pressable", () => {
     target.querySelector("ul")!.classList.add("dragging");
     const dragRules = [...sheet.cssRules]
       .filter((r): r is CSSStyleRule => r instanceof CSSStyleRule && /\bdragging\b/.test(r.selectorText))
-      .map((r) => plain(r.selectorText));
+      .map((r) => r.selectorText);
     expect(dragRules.length).toBeGreaterThan(0);
     expect(dragRules.filter((sel) => routing.parentElement!.matches(sel)).length).toBeGreaterThan(0);
     expect(dragRules.filter((sel) => unreachable.parentElement!.matches(sel))).toEqual([]);
