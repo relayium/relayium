@@ -140,7 +140,10 @@ describe("the packager's dependency graph", () => {
     // above say whether it is still needed.
     expect(pkg.overrides).toEqual({
       "@electron/get@3.1.0": { "global-agent": "4.1.3" },
-      "app-builder-lib": { tar: "8.1.5" },
+      "app-builder-lib": { tar: "8.1.5", "@electron/universal": "3.0.6" },
+      "@electron/asar": "4.3.4",
+      "temp@0.9.4": { rimraf: "6.1.4" },
+      "minimatch@^10.2.5": "11.0.11",
       "node-gyp@12.4.0": { tar: "8.1.5" },
     });
     expect(pkg.devDependencies.electron).toBe("44.9.1");

@@ -147,3 +147,20 @@ the node-gyp override together. Remove the app-builder-lib
 override once its own range selects a patched version. The packager-tar test
 uses the installed tools to create and extract an archive, install headers from
 a loopback download, and reject a checksum that omits the trailing padding.
+
+## 2026-12-08 — Packager file matching (Dependabot #55, #69 and #82)
+
+The Windows lock uses glob 14.0.8 and minimatch 11.0.11 for the affected
+packager consumers. The unrelated filelist branch keeps minimatch 5.1.9
+within its supported range. ASAR 4 uses the modern glob API, and
+@electron/universal 3 consumes the same ASAR major. The minimatch override
+selects the packager's 10.x range specifically.
+
+The other old glob came through electron-winstaller → temp → rimraf. temp
+tracks literal temporary paths. Its scoped rimraf 6 override and the
+source-hash-checked postinstall bridge preserve callback and synchronous
+cleanup and translate the retry limit. Remove this bridge and override when
+electron-winstaller drops temp 0.9.4 or temp supports modern rimraf.
+Reevaluate the ASAR, universal and minimatch overrides when upgrading
+electron-builder. The packager-glob test exercises archive selection,
+installer readback, and both cleanup APIs.
