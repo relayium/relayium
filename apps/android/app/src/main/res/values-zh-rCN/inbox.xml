@@ -158,4 +158,5 @@
     <string name="inbox_check_failed">检查未完成，原因见上方状态。</string>
     <string name="inbox_search_history">搜索设备、文本或文件名</string>
     <string name="inbox_search_empty">没有匹配的记录</string>
+    <string name="inbox_search_more">显示更多结果</string>
 </resources>
