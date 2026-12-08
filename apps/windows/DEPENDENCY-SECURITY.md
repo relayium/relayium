@@ -129,3 +129,21 @@ the advisory is withdrawn or amended, or `electron-builder` stops depending on
 
 After this change `npm audit` should report exactly one finding, the
 `http-cache-semantics` residual above. That is not zero vulnerabilities.
+
+## 2026-12-08 — Windows packager archive handling (GHSA-mpg7-vg3p-wc3m)
+
+The two consumers in electron-builder 26.15.3 use tar 8.1.5. app-builder-lib
+uses the upstream package directly. node-gyp 12.4.0 needs a writable stream
+when downloading headers, so the Windows package's postinstall applies
+the streaming API change from [node-gyp PR 3396](https://github.com/nodejs/node-gyp/pull/3396)
+to the pinned header installer. It checks the original file digest before
+editing and drains the download after the archive end marker so node-gyp
+verifies the checksum of the complete response. A build-tool install needs
+lifecycle scripts enabled to apply this patch. Both installations of the upstream package are pinned
+in the Windows lockfile. Windows CI uses Node 24.
+
+When node-gyp adopts tar 8's input API, remove the postinstall patch and
+the node-gyp override together. Remove the app-builder-lib
+override once its own range selects a patched version. The packager-tar test
+uses the installed tools to create and extract an archive, install headers from
+a loopback download, and reject a checksum that omits the trailing padding.

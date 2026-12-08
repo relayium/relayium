@@ -28,7 +28,8 @@
     "test:smoke:lan-page": "node test/smoke/lan-page-smoke.mjs",
     "test:smoke:link-pane": "node test/smoke/link-pane-smoke.mjs",
     "gates": "node build/gates.mjs",
-    "qa": "node build/qa.mjs"
+    "qa": "node build/qa.mjs",
+    "postinstall": "node build/patch-node-gyp-tar.cjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
@@ -50,6 +51,12 @@
   "overrides": {
     "@electron/get@3.1.0": {
       "global-agent": "4.1.3"
+    },
+    "app-builder-lib": {
+      "tar": "8.1.5"
+    },
+    "node-gyp@12.4.0": {
+      "tar": "8.1.5"
     }
   }
 }
