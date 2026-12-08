@@ -141,7 +141,7 @@ describe("the packager's dependency graph", () => {
     expect(pkg.overrides).toEqual({
       "@electron/get@3.1.0": { "global-agent": "4.1.3" },
       "app-builder-lib": { tar: "8.1.5" },
-      "node-gyp@12.4.0": { tar: "$tar" },
+      "node-gyp@12.4.0": { tar: "8.1.5" },
     });
     expect(pkg.devDependencies.electron).toBe("44.9.1");
     expect(pkg.devDependencies["electron-builder"]).toBe("26.15.3");

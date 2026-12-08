@@ -28,7 +28,8 @@
     "test:smoke:lan-page": "node test/smoke/lan-page-smoke.mjs",
     "test:smoke:link-pane": "node test/smoke/link-pane-smoke.mjs",
     "gates": "node build/gates.mjs",
-    "qa": "node build/qa.mjs"
+    "qa": "node build/qa.mjs",
+    "postinstall": "node build/patch-node-gyp-tar.cjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
@@ -39,7 +40,6 @@
     "electron-builder": "26.15.3",
     "svelte": "^5.57.0",
     "svelte-check": "^4.7.6",
-    "tar": "file:build/node-gyp-tar",
     "typescript": "~6.0.2",
     "vite": "^8.3.8",
     "vitest": "^4.1.12"
@@ -56,7 +56,7 @@
       "tar": "8.1.5"
     },
     "node-gyp@12.4.0": {
-      "tar": "$tar"
+      "tar": "8.1.5"
     }
   }
 }

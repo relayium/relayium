@@ -134,14 +134,16 @@ After this change `npm audit` should report exactly one finding, the
 
 The two consumers in electron-builder 26.15.3 use tar 8.1.5. app-builder-lib
 uses the upstream package directly. node-gyp 12.4.0 needs a writable stream
-when downloading headers, so its tar edge references the private build adapter
-in `build/node-gyp-tar`. The adapter forwards file extraction and drains the
-download after the archive end marker so node-gyp can verify the checksum of
-the complete response. Both installations of the upstream package are pinned
+when downloading headers, so the Windows package's postinstall applies
+the streaming API change from [node-gyp PR 3396](https://github.com/nodejs/node-gyp/pull/3396)
+to the pinned header installer. It checks the original file digest before
+editing and drains the download after the archive end marker so node-gyp
+verifies the checksum of the complete response. A build-tool install needs
+lifecycle scripts enabled to apply this patch. Both installations of the upstream package are pinned
 in the Windows lockfile. Windows CI uses Node 24.
 
-When node-gyp adopts tar 8's input API, remove the adapter, its local dev
-dependency, and the node-gyp override together. Remove the app-builder-lib
+When node-gyp adopts tar 8's input API, remove the postinstall patch and
+the node-gyp override together. Remove the app-builder-lib
 override once its own range selects a patched version. The packager-tar test
 uses the installed tools to create and extract an archive, install headers from
 a loopback download, and reject a checksum that omits the trailing padding.
