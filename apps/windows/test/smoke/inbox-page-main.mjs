@@ -481,6 +481,34 @@ async function main() {
   check("legacy bucket cannot send", await js(`document.querySelector('[data-test=inbox-send-start]')===null`));
   await js(`window.__inboxHarness.setLang('zh')`); await js(`window.__tick()`);
   check("conversation copy is localized", await js(`document.querySelector('[data-test=inbox-conversation-history]').textContent.includes('会话记录')`));
+
+  const named = Array.from({ length: 45 }, (_, i) => ({
+    ...conversation.named[0], taskID: "batch-" + i, receivedAt: i + 1,
+    items: [{ name: "batch-file-" + i + ".pdf", size: 12 }],
+  }));
+  await js(`window.__inboxHarness.setConversation(${JSON.stringify({ ...conversation, named })})`);
+  async function searchPage(term) {
+    await js(`{
+      const input = document.querySelector('[data-test=history-search]');
+      input.value = ${JSON.stringify(term)};
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }`);
+    for (let i = 0; i < 100; i++) {
+      await js('window.__tick()');
+      if (await js("window.__count('[data-test=history-search-result]') === 20")) return;
+    }
+    throw new Error("Search did not display its first 20 results");
+  }
+  await searchPage("batch-file");
+  check("show the second page", await click('[data-test=history-search-more]'));
+  equal("two pages of matches", await js("window.__count('[data-test=history-search-result]')"), 40);
+  check("show the last page", await click('[data-test=history-search-more]'));
+  const allHits = await js("window.__all('[data-test=history-search-result]')");
+  equal("the final page shows all results", allHits.length, named.length);
+  check("every matching filename is reachable", named.every(row => allHits.some(hit => hit.includes(row.items[0].name))));
+  equal("expansion ends at the last match", await js("window.__count('[data-test=history-search-more]')"), 0);
+  await searchPage(".pdf");
+  check("a different search starts collapsed", await js("window.__count('[data-test=history-search-more]') === 1"));
 }
 
 main()

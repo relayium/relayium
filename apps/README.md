@@ -19,7 +19,7 @@ download URL are recorded in [`web/native-releases.json`](../web/native-releases
 The separately
 versioned Mac App Store channel is public at [1.4.10](https://apps.apple.com/app/id6801142976), released
 by Apple on 2026-10-21. Its version and publication date are recorded separately
-from the direct release in `web/mac-app-store-release.json`. Android **0.3.6 (15)** is the direct APK preview (`android-v0.3.6`), built from `7409f16e`. The signed build adds per-message folding to long Device Inbox texts and preserves full text on Copy. iOS has no public release. Internal TestFlight offers **0.5.6 (17)**.
+from the direct release in `web/mac-app-store-release.json`. Android **0.3.8 (17)** is the signed direct APK preview (`android-v0.3.8`), built from `e75d6bdca`. Internal TestFlight offers iOS **0.5.8 (19)**. On both clients, Device Inbox history search initially shows 20 matches and can reveal the remaining results in batches.
 Earlier **0.5.3 (14)** introduced faster foreground Inbox checks and Copy above
 and below received text. The website and Sparkle feed have their own deployment and public verification;
 the public URLs determine the version currently offered.
@@ -47,15 +47,15 @@ the public URLs determine the version currently offered.
   inside the released 1.5.6 app. The system Share menu is verified to list it; a
   real Finder share has not yet been driven by hand.
 - `ios/` — iOS SwiftUI app (`com.relayium.mac`), same local package. **In
-  development at 0.5.6 and not public.** The bundle id is macOS's on purpose:
+  development at 0.5.8 and not public.** The bundle id is macOS's on purpose:
   iOS and macOS are two platforms of ONE universal-purchase App Store record
   (Apple ID `6801142976`), and Apple requires every platform in such a record to
   carry the same Bundle ID. That is also what puts an iOS build in front of the
   six already-Approved `com.relayium.mac.*` subscription products instead of a
   catalogue of its own.
 - `android/` — native Android client (`com.relayium.android`), Kotlin + Jetpack
-  Compose over a pure-JVM `:protocol` module. **Public preview at 0.3.6
-  (versionCode 15)**, GitHub Release inputs `android-v0.3.6`; direct APK only,
+  Compose over a pure-JVM `:protocol` module. **Public preview at 0.3.8
+  (versionCode 17)**, GitHub Release inputs `android-v0.3.8`; direct APK only,
   no Google Play, no Play Services, no Play Billing. Five destinations — Transfer, Nearby, Inbox, Cloud, Account: it mints
   a six-digit code or `/cross-network#c=` link as well as joining one, finds
   devices with no code at all, receives Device Inbox deliveries into app-private
@@ -72,8 +72,8 @@ the public URLs determine the version currently offered.
   its own Kotlin implementation, held to the same frozen wire fixtures by the
   always-on `compat.yml` gate.
 - `windows/` — Windows desktop client (`com.relayium.windows`), Electron +
-  Svelte. **Public unsigned x64 preview 0.0.8**, available at
-  [windows-v0.0.8](https://github.com/relayium/relayium/releases/tag/windows-v0.0.8).
+  Svelte. **Public unsigned x64 preview 0.0.9**, available at
+  [windows-v0.0.9](https://github.com/relayium/relayium/releases/tag/windows-v0.0.9).
   Long Device Inbox messages can be individually expanded or collapsed.
   Email/password sign-in runs inside the app; browser authorization is optional.
   The NSIS installer is unsigned and automatic updating is not enabled. The
@@ -112,7 +112,7 @@ the public URLs determine the version currently offered.
   outstanding gap are tracked in `windows/DURABLE-PARITY.md`.
 - `ios/RelayiumShare/` — the iOS Share Extension (`com.relayium.mac.ShareIOS`),
   embedded in the app at `PlugIns/RelayiumShare.appex`. Links `RelayiumShareKit`
-  only. **In development at 0.5.6 and not public.** Its identifier is *not*
+  only. **In development at 0.5.8 and not public.** Its identifier is *not*
   `com.relayium.mac.Share` — that is the macOS extension. The target record's
   iOS TestFlight build metadata reports extension application identifier
   `7PVYUG4YQS.com.relayium.mac.ShareIOS`, so that is what this project must
@@ -1291,7 +1291,7 @@ Developer ID identity.
 
 `apps/ios/Relayium.xcodeproj` (bundle id `com.relayium.mac`,
 `IPHONEOS_DEPLOYMENT_TARGET = 16.0`, iPhone + iPad) is a SwiftUI app over the
-same local `RelayiumKit` package. **In development at 0.5.6 and not public** —
+same local `RelayiumKit` package. **In development at 0.5.8 and not public** —
 internal TestFlight builds were used for development acceptance before the
 earlier pause, but there is no public App Store listing and the website offers
 no iOS download.
