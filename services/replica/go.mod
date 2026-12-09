@@ -1,4 +1,4 @@
-module github.com/relayium/relayium/apps/replica
+module github.com/relayium/relayium/services/replica
 
 go 1.26.11
 

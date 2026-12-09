@@ -124,6 +124,7 @@
     { "entry": "docs", "effect": "noRebuild" },
     { "entry": "scripts", "effect": "noRebuild" },
     { "entry": "server", "effect": "rebuild" },
+    { "entry": "services", "effect": "noRebuild" },
     { "entry": "web", "effect": "rebuild" }
   ],
   "listener": {
