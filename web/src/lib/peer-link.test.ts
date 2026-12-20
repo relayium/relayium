@@ -1425,6 +1425,29 @@ describe("mixed link transport recovery", () => {
     manager.stop();
   });
 
+  it("wakes one delayed retry on network return and retires the listener", async () => {
+    vi.useFakeTimers();
+    const events = new EventTarget();
+    vi.stubGlobal("window", events);
+    try {
+      const resume = vi.fn(async (): Promise<Conn> => { throw new Error("offline"); });
+      const { manager, drop } = await linked({ resume });
+      drop("failed");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(resume).toHaveBeenCalledTimes(1);
+      events.dispatchEvent(new Event("online"));
+      events.dispatchEvent(new Event("pageshow"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(resume).toHaveBeenCalledTimes(2);
+      manager.stop();
+      events.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(LINK_RECOVERY_RETRY_MS);
+      expect(resume).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("retries a failed rebuild attempt on a bounded backoff", async () => {
     vi.useFakeTimers();
     let attempts = 0;

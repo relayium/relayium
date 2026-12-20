@@ -119,6 +119,7 @@ class InboxAndroidServices(
                     presentsText = true,
                     freeBytes = free, io = io,
                     onPending = onPending, onDelivered = onDelivered,
+                    onFreshCommit = { InboxAlerts.received(app) },
                 )
             },
         )

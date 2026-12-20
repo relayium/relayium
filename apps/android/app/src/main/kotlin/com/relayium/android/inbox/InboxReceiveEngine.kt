@@ -58,6 +58,7 @@ class InboxReceiveEngine(
     private val onPending: (List<InboxTaskRow>) -> Unit = {},
     /** A durable publication, and the only event from which a "saved" claim may
      *  be built. */
+    private val onFreshCommit: () -> Unit = {},
     private val onDelivered: suspend (InboxJournal) -> Unit = {},
 ) {
 
@@ -175,9 +176,12 @@ class InboxReceiveEngine(
         )
 
         try {
-            receiver.deliver(delivery)
+            val outcome = receiver.deliver(delivery)
             try {
-                journals.load(delivery.task.id)?.let { onDelivered(it) }
+                journals.load(delivery.task.id)?.let {
+                    onDelivered(it)
+                    if (it.isCompleted && outcome == InboxReceiver.Outcome.COMMITTED) onFreshCommit()
+                }
             } catch (e: InboxJournalException) {
                 // The delivery is published; only the notification is lost.
             }

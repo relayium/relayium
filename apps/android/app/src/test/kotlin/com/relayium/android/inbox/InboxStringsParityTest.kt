@@ -22,6 +22,10 @@ class InboxStringsParityTest {
     private val en = "src/main/res/values/inbox.xml"
     private val zh = "src/main/res/values-zh-rCN/inbox.xml"
 
+    private fun inboxSurfaces() = listOf(
+        "ui/InboxScreen.kt", "ui/InboxAlertControl.kt", "inbox/InboxAlerts.kt",
+    ).joinToString("\n") { File("src/main/kotlin/com/relayium/android/$it").readText() }
+
     private fun document(path: String) = DocumentBuilderFactory.newInstance()
         .newDocumentBuilder()
         .parse(File(path).also { assertTrue("missing resource file $path", it.isFile) })
@@ -110,7 +114,7 @@ class InboxStringsParityTest {
      */
     @Test
     fun `every inbox resource the screen reads exists`() {
-        val screen = File("src/main/kotlin/com/relayium/android/ui/InboxScreen.kt").readText()
+        val screen = inboxSurfaces()
         val english = strings(en).keys
         val englishPlurals = plurals(en).keys
 
@@ -132,7 +136,7 @@ class InboxStringsParityTest {
      */
     @Test
     fun `every inbox resource is used by the screen`() {
-        val screen = File("src/main/kotlin/com/relayium/android/ui/InboxScreen.kt").readText()
+        val screen = inboxSurfaces()
         val unusedStrings = strings(en).keys.filterNot { screen.contains("R.string.$it") }
         val unusedPlurals = plurals(en).keys.filterNot { screen.contains("R.plurals.$it") }
         assertEquals("unused inbox strings", emptyList<String>(), unusedStrings)

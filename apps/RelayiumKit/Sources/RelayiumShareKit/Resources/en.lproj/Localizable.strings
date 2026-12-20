@@ -229,7 +229,7 @@
 "upload.sendAnother" = "Send another";
 "upload.expiresAfter" = "Expires after";
 "upload.burnAfterRead" = "Delete after first download";
-"upload.keepOpen" = "Keep Relayium open until this finishes. Leaving the app or closing it can pause the upload — it never continues in the background — but your files are saved on this device, so reopening Relayium lets you continue the upload.";
+"upload.keepOpen" = "Keep Relayium open. An upload may continue briefly in the background. If it pauses, reopen Relayium to resume.";
 "upload.macKeepOpen" = "Keep Relayium open while uploading. If the app quits, reopen it and choose Resume to continue the saved upload. Uploading does not continue while the app is closed.";
 "upload.preparing" = "Preparing your files…";
 "upload.checkingRecovery" = "Checking for a paused upload…";
@@ -689,7 +689,7 @@
 "inbox.iosExplain" = "Your other Relayium devices can send files and messages straight to this one. There is no folder to choose: everything that arrives is saved inside Relayium, where the Files app can reach it. Relayium never sees what is inside.";
 "inbox.iosSignedOutBody" = "Device Inbox delivers files and messages sent from your own account, so it needs you signed in on this device.";
 "inbox.iosPolicyExplain" = "Ask every time holds each delivery until you accept it here. Automatically saves it as soon as it arrives. Either way, nothing arrives unless Relayium is open.";
-"inbox.iosForegroundOnly" = "Relayium receives only while it is open on this device. It does not receive in the background, and it sends you no notifications — so a file sent while Relayium is closed arrives the next time you open it.";
+"inbox.iosForegroundOnly" = "Receiving may continue briefly in the background. Reopen Relayium to catch up. You can enable local notifications.";
 "inbox.iosFolderExplain" = "Files sent to this device are saved in %@, which you can open in the Files app. Existing files are never replaced.";
 "inbox.iosFolderAccessDenied" = "Relayium can't use its own receive folder right now. Try again, and if it keeps happening, restart Relayium.";
 "inbox.iosFolderUnresolvable" = "Relayium's receive folder can't be opened. Something that isn't a folder may be using its name — check Relayium in the Files app.";
@@ -963,7 +963,7 @@
 "help.ios.storedSend.step3" = "Share the link. The key that opens it travels inside the link and never reaches Relayium.";
 "help.ios.storedSend.boundary" = "Files are encrypted on this device before any of them are uploaded. The key lives in the part of the link after the #, which a browser never sends to a server, so Relayium stores something it cannot read. Anyone holding the whole link can open the files, so treat the link itself as the secret. Stored files count toward your plan's limits.";
 "help.ios.storedSend.where" = "The encrypted files stay on Relayium's servers until the link expires or you delete them on the Account screen, which breaks the link straight away. With Delete after first download on, the first download removes them too.";
-"help.ios.storedSend.failure" = "Leaving Relayium pauses an upload — it never continues in the background. And a link that was shortened, rewrapped by a chat app, or copied without the part after the # cannot be opened: what is missing is the key, not the file.";
+"help.ios.storedSend.failure" = "An upload may continue briefly in the background. Reopen Relayium to resume. Keep the full link including the key after #.";
 "help.ios.storedSend.recovery" = "Open Relayium and tap Resume upload: the files are kept on this device until then. Copy the link again from the Account screen and send it somewhere that keeps it intact. If it has expired, send the files again.";
 
 "help.ios.inbox.purpose" = "Your own signed-in devices send files and messages straight to this one, and you can send to them from here.";
@@ -972,7 +972,7 @@
 "help.ios.inbox.step3" = "Open a device to see what you have exchanged, open or share what it sent, and send it files or a message.";
 "help.ios.inbox.boundary" = "Deliveries are encrypted for this device's own key, which never leaves it. Relayium holds an encrypted delivery until this device collects it, and cannot read what is inside or tell what the files are called.";
 "help.ios.inbox.where" = "Received files are saved in the Relayium/Received folder in the Files app, and messages stay in the conversation on this device. A delivery not yet collected waits on the server until this device picks it up or it expires.";
-"help.ios.inbox.failure" = "Nothing arrives while Relayium is closed or in the background, or while you are signed out. On iPhone and iPad it receives only while it is open, and it sends no notifications.";
+"help.ios.inbox.failure" = "Receiving may continue briefly in the background. Reopen Relayium and sign in to catch up. Notifications do not wake a closed app.";
 "help.ios.inbox.recovery" = "Open Relayium, signed in to the same account, and whatever was waiting arrives. If a delivery stopped, this screen says why and what to do next.";
 
 "help.ios.account.purpose" = "Your plan and what you have used this period, the devices signed in to your account, and the files you have stored.";

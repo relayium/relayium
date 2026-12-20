@@ -1599,10 +1599,8 @@ public enum AppEnvironment {
     ///     *policy* is still the wrapped `UserDefaults` store's, still
     ///     account-scoped and still default-off: a fixed destination removes the
     ///     folder consent, never the receiving one.
-    ///  2. **No notifier and no notification seams.** This app declares no
-    ///     notification capability at all, so the defaults — an `unmeasured`
-    ///     permission that renders nothing, and an "open Settings" that reports
-    ///     it could not — are the honest answers rather than placeholders.
+    ///  2. The iOS host supplies an optional local notifier. The host owns
+    ///     authorization and Settings. Headless callers retain silent defaults.
     ///  3. **`reveal` is dropped, and the default no-op is the point.** There is
     ///     no `NSWorkspace.activateFileViewerSelecting` here and no reliable way
     ///     to open the Files app on a directory, so a Reveal control would be a
@@ -1640,6 +1638,7 @@ public enum AppEnvironment {
         /// surface it does not ship — the same rule the macOS factory records.
         capabilities: [String] = InboxProtocol.capabilities,
         appVersion: String,
+        notifier: InboxNotifying? = nil,
         session: URLSession = .shared
     ) -> InboxController {
         let folderStore = ContainerInboxFolderStore(
@@ -1664,7 +1663,7 @@ public enum AppEnvironment {
             },
             folderStore: folderStore, bookmarking: bookmarking, session: session)
         return InboxController(runtime: InboxRuntime(
-            folder: folder, makeEngine: makeEngine, notifier: nil,
+            folder: folder, makeEngine: makeEngine, notifier: notifier,
             messageStore: { account in
                 makeInboxMessageStore(subdirectory: inboxJournalSubdirectory(
                     base: journalSubdirectory, account: account))

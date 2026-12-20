@@ -132,6 +132,7 @@ fun InboxScreen(
                     state.failure?.let { FailureCard(it, actions) }
                     StatusCard(state, actions)
                     PolicyCard(state, actions)
+                    InboxAlertControl()
                     state.keyHealth?.let { KeyHealthCard(it, state.repairing, actions) }
                     if (state.awaitingAnswer.isNotEmpty()) PendingCard(state, actions)
                     DevicesCard(state, actions)

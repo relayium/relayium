@@ -1613,7 +1613,7 @@ final class IOSSurfaceGuardTests: XCTestCase {
         // the no-Device-ID declaration true.
         let deferred = [
             "acceptNearby", "NearbyError",
-            "UNUserNotificationCenter",
+            "registerForRemoteNotifications",
             "NSWorkspace",
         ]
         // This is the wrong way to do THIS slice's work. Each of these compiles,
@@ -5923,8 +5923,16 @@ final class IOSSurfaceGuardTests: XCTestCase {
     /// this is the wiring that connects it, which is what a re-layout drops.
     func testTheReceiverIsDrivenFromTheOneSceneLifecycleReader() throws {
         let app = try XCTUnwrap(try sources().first { $0.name == "RelayiumApp.swift" }?.text)
-        XCTAssertTrue(app.contains("inbox.foreground(lifecycle(phase) != .background)"),
-                      "the receiver is not gated on the app being in the foreground")
+        XCTAssertTrue(app.contains("grace.transition(background: lifecycle(phase) == .background"))
+        let grace = try RepoRoot.text("apps/ios/Relayium/TransferGrace.swift")
+        for required in ["generation == token", "inbox.foreground(false)", "inbox.foreground(true)",
+                         "endBackgroundTask", "!inbox.isPaused", "grant != .invalid",
+                         "settings.authorizationStatus == .authorized"] {
+            XCTAssertTrue(grace.contains(required), required)
+        }
+        for forbidden in ["content.body", "content.userInfo", "content.attachments", "registerForRemoteNotifications"] {
+            XCTAssertFalse(grace.contains(forbidden), forbidden)
+        }
         XCTAssertFalse(app.contains("inbox.pause()"),
                        "the lifecycle must not spend the user's own sticky pause")
         XCTAssertEqual(app.components(separatedBy: "@Environment(\\.scenePhase)").count - 1, 1,

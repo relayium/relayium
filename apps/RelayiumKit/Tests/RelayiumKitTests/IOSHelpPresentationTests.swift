@@ -168,14 +168,11 @@ final class IOSHelpPresentationTests: XCTestCase {
                       "the Device Inbox no longer receives into the container folder")
     }
 
-    /// The two iOS lifecycle facts the help repeats: an upload never continues in
-    /// the background, and the Device Inbox receives only while the app is open.
-    func testTheForegroundOnlyClaimsMatchWhatTheAppAlreadySays() throws {
-        XCTAssertTrue(en(try topic(.storedSend).failure)
-            .contains("it never continues in the background"))
-        XCTAssertTrue(en(.uploadKeepOpen).contains("it never continues in the background"))
-        XCTAssertTrue(en(try topic(.deviceInbox).failure).contains("only while it is open"))
-        XCTAssertTrue(en(.inboxIOSForegroundOnly).contains("only while it is open"))
+    func testHelpExplainsBoundedTransferTime() throws {
+        for key in [try topic(.storedSend).failure, .uploadKeepOpen,
+                    try topic(.deviceInbox).failure, .inboxIOSForegroundOnly] {
+            XCTAssertTrue(en(key).contains("briefly in the background"))
+        }
         let plist = try RepoRoot.text("apps/ios/Relayium/Info.plist")
         XCTAssertFalse(plist.contains("UIBackgroundModes"),
                        "the app gained a background mode — the foreground-only help is stale")

@@ -398,12 +398,8 @@ public final class InboxController: ObservableObject {
     /// its resident receiver is exactly the product, and gating it on an app
     /// being frontmost would break the one thing the Device Inbox promises there.
     ///
-    /// iOS is the opposite case and this is the seam that says so. That app has
-    /// no background mode, no push and no notification: the process is suspended
-    /// when the user leaves, so a receiver there runs while Relayium is open and
-    /// not otherwise. Reporting that honestly is the iOS surface's job — it
-    /// renders `inbox.iosForegroundOnly` unconditionally — and STOPPING honestly
-    /// is this.
+    /// On iOS the scene may keep this gate open during a short system grant.
+    /// Expiration closes it without changing the account's receive policy.
     ///
     /// Deliberately **not** `@Published` and deliberately not an
     /// `InboxRuntimeState` case. It is not rendered: a foreground-only receiver

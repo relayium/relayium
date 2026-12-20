@@ -56,11 +56,14 @@ class InboxReceiveEngineTest {
 
     private fun now() = 1_700_000_500L
 
+    private var alerts = 0
+
     private fun engine() = InboxReceiveEngine(
         transport = transport, keys = keys, journals = journals, messages = messages,
         container = container, secrets = secrets, files = files, account = account,
         policy = { policy }, nowSeconds = ::now,
         platform = "android", appVersion = "0.1.0", presentsText = true,
+        onFreshCommit = { alerts++ },
     )
 
     private suspend fun enrolKey() {
@@ -207,6 +210,20 @@ class InboxReceiveEngineTest {
         assertTrue(journal.isCompleted)
         assertFalse(journal.isSavedReported)
         assertEquals("alpha", File(journal.taskDirectory, "a.txt").readText())
+    }
+
+    @Test
+    fun `replaying an unacknowledged delivery never alerts twice`() = runBlocking {
+        queueOneFile()
+        transport.reportFailureAfter = 1
+        transport.reportFailure = InboxTransportException(InboxTransportException.Kind.TIMEOUT)
+        engine().pass()
+        assertEquals(1, alerts)
+        transport.reportFailure = null
+        transport.savedTaskState = InboxTaskState.SAVED
+        engine().pass()
+        assertEquals(2, transport.count("claim"))
+        assertEquals(1, alerts)
     }
 
     // ── failures are reported, not swallowed ────────────────────────────────

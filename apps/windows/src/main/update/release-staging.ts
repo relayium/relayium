@@ -70,6 +70,9 @@ export async function stageRelease(args: StageArgs): Promise<StagedRelease> {
   const key = await readFile(resolve(args["key"]!), "utf8");
   const pin = publicKeyPin(key);
   const measured = measureArtifact(resolve(args["installer"]!));
+  if (args["publisher-sha256"] !== undefined && args["verified-sha256"] !== measured.artifactSha256) {
+    throw new Error("Installer does not match the Authenticode verification");
+  }
   const bytes = manifestBytes({
     version: args["version"]!,
     build: Number(args["build"]),

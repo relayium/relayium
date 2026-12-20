@@ -385,6 +385,8 @@ export function createPeerLinkManager(deps: PeerLinkDeps) {
     reject: (err: unknown) => void;
     timer: ReturnType<typeof setTimeout>;
     attemptTimer?: ReturnType<typeof setTimeout>;
+    deadline: number;
+    stopWake?: () => void;
   } | null = null;
   const timedOutPeers = new Set<string>();
   // Establishment and rebuild are independent async lifecycles with independent
@@ -572,6 +574,7 @@ export function createPeerLinkManager(deps: PeerLinkDeps) {
 
   function clearRecoveryTimers(r: NonNullable<typeof recovering>) {
     clearTimeout(r.timer);
+    r.stopWake?.();
     if (r.attemptTimer !== undefined) clearTimeout(r.attemptTimer);
     r.attemptTimer = undefined;
   }
@@ -610,6 +613,10 @@ export function createPeerLinkManager(deps: PeerLinkDeps) {
    *  there is no rebuild glare and no new signal type. */
   function driveRecovery(r: NonNullable<typeof recovering>) {
     if (recovering !== r || current !== r.link || status !== "interrupted") return;
+    if (Date.now() >= r.deadline) {
+      expireRecovery(r);
+      return;
+    }
     void replaceTransport(r.peerId).catch(() => {
       if (recovering !== r) return;
       r.attemptTimer = setTimeout(() => {
@@ -632,12 +639,31 @@ export function createPeerLinkManager(deps: PeerLinkDeps) {
       promise,
       resolve,
       reject,
+      deadline: Date.now() + windowMs,
       timer: setTimeout(() => expireRecovery(r), windowMs),
     };
     recovering = r;
     // The establishment role, not a freshly computed one: both sides keep the
     // deterministic offerer/responder split their first connection produced.
-    if (link.role === "initiator") driveRecovery(r);
+    if (link.role === "initiator") {
+      // A resumed tab may have a throttled timer. Only accelerate a pending
+      // retry, never start a competing negotiation or extend the window.
+      if (typeof window !== "undefined") {
+        const wake = () => {
+          if (recovering !== r || r.attemptTimer === undefined) return;
+          clearTimeout(r.attemptTimer);
+          r.attemptTimer = undefined;
+          driveRecovery(r);
+        };
+        window.addEventListener("online", wake);
+        window.addEventListener("pageshow", wake);
+        r.stopWake = () => {
+          window.removeEventListener("online", wake);
+          window.removeEventListener("pageshow", wake);
+        };
+      }
+      driveRecovery(r);
+    }
   }
 
   /**

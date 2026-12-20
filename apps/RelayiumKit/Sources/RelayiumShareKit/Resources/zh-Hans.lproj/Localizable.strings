@@ -228,7 +228,7 @@
 "upload.sendAnother" = "再发一份";
 "upload.expiresAfter" = "有效期";
 "upload.burnAfterRead" = "首次下载后即删除";
-"upload.keepOpen" = "请保持 Relayium 打开，直到这次传输完成。离开或关闭应用会暂停上传——它不会在后台继续——但文件已保存在本机，重新打开 Relayium 后可以继续上传。";
+"upload.keepOpen" = "请保持 Relayium 打开。上传可在后台短暂继续。如果暂停，请重新打开应用继续上传。";
 "upload.macKeepOpen" = "上传期间请保持 Relayium 打开。如果应用退出，重新打开后可选择“继续上传”恢复已保存的上传；应用关闭期间不会继续上传。";
 "upload.preparing" = "正在准备你的文件……";
 "upload.checkingRecovery" = "正在检查是否有暂停的上传……";
@@ -675,7 +675,7 @@
 "inbox.iosExplain" = "你的其他 Relayium 设备可以把文件和消息直接发到这台设备。这里无需选择文件夹：收到的内容都保存在 Relayium 内，可在“文件”App 中打开。Relayium 永远看不到其中的内容。";
 "inbox.iosSignedOutBody" = "设备收件箱接收的是从你自己账户发来的文件和消息，因此需要你在这台设备上登录。";
 "inbox.iosPolicyExplain" = "“每次询问”会先保留每次投递，等你在这里同意后再保存。“自动接收”则一到达就保存。无论选哪种，都只有在 Relayium 打开时才会收到。";
-"inbox.iosForegroundOnly" = "Relayium 只在这台设备上打开时才接收。它不会在后台接收，也不会给你发送通知——所以在 Relayium 关闭时发来的文件，会在你下次打开它时才到达。";
+"inbox.iosForegroundOnly" = "切到后台后，收件可短暂继续。重新打开 Relayium 可补收。你可以开启本地通知。";
 "inbox.iosFolderExplain" = "发到这台设备的文件保存在 %@，可在“文件”App 中打开。已有文件永远不会被覆盖。";
 "inbox.iosFolderAccessDenied" = "Relayium 目前无法使用自己的接收文件夹。请重试；如果反复出现，请重新启动 Relayium。";
 "inbox.iosFolderUnresolvable" = "无法打开 Relayium 的接收文件夹。可能有一个同名的非文件夹项目占用了它——请在“文件”App 中查看 Relayium。";
@@ -942,7 +942,7 @@
 "help.ios.storedSend.step3" = "分享该链接。打开它所需的密钥就在链接之中，绝不会传到 Relayium。";
 "help.ios.storedSend.boundary" = "在任何内容上传之前，文件就已在这台设备上加密。密钥位于链接中 # 之后的部分，浏览器从不会把这一段发给服务器，所以 Relayium 存的是它读不懂的内容。任何拿到完整链接的人都能打开这些文件，所以请把链接本身当作机密。存储的文件计入你套餐的限额。";
 "help.ios.storedSend.where" = "加密后的文件会留在 Relayium 的服务器上，直到链接过期，或你在“账户”界面删除它们——删除会立即让链接失效。若开启了“首次下载后删除”，第一次下载也会删除它们。";
-"help.ios.storedSend.failure" = "离开 Relayium 会暂停上传——上传从不在后台继续。另外，被缩短、被聊天软件重新包装，或复制时漏掉 # 之后那一段的链接都打不开：缺的是密钥，不是文件。";
+"help.ios.storedSend.failure" = "上传可在后台短暂继续。重新打开应用可继续上传。复制链接时请保留 # 后的密钥。";
 "help.ios.storedSend.recovery" = "打开 Relayium 并点“继续上传”：在那之前文件会保留在这台设备上。从“账户”界面重新复制链接，并通过不会改动它的方式发出去。如果已经过期，就重新发送一次文件。";
 
 "help.ios.inbox.purpose" = "你自己已登录的设备可以把文件和消息直接发到这台设备，你也可以从这里发给它们。";
@@ -951,7 +951,7 @@
 "help.ios.inbox.step3" = "打开一台设备，查看你们之间的往来，打开或分享它发来的内容，并给它发送文件或消息。";
 "help.ios.inbox.boundary" = "投递是用这台设备自己的密钥加密的，而那把密钥从不离开本机。Relayium 只是保管加密后的投递直到这台设备取走，既读不到里面的内容，也说不出文件叫什么。";
 "help.ios.inbox.where" = "收到的文件保存在「文件」App 的 Relayium/Received 文件夹中，消息留在这台设备上的对话里。尚未取走的投递会在服务器上等待，直到这台设备取走或它过期。";
-"help.ios.inbox.failure" = "Relayium 关闭、在后台，或你已退出登录时，什么都不会到达。在 iPhone 和 iPad 上，它只在打开时接收，也不会给你发通知。";
+"help.ios.inbox.failure" = "切到后台后，收件可短暂继续。重新打开 Relayium 并登录即可补收。通知无法唤醒已关闭的应用。";
 "help.ios.inbox.recovery" = "打开 Relayium 并登录同一个账户，等待中的内容就会到达。如果某个投递停止了，这个界面会说明原因和下一步。";
 
 "help.ios.account.purpose" = "你的套餐和本周期的用量、已登录你账户的设备，以及你存储的文件。";

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/relayium/relayium/internal/inboxclient"
 	"github.com/relayium/relayium/internal/inboxmanifest"
@@ -34,8 +35,9 @@ const frameOverhead = 4 + 16
 
 // planFile is one item and the source it must be read from.
 type planFile struct {
-	item inboxmanifest.Item
-	path string
+	message []byte
+	item    inboxmanifest.Item
+	path    string
 	// info is the Lstat/Stat of the planned regular file. The opened descriptor
 	// must be the same file (os.SameFile), so a path replaced between planning
 	// and reading cannot send a different file under this item's name.
@@ -309,3 +311,25 @@ func (r *sourceReader) read(buf []byte) ([]byte, error) {
 }
 
 func (r *sourceReader) close() { _ = r.fh.Close() }
+
+// MaxMessageBytes is the CLI input limit, independent of the wider wire format.
+const MaxMessageBytes = 16 << 10
+
+func (req SendRequest) plan() (*Plan, error) {
+	if req.Text == nil {
+		return BuildPlan(req.Paths)
+	}
+	n := int64(len(req.Text))
+	if len(req.Paths) != 0 || n == 0 || n > MaxMessageBytes || !utf8.Valid(req.Text) {
+		return nil, local(CodeUnsendableContent, "send only one UTF-8 message of 1–16384 bytes")
+	}
+	m, err := inboxmanifest.NewText(n)
+	if err != nil {
+		return nil, local(CodeUnsendableContent, "invalid message")
+	}
+	encoded, err := inboxmanifest.Encode(m)
+	if err != nil {
+		return nil, local(CodeUnsendableContent, "cannot encode text manifest")
+	}
+	return &Plan{files: []planFile{{item: m.Items[0], message: req.Text}}, manifest: encoded, CiphertextBytes: cipherSize(n)}, nil
+}

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/relayium/relayium/internal/cloud"
+	"github.com/relayium/relayium/internal/inbox"
 	"github.com/relayium/relayium/internal/inboxclient"
 	"github.com/relayium/relayium/internal/inboxsend/sendtest"
 )
@@ -654,5 +655,40 @@ func TestInboxSendWaitDeadlineCoversAHeldStatusRead(t *testing.T) {
 	}
 	if doc := decodeJSON(t, out); doc["state"] != "queued" || doc["taskId"] == "" {
 		t.Fatalf("JSON = %v", doc)
+	}
+}
+
+func TestInboxSendTextCLI(t *testing.T) {
+	s := newSendEnv(t)
+	args := []string{"--to", s.recvID, "--text-stdin", "--json"}
+	for _, bad := range []string{"", "\xff", strings.Repeat("x", 16385)} {
+		withStdin(t, bad, false)
+		if code, _, _ := s.send(args...); code != 2 {
+			t.Fatalf("invalid input exit %d", code)
+		}
+	}
+	msg := "private text 🌱\n第二行\n"
+	withStdin(t, msg, false)
+	if code, _, _ := s.send(append(args, "other")...); code != 2 {
+		t.Fatal("mixed inputs")
+	}
+	if code, _, _ := s.send(args...); code != 1 {
+		t.Fatal("CLI target should not support text")
+	}
+	if s.env.Faults.Hits(sendtest.KeyInit) != 0 {
+		t.Fatal("upload opened before validation")
+	}
+	c := inboxclient.NewClient(s.env.TS.URL, s.recvTok)
+	c.DeviceID = s.recvID
+	_, err := c.Enrol(t.Context(), inboxclient.EnrolRequest{Platform: inboxclient.Platform(), AppVersion: "test", ProtocolVersions: inboxclient.ProtocolVersions(), Capabilities: append(inboxclient.Capabilities(), inbox.CapTextV1), AutoAccept: inbox.AutoAcceptAuto, ReceiveDirReady: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(s.mustCLI("devices", "--config-dir", s.senderCfg, "--json"), `"textSendable":true`) {
+		t.Fatal("missing text verdict")
+	}
+	code, out, stderr := s.send(args...)
+	if code != 0 || !strings.Contains(out, "queued") || s.taskCount() != 1 || strings.Contains(out+stderr, "private text") {
+		t.Fatalf("bad CLI result, exit %d", code)
 	}
 }

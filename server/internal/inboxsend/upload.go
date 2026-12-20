@@ -40,6 +40,10 @@ func (g *frameSource) next() ([]byte, error) {
 			if g.idx >= len(g.files) {
 				return nil, io.EOF
 			}
+			if msg := g.files[g.idx].message; msg != nil {
+				g.idx++
+				return g.s.frame(msg)
+			}
 			r, err := openSource(g.files[g.idx])
 			if err != nil {
 				return nil, err

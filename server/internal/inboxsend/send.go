@@ -71,6 +71,7 @@ type Result struct {
 
 // SendRequest is one `inbox send`.
 type SendRequest struct {
+	Text  []byte `json:"-"` // Non-nil selects text instead of file paths.
 	To    string
 	Paths []string
 	TTL   int64 // requested retention in seconds; 0 = the server's default
@@ -153,7 +154,7 @@ func hasCap(caps []string, want string) bool {
 func (s *Session) Send(ctx context.Context, req SendRequest) (Result, error) {
 	// Local refusals first: nothing on the network is touched for a delivery
 	// that could never be accepted.
-	plan, err := BuildPlan(req.Paths)
+	plan, err := req.plan()
 	if err != nil {
 		return Result{}, err
 	}
@@ -231,7 +232,14 @@ func (s *Session) Send(ctx context.Context, req SendRequest) (Result, error) {
 		e.err = errors.New(av.Block)
 		return Result{}, e
 	}
-	s.notef("Sending %d file(s) to %s (%s)", plan.Items(), name, termtext.Safe(target.ID))
+	if req.Text != nil {
+		if !hasCap(target.Inbox.Capabilities, inbox.CapTextV1) {
+			return Result{}, failed(CodeTargetUnavailable, "this device cannot receive text; nothing was sent")
+		}
+		s.notef("Sending text to %s (%s)", name, termtext.Safe(target.ID))
+	} else {
+		s.notef("Sending %d file(s) to %s (%s)", plan.Items(), name, termtext.Safe(target.ID))
+	}
 	for _, c := range av.Caveats {
 		s.notef("note: %s", CaveatSentence(c))
 	}
@@ -261,7 +269,7 @@ func (s *Session) Send(ctx context.Context, req SendRequest) (Result, error) {
 	}
 	mh := plan.ManifestSHA256()
 	j := &Journal{
-		V: journalVersion, ID: id, Phase: PhasePlanned,
+		V: journalVersion, ID: id, Phase: PhasePlanned, RequiresText: req.Text != nil,
 		Server: s.client.Server(), AccountEmail: s.accountEmail,
 		SourceDeviceID: cur.ID, TargetDeviceID: target.ID,
 		TargetKeyID: key.ID, TargetKeyGeneration: key.Generation, WrappedKey: wrapped,
@@ -919,7 +927,7 @@ func (s *Session) Retry(ctx context.Context, id string) (Result, error) {
 		return Result{}, failed(CodeJournalMismatch, "this send was started under a different login or server; "+
 			"log in as that account on that server to finish it")
 	}
-	_, cur, caps, err := s.resolveSelfWithCaps(ctx)
+	devices, cur, caps, err := s.resolveSelfWithCaps(ctx)
 	if err != nil {
 		return Result{}, err
 	}
@@ -941,7 +949,16 @@ func (s *Session) Retry(ctx context.Context, id string) (Result, error) {
 	// create — and the record is kept to finish once the server supports it
 	// again. The message never claims nothing was charged: an earlier process
 	// may already have completed the upload.
-	if j.CiphertextBytes == 0 && j.Phase != PhasePlanned && !hasCap(caps, capZeroLengthStoredObject) {
+	missingText := j.RequiresText
+	if missingText {
+		for _, d := range devices {
+			if d.ID == j.TargetDeviceID && d.Inbox != nil && hasCap(d.Inbox.Capabilities, inbox.CapTextV1) {
+				missingText = false
+				break
+			}
+		}
+	}
+	if missingText || (j.CiphertextBytes == 0 && j.Phase != PhasePlanned && !hasCap(caps, capZeroLengthStoredObject)) {
 		// A finalized record's create may already have committed with its
 		// answer lost. That is resolved READ-ONLY here — the task list, never a
 		// create — so a delivery that is in fact queued is reported as such
@@ -952,6 +969,14 @@ func (s *Session) Retry(ctx context.Context, id string) (Result, error) {
 				res.TaskID, res.State, res.ErrorCode, res.SavedAt = t.ID, t.State, t.ErrorCode, t.SavedAt
 				return res, nil
 			}
+		}
+		if missingText {
+			e := failed(CodeTargetUnavailable, fmt.Sprintf("text support is unavailable. An earlier attempt may already have succeeded. Check relayium inbox sent before resending. Record kept: relayium inbox retry %s", j.ID))
+			e.LocalSendID = j.ID
+			if createMayHaveBeenSent {
+				e.Class = ClassUnknown
+			}
+			return res, e
 		}
 		return res, s.serverUnsupported(j)
 	}

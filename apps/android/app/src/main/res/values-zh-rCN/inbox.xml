@@ -159,4 +159,7 @@
     <string name="inbox_search_history">搜索设备、文本或文件名</string>
     <string name="inbox_search_empty">没有匹配的记录</string>
     <string name="inbox_search_more">显示更多结果</string>
+    <string name="inbox_received_alert">已保存到设备收件箱</string>
+    <string name="inbox_enable_alerts">开启收件通知</string>
+    <string name="inbox_disable_alerts">关闭收件通知</string>
 </resources>

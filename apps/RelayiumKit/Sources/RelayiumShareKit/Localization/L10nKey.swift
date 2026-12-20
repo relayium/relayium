@@ -2025,13 +2025,7 @@ public enum L10nKey: String, CaseIterable, Sendable {
     /// **The foreground-only statement, and the single most important sentence
     /// on the iOS Device Inbox.**
     ///
-    /// This app declares no background mode, no push and no notification. A
-    /// delivery is claimed, decrypted and written while Relayium is open, and
-    /// not otherwise — so a user who sends a file to their iPhone and locks it
-    /// is waiting for something that will not happen until they unlock and open
-    /// the app. Every other sentence on the screen is true of macOS too; this
-    /// one is what makes the screen honest on a phone, and it is rendered
-    /// unconditionally rather than as a failure state.
+    /// Explain the short, discretionary iOS grace period and foreground catch-up.
     case inboxIOSForegroundOnly = "inbox.iosForegroundOnly"
     /// %@ — the Files-app route deliveries land under.
     case inboxIOSFolderExplain = "inbox.iosFolderExplain"

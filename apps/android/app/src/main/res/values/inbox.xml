@@ -171,4 +171,7 @@
     <string name="inbox_search_history">Search devices, messages or filenames</string>
     <string name="inbox_search_empty">No matching records</string>
     <string name="inbox_search_more">Show more results</string>
+    <string name="inbox_received_alert">New delivery saved in Device Inbox</string>
+    <string name="inbox_enable_alerts">Enable receipt notifications</string>
+    <string name="inbox_disable_alerts">Disable receipt notifications</string>
 </resources>

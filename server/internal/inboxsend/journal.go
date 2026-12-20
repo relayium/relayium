@@ -57,6 +57,7 @@ var (
 
 // Journal is one unfinished local send.
 type Journal struct {
+	RequiresText        bool   `json:"requiresText,omitempty"` // capability only, never the message
 	V                   int    `json:"v"`
 	ID                  string `json:"id"`
 	Phase               string `json:"phase"`

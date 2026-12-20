@@ -53,7 +53,7 @@ usage:
 
 One row per device in the account: its id, name and kind, whether it is THIS
 machine (*), its presence, its receive policy, and whether a delivery can be
-sent to it — or the first reason it cannot. Uses the same rules as the Web.
+sent to it — or the first reason it cannot. The text note marks devices that also support --text-stdin.
 
 Requires "relayium login" and network access. It enrols nothing: this machine
 does not need Device Inbox receiving turned on to send.
@@ -63,12 +63,15 @@ flags:
   --config-dir D   credential/state directory (default ~/.config/relayium)
 `
 
-const inboxSendUsage = `relayium inbox send — send files or folders to one of your devices
+const inboxSendUsage = `relayium inbox send — send text, files or folders to one of your devices
 
 usage:
+  relayium inbox send --to <device> --text-stdin [--resumable] [--wait[=D]] [--json]
+    Read one UTF-8 message from stdin (1–16384 bytes, including newlines).
+    Requires a text-capable device. Hosted transfer limits apply.
   relayium inbox send --to <device> [--ttl D] [--resumable] [--wait[=D]] [--json] [--config-dir D] <path...>
 
-Encrypts the files on this machine under a new key, uploads only the
+Encrypts the delivery on this machine under a new key, uploads only the
 ciphertext, and queues it for the device you name. The key travels sealed to
 that device's receiving key, so only it can open the delivery. The device does
 not have to be online; it saves the delivery when it next runs its receiver.
@@ -422,19 +425,20 @@ func runInboxDevices(args []string, stdout, stderr io.Writer) int {
 	}
 	if asJSON {
 		type row struct {
-			ID       string   `json:"id"`
-			Name     string   `json:"name"`
-			Kind     string   `json:"kind"`
-			Current  bool     `json:"current"`
-			Presence string   `json:"presence"`
-			Policy   string   `json:"policy"`
-			Sendable bool     `json:"sendable"`
-			Block    string   `json:"block"`
-			Caveats  []string `json:"caveats"`
+			TextSendable bool     `json:"textSendable"`
+			ID           string   `json:"id"`
+			Name         string   `json:"name"`
+			Kind         string   `json:"kind"`
+			Current      bool     `json:"current"`
+			Presence     string   `json:"presence"`
+			Policy       string   `json:"policy"`
+			Sendable     bool     `json:"sendable"`
+			Block        string   `json:"block"`
+			Caveats      []string `json:"caveats"`
 		}
 		out := make([]row, 0, len(rows))
 		for _, r := range rows {
-			out = append(out, row{r.ID, r.Name, r.Kind, r.Current, r.Presence, r.Policy, r.Sendable, r.Block, r.Caveats})
+			out = append(out, row{r.TextSendable, r.ID, r.Name, r.Kind, r.Current, r.Presence, r.Policy, r.Sendable, r.Block, r.Caveats})
 		}
 		writeJSON(stdout, map[string]any{"devices": out})
 		return 0
@@ -447,6 +451,9 @@ func runInboxDevices(args []string, stdout, stderr io.Writer) int {
 		}
 		send := "yes"
 		notes := strings.Join(r.Caveats, ",")
+		if r.TextSendable {
+			notes = strings.Trim("text,"+notes, ",")
+		}
 		if !r.Sendable {
 			send, notes = "no", r.Block
 		}
@@ -527,7 +534,8 @@ func runInboxSend(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("inbox send", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var configDir, to, ttlArg string
-	var asJSON, resumable bool
+	var asJSON, resumable, textInput bool
+	fs.BoolVar(&textInput, "text-stdin", false, "read one text message from stdin")
 	var wait waitFlag
 	fs.StringVar(&to, "to", "", "receiving device: id or unique name (required)")
 	fs.BoolVar(&resumable, "resumable", false, "encrypt into a local copy first, so an interrupted upload can be resumed")
@@ -545,7 +553,10 @@ func runInboxSend(args []string, stdout, stderr io.Writer) int {
 	if to == "" {
 		return usageFailure(asJSON, stdout, stderr, "inbox send needs --to <device> (see \"relayium inbox devices\")\n\n%s", inboxSendUsage)
 	}
-	if fs.NArg() == 0 {
+	if textInput && fs.NArg() != 0 {
+		return usageFailure(asJSON, stdout, stderr, "--text-stdin cannot be combined with file paths")
+	}
+	if !textInput && fs.NArg() == 0 {
 		return usageFailure(asJSON, stdout, stderr, "inbox send needs at least one file or folder\n\n%s", inboxSendUsage)
 	}
 	var ttl int64
@@ -560,9 +571,18 @@ func runInboxSend(args []string, stdout, stderr io.Writer) int {
 	if s == nil {
 		return rc
 	}
+	var message []byte
+	if textInput {
+		b, err := io.ReadAll(io.LimitReader(textStdin(), inboxsend.MaxMessageBytes+1))
+		defer clear(b)
+		if err != nil || len(b) == 0 || len(b) > inboxsend.MaxMessageBytes || !utf8.Valid(b) {
+			return usageFailure(asJSON, stdout, stderr, "expected 1–16384 bytes of UTF-8 text on stdin")
+		}
+		message = b
+	}
 	ctx, cancel := signalContext()
 	defer cancel()
-	res, err := s.Send(ctx, inboxsend.SendRequest{To: to, Paths: fs.Args(), TTL: ttl, Resumable: resumable})
+	res, err := s.Send(ctx, inboxsend.SendRequest{To: to, Text: message, Paths: fs.Args(), TTL: ttl, Resumable: resumable})
 	if err != nil {
 		return failure(err, asJSON, stdout, stderr)
 	}

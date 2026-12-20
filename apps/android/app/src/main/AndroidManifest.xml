@@ -4,7 +4,8 @@
     <!-- The network, and the camera only for scanning a pairing code. No
          storage permission: files are read and written through the system
          document picker, which grants access per document. No contacts, no
-         location, no notifications, no background service. -->
+         location, no background service. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 

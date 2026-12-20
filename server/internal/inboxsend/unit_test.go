@@ -323,10 +323,12 @@ func TestJournalRoundTripsAndRejectsHostileRecords(t *testing.T) {
 // The Journal type has no field that could hold a content key: every string
 // field is accounted for here, so adding one forces this test to be revisited.
 func TestJournalHasNoKeyField(t *testing.T) {
-	b, _ := json.Marshal(validJournal())
+	j := validJournal()
+	j.RequiresText = true
+	b, _ := json.Marshal(j)
 	var m map[string]any
 	_ = json.Unmarshal(b, &m)
-	allowed := map[string]bool{"v": true, "id": true, "phase": true, "server": true, "accountEmail": true,
+	allowed := map[string]bool{"requiresText": true, "v": true, "id": true, "phase": true, "server": true, "accountEmail": true,
 		"sourceDeviceId": true, "targetDeviceId": true, "targetKeyId": true, "targetKeyGeneration": true,
 		"wrappedKey": true, "idempotencyKey": true, "ttl": true, "ciphertextBytes": true, "manifestSha256": true,
 		"uploadId": true, "storedFileId": true, "expiresAt": true, "createdAt": true}

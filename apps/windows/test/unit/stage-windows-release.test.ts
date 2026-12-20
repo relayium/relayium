@@ -68,6 +68,13 @@ describe("staging a Windows release", () => {
     expect(Buffer.from(parsed.signedBytes).equals(bytes)).toBe(true);
   });
 
+  it("refuses a changed installer before publishing the feed", async () => {
+    const { root, args } = fixture();
+    await expect(stageRelease({ ...args, "publisher-sha256": "a".repeat(64),
+      "verified-sha256": "b".repeat(64) })).rejects.toThrow("Authenticode");
+    expect(() => readFileSync(path.join(root, "public/apps/windows/updates.json"))).toThrow();
+  });
+
   it("reports the pin the build must carry", async () => {
     // The one fact a release cannot infer later. A feed signed with a key the
     // shipped build does not pin is refused by every client, and nothing about

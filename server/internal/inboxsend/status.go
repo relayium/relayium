@@ -14,15 +14,16 @@ import (
 
 // DeviceRow is one `inbox devices` line.
 type DeviceRow struct {
-	ID       string
-	Name     string
-	Kind     string
-	Current  bool
-	Presence string
-	Policy   string
-	Sendable bool
-	Block    string
-	Caveats  []string
+	TextSendable bool
+	ID           string
+	Name         string
+	Kind         string
+	Current      bool
+	Presence     string
+	Policy       string
+	Sendable     bool
+	Block        string
+	Caveats      []string
 }
 
 // Devices lists the account's devices with the send verdict for each. It
@@ -40,7 +41,8 @@ func (s *Session) Devices(ctx context.Context) ([]DeviceRow, error) {
 			presence = d.Inbox.Presence
 		}
 		out = append(out, DeviceRow{
-			ID: d.ID, Name: d.Name, Kind: d.Kind, Current: d.Current, Presence: presence,
+			TextSendable: av.Sendable && hasCap(d.Inbox.Capabilities, inbox.CapTextV1),
+			ID:           d.ID, Name: d.Name, Kind: d.Kind, Current: d.Current, Presence: presence,
 			Policy: av.Policy, Sendable: av.Sendable, Block: av.Block, Caveats: av.Caveats,
 		})
 	}

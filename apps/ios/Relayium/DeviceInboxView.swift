@@ -17,16 +17,6 @@ import RelayiumKit
 /// on**, exactly as it already is on macOS (`DeviceSendSection`'s own comment is
 /// the argument).
 ///
-/// ## Foreground-only, said on the screen rather than only in the code
-///
-/// This app declares no background mode, no push and no notification, and this
-/// slice adds none. The receiver runs while Relayium is open; the process is
-/// suspended when the user leaves, and `InboxController.foreground(_:)` stops the
-/// loop rather than letting a cancelled pass look like a live one. That is a
-/// real limitation — a file sent to a locked phone arrives when the phone's owner
-/// next opens the app — so `inbox.iosForegroundOnly` is rendered unconditionally,
-/// next to the status, and not as an error state somebody has to reach.
-///
 /// ## Two consents, and only one of them is asked here
 ///
 /// macOS asks for a folder and then, separately, for permission to write into it
@@ -226,6 +216,7 @@ struct DeviceInboxView: View {
             }
 
             checkNow
+            TransferAlertSettings()
 
             // **The sentence that makes this screen honest on a phone**, and it
             // is rendered in every state rather than only when something has
@@ -321,13 +312,8 @@ struct DeviceInboxView: View {
     /// Off, ask, or automatic — the user's own answer, stored per account and
     /// default-off.
     ///
-    /// **No Pause control, and its absence is a decision.** macOS offers one
-    /// because a Mac receives with its window closed, so "stop for now without
-    /// changing my answer" is a state distinct from both Off and quitting. On a
-    /// foreground-only receiver, pausing and leaving the app are the same act,
-    /// and Off — durable, announced to central, one tap away in this very
-    /// control — is the answer that survives. A Pause here would be a third
-    /// spelling of a thing that already has two.
+    /// Off persists across launches. Leaving the app may still allow a
+    /// current delivery to finish during a short system grant.
     ///
     /// ## Why the control is disclosed, and when it is not
     ///

@@ -39,7 +39,7 @@ import RelayiumLocalPeerKit
 /// So the app declares `NSLocalNetworkUsageDescription`, localized in
 /// `en.lproj` and `zh-Hans.lproj` beside `Info.plist`, plus exactly one Bonjour
 /// service: `_relayium._tcp`. It still requests no multicast or wifi-info
-/// entitlement, background mode, push or notification. A session that arrives while
+/// entitlement, background mode or push. A session that arrives while
 /// the user is elsewhere brings the tab forward in app instead — which is also
 /// why residency is foreground-only and honestly says so.
 ///
@@ -71,9 +71,8 @@ import RelayiumLocalPeerKit
 /// The app gains the same App Group so it can read that inbox. It is the third
 /// entitlement on a list of three, and `keychain-access-groups` is still absent.
 ///
-/// Still absent, and deliberately not stubbed: background transfer (no
-/// `URLSessionConfiguration.background`, no background mode — an upload never
-/// progresses while suspended, force-quit or rebooted) and notifications.
+/// A short system grant can finish a transfer. Suspension and forced
+/// termination still stop progress. Local notifications are opt-in.
 /// StoreKit subscriptions are app-scoped below and reuse the same server-owned
 /// entitlement model as macOS; the Share extension never links that adapter.
 ///
@@ -125,6 +124,7 @@ struct RelayiumApp: App {
     /// Inbox screen mounted at all. `InboxSessionBridge` below is what makes
     /// that true.
     @StateObject private var inbox: InboxController
+    @StateObject private var grace = TransferGrace()
     /// "Who is signed in" → "which generation may receive".
     ///
     /// Not a `@StateObject` because nothing renders it, and subscribed in `init`
@@ -447,6 +447,7 @@ struct RelayiumApp: App {
                 ?? { try InboxContainerFolder.directory() },
             capabilities: capabilities,
             appVersion: AppEnvironment.appVersion(),
+            notifier: TransferAlerts.shared,
             session: UITestMode.makeAccountTransport() ?? .shared)
         _inbox = StateObject(wrappedValue: receiving)
         // Subscribed HERE, in init, and not from a `.task` on any view — the
@@ -817,24 +818,11 @@ struct RelayiumApp: App {
                     // `SharedDraftAdoptionTests`/`SharedDraftArrivalTests`
                     // drive it. Nothing here or there ever sends.
                     send.phaseChanged(to: lifecycle(phase))
-                    // **The Device Inbox receiver is foreground-only, and this
-                    // is where that is enforced rather than merely stated.**
-                    //
-                    // This app declares no background mode, no push and no
-                    // notification, and this slice adds none. Leaving stops the
-                    // receive loop rather than letting a pass that the system is
-                    // about to suspend look live; returning restarts it, which
-                    // re-publishes the state and re-runs the interrupted
-                    // delivery's recovery through the same path a policy change
-                    // already takes.
-                    //
-                    // `.inactive` is deliberately NOT background — see
-                    // `lifecycle(_:)` and `InboxController.foreground(_:)`. A
-                    // document picker, Control Centre, the app switcher and a
-                    // call banner all produce it while the app is still visible,
-                    // and stopping a delivery the user can see, several times a
-                    // session, would read as the feature being broken.
-                    inbox.foreground(lifecycle(phase) != .background)
+                    grace.transition(background: lifecycle(phase) == .background,
+                                     inbox: inbox, upload: upload)
+                }
+                .onChange(of: upload.state) { state in
+                    TransferAlerts.shared.uploadChanged(state)
                 }
                 // Launch. `onChange` fires on a CHANGE, and the app is already
                 // `.active` when the scene first appears — so without this the

@@ -10,6 +10,9 @@ from urllib.parse import urlsplit
 
 from cluster import Cluster, api, eventually
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from probe import exercise as write_read
+
 
 class PeerNetwork:
     def __init__(self, ports):
@@ -58,14 +61,19 @@ async def exercise(root, binary):
     ports = [urlsplit(url).port for url in cluster.peers]
     network = PeerNetwork(ports)
     async with contextlib.AsyncExitStack() as cleanup:
-        cleanup.callback(cluster.close)
-        advertised = [f"http://member-{i}.test:{p}" for i, p in enumerate(ports)]
-        initial = ",".join(f"n{i}={ep}" for i, ep in enumerate(advertised))
+        # Python 3.13 waits for active connections when closing a server.
+        # Stop voters first so their long-lived peer streams cannot block exit.
+        proxies = []
         for i in range(3):
             async def handle(r, w, member=i):
                 await network.forward(member, r, w)
             proxy = await asyncio.start_server(handle, "127.0.0.1", 0)
             await cleanup.enter_async_context(proxy)
+            proxies.append(proxy)
+        cleanup.callback(cluster.close)
+        advertised = [f"http://member-{i}.test:{p}" for i, p in enumerate(ports)]
+        initial = ",".join(f"n{i}={ep}" for i, ep in enumerate(advertised))
+        for i, proxy in enumerate(proxies):
             proxy_port = proxy.sockets[0].getsockname()[1]
             env = dict(os.environ, HTTP_PROXY=f"http://127.0.0.1:{proxy_port}", NO_PROXY="127.0.0.1")
             cluster.nodes[i] = cluster.spawn(f"n{i}", [
@@ -84,6 +92,7 @@ async def exercise(root, binary):
         def submit(key):
             return api(sock, "PUT", "requests/"+key, {"changes":[{"key":key, "revision":"0", "value":"eA=="}]})
         assert (await asyncio.to_thread(submit, "before"))[0] == 200
+        assert await asyncio.to_thread(write_read, [sock])
         network.isolate(old)
         def new_leader():
             for i in range(3):
@@ -93,6 +102,7 @@ async def exercise(root, binary):
                         return True
         await asyncio.to_thread(eventually, new_leader)
         await asyncio.to_thread(eventually, lambda: submit("after")[0] == 200)
+        assert await asyncio.to_thread(write_read, [root/"unavailable.sock", sock])
         def isolated_write():
             try:
                 cluster.ctl(old, "put", "/fixture/isolated", "x")
