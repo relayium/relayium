@@ -1,8 +1,10 @@
 # Relayium native apps
 
-**Internal TestFlight, verified 2026-12-20.** The internal group has macOS
-`1.5.7 (57)` and iOS `0.6.0 (20)` from `d4dea9b2d`. Both builds are
-`VALID` and `IN_BETA_TESTING`. The direct Mac download has a separate release process.
+**Internal TestFlight, read back 2026-12-20.** The current internal TestFlight build is `1.5.7 (57)`: App Store Connect build
+`24bf9de9-0b2e-4c93-8155-a4023b97872c`, built from source
+`d4dea9b2ddc2be59c245e208c43106b7efc030c8`. Apple reports
+`VALID` and `IN_BETA_TESTING` in the existing Relayium Internal group.
+The direct Mac download has a separate release process.
 
 Since TestFlight `1.4.9 (46)`, Share a link can send the next encrypted part
 while waiting for the preceding part's storage confirmation, with at most two
