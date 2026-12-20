@@ -1,3 +1,4 @@
+import { checkpoint, pendingShare, readShare, spoolShare, withShareLock, type SavedShare } from "./upload-recovery";
 // API wrappers for the zero-knowledge stored-transfer mode. All encryption
 // happens here/in store-crypto; the server only ever receives ciphertext.
 import {
@@ -541,6 +542,16 @@ interface ChunkedStage {
   wire: boolean;
 }
 
+export function uploadRecoverableShare(files: File[], opts: { burnAfterRead: boolean; ttl: number },
+  onProgress: (p: UploadProgress) => void, signal: AbortSignal, owner: string, resumeFile?: string) {
+  return withShareLock(async () => {
+    signal.throwIfAborted();
+    const previous = pendingShare(owner);
+    if (!owner || (resumeFile ? previous?.file !== resumeFile : previous || !files.length)) throw new UploadError(0);
+    return chunkedUpload(files, opts, onProgress, signal, undefined, { owner, previous });
+  });
+}
+
 /** The chunked flow: init → PATCH each chunk (per-chunk retry re-syncing to the
  *  server's committed offset) → finalize. A transient reset loses only the
  *  current chunk, not the whole upload.
@@ -555,24 +566,30 @@ async function chunkedUpload(
   onProgress?: (p: UploadProgress) => void,
   signal?: AbortSignal,
   stage: ChunkedStage = { finalizing: false, wire: false },
+  recovery?: { owner: string; previous: SavedShare | null },
 ): Promise<UploadResult> {
   const sealed = checkedManifest(opts);
-  const sk = await generateStoreKey();
+  let saved = recovery?.previous;
+  const sk = saved ? { raw: decodeKey(saved.key), key: await importStoreKey(decodeKey(saved.key)) } : await generateStoreKey();
+  if (saved?.finishing) {
+    const fin = await finalizeRecovering(checkedStoredObjectId(saved.uploadId), signal);
+    return { id: checkedStoredObjectId(fin.id), expiresAt: fin.expiresAt, key: saved.key };
+  }
   // See `uploadFile`: a caller-sealed document replaces the shared manifest
   // rather than being merged into it.
-  const encManifest = sealed
+  const encManifest = saved ? new Uint8Array(0) : sealed
     ? await sealManifestBytes(sk.key, sealed)
     : await encryptManifest(sk.key, { files: files.map((f) => ({ name: f.name, size: f.size })) });
 
   // 密文总长可以在加密之前精确算出来 —— 流式之后没有 Blob 可以问 .size，而 init
   // 的 ?size= 需要它（服务端只拿它做提前拒绝，不入库、finalize 不校验）。
-  const cipherSize = cipherSizeFor(files);
+  const cipherSize = saved?.size ?? cipherSizeFor(files);
 
   // init: hand over the manifest header and the declared ciphertext size.
   const header = new Uint8Array(4);
   new DataView(header.buffer).setUint32(0, encManifest.length);
   const q = `${uploadQuery(opts)}&size=${cipherSize}`;
-  const init = await uploadJSON("POST", "/api/uploads" + q, new Blob([header, encManifest]), signal);
+  const init = saved ?? await uploadJSON("POST", "/api/uploads" + q, new Blob([header, encManifest]), signal);
   // The first thing done with the server's answer, and deliberately before a
   // single file byte is encrypted or sent — the encryptFiles generator below is
   // not even constructed yet. uploadId is interpolated into the URL of every
@@ -590,7 +607,17 @@ async function chunkedUpload(
   // the server's is used: a pair room keeps 1 MiB, an ordinary upload 8 MiB.
   const sliceMax = legacySliceMax(init.chunkSize);
   const pairRoom = isPairRoom(opts);
-  const usePipeline = init.uploadPipeline === UPLOAD_PIPELINE_V1 && !pairRoom &&
+  if (recovery && !saved && signal && !isPairRoom(opts)) {
+    saved = { owner: recovery.owner, file: "relayium-" + crypto.randomUUID(), key: encodeKey(sk.raw),
+      uploadId, size: cipherSize, plaintext: files.reduce((n, f) => n + f.size, 0),
+      chunkSize: sliceMax, sent: 0, finishing: false,
+      burn: opts.burnAfterRead, ttl: opts.ttl };
+    await spoolShare(saved, encryptFiles(files, sk.key, signal), signal,
+      sent => onProgress?.({ phase: "encrypting", sent, total: cipherSize }));
+  }
+  const start = recovery?.previous ? await uploadOffset(uploadId, signal) : 0;
+  if (saved && start > saved.sent) throw new UploadError(0);
+  const usePipeline = !recovery && init.uploadPipeline === UPLOAD_PIPELINE_V1 && !pairRoom &&
     (opts.purpose ?? "share") === "share" && typeof XMLHttpRequest !== "undefined" && currentSpeedPref().mode === "fast";
 
   // 打包缓冲：贪婪填到 >= 本次切片大小就发。容量留出一整帧的余量，因为最后一帧可能
@@ -600,15 +627,15 @@ async function chunkedUpload(
   // 已产出的密文里切更短的一片，绝不重新加密。
   let pending: Uint8Array = new Uint8Array(sliceMax + STORE_CHUNK_SIZE + FRAME_OVERHEAD);
   let filled = 0; // 已加密未确认的字节数
-  let chunkStart = 0; // pending[0] 对应的全局偏移
-  let offset = 0; // 服务端已确认的偏移
+  let chunkStart = start; // pending[0] 对应的全局偏移
+  let offset = start; // 服务端已确认的偏移
   bufferPeak = 0;
 
   const ctl = new SliceController(sliceMax);
   const stats = emptyStats();
   const confirmed = new ProgressRate();
   const t0 = mono();
-  let highestSent = 0;
+  let highestSent = saved?.sent ?? 0;
   // End (global offset) of a slice that failed part-way: its retry covers the
   // rest of THAT slice — shrunk if the failure was a cut — before anything new.
   let retryEnd: number | undefined;
@@ -640,7 +667,7 @@ async function chunkedUpload(
   // Set once, on the tick before the first PATCH — see UploadProgress.onWire.
   let onWire = false;
 
-  const source = encryptFiles(files, sk.key, signal);
+  const source = saved ? readShare(saved, start, STORE_CHUNK_SIZE, signal, recovery?.previous ? sk.key : undefined) : encryptFiles(files, sk.key, signal);
   // Small server packing targets (normally pair-room uploads) benefit from
   // overlap. Large-body Chrome controls regressed with speculative encryption:
   // retain their original pull path until that behavior is understood.
@@ -649,8 +676,8 @@ async function chunkedUpload(
   let replaySource: AsyncIterableIterator<Uint8Array> | undefined;
   let skipPipelineReplay: ((bytes: number) => boolean) | undefined;
   try {
-    onProgress?.({ phase: "uploading", sent: 0, total: cipherSize });
-    confirmed.record(t0, 0);
+    onProgress?.({ phase: "uploading", sent: start, total: cipherSize });
+    confirmed.record(t0, start);
     if (usePipeline) {
       const cuts: { start: number; length: number; ms: number }[] = [];
       const piped = await uploadPipeline({
@@ -758,6 +785,7 @@ async function chunkedUpload(
       const sliceEnd = sliceStart + sliceLen;
       highestSent = noteAttempt(stats, highestSent, sliceStart, sliceEnd);
       const tReq = mono();
+      if (saved) checkpoint(saved, sliceEnd);
       const flight = sendSlice(uploadId, pending.subarray(0, sliceLen), chunkStart, cipherSize, signal, budget, noteDeadline);
       // Prepare future frames while this request waits. Never touch `pending`:
       // it belongs to this flight and remains the exact ciphertext replay tail.
@@ -827,7 +855,7 @@ async function chunkedUpload(
           // forever; it now counts toward the same bounded no-progress budget.
           if (++faults >= MAX_FAULTS_WITHOUT_PROGRESS) throw new UploadIncompleteError(lastStatus, offset);
           const tB = mono();
-          await abortableSleep(uploadBackoff(faults), signal);
+          await abortableSleep(uploadBackoff(faults), signal, true);
           stats.recoveryMs += mono() - tB;
         }
       } else {
@@ -892,6 +920,7 @@ async function chunkedUpload(
     fin = await uploadJSON("POST", `/api/uploads/${uploadId}/finalize`, verifier, signal, true);
   } else {
     stage.finalizing = true;
+    if (saved) checkpoint(saved, cipherSize, true);
     fin = await finalizeRecovering(uploadId, signal);
   }
   // A second server-chosen id, and not necessarily the one init issued: this is
@@ -1346,7 +1375,7 @@ function uploadBackoff(attempt: number): number {
  *  the upload retry loop above and `downloadBlob`'s reconnect backoff below —
  *  a pause is the one place a cancelled transfer would otherwise sit idle for
  *  seconds after the user has left. */
-function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+function abortableSleep(ms: number, signal?: AbortSignal, networkRetry = false): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(new DOMException("aborted", "AbortError"));
@@ -1356,14 +1385,20 @@ function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
       cleanup();
       reject(new DOMException("aborted", "AbortError"));
     };
+    // Save the finite retry budget during a short offline interval. Server
+    // Retry-After, pacing and consistency delays never take this shortcut.
+    const offline = networkRetry && typeof window !== "undefined" && navigator.onLine === false;
+    const wake = () => { cleanup(); resolve(); };
     const cleanup = () => {
+      if (offline) window.removeEventListener("online", wake);
       clearTimeout(t);
       signal?.removeEventListener("abort", onAbort);
     };
     const t = setTimeout(() => {
       cleanup();
       resolve();
-    }, ms);
+    }, offline ? Math.max(ms, 15_000) : ms);
+    if (offline) window.addEventListener("online", wake, { once: true });
     signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
@@ -1720,12 +1755,14 @@ export async function downloadBlob(
     let stopped = false;
     let ended = false; // the reader reported done — nothing left to release
     const reader = body.getReader();
+    let nextRead: Promise<ReadableStreamReadResult<Uint8Array>> | undefined;
     try {
       for (;;) {
         throwIfAborted(signal);
         let chunk: ReadableStreamReadResult<Uint8Array>;
         try {
-          chunk = await reader.read(); // a mid-stream drop rejects here — network, not decrypt
+          chunk = await (nextRead ?? reader.read());
+          nextRead = undefined;
         } catch (e) {
           throwIfAborted(signal); // our own abort tearing the stream down
           interrupted = e;
@@ -1759,6 +1796,14 @@ export async function downloadBlob(
           throw new DownloadNetworkError(
             new Error(`ciphertext stream overran its advertised ${total} bytes`),
           );
+        }
+        // Overlap one read with decryption and disk IO. Only advance
+        // consumed after the sink succeeds, so a dropped tail resumes at
+        // exactly the same boundary as the serial path.
+        if (total !== null && consumed + value.length < total) {
+          nextRead = reader.read();
+          // A sink failure can retire the read without ever awaiting it.
+          void nextRead.catch(() => {});
         }
         for await (const pt of decryptor.push(value)) {
           // One network chunk can carry several frames, so several deliveries —
@@ -1829,7 +1874,7 @@ export async function downloadBlob(
       reconnects++;
       const state = { attempt: reconnects, max: RESUME_ATTEMPTS, at: consumed };
       opts?.onRecovery?.({ phase: "waiting", ...state });
-      await abortableSleep(resumeBackoff(reconnects), signal); // rejects the moment the signal fires
+      await abortableSleep(resumeBackoff(reconnects), signal, true); // rejects the moment the signal fires
       throwIfAborted(signal);
       opts?.onRecovery?.({ phase: "resuming", ...state });
       let r: Response;

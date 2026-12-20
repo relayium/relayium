@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { SignalingClient, type WebSocketLike } from "./signaling";
 
@@ -337,4 +337,43 @@ describe("SignalingClient roster protocol hint tolerance", () => {
       row.peers.map((p) => ({ id: p.id, name: p.name })),
     );
   });
+});
+
+it("ignores queued events from a previous room after reconnect", () => {
+  const a = new FakeSocket(), b = new FakeSocket();
+  const c = new SignalingClient("a", "Alice", url => url === "a" ? a : b);
+  const stale = [a.onopen!, a.onclose!];
+  const message = a.onmessage!;
+  let changes = 0;
+  c.onClose(() => changes++);
+  c.onPeers(() => changes++);
+  c.reconnect("b");
+  for (const fire of stale) fire();
+  message({data: JSON.stringify({type: "peers", peers: []})});
+  expect(changes).toBe(0);
+  expect(b.sent).toHaveLength(0);
+  b.onopen!();
+  expect(b.sent).toHaveLength(1);
+});
+
+it("retires a silent socket once, then keeps a welcomed replacement", () => {
+  vi.useFakeTimers();
+  try {
+    const a = new FakeSocket(), b = new FakeSocket();
+    const c = new SignalingClient("a", "Alice", url => url === "a" ? a : b);
+    const closed = vi.fn(), joined = vi.fn();
+    c.onClose(closed);
+    c.onSelfId(joined);
+    vi.advanceTimersByTime(15_000);
+    expect(closed).toHaveBeenCalledWith(true);
+    expect(a.closed).toBe(true);
+    a.emit({ type: "welcome", name: "stale" });
+    a.onclose?.();
+    c.reconnect("b");
+    b.emit({ type: "welcome", name: "current" });
+    vi.advanceTimersByTime(30_000);
+    expect(joined).toHaveBeenCalledTimes(1);
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(b.closed).toBe(false);
+  } finally { vi.useRealTimers(); }
 });

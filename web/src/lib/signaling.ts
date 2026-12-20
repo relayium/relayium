@@ -42,7 +42,8 @@ export class SignalingClient {
   private peersCb: ((p: Peer[]) => void) | null = null;
   private peerLeftCb: ((peerId: string) => void) | null = null;
   private signalCbs: ((from: string, data: unknown) => void)[] = [];
-  private closeCb: (() => void) | null = null;
+  private closeCb: ((timedOut?: boolean) => void) | null = null;
+  private welcomeTimer?: ReturnType<typeof setTimeout>;
   private grantCbs: ((data: unknown) => void)[] = [];
 
   constructor(
@@ -76,9 +77,27 @@ export class SignalingClient {
 
   private open(url: string): WebSocketLike {
     const sock = this.wsFactory(url);
-    sock.onopen = () => this.send(this.joinFrame());
-    sock.onmessage = (ev) => this.handle(safeParseEnvelope(ev.data));
-    sock.onclose = () => this.closeCb?.();
+    let retired = false;
+    const retire = (timeout: boolean) => {
+      if (retired || this.sock !== sock) return;
+      retired = true;
+      clearTimeout(this.welcomeTimer);
+      if (timeout) {
+        try { sock.close(); } catch { /* already gone */ }
+        this.closeCb?.(true);
+      } else this.closeCb?.();
+    };
+    // A TCP connection can remain apparently open after a network change
+    // without ever receiving membership. Only welcome establishes presence.
+    this.welcomeTimer = setTimeout(() => retire(true), 15_000);
+    sock.onopen = () => { if (!retired && this.sock === sock) this.send(this.joinFrame()); };
+    sock.onmessage = (ev) => {
+      if (retired || this.sock !== sock) return;
+      const frame = safeParseEnvelope(ev.data);
+      if (frame?.type === "welcome" && typeof frame.name === "string") clearTimeout(this.welcomeTimer);
+      this.handle(frame);
+    };
+    sock.onclose = () => retire(false);
     return sock;
   }
 
@@ -86,7 +105,9 @@ export class SignalingClient {
    *  (onSelfId/onPeers/onSignal/onClose) persist on this instance, so no
    *  re-wiring is needed. Used to switch rooms without a full page reload. */
   reconnect(url: string) {
+    clearTimeout(this.welcomeTimer);
     const old = this.sock;
+    old.onopen = old.onmessage = null;
     old.onclose = null; // this is an intentional swap, not a room drop — don't fire closeCb
     try { old.close(); } catch { /* already gone */ }
     this.sock = this.open(url);
@@ -99,7 +120,7 @@ export class SignalingClient {
    *  closed. A roster id changing by itself can instead be a harmless focus
    *  handoff between pages of the same device. */
   onPeerLeft(cb: (peerId: string) => void) { this.peerLeftCb = cb; }
-  onClose(cb: () => void) { this.closeCb = cb; }
+  onClose(cb: (timedOut?: boolean) => void) { this.closeCb = cb; }
   /** Register a signal listener; returns an unsubscribe function. */
   onSignal(cb: (from: string, data: unknown) => void): () => void {
     this.signalCbs.push(cb);

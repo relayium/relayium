@@ -272,6 +272,7 @@ struct RelayiumApp: App {
 
     @MainActor
     init() {
+        if #available(iOS 26.0, *) { ContinuedUpload.shared.register() }
         // Held as a local as well, because the deep-link coordinator built at
         // the end of this initializer needs it: a `@StateObject`'s wrapped value
         // cannot be read from `init`, so anything two objects share has to exist
@@ -822,6 +823,9 @@ struct RelayiumApp: App {
                                      inbox: inbox, upload: upload)
                 }
                 .onChange(of: upload.state) { state in
+                    if #available(iOS 26.0, *) {
+                        ContinuedUpload.shared.changed(state, upload: upload)
+                    }
                     TransferAlerts.shared.uploadChanged(state)
                 }
                 // Launch. `onChange` fires on a CHANGE, and the app is already

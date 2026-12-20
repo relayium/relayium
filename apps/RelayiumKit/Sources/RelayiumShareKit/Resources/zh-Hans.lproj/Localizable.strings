@@ -228,7 +228,7 @@
 "upload.sendAnother" = "再发一份";
 "upload.expiresAfter" = "有效期";
 "upload.burnAfterRead" = "首次下载后即删除";
-"upload.keepOpen" = "请保持 Relayium 打开。上传可在后台短暂继续。如果暂停，请重新打开应用继续上传。";
+"upload.keepOpen" = "建议保持 Relayium 打开。上传可在后台短暂继续，系统允许时可延长。若暂停，请重新打开应用继续上传。";
 "upload.macKeepOpen" = "上传期间请保持 Relayium 打开。如果应用退出，重新打开后可选择“继续上传”恢复已保存的上传；应用关闭期间不会继续上传。";
 "upload.preparing" = "正在准备你的文件……";
 "upload.checkingRecovery" = "正在检查是否有暂停的上传……";

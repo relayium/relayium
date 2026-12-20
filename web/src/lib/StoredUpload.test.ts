@@ -5,7 +5,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, unmount, flushSync } from "svelte";
 
 const uploadFileResumable = vi.fn();
+const recover = vi.fn();
+const recovery = vi.hoisted(() => ({ enabled: false }));
+vi.mock("./upload-recovery", () => ({
+  recoveryAvailable: () => recovery.enabled,
+  pendingShare: () => recovery.enabled ? { owner: "owner", file: "slot", ttl: 3600, size: 400, burn: true } : null,
+}));
+vi.mock("./auth.svelte", () => ({ session: () => ({user: recovery.enabled ? {id:"owner"} : null}) }));
 vi.mock("./stored-file", () => ({
+  uploadRecoverableShare: (...args: unknown[]) => recover(...args),
   uploadFileResumable: (...a: unknown[]) => uploadFileResumable(...a),
   buildDownloadLink: () => "https://relayium.com/d/abc#k=zzz",
   UploadError: class UploadError extends Error { status = 0; },
@@ -53,6 +61,7 @@ beforeEach(() => {
 afterEach(() => {
   if (app) unmount(app as never);
   app = null;
+  recovery.enabled = false;
   target?.remove();
   vi.unstubAllGlobals();
   resetAppUpdate(); // 别把一个没释放的闸门漏给别的用例
@@ -173,6 +182,7 @@ describe("StoredUpload × 更新刷新闸门", () => {
       expect(target.querySelector(".error")?.textContent, outcome).toBe("Upload failed, please try again.");
       unmount(app as never);
       app = null;
+  recovery.enabled = false;
       target.remove();
     }
   });
@@ -261,4 +271,18 @@ describe("StoredUpload confirmed rate and remaining time", () => {
     await mountUpload();
     expect(target.querySelector("details.speed-pref summary")?.textContent).toBe("Upload speed");
   });
+});
+
+it("offers the previous upload and waits for an explicit resume", async () => {
+  recovery.enabled = true;
+  recover.mockResolvedValue({ id: "abc", key: "zzz", expiresAt: 0 });
+  await mountUpload();
+  expect(recover).not.toHaveBeenCalled();
+  expect(target.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true);
+  const resume = Array.from(target.querySelectorAll("button")).find(b => b.textContent === "Resume upload");
+  expect(resume).toBeDefined();
+  resume!.click();
+  await vi.waitFor(() => expect(recover).toHaveBeenCalledTimes(1));
+  expect(recover.mock.calls[0].slice(-2)).toEqual(["owner", "slot"]);
+  expect(uploadFileResumable).not.toHaveBeenCalled();
 });

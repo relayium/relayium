@@ -163,6 +163,7 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
     val createLink: CreateLinkModel
 
     /** Uploading files the server holds until someone fetches them. */
+    private val uploadLifetime = UploadLifetime()
     val cloudUpload: CloudUploadModel
 
     /** Opening a stored link somebody sent. */
@@ -656,6 +657,7 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
         // discarded.
         viewModelScope.launch {
             cloudUpload.state.collect { state ->
+                uploadLifetime.observe(app, _foreground.value, state)
                 val reading = state is CloudUploadModel.State.Selected ||
                     state is CloudUploadModel.State.Staging
                 if (!reading) cloudDispatch = own(cloudDispatch, null)
@@ -1501,6 +1503,7 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
     /** The Activity is on screen. */
     fun hostStarted() {
         applyPresence(presence.onStart())
+        uploadLifetime.observe(getApplication(), true, cloudUpload.state.value)
         updatePolicy.foreground()
     }
 
@@ -2164,6 +2167,7 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
      *  store thread is asked to stop after its queued work drains, so a save in
      *  flight still rolls itself back rather than being killed mid-export. */
     override fun onCleared() {
+        getApplication<Application>().stopService(android.content.Intent(getApplication(), UploadService::class.java))
         controller.shutdown()
         cloudStorageExecutor.shutdown()
         // Presence claims first: a host that is going away must not leave a

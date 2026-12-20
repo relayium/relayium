@@ -1507,6 +1507,10 @@ export interface Messages {
     encrypting: string; // phase 1: encrypting in the browser (progress bar tracks this)
     uploadingNow: string; // phase 2: ciphertext is being POSTed (bar sits full)
     finishing: string; // every byte sent, waiting for the server to confirm; the bar holds at 99 %
+    recoverable: string;
+    resumeShare: string;
+    forgetShare: string;
+    forgetHint: string;
     burnLabel: string;
     ttlLabel: string;
     notBackup: string; // gentle reminder: stored links are temporary delivery, not a backup

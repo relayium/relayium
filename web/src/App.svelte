@@ -1073,6 +1073,14 @@
   // it is no longer evidence about the path from here.
   onMount(() => {
     const changed = () => relayHistory.noteNetworkChange();
+    const wake = () => {
+      if (!reconnectTimer || navigator.onLine === false) return;
+      clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
+      scheduleReconnect(true);
+    };
+    window.addEventListener("online", wake);
+    window.addEventListener("pageshow", wake);
     const connection = (navigator as Navigator & { connection?: EventTarget }).connection;
     connection?.addEventListener?.("change", changed);
     window.addEventListener("online", changed);
@@ -1081,6 +1089,8 @@
       connection?.removeEventListener?.("change", changed);
       window.removeEventListener("online", changed);
       window.removeEventListener("offline", changed);
+      window.removeEventListener("online", wake);
+      window.removeEventListener("pageshow", wake);
     };
   });
 
@@ -1765,10 +1775,10 @@
       syncRelayMirrors();
     });
     signaling.onSignal(onPeerRelayRtt); // capture peers' relay-RTT maps (ignored by the WebRTC handlers)
-    signaling.onClose(() => {
+    signaling.onClose((timedOut) => {
       // In a code room, a close before we ever joined means the code/link was
       // invalid/expired or the room was full — surface that, don't retry.
-      if (roomCode && !joinedRoom) { linkDead = true; return; }
+      if (roomCode && !joinedRoom && !timedOut) { linkDead = true; return; }
       // Otherwise the signalling socket dropped unexpectedly. Reflect the break in
       // the UI (no green "connected" dot, no zombie devices) and auto-reconnect.
       peers = [];
@@ -1780,7 +1790,6 @@
     });
     workspace.start();
     socketRoomKey = roomCode;
-    connState = "ready";
     // The answer the join did not wait for. Everything above is registered
     // first, so no frame this room delivers during the fetch is dropped — and
     // nothing above builds a transport, because the gate `resetRelaySelection`
@@ -1799,11 +1808,11 @@
   const RECONNECT_BASE_MS = 2_000;
   const RECONNECT_MAX_MS = 30_000;
   let reconnectAttempt = 0;
-  function scheduleReconnect() {
+  function scheduleReconnect(wake = false) {
     if (reconnectTimer) return;
     const backoff = Math.min(RECONNECT_BASE_MS * 2 ** reconnectAttempt, RECONNECT_MAX_MS);
-    reconnectAttempt++;
-    const delay = Math.round(backoff * (0.75 + Math.random() * 0.5)); // ±25% jitter
+    if (!wake) reconnectAttempt++;
+    const delay = wake ? Math.round(250 * Math.random()) : Math.round(backoff * (0.75 + Math.random() * 0.5)); // ±25% jitter
     reconnectTimer = setTimeout(() => {
       reconnectTimer = undefined;
       if (!signaling) return;

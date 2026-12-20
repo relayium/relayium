@@ -354,7 +354,7 @@
     <string name="cloud_staging">正在准备…… %2$s 中的 %1$s</string>
     <string name="cloud_staging_note">大文件会先在本机加密保存，这样中断后还能继续。</string>
     <string name="cloud_small_note">小文件一次性发送。若中途中断，请重新选择文件。</string>
-    <string name="cloud_background_note">上传仅在 Relayium 打开时进行。若中断，加密副本会留在本机，可随时继续。</string>
+    <string name="cloud_background_note">系统允许时，上传可在后台继续。若中断，请重新打开 Relayium，从已保存的加密副本继续上传。</string>
     <string name="cloud_pending_title">未完成的上传</string>
     <plurals name="cloud_pending_summary">
         <item quantity="other">%1$d 个文件，共 %2$s，等待完成。</item>
@@ -452,4 +452,5 @@
     <string name="files_drop_active">松开即可向当前连接的设备发送文件。</string>
     <string name="files_drop_preparing">正在准备所选文件…</string>
     <string name="files_drop_rejected">这些文件未能发送，请重新选择文件，或重新连接设备。</string>
+    <string name="active_upload">正在上传文件</string>
 </resources>

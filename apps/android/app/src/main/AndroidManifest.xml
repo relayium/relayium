@@ -4,7 +4,9 @@
     <!-- The network, and the camera only for scanning a pairing code. No
          storage permission: files are read and written through the system
          document picker, which grants access per document. No contacts, no
-         location, no background service. -->
+         location. Only a user-started stored upload uses dataSync. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -31,11 +33,8 @@
     <!-- Direct APK distribution: no Play Services, no Play Billing, and nothing
          in this manifest requires either.
 
-         No foreground service and no background permission, which is why both
-         presence claims this app makes — Nearby's advertisement and the Device
-         Inbox's "listening" — end when the app stops being in front of the
-         user. Nothing here declares a background delivery channel, because
-         there is not one. -->
+         Only user-initiated stored uploads may continue. Nearby advertisement
+         and Device Inbox listening both end when the app leaves the foreground. -->
 
     <application
         android:name=".RelayiumApplication"
@@ -138,5 +137,7 @@
             android:authorities="${applicationId}.inboxfiles"
             android:exported="false"
             android:grantUriPermissions="true" />
+        <service android:name=".UploadService" android:exported="false"
+            android:stopWithTask="true" android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

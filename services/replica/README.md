@@ -69,3 +69,44 @@ python3 tests/cluster.py /tmp/relayium-replica --nodes 10 --relayium /path/to/re
 ```
 
 The cluster tests create disposable data and identities under a private temporary directory, bind loopback ports, and run independent processes on one host. The `-test-loopback` flag permits plaintext connections exclusively to loopback IP addresses for these fixtures. Production gateways use verified TLS.
+
+## Verified ciphertext mirror recovery
+
+The optional `server/cmd/relayium-repair` worker takes a plan from the
+`repair_manifest` key of a dedicated gateway project. Use the transaction API
+above with a unique request ID and expected revision. Encode the following
+JSON as the value, replacing the placeholders with a future Unix timestamp,
+the trusted lowercase SHA-256 of the ciphertext, and its exact byte count.
+
+```json
+{"expires":0,"objects":[{"digest":"<64 lowercase hex digits>","size":1234}]}
+```
+
+Provision two or three independent owner-only directories. Seed at least one
+with an immutable regular file named by its digest. The worker runs without
+privileges. Use only sockets for the same trusted cluster and project, in
+private directories. Never use an append spool or a user-writable path.
+
+```sh
+relayium-repair -gateways /run/replica/a.sock:/run/replica/b.sock \
+  -mirrors /mnt/one/private:/mnt/two/private -every 5m
+```
+
+Without `-every`, one pass returns nonzero on incomplete redundancy. With
+`-read DIGEST` instead, the worker streams a verified copy to stdout. Send
+stdout to a private staging file and require success before use. A timeout,
+lost gateway or 503 moves to the next gateway. A missing plan, malformed
+response or refusal stops the pass. The worker checks the revision again
+before publication and verifies the saved copy. A plan withdrawal cannot
+recall a publication or read already in progress.
+
+The original file remains intact. A verified replacement uses the suffix
+`.recovered` and requires atomic hard links and directory sync. If both
+names are corrupt, quarantine the bad files under operator control and
+reconcile again. Allow scratch space for one object per worker. A crash may
+leave private .repair-* files. Remove abandoned scratch only with workers
+stopped. Expiry stops authorization. Lifecycle deletion of both names remains
+the operator's responsibility. The worker does not discover production
+objects, change account placement, or process billing. Rehearse with
+`python3 -B tests/failover.py /absolute/path/to/gateway /absolute/path/to/relayium-repair`
+and local etcd tools on PATH.

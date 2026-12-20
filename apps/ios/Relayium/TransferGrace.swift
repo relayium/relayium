@@ -107,3 +107,78 @@ struct TransferAlertSettings: View {
         .accessibilityIdentifier("inbox-transfer-alerts")
     }
 }
+
+import BackgroundTasks
+
+/// A system-visible continuation of one running upload, never a scheduler for
+/// restarting a paused upload, polling the inbox or creating a second session.
+@available(iOS 26.0, *)
+@MainActor
+final class ContinuedUpload {
+    static let shared = ContinuedUpload()
+    private let identifier = (Bundle.main.bundleIdentifier ?? "") + ".upload.share"
+    private weak var model: CloudUploadModel?
+    private var registered = false
+    private var requested = false
+    private var task: BGContinuedProcessingTask?
+
+    func register() {
+        guard !registered else { return }
+        registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { job in
+            MainActor.assumeIsolated { self.accept(job) }
+        }
+    }
+
+    private func accept(_ job: BGTask) {
+        guard let job = job as? BGContinuedProcessingTask, task == nil, requested,
+              let model, case .uploading = model.state else {
+            job.setTaskCompleted(success: false)
+            return
+        }
+        task = job
+        job.expirationHandler = { [weak self, weak job] in
+            Task { @MainActor in
+                guard let self, let job, self.task === job else { return }
+                if let model = self.model, case .uploading = model.state { model.cancel() }
+                self.finish(false)
+            }
+        }
+        changed(model.state, upload: model)
+    }
+
+    func changed(_ state: UploadState, upload: CloudUploadModel) {
+        guard registered else { return }
+        guard case let .uploading(sent, total) = state else {
+            if case .done = state { finish(true) } else { finish(false) }
+            return
+        }
+        if !requested {
+            guard UIApplication.shared.applicationState == .active else { return }
+            requested = true
+            model = upload
+            let request = BGContinuedProcessingTaskRequest(identifier: identifier,
+                title: L10n.t(.uploadHeading), subtitle: L10n.t(.uploadActivitySending))
+            request.strategy = .fail
+            // A refused grant falls back to TransferGrace. Do not queue a
+            // launch after the user has left, or retry on every progress tick.
+            try? BGTaskScheduler.shared.submit(request)
+        }
+        if let task {
+            task.progress.totalUnitCount = Int64(max(total, 1))
+            task.progress.completedUnitCount = Int64(max(0, min(sent, total)))
+        }
+    }
+
+    private func finish(_ success: Bool) {
+        guard requested else { return }
+        requested = false
+        model = nil
+        if let job = task {
+            task = nil
+            job.expirationHandler = nil
+            job.setTaskCompleted(success: success)
+        } else {
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
+        }
+    }
+}

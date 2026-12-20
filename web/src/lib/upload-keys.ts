@@ -1,3 +1,4 @@
+import { forgetShare } from "./upload-recovery";
 // Local, per-browser store of the zero-knowledge keys for stored/async uploads.
 //
 // A stored upload's decryption key lives only in the share link's `#k=` fragment;
@@ -123,6 +124,7 @@ export function pruneUploadKeys(liveIds: Iterable<string>): void {
  * 未过期上传的完整链接。
  */
 export function forgetAllUploadKeys(): void {
+  try { forgetShare(); } catch { /* continue clearing completed keys */ }
   try {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(CORRUPT_BACKUP_KEY);

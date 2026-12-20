@@ -229,7 +229,7 @@
 "upload.sendAnother" = "Send another";
 "upload.expiresAfter" = "Expires after";
 "upload.burnAfterRead" = "Delete after first download";
-"upload.keepOpen" = "Keep Relayium open. An upload may continue briefly in the background. If it pauses, reopen Relayium to resume.";
+"upload.keepOpen" = "Keep Relayium open. An upload can continue briefly in the background, or longer when iOS allows. If it pauses, reopen Relayium to resume.";
 "upload.macKeepOpen" = "Keep Relayium open while uploading. If the app quits, reopen it and choose Resume to continue the saved upload. Uploading does not continue while the app is closed.";
 "upload.preparing" = "Preparing your files…";
 "upload.checkingRecovery" = "Checking for a paused upload…";

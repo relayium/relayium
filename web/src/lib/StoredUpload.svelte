@@ -1,7 +1,8 @@
 <script lang="ts">
   import { copyFeedback } from "./clipboard.svelte";
   import { onMount } from "svelte";
-  import { uploadFileResumable, buildDownloadLink, UploadError, UploadFinalizeError } from "./stored-file";
+  import { pendingShare, recoverySlot, recoveryAvailable, forgetShare, withShareLock, type SavedShare } from "./upload-recovery";
+  import { uploadRecoverableShare, type UploadProgress, uploadFileResumable, buildDownloadLink, UploadError, UploadFinalizeError } from "./stored-file";
   import { canShare, share } from "./share";
   import { lang, messages, type Messages } from "./i18n.svelte";
   import { maxSizeHint } from "./max-size";
@@ -133,17 +134,56 @@
     dragOver = false;
   }
 
-  async function startUpload(files: File[]) {
+  const canRecover = recoveryAvailable();
+  let durable = $state(false);
+  let pending = $state<SavedShare | null>(null);
+  let activeOwner: string | undefined;
+  function refreshPending() {
+    try {
+      const saved = pendingShare(session().user?.id ?? "");
+      pending = saved;
+      if (saved) { burn = saved.burn; ttl = saved.ttl; }
+    }
+    catch { pending = null; }
+  }
+  $effect(() => {
+    const owner = session().user?.id;
+    if (!canRecover) return;
+    refreshPending();
+    const changed = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== recoverySlot) return;
+      refreshPending();
+      if (activeOwner && !pending) controller?.abort();
+    };
+    window.addEventListener("storage", changed);
+    return () => {
+      window.removeEventListener("storage", changed);
+      if (owner && owner === activeOwner) controller?.abort();
+    };
+  });
+
+  async function discard() {
+    const file = pending?.file;
+    if (!file || busy) return;
+    try { await withShareLock(async () => forgetShare(file)); refreshPending(); }
+    catch { err = t.stored.errUpload; }
+  }
+
+  async function startUpload(files: File[], resume?: SavedShare) {
     // Re-entrancy guard: onDrop checks `busy` before awaiting the folder-walk, so
     // a second drop landing during that async gap would otherwise reach here too
     // and start a concurrent upload — overwriting `controller` and orphaning the
     // first upload (cancel would only abort the last one). Bail if one is live.
     if (busy) return;
-    if (files.length === 0) return;
+    if (!resume && (!files.length || pending)) return;
+    const owner = session().user?.id;
+    const recover = !!resume || durable;
+    if (recover && (!owner || (resume && resume.owner !== owner))) return;
+    activeOwner = recover ? owner : undefined;
     // 发送方是唯一决定文件多大的人，代价却落在接收方身上：没有流式落盘能力的
     // 浏览器（Firefox/Safari/所有手机）必须把整份文件读进内存。只提醒，不拦上传
     // ——1 GiB 的服务端上限本身是合理的，CLI 在这个尺寸上真能跑。
-    bigBatch = files.reduce((n, f) => n + f.size, 0) > LARGE_DOWNLOAD_WARN_BYTES;
+    bigBatch = (resume?.size ?? files.reduce((n, f) => n + f.size, 0)) > LARGE_DOWNLOAD_WARN_BYTES;
     err = "";
     link = "";
     expiresAt = 0;
@@ -153,12 +193,10 @@
     phase = "encrypting";
     finishing = false;
     controller = new AbortController();
-    // 刷新会把这次上传整个丢掉，连带那把只存在于本机内存里的零知识密钥（它要等
-    // 上传成功才 rememberUploadKey）。这条路完全在 workspace 之外，warnsOnLeave
-    // 看不见它，所以显式占住全站更新提示条的刷新闸门。见 app-update 的 holdRefresh。
+    // Even an opted-in share cannot resume until local staging commits.
     const releaseRefresh = holdRefresh();
     try {
-      const out = await uploadFileResumable(files, { burnAfterRead: burn, ttl }, (p) => {
+      const progressTick = (p: UploadProgress) => {
         // The bar tracks whichever phase is live.
         phase = p.phase;
         // Capped below 100 until uploadFileResumable resolves, i.e. until the
@@ -168,12 +206,21 @@
         rateText = p.rate !== undefined && !finishing
           ? [t.speed.rateLine(formatSize(Math.round(p.rate))), p.etaMs !== undefined ? t.speed.etaLine(Math.round(p.etaMs / 1000)) : ""].filter(Boolean).join(" · ")
           : "";
-      }, controller.signal);
+      };
+      const opts = { burnAfterRead: resume?.burn ?? burn, ttl: resume?.ttl ?? ttl };
+      const out = recover
+        ? await uploadRecoverableShare(files, opts, progressTick, controller.signal, owner!, resume?.file)
+        : await uploadFileResumable(files, opts, progressTick, controller.signal);
+      if (controller.signal.aborted || session().user?.id !== owner) return;
       link = buildDownloadLink(location.origin, out.id, out.key);
       expiresAt = out.expiresAt;
       // Persist the zero-knowledge key locally so it can be recovered from
       // "My Files" later — the server never sees it, so this is the only copy.
       rememberUploadKey(out.id, out.key);
+      if (recover) {
+        const saved = pendingShare(owner!);
+        if (saved?.key === out.key) forgetShare(saved.file);
+      }
     } catch (e2) {
       // User-initiated cancel: return to idle silently, not as an error.
       if (controller?.signal.aborted) { /* cancelled */ }
@@ -188,6 +235,8 @@
       finishing = false;
       busy = false;
       controller = null;
+      activeOwner = undefined;
+      if (canRecover) refreshPending();
     }
   }
 
@@ -205,10 +254,19 @@
        floated wherever the line broke. The <label>-wraps-its-input structure is
        unchanged — that is what gives each control its name — and so are `burn`
        and `ttl`. -->
+  {#if pending && !busy}
+    <p>{t.stored.resumeShare} · {formatSize(pending.size)}</p>
+    <button class="btn" onclick={() => startUpload([], pending!)}>{t.stored.resumeShare}</button>
+    <button class="btn btn-ghost" onclick={discard}>{t.stored.forgetShare}</button>
+    <p class="notbackup">{t.stored.forgetHint}</p>
+  {/if}
   <div class="opts">
-    <label class="opt"><span class="opt-label">{t.stored.burnLabel}</span><input type="checkbox" bind:checked={burn} /></label>
+    {#if canRecover && !pending}
+      <label class="opt"><span class="opt-label">{t.stored.recoverable}</span><input type="checkbox" disabled={busy} bind:checked={durable} /></label>
+    {/if}
+    <label class="opt"><span class="opt-label">{t.stored.burnLabel}</span><input type="checkbox" disabled={busy || !!pending} bind:checked={burn} /></label>
     <label class="opt"><span class="opt-label">{t.stored.ttlLabel}</span>
-      <select bind:value={ttl}>
+      <select disabled={busy || !!pending} bind:value={ttl}>
         {#each ttlChoices as secs (secs)}
           <option value={secs}>{ttlLabels[secs]}</option>
         {/each}
@@ -220,13 +278,13 @@
 
   <label
     class="pick"
-    class:disabled={busy}
+    class:disabled={busy || !!pending}
     class:dragover={dragOver}
     ondragover={onDragOver}
     ondragleave={onDragLeave}
     ondrop={onDrop}
   >
-    <input class="file-pick-input" type="file" multiple disabled={busy} onchange={onPick} />
+    <input class="file-pick-input" type="file" multiple disabled={busy || !!pending} onchange={onPick} />
     <span>{busy ? t.stored.uploading : t.stored.pick}</span>
     <span class="drophint">{t.stored.dropHint}</span>
   </label>

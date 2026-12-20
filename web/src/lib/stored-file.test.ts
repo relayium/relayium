@@ -1882,6 +1882,44 @@ describe("downloadBlob 断线续传", () => {
     vi.useRealTimers();
   });
 
+  it("keeps one read pending across sink latency without delivering out of order", async () => {
+    const { key, frames, plain, cipher } = await fixture([17, 19, 23]);
+    let reads = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (reads === frames.length) c.close();
+        else c.enqueue(frames[reads++]);
+      },
+    }, { highWaterMark: 0 });
+    vi.stubGlobal("fetch", async () => ({ ok: true, status: 200, body,
+      headers: new Headers({ "Accept-Ranges": "bytes", "Content-Length": String(cipher.length) }) }));
+    const sink = collector();
+    await downloadBlob("test-id", key, async bytes => {
+      if (!sink.parts.length) expect(reads).toBe(2);
+      await sink.onChunk(bytes);
+    }, undefined, plain.length);
+    expect(concat(sink.parts)).toEqual(plain);
+  });
+
+  it("keeps its retry budget offline and wakes on the next network", async () => {
+    const { key, cipher, plain } = await fixture([137]);
+    const { ranges } = serve(cipher, [{ deliver: 7, end: "cut" }]);
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const sink = collector();
+    let waiting = false;
+    try {
+      const done = downloadBlob("test-id", key, sink.onChunk, undefined, plain.length, undefined, {
+        onRecovery: r => { if (r.phase === "waiting") waiting = true; },
+      });
+      await vi.waitFor(() => expect(waiting).toBe(true));
+      expect(ranges).toHaveLength(1);
+      window.dispatchEvent(new Event("online"));
+      await done;
+      expect(ranges).toEqual([null, "bytes=7-"]);
+      expect(concat(sink.parts)).toEqual(plain);
+    } finally { vi.restoreAllMocks(); }
+  });
+
   it("帧中间被掐断：从确切的密文偏移接上，拼出来的字节和原文逐字节相同", async () => {
     const { key, cipher, plain, frames } = await fixture([300 * 1024]); // 2 帧
     // 第一帧之后再走一点点 —— 断点落在第二帧中间，解密器手里正攥着半帧。

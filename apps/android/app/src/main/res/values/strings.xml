@@ -417,7 +417,7 @@
     <string name="cloud_staging">Preparing… %1$s of %2$s</string>
     <string name="cloud_staging_note">Large uploads are encrypted onto this device first, so they can be continued if something interrupts them.</string>
     <string name="cloud_small_note">Small uploads are sent in one go. If one is interrupted, choose the files again.</string>
-    <string name="cloud_background_note">Uploading runs only while Relayium is open. If it stops, the encrypted copy stays on this device and you can resume it.</string>
+    <string name="cloud_background_note">Android may let an upload continue in the background. If interrupted, reopen Relayium to resume from a saved encrypted copy.</string>
     <string name="cloud_pending_title">Unfinished upload</string>
     <plurals name="cloud_pending_summary">
         <item quantity="one">%1$d file, %2$s, waiting to finish.</item>
@@ -518,4 +518,5 @@
     <string name="files_drop_active">Release to send files to the connected device.</string>
     <string name="files_drop_preparing">Preparing your file selection…</string>
     <string name="files_drop_rejected">These files could not be sent. Choose them again, or reconnect.</string>
+    <string name="active_upload">Uploading files</string>
 </resources>
