@@ -131,7 +131,7 @@ final class BundleVersionTests: XCTestCase {
         // provider readback 2026-10-12). The next internal candidate takes a
         // new visible version, 0.5.1 (12); it did not touch that draft.
         // The private iPad candidate consumed 0.5.4 (15).
-        try assertOneVersion("ios", key: "MARKETING_VERSION", expected: "0.6.0", occurrences: 4)
-        try assertOneVersion("ios", key: "CURRENT_PROJECT_VERSION", expected: "20", occurrences: 4)
+        try assertOneVersion("ios", key: "MARKETING_VERSION", expected: "0.6.1", occurrences: 4)
+        try assertOneVersion("ios", key: "CURRENT_PROJECT_VERSION", expected: "21", occurrences: 4)
     }
 }

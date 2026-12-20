@@ -1490,10 +1490,19 @@ final class IOSSurfaceGuardTests: XCTestCase {
         let child = parts[1]
         XCTAssertTrue(child.contains("@ObservedObject var files: LinkFilePresentationModel"),
                       "the child must observe LinkFilePresentationModel itself")
-        XCTAssertTrue(child.contains("ForEach(files.batchesNewestFirst)"),
+        XCTAssertTrue(child.contains("ForEach(files.batchesNewestFirst.filter { $0.state != .offered })"),
                       "the batch loop must read the model the child observes, newest first")
-        XCTAssertTrue(child.contains("!files.batches.isEmpty || !link.armedFiles.isEmpty"),
+        XCTAssertTrue(child.contains("files.batches.contains(where: { $0.state != .offered }) || !link.armedFiles.isEmpty"),
                       "the card's visibility must be decided under the same observation")
+        let live = try XCTUnwrap(parts[0].components(separatedBy: "private var liveSurface: some View").last)
+        let gate = try XCTUnwrap(live.range(of: "verification(sas)"))
+        let prompt = try XCTUnwrap(live.range(of: "offersOnly: true"))
+        let chat = try XCTUnwrap(live.range(of: "conversation", range: gate.upperBound..<live.endIndex))
+        XCTAssertLessThan(gate.lowerBound, prompt.lowerBound)
+        XCTAssertLessThan(prompt.lowerBound, chat.lowerBound)
+        let eager = try XCTUnwrap(child.components(separatedBy: "LazyVStack").first)
+        XCTAssertTrue(eager.contains("batchRow(offer)"))
+        XCTAssertTrue(eager.contains("$0.state == .offered"))
         for control in ["LinkBatchCopy.text(for: batch.state)",
                         "link.acceptInboundBatch()",
                         "link.rejectInboundBatch()",
