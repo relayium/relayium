@@ -1,11 +1,8 @@
 # Relayium native apps
 
-**Internal TestFlight, read back 2026-11-27.** The current internal TestFlight build is `1.5.4 (53)`: App Store Connect build
-`e8b7e843-76a0-4ca8-afd9-8d1b7ecee4f0`, built from source
-`f4d148f5fe74c1745b01f45d321defa4896e4fdd`. Apple reports
-`VALID` and `IN_BETA_TESTING` in the existing Relayium Internal group.
-English and Simplified Chinese test notes cover long Inbox text and the transfer and device navigation refinements. This release checkpoint
-records the internal package separately from the Developer ID download.
+**Internal TestFlight, verified 2026-12-20.** The internal group has macOS
+`1.5.7 (57)` and iOS `0.6.0 (20)` from `d4dea9b2d`. Both builds are
+`VALID` and `IN_BETA_TESTING`. The direct Mac download has a separate release process.
 
 Since TestFlight `1.4.9 (46)`, Share a link can send the next encrypted part
 while waiting for the preceding part's storage confirmation, with at most two
@@ -19,7 +16,7 @@ download URL are recorded in [`web/native-releases.json`](../web/native-releases
 The separately
 versioned Mac App Store channel is public at [1.4.10](https://apps.apple.com/app/id6801142976), released
 by Apple on 2026-10-21. Its version and publication date are recorded separately
-from the direct release in `web/mac-app-store-release.json`. Android **0.3.8 (17)** is the signed direct APK preview (`android-v0.3.8`), built from `e75d6bdca`. Internal TestFlight offers iOS **0.6.0 (19)**. On both clients, Device Inbox history search initially shows 20 matches and can reveal the remaining results in batches.
+from the direct release in `web/mac-app-store-release.json`. Android **0.3.9 (18)** is the signed direct APK preview (`android-v0.3.9`), built from `d4dea9b2d`. Internal TestFlight offers iOS **0.6.0 (20)**. On both clients, Device Inbox history search initially shows 20 matches and can reveal the remaining results in batches.
 Earlier **0.5.3 (14)** introduced faster foreground Inbox checks and Copy above
 and below received text. The website and Sparkle feed have their own deployment and public verification;
 the public URLs determine the version currently offered.
@@ -54,8 +51,8 @@ the public URLs determine the version currently offered.
   six already-Approved `com.relayium.mac.*` subscription products instead of a
   catalogue of its own.
 - `android/` — native Android client (`com.relayium.android`), Kotlin + Jetpack
-  Compose over a pure-JVM `:protocol` module. **Public preview at 0.3.8
-  (versionCode 17)**, GitHub Release inputs `android-v0.3.8`; direct APK only,
+  Compose over a pure-JVM `:protocol` module. **Public preview at 0.3.9
+  (versionCode 18)**, GitHub Release inputs `android-v0.3.9`; direct APK only,
   no Google Play, no Play Services, no Play Billing. Five destinations — Transfer, Nearby, Inbox, Cloud, Account: it mints
   a six-digit code or `/cross-network#c=` link as well as joining one, finds
   devices with no code at all, receives Device Inbox deliveries into app-private
@@ -72,8 +69,8 @@ the public URLs determine the version currently offered.
   its own Kotlin implementation, held to the same frozen wire fixtures by the
   always-on `compat.yml` gate.
 - `windows/` — Windows desktop client (`com.relayium.windows`), Electron +
-  Svelte. **Public unsigned x64 preview 0.0.9**, available at
-  [windows-v0.0.9](https://github.com/relayium/relayium/releases/tag/windows-v0.0.9).
+  Svelte. **Public unsigned x64 preview 0.0.10**, available at
+  [windows-v0.0.10](https://github.com/relayium/relayium/releases/tag/windows-v0.0.10).
   Long Device Inbox messages can be individually expanded or collapsed.
   Email/password sign-in runs inside the app; browser authorization is optional.
   The NSIS installer is unsigned and automatic updating is not enabled. The
