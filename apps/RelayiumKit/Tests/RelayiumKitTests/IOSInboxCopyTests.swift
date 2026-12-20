@@ -175,27 +175,22 @@ final class IOSInboxCopyTests: XCTestCase {
         }
     }
 
-    /// **The foreground-only sentence exists, is complete in both languages, and
-    /// says all three things.**
-    ///
-    /// It is the single most important sentence on this surface: every other one
-    /// is true of macOS too. A user who sends a file to their locked phone is
-    /// waiting for something that will not happen until they open the app, and
-    /// this is the only place the product says so.
-    func testTheForegroundOnlyStatementIsCompleteInBothLanguages() {
+    /// Check the limits in both languages, including what happens after suspension.
+    func testLimitedBackgroundReceivingIsExplainedInBothLanguages() {
         for language in AppLanguage.allCases {
             let text = L10n.t(.inboxIOSForegroundOnly, language: language)
             XCTAssertFalse(text.isEmpty)
             XCTAssertNotEqual(text, L10nKey.inboxIOSForegroundOnly.rawValue,
                               "\(language.rawValue) falls through to the key")
         }
-        // English says all three: only while open, not in the background, and
-        // no notification — because a user who reads only the first would still
-        // expect to be told when something arrives.
-        let english = L10n.t(.inboxIOSForegroundOnly, language: .en).lowercased()
-        XCTAssertTrue(english.contains("open"))
-        XCTAssertTrue(english.contains("background"))
-        XCTAssertTrue(english.contains("notification"))
+        let english = L10n.t(.inboxIOSForegroundOnly, language: .en)
+        XCTAssertTrue(english.contains("Receiving may continue briefly in the background."))
+        XCTAssertTrue(english.contains("Reopen Relayium to catch up."))
+        XCTAssertTrue(english.contains("You can enable local notifications."))
+        let chinese = L10n.t(.inboxIOSForegroundOnly, language: .zh)
+        XCTAssertTrue(chinese.contains("收件可短暂继续"))
+        XCTAssertTrue(chinese.contains("重新打开 Relayium 可补收"))
+        XCTAssertTrue(chinese.contains("你可以开启本地通知"))
     }
 
     /// Every new iOS key renders in both maintained languages and never falls

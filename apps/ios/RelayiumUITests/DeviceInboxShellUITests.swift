@@ -115,18 +115,9 @@ final class DeviceInboxShellUITests: XCTestCase {
 
     // MARK: - signed in
 
-    /// A signed-in Device Inbox renders the whole surface, and says out loud the
-    /// one thing that makes it different from the Mac.
-    ///
-    /// **The foreground-only sentence is the point of this test.** The receiver
-    /// runs only while Relayium is open; this app declares no background mode,
-    /// no push and no notification. That is a real limitation a person needs
-    /// BEFORE they walk away from the phone expecting a file to land, so the
-    /// product renders it unconditionally rather than as an error state somebody
-    /// has to reach — and a silent regression to the macOS copy, which promises
-    /// delivery with the window closed, would be a false claim about what this
-    /// build does. Asserted by its rendered words for that reason.
-    func testASignedInDeviceInboxRendersItsSurfaceAndItsForegroundOnlyLimit() throws {
+    /// A short OS grant can finish a delivery. The user still needs to know
+    /// how to catch up and that notifications are optional.
+    func testASignedInDeviceInboxExplainsLimitedBackgroundReceiving() throws {
         try launchCompact(["--relayium-ui-testing-signed-in"])
 
         open(Shell.deviceInbox, in: app)
@@ -143,16 +134,12 @@ final class DeviceInboxShellUITests: XCTestCase {
         // arrive unconfigured.
         revealReceivingConsent(in: app)
 
-        // The limitation, in the words the product promises. XCUITest caps a
-        // string-identifier query at 128 characters and this sentence is longer,
-        // so it is matched by its opening — and by the half that carries the
-        // consequence, which is the half a regression would drop.
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(
-            format: "label CONTAINS %@ AND label CONTAINS %@",
-            "receives only while it is open on this device",
-            "arrives the next time you open it")).firstMatch.exists,
-            "the Device Inbox does not state that it receives only in the "
-            + "foreground, or no longer names the consequence of that")
+            format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@",
+            "Receiving may continue briefly in the background.",
+            "Reopen Relayium to catch up.",
+            "You can enable local notifications.")).firstMatch.exists,
+            "The inbox must explain the brief grant, reopening and optional notifications")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(
             format: "label CONTAINS %@", "works with the window closed"))
             .firstMatch.exists,
