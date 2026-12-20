@@ -12,7 +12,7 @@ import { stageRelease } from "../dist/main/update/release-staging.js";
 
 const USAGE =
   "Usage: stage-windows-release.mjs --version <v> --build <n> --installer <path> " +
-  "--artifact-url <url> --web-root <path> --key <pem> [--published-at <unix>] [--notes-url <url>] [--publisher-sha256 <hex>]";
+  "--artifact-url <url> --web-root <path> --key <pem> [--published-at <unix>] [--notes-url <url>] --publisher-sha256 <hex>";
 
 function parseArgs(argv) {
   const values = {};
@@ -28,11 +28,7 @@ function parseArgs(argv) {
 
 async function main(argv) {
   const args = parseArgs(argv);
-  if (args["publisher-sha256"] !== undefined) {
-    if (process.platform !== "win32") throw new Error("Authenticode verification requires Windows");
-    args["verified-sha256"] = verifyInstaller(args.installer, args["publisher-sha256"]);
-  }
-  const staged = await stageRelease(args);
+  const staged = await stageRelease(args, verifyInstaller);
   process.stdout.write(
     `staged ${staged.version} build ${staged.build} into ${staged.dir}\n` +
       `artifact sha256 ${staged.sha256}\n` +

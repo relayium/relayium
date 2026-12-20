@@ -10,11 +10,11 @@
 // that is the case with the most assertions on it.
 
 import { afterEach, describe, expect, it } from "vitest";
-import { generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { stageRelease, verifyStagedFeed } from "../../src/main/update/release-staging.js";
+import { stageRelease as stageCheckedRelease, type StageArgs, verifyStagedFeed } from "../../src/main/update/release-staging.js";
 import { publicKeyPin } from "../../src/main/update/manifest-publisher.js";
 
 const owned: string[] = [];
@@ -29,6 +29,13 @@ afterEach(() => {
 
 const keys = generateKeyPairSync("ed25519");
 const privatePem = keys.privateKey.export({ format: "pem", type: "pkcs8" }).toString();
+
+function stageRelease(args: StageArgs) {
+  return stageCheckedRelease(args, (file, pin) => {
+    expect(pin).toBe("a".repeat(64));
+    return createHash("sha256").update(readFileSync(file)).digest("hex");
+  });
+}
 
 function fixture() {
   const root = temp();
@@ -45,6 +52,7 @@ function fixture() {
       "artifact-url": "https://github.com/relayium/relayium/releases/download/win-v0.2.0/Setup.exe",
       "web-root": root,
       key: keyFile,
+      "publisher-sha256": "a".repeat(64),
       "published-at": "1757600000",
     },
   };
@@ -68,10 +76,15 @@ describe("staging a Windows release", () => {
     expect(Buffer.from(parsed.signedBytes).equals(bytes)).toBe(true);
   });
 
+  it("requires a publisher pin and rejects a digest from the caller", async () => {
+    const { args } = fixture();
+    await expect(stageRelease({ ...args, "publisher-sha256": undefined })).rejects.toThrow("publisher-sha256");
+    await expect(stageRelease({ ...args, "verified-sha256": "a".repeat(64) })).rejects.toThrow("verified-sha256");
+  });
+
   it("refuses a changed installer before publishing the feed", async () => {
     const { root, args } = fixture();
-    await expect(stageRelease({ ...args, "publisher-sha256": "a".repeat(64),
-      "verified-sha256": "b".repeat(64) })).rejects.toThrow("Authenticode");
+    await expect(stageCheckedRelease(args, () => "b".repeat(64))).rejects.toThrow("Authenticode");
     expect(() => readFileSync(path.join(root, "public/apps/windows/updates.json"))).toThrow();
   });
 

@@ -65,14 +65,27 @@ export interface StagedRelease {
   readonly sha256: string;
 }
 
-export async function stageRelease(args: StageArgs): Promise<StagedRelease> {
-  checkArgs(args);
-  const key = await readFile(resolve(args["key"]!), "utf8");
-  const pin = publicKeyPin(key);
-  const measured = measureArtifact(resolve(args["installer"]!));
-  if (args["publisher-sha256"] !== undefined && args["verified-sha256"] !== measured.artifactSha256) {
+type VerifyInstaller = (file: string, publisher: string) => string;
+
+export function measureSignedInstaller(file: string, publisher: string | undefined, verify: VerifyInstaller) {
+  if (!publisher || !/^[a-f0-9]{64}$/i.test(publisher)) {
+    throw new Error("--publisher-sha256 is required and must be a certificate SHA-256");
+  }
+  const installer = resolve(file);
+  const verified = verify(installer, publisher);
+  const measured = measureArtifact(installer);
+  if (verified !== measured.artifactSha256) {
     throw new Error("Installer does not match the Authenticode verification");
   }
+  return measured;
+}
+
+export async function stageRelease(args: StageArgs, verify: VerifyInstaller): Promise<StagedRelease> {
+  checkArgs(args);
+  if ("verified-sha256" in args) throw new Error("--verified-sha256 is not accepted");
+  const measured = measureSignedInstaller(args["installer"]!, args["publisher-sha256"], verify);
+  const key = await readFile(resolve(args["key"]!), "utf8");
+  const pin = publicKeyPin(key);
   const bytes = manifestBytes({
     version: args["version"]!,
     build: Number(args["build"]),

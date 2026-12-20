@@ -1425,6 +1425,21 @@ describe("mixed link transport recovery", () => {
     manager.stop();
   });
 
+  it("discards a rebuild completed after the deadline while timers were suspended", async () => {
+    vi.useFakeTimers();
+    const { conn } = rebuiltConn();
+    const { manager, drop } = await linked({ resume: async () => {
+      vi.setSystemTime(Date.now() + LINK_RECOVERY_WINDOW_MS + 1);
+      return conn;
+    } });
+    drop("failed");
+    await tick();
+    expect(manager.status).toBe("failed");
+    expect(manager.current).toBeNull();
+    expect(conn.close).toHaveBeenCalled();
+    manager.stop();
+  });
+
   it("wakes one delayed retry on network return and retires the listener", async () => {
     vi.useFakeTimers();
     const events = new EventTarget();

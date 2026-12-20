@@ -1024,6 +1024,11 @@ export function createPeerLinkManager(deps: PeerLinkDeps) {
       if (controller.signal.aborted || mine !== replaceToken || current !== link) {
         throw new LinkReplaceStaleError();
       }
+      // A background tab may resume ICE before its overdue timer runs.
+      if (recovering?.link === link && Date.now() >= recovering.deadline) {
+        expireRecovery(recovering);
+        throw new LinkRecoveryTimeoutError();
+      }
       if (transportTerminal) throw new Error("relayium: rebuilt mixed link transport is terminal");
       if (capture.overflow) {
         failCurrent(link);

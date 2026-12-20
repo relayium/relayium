@@ -20,6 +20,9 @@ export function verifyInstaller(file, pin, execute = spawnSync) {
   if (!file || !/\.exe$/i.test(file) || !/^[a-f0-9]{64}$/i.test(pin)) {
     throw new Error("Expected .exe installer and publisher certificate SHA-256");
   }
+  if (execute === spawnSync && process.platform !== "win32") {
+    throw new Error("Authenticode verification requires Windows");
+  }
   const check = execute("pwsh", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], {
     env: { ...process.env, RELAYIUM_VERIFY_PATH: resolve(file) },
     timeout: 60000, encoding: "utf8", windowsHide: true,

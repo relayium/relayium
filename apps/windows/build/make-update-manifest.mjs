@@ -11,6 +11,8 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { verifyInstaller } from "./verify-authenticode.mjs";
+import { measureSignedInstaller } from "../dist/main/update/release-staging.js";
 import {
   manifestBytes,
   measureArtifact,
@@ -57,12 +59,17 @@ function main(argv) {
     }
   }
 
-  const measured = measureArtifact(installer);
+  if (argv.includes("--verified-sha256")) throw new Error("--verified-sha256 is not accepted");
+  if (argv.includes("--key") && !keyFile) throw new Error("--key needs a file");
+  const measured = keyFile
+    ? measureSignedInstaller(installer, argOf(argv, "publisher-sha256"), verifyInstaller)
+    : measureArtifact(installer);
   const bytes = manifestBytes({ version, build, artifactUrl, publishedAt, notesUrl, ...measured });
+  const signature = keyFile ? signManifest(bytes, readFileSync(keyFile, "utf8")) : null;
   writeFileSync(out, bytes);
 
-  if (keyFile) {
-    writeFileSync(`${out}.sig`, `${signManifest(bytes, readFileSync(keyFile, "utf8"))}\n`);
+  if (signature) {
+    writeFileSync(`${out}.sig`, `${signature}\n`);
     process.stdout.write(`wrote ${path.basename(out)} and its signature\n`);
   } else {
     // Said plainly rather than exited quietly. An unsigned feed is refused by
