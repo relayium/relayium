@@ -1,6 +1,6 @@
 module github.com/relayium/relayium
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/coder/websocket v1.8.15
@@ -14,8 +14,8 @@ require (
 	github.com/pion/turn/v5 v5.1.4
 	github.com/pion/webrtc/v4 v4.2.29
 	github.com/redis/go-redis/v9 v9.24.1
-	golang.org/x/crypto v0.59.0
-	golang.org/x/net v0.63.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
