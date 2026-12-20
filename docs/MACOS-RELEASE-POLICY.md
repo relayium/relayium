@@ -106,7 +106,7 @@ How it is enforced, and where:
   runs in the release-script tests. Vendor frameworks delivered prebuilt (Sparkle,
   WebRTC) stay universal; they are not stripped, and the arm64-only main
   executable is what makes the app unlaunchable on Intel.
-* **Sparkle feed.** Sparkle 2.9.4 honours `<sparkle:hardwareRequirements>arm64`
+* **Sparkle feed.** Sparkle 2.9.5 honours `<sparkle:hardwareRequirements>arm64`
   and never offers such an item to a native Intel process, and its
   `generate_appcast` writes the element for an arm64-only executable.
   `web/scripts/stage-macos-release.mjs` refuses a generated item without exactly

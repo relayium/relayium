@@ -19,7 +19,7 @@ download URL are recorded in [`web/native-releases.json`](../web/native-releases
 The separately
 versioned Mac App Store channel is public at [1.4.10](https://apps.apple.com/app/id6801142976), released
 by Apple on 2026-10-21. Its version and publication date are recorded separately
-from the direct release in `web/mac-app-store-release.json`. Android **0.3.8 (17)** is the signed direct APK preview (`android-v0.3.8`), built from `e75d6bdca`. Internal TestFlight offers iOS **0.5.8 (19)**. On both clients, Device Inbox history search initially shows 20 matches and can reveal the remaining results in batches.
+from the direct release in `web/mac-app-store-release.json`. Android **0.3.8 (17)** is the signed direct APK preview (`android-v0.3.8`), built from `e75d6bdca`. Internal TestFlight offers iOS **0.6.0 (19)**. On both clients, Device Inbox history search initially shows 20 matches and can reveal the remaining results in batches.
 Earlier **0.5.3 (14)** introduced faster foreground Inbox checks and Copy above
 and below received text. The website and Sparkle feed have their own deployment and public verification;
 the public URLs determine the version currently offered.
@@ -47,7 +47,7 @@ the public URLs determine the version currently offered.
   inside the released 1.5.6 app. The system Share menu is verified to list it; a
   real Finder share has not yet been driven by hand.
 - `ios/` — iOS SwiftUI app (`com.relayium.mac`), same local package. **In
-  development at 0.5.8 and not public.** The bundle id is macOS's on purpose:
+  development at 0.6.0 and not public.** The bundle id is macOS's on purpose:
   iOS and macOS are two platforms of ONE universal-purchase App Store record
   (Apple ID `6801142976`), and Apple requires every platform in such a record to
   carry the same Bundle ID. That is also what puts an iOS build in front of the
@@ -112,7 +112,7 @@ the public URLs determine the version currently offered.
   outstanding gap are tracked in `windows/DURABLE-PARITY.md`.
 - `ios/RelayiumShare/` — the iOS Share Extension (`com.relayium.mac.ShareIOS`),
   embedded in the app at `PlugIns/RelayiumShare.appex`. Links `RelayiumShareKit`
-  only. **In development at 0.5.8 and not public.** Its identifier is *not*
+  only. **In development at 0.6.0 and not public.** Its identifier is *not*
   `com.relayium.mac.Share` — that is the macOS extension. The target record's
   iOS TestFlight build metadata reports extension application identifier
   `7PVYUG4YQS.com.relayium.mac.ShareIOS`, so that is what this project must
@@ -819,7 +819,7 @@ embedded in the app. It publishes nothing and never prints the private key.
 
 ### Updates
 
-Sparkle 2.9.4 is pinned through Swift Package Manager. The application menu
+Sparkle 2.9.5 is pinned through Swift Package Manager. The application menu
 exposes **Check for Updates…**, and the app enables Sparkle's required
 Installer.xpc service with the two documented sandbox Mach service exceptions.
 It already has outbound network access, so the optional Downloader service is
@@ -1291,7 +1291,7 @@ Developer ID identity.
 
 `apps/ios/Relayium.xcodeproj` (bundle id `com.relayium.mac`,
 `IPHONEOS_DEPLOYMENT_TARGET = 16.0`, iPhone + iPad) is a SwiftUI app over the
-same local `RelayiumKit` package. **In development at 0.5.8 and not public** —
+same local `RelayiumKit` package. **In development at 0.6.0 and not public** —
 internal TestFlight builds were used for development acceptance before the
 earlier pause, but there is no public App Store listing and the website offers
 no iOS download.

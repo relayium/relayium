@@ -421,7 +421,7 @@ final class StoreKitLinkageTests: XCTestCase {
         }
         // A-L10 (DECISION-LOG 2026-09-30): the EdDSA signature over the
         // downloaded archive is checked BEFORE Sparkle extracts it. With the
-        // pinned Sparkle 2.9.4 a Developer-ID-signed DMG (our package form)
+        // pinned Sparkle 2.9.5 a Developer-ID-signed DMG (our package form)
         // keeps the key-rotation fallback, so rotation stays possible.
         XCTAssertEqual(direct["SUVerifyUpdateBeforeExtraction"] as? Bool, true,
                        "the direct build extracts an update before verifying it")

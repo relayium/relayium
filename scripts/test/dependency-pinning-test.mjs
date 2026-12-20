@@ -1039,13 +1039,13 @@ const MUTATIONS = [
   },
   {
     name: "the Xcode project's package reference becomes a branch",
-    mutate: (s) => withText(s, PBXPROJS[0], "\t\t\t\tkind = exactVersion;\n\t\t\t\tversion = 2.9.4;",
+    mutate: (s) => withText(s, PBXPROJS[0], "\t\t\t\tkind = exactVersion;\n\t\t\t\tversion = 2.9.5;",
       "\t\t\t\tbranch = main;\n\t\t\t\tkind = branch;"),
     expect: /does not declare\n?\s*"kind = exactVersion;"/,
   },
   {
     name: "the Xcode project pins a version that is not a version",
-    mutate: (s) => withText(s, PBXPROJS[0], "version = 2.9.4;", 'version = "latest";'),
+    mutate: (s) => withText(s, PBXPROJS[0], "version = 2.9.5;", 'version = "latest";'),
     expect: /has version =\n?\s*"latest", which is not a concrete released version/,
   },
   {
