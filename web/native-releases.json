@@ -1,9 +1,9 @@
 {
   "macos": {
     "available": true,
-    "version": "1.5.6",
-    "build": 56,
-    "downloadUrl": "https://github.com/relayium/relayium/releases/download/macos-v1.5.6/Relayium.dmg",
+    "version": "1.5.7",
+    "build": 57,
+    "downloadUrl": "https://github.com/relayium/relayium/releases/download/macos-v1.5.7/Relayium.dmg",
     "architectures": [
       "arm64"
     ]
