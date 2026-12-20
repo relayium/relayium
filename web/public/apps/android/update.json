@@ -3,14 +3,14 @@
   "android": {
     "available": true,
     "applicationId": "com.relayium.android",
-    "versionCode": 17,
-    "versionName": "0.3.8",
-    "downloadUrl": "https://github.com/relayium/relayium/releases/download/android-v0.3.8/Relayium-0.3.8-17.apk",
-    "sha256": "500859d47e9ace7f95c98abfe5126ddfefcad15f16abbe03c1bd824ede9f7289",
-    "size": 46074442,
+    "versionCode": 18,
+    "versionName": "0.3.9",
+    "downloadUrl": "https://github.com/relayium/relayium/releases/download/android-v0.3.9/Relayium-0.3.9-18.apk",
+    "sha256": "01c0ba0a38b3b538de8d56f38b486cb7b3e93a87ffc1a0971f9a80eef1808b0a",
+    "size": 46094922,
     "notes": {
-      "en": "Device Inbox searches show the first 20 matches. Choose Show more results to see the next 20.",
-      "zh": "收件历史搜索先显示 20 条匹配记录，点击“显示更多结果”可继续查看。"
+      "en": "Keep a stored-link upload running with a foreground notification. Turn on Device Inbox alerts to see new arrivals.",
+      "zh": "存储链接上传期间显示前台通知，切到后台后可继续上传。可在设备收件箱开启新消息提醒。"
     }
   }
 }
