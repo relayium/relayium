@@ -9,12 +9,14 @@ export function freshShare(token: string, now = Date.now()): boolean {
 }
 
 export async function sweepShares(all = false): Promise<void> {
-  if (!("caches" in window)) return;
+  if (typeof window === "undefined" || !("caches" in window)) return;
   try {
     const cache = await caches.open(SHARE_CACHE);
     for (const entry of await cache.keys()) {
       const token = /^\/__shared__\/([^/]+)\//.exec(new URL(entry.url).pathname)?.[1];
-      if (token && (all || !freshShare(token))) await cache.delete(entry);
+      if (token && (all || !freshShare(token))) {
+        try { await cache.delete(entry); } catch { /* keep clearing other files */ }
+      }
     }
   } catch { /* best effort when the browser blocks storage */ }
 }

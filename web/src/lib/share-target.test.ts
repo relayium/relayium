@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { sweepShares } from "./share-cache";
 import { drainSharedFiles, activateWhenIdle, registerServiceWorker } from "./share-target";
 import {
   appUpdateVisible,
@@ -1056,4 +1057,21 @@ describe("registerServiceWorker", () => {
 
     expect(appUpdatePending()).toBe(true);
   });
+});
+
+it("sweeps stale, malformed and future shares on return and the remaining shares on sign-out", async () => {
+  const token = (time: number) => "/__shared__/" + time.toString(36) + "-abc/0";
+  const now = Date.now();
+  const fresh = token(now);
+  const map = stubCaches({
+    [fresh]: new Response("fresh"),
+    [token(now - 86400000)]: new Response("expired"),
+    [token(now + 86000000)]: new Response("future"),
+    "/__shared__/malformed/0": new Response("bad"),
+    "/other": new Response("outside the share area"),
+  });
+  await sweepShares();
+  expect([...map.keys()]).toEqual([fresh, "/other"]);
+  await sweepShares(true);
+  expect([...map.keys()]).toEqual(["/other"]);
 });

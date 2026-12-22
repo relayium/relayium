@@ -254,3 +254,18 @@ it("keeps logout pending across failures and ignores stale session responses unt
   expect(session().logoutPending).toBe(false);
   expect(localStorage.getItem("relayium.pendingLogout")).toBeNull();
 });
+
+it("does not clear the retry on a gateway conflict or erase a later owner's keys", async () => {
+  const http = vi.fn()
+    .mockResolvedValueOnce(Response.json({ user: { id: "first", email: "test@example.test" } }))
+    .mockResolvedValueOnce(new Response("gateway", { status: 409 }))
+    .mockResolvedValueOnce(new Response("session changed\n", { status: 409 }));
+  vi.stubGlobal("fetch", http);
+  await refreshSession();
+  expect(await logout()).toBe(false);
+  expect(session().logoutPending).toBe(true);
+  localStorage.setItem("relayium.uploadKeys.v1", JSON.stringify({ later: "keep" }));
+  expect(await logout()).toBe(false);
+  expect(session().logoutPending).toBe(false);
+  expect(uploadKey("later")).toBe("keep");
+});
