@@ -35,7 +35,7 @@ func flagParsingCommands() [][]string {
 	paths := [][]string{
 		{"push"}, {"sync"}, {"send"}, {"receive"}, {"text"},
 		{"serve"}, {"id"}, {"authorize"}, {"login"}, {"logout"},
-		{"up"}, {"down"}, {"update"}, {"whoami"}, {"pair"},
+		{"up"}, {"inspect"}, {"down"}, {"update"}, {"whoami"}, {"pair"},
 	}
 	for _, sub := range inboxSubcommands {
 		paths = append(paths, []string{"inbox", sub.name})

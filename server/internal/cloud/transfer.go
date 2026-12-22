@@ -2,7 +2,6 @@ package cloud
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -820,35 +819,13 @@ func (c *Client) Download(ctx context.Context, id, keyB64Url, destDir string) ([
 	// can't smuggle extra path segments into the request URL.
 	idPath := url.PathEscape(id)
 
-	metaReq, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Server+"/api/files/"+idPath+"/meta", nil)
+	meta, err := c.fetchMeta(ctx, httpc, idPath)
 	if err != nil {
 		return nil, err
 	}
-	metaResp, err := httpc.Do(metaReq)
+	manifest, err := meta.open(key)
 	if err != nil {
-		return nil, fmt.Errorf("cloud: fetch metadata: %w", err)
-	}
-	defer metaResp.Body.Close()
-	if metaResp.StatusCode < 200 || metaResp.StatusCode >= 300 {
-		return nil, downloadStatusError("fetch metadata", metaResp.StatusCode)
-	}
-	var meta struct {
-		EncManifest string `json:"encManifest"`
-		// Optional hints. A malformed value must not prevent a valid download.
-		ExpiresAt     json.RawMessage `json:"expiresAt"`
-		BurnAfterRead json.RawMessage `json:"burnAfterRead"`
-	}
-	if err := json.NewDecoder(metaResp.Body).Decode(&meta); err != nil {
-		return nil, fmt.Errorf("cloud: fetch metadata: %w", err)
-	}
-
-	encManifest, err := base64.StdEncoding.DecodeString(meta.EncManifest)
-	if err != nil {
-		return nil, fmt.Errorf("cloud: fetch metadata: bad encManifest encoding: %w", err)
-	}
-	manifest, err := storecrypto.DecryptManifest(key, encManifest)
-	if err != nil {
-		return nil, fmt.Errorf("cloud: decrypt failed (wrong key, or corrupt/tampered manifest): %w", err)
+		return nil, err
 	}
 
 	var expectedTotal int64

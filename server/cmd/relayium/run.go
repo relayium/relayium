@@ -62,6 +62,7 @@ usage:
   relayium whoami                           show the logged-in cloud account
   relayium up <path...> [--burn] [--ttl D] [--max-downloads N]
                                              encrypt client-side and upload to the cloud
+  relayium inspect <link-or-code|-> [--json] check the file list without using a download
   relayium down <link-or-code|-> [destDir] fetch and decrypt a cloud claim (no login needed;
                                              "-" reads the link from stdin)
   relayium inbox <subcommand>               Device Inbox: send files to one of your devices
@@ -170,6 +171,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runWhoami(args[1:], stdout, stderr)
 	case "up":
 		return runUp(args[1:], stdout, stderr)
+	case "inspect":
+		return runInspect(args[1:], stdout, stderr)
 	case "down":
 		return runDown(args[1:], stdout, stderr)
 	case "inbox":
