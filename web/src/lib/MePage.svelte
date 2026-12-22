@@ -2,8 +2,8 @@
   import { onMount, onDestroy } from "svelte";
   import { confirmDialog, resolveConfirm } from "./confirm-dialog.svelte";
   import { session, refreshSession } from "./auth.svelte";
-  import { setLoginOpen } from "./login.svelte";
-  import { lang, messages, type Messages } from "./i18n.svelte";
+  import Account from "./Account.svelte";
+  import { lang, messages, legalUrl, type Messages } from "./i18n.svelte";
   import { navigate, CLI_PATH } from "./router.svelte";
   import { formatSize, formatRemaining } from "./format";
   import { nodeRunCommand, nodePortsCommand } from "./nodes";
@@ -11,7 +11,6 @@
   import { copyFeedback } from "./clipboard.svelte";
   import { removeShareKey, shareKey } from "./upload-keys";
   import Icon from "./Icon.svelte";
-  import WhyAccount from "./WhyAccount.svelte";
   import CommandBlock from "./CommandBlock.svelte";
   import { reveal, countUp } from "./reveal";
   import PlanCard from "./PlanCard.svelte";
@@ -60,9 +59,8 @@
 
   let stats = $state<Stats | null>(null);
   let files = $state<FileRow[]>([]);
-  // Local id→key map for files this browser uploaded, so their share link (whose
-  // key the server never holds) can be rebuilt and re-copied from here.
-  let fileKeys = $state<Record<string, string>>({});
+  // Keep availability flags only. Recheck expiry on copy instead of retaining keys in UI state.
+  let fileKeys = $state<Record<string, boolean>>({});
   const linkCopy = copyFeedback(); // file id whose "copy link" just fired, for the localized copied state
   // Transient failure notice for the write actions below. Without it a failed
   // request was completely silent: the row simply didn't change and the user had
@@ -309,10 +307,10 @@
       // Never infer deletion from absence. Even a successful response can
       // precede a newer upload in another tab. Expiry and explicit deletion
       // retire individual keys independently of the network.
-      const km: Record<string, string> = {};
+      const km: Record<string, boolean> = {};
       for (const { id } of files) {
         const k = shareKey(owner!, id);
-        if (k) km[id] = k;
+        if (k) km[id] = true;
       }
       fileKeys = km;
     } catch {
@@ -332,7 +330,7 @@
 
   async function copyLink(id: string) {
     const key = shareKey(session().user?.id ?? "", id);
-    if (!key) return;
+    if (!key) { fileKeys[id] = false; failed(); return; }
     await linkCopy.copy(buildDownloadLink(location.origin, id, key), id);
   }
 
@@ -526,13 +524,18 @@
   }
 
   let tick: ReturnType<typeof setInterval>;
+  let ready = $state(false);
+  let disposed = false;
   onMount(async () => {
-    await refreshSession();
+    try { await refreshSession(); } catch { /* keep the sign-in page reachable offline */ }
+    if (disposed) return;
+    ready = true;
     tick = setInterval(() => (nowSec = Math.floor(Date.now() / 1000)), 30_000);
     presenceTick = setInterval(refreshDevicesIfVisible, DEVICE_REFRESH_MS);
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
   });
   onDestroy(() => {
+    disposed = true;
     clearInterval(tick);
     if (presenceTick !== undefined) clearInterval(presenceTick);
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
@@ -553,11 +556,14 @@
     <p class="action-err" role="alert">{actionErr}</p>
   {/if}
 
-  {#if !session().user}
-    <div class="gate">
-      <p>{t.me.loginRequired}</p>
-      <button class="btn btn-primary" onclick={() => setLoginOpen(true)}>{t.me.signIn}</button>
-      <WhyAccount compact />
+  {#if ready}<Account embedded />{/if}
+  {#if !ready}
+    <p aria-busy="true">…</p>
+  {:else if !session().user}
+    <div class="account-notes">
+      <p><strong>{t.stored.backupTitle}</strong> {t.stored.deliveryRisk}</p>
+      <a href={legalUrl("terms", lang())} target="_blank" rel="noopener noreferrer">{t.legal.terms}</a>
+      <a href={legalUrl("privacy", lang())} target="_blank" rel="noopener noreferrer">{t.legal.privacy}</a>
     </div>
   {:else}
     <PlanCard />
@@ -869,10 +875,12 @@
   :global(.appshell.shell) .me-head { text-align: start; padding-block: 0 var(--space-4); }
   :global(.appshell.shell) .me-head h1 { font-size: var(--fs-page-title); letter-spacing: -0.3px; }
 
-  .gate {
-    display: flex; flex-direction: column; align-items: center; gap: var(--space-3);
-    padding: var(--space-8) var(--space-4); text-align: center; color: var(--text);
+  .account-notes {
+    max-width: 420px; margin: var(--space-4) auto; text-align: center;
+    color: var(--text); font-size: var(--fs-xs); line-height: 1.65;
   }
+  .account-notes p { margin: 0 0 var(--space-2); }
+  .account-notes a { color: var(--accent-fg); display: inline-block; padding: var(--space-2); }
 
   .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-3); margin-top: var(--space-5); }
   .stat {

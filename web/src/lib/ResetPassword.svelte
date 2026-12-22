@@ -74,7 +74,7 @@
       //   500 / other                → resetPassword.errGeneric
       if (res.ok) {
         phase = "success";
-        redirectTimer = setTimeout(() => navigate("lan"), 1200);
+        redirectTimer = setTimeout(() => navigate("me"), 1200);
       } else if (res.pendingDeletion) {
         reactivateToken = res.reactivateToken ?? "";
         phase = "pending-deletion";

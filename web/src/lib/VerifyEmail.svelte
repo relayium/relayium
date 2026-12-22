@@ -41,7 +41,7 @@
     //                           be spent with the account verified.
     if (res.ok) {
       phase = "success";
-      redirectTimer = setTimeout(() => navigate("lan"), 1200);
+      redirectTimer = setTimeout(() => navigate("me"), 1200);
     } else if (res.pendingDeletion && res.reactivateToken) {
       offerReactivation(res.reactivateToken);
       navigate("account-reactivate");

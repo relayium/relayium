@@ -74,7 +74,7 @@
     if (res.ok) {
       phase = "done";
       token = "";
-      redirectTimer = setTimeout(() => navigate("lan"), 1500);
+      redirectTimer = setTimeout(() => navigate("me"), 1500);
       return;
     }
     if (res.error === "invalid_or_expired_token") { phase = "invalid"; token = ""; return; }

@@ -307,6 +307,10 @@ export interface Messages {
     linkedTitle: string; // heading for the linked-login-methods list
     unlink: string; // remove a linked provider button
     errLastMethod: string; // refused: can't remove the only login method
+    hub: string;
+    signInEntry: string;
+    settings: string;
+    providerFailed: string;
     personalCenter: string; // menu entry → /me
     verifySentBody: (email: string) => string; // "check your email" panel body after register
     resendVerification: string; // resend button label on the "check your email" panel

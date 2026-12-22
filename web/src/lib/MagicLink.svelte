@@ -50,7 +50,7 @@
     const res = await completeMagicLink(token);
     if (res.ok) {
       phase = "success";
-      redirectTimer = setTimeout(() => navigate("lan"), 900);
+      redirectTimer = setTimeout(() => navigate("me"), 900);
       return;
     }
     if (res.pendingDeletion && res.reactivateToken) {

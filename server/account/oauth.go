@@ -89,7 +89,7 @@ func (s *Service) beginOAuth(w http.ResponseWriter, r *http.Request) (string, bo
 		return "", false
 	}
 	if err != nil {
-		http.Redirect(w, r, "/?login=error", http.StatusFound)
+		http.Redirect(w, r, "/me?login=error", http.StatusFound)
 		return "", false
 	}
 	return state, true
@@ -148,7 +148,7 @@ func (s *Service) clearOAuthCookie(w http.ResponseWriter, name string, sameSite 
 
 func (s *Service) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 	s.clearOAuthCookie(w, oauthStateCookie, http.SameSiteLaxMode)
-	fail := func() { http.Redirect(w, r, "/?login=error", http.StatusFound) }
+	fail := func() { http.Redirect(w, r, "/me?login=error", http.StatusFound) }
 	stateCookie, err := r.Cookie(oauthStateCookie)
 	if err != nil || stateCookie.Value == "" || stateCookie.Value != r.URL.Query().Get("state") {
 		fail()
@@ -184,7 +184,7 @@ func (s *Service) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 // proof is the login's proof-time fence (loginProof): every credential written
 // here requires the deadline to hold and the account to predate the proof.
 func (s *Service) finishWebIdentityLogin(w http.ResponseWriter, r *http.Request, proof loginProof, provider, sub, email string, verified bool, name string) {
-	fail := func() { http.Redirect(w, r, "/?login=error", http.StatusFound) }
+	fail := func() { http.Redirect(w, r, "/me?login=error", http.StatusFound) }
 	// Resolve by the provider subject first. The email a provider reports is
 	// mutable (a user can rename their address, and a released address can be
 	// re-registered by someone else), so once a subject is linked it — not the
@@ -334,7 +334,7 @@ func (s *Service) finishWebIdentityLogin(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	s.setSessionCookie(w, sess)
-	http.Redirect(w, r, "/", http.StatusFound)
+	http.Redirect(w, r, "/me", http.StatusFound)
 }
 
 // errIdentityMoved reports that a provider identity no longer maps to the

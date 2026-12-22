@@ -63,6 +63,7 @@ function stubFetch() {
   const calls: { url: string; init?: RequestInit }[] = [];
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
+    if (url === "/api/devices" && init?.method === "POST") return json({});
     if (url.startsWith("/api/devices") && init?.method === "DELETE") return deleteReply();
     if (url.endsWith("/idle-expiry") && init?.method === "PUT") return json(JSON.parse(String(init.body)));
     if (url.startsWith("/api/devices")) return devicesReply();
@@ -449,5 +450,28 @@ it.each([false, true])("only forgets a key after an acknowledged delete (confirm
   await settle();
   expect(JSON.parse(localStorage.getItem(slot)!)).toEqual(confirmed ? { another: "keep" } : { file: "original", another: "keep" });
   localStorage.removeItem(slot);
+  await unmount(app);
+});
+
+it("renders sign-in on a direct /me visit and transitions to the account in place", async () => {
+  currentUser = null;
+  const { fetchMock } = stubFetch();
+  const { target, app } = await render();
+  const field = (type: string, value: string) => {
+    const input = target.querySelector<HTMLInputElement>('.sign-in-card input[type=' + type + ']')!;
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  expect(target.querySelector('[role="dialog"]')).toBeNull();
+  field("email", USER_A.email);
+  field("password", "test-fixture");
+  currentUser = USER_A;
+  fetchMock.mockResolvedValueOnce(json({ user: USER_A }));
+  target.querySelector<HTMLButtonElement>('.sign-in-card button[type="submit"]')!.click();
+  await settle();
+  expect(fetchMock.mock.calls.some(([url]) => url === "/api/auth/password/login")).toBe(true);
+  expect(target.querySelector(".identity")?.textContent).toContain(USER_A.email);
+  expect(target.querySelector(".sign-in-card")).toBeNull();
+  expect(target.querySelector(".devicelist")).not.toBeNull();
   await unmount(app);
 });

@@ -169,7 +169,7 @@ func TestAppleN0930WebPendingMovedBeforeTokenIssuesNothing(t *testing.T) {
 				commitDeletion(t, store, u.ID)
 			}
 			rec := n3WebCallback(t, n3WebService(t, hs, "pend3@example.com"))
-			if loc := rec.Header().Get("Location"); loc != "/?login=error" {
+			if loc := rec.Header().Get("Location"); loc != "/me?login=error" {
 				t.Fatalf("want login error, got %q", loc)
 			}
 			if n := n3ReactivateCount(t, store, u.ID); n != 0 {

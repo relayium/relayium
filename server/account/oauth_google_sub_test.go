@@ -187,7 +187,7 @@ func TestGoogleSubUnverifiedEmailRefused(t *testing.T) {
 	if got := sessionUser(t, store, rec); got != "" {
 		t.Fatalf("unverified email must not create a session, got %q", got)
 	}
-	if rec.Header().Get("Location") != "/?login=error" {
+	if rec.Header().Get("Location") != "/me?login=error" {
 		t.Fatalf("want login error, got %q", rec.Header().Get("Location"))
 	}
 	if mustVerified(t, store, u.ID) || passwordHash(t, store, u.ID) != "keep-hash" {
@@ -208,7 +208,7 @@ func TestGoogleSubEmptySubjectOrEmailRefused(t *testing.T) {
 			if got := sessionUser(t, store, rec); got != "" {
 				t.Fatalf("must not create a session, got %q", got)
 			}
-			if rec.Header().Get("Location") != "/?login=error" {
+			if rec.Header().Get("Location") != "/me?login=error" {
 				t.Fatalf("want login error, got %q", rec.Header().Get("Location"))
 			}
 			var n int
@@ -246,7 +246,7 @@ func TestGoogleSubConcurrentConflictingLinkIssuesNoSession(t *testing.T) {
 	if got := sessionUser(t, store, rec); got != "" {
 		t.Fatalf("a subject linked to another account must not yield a session, got %q (victim=%s rival=%s)", got, victim.ID, rival.ID)
 	}
-	if rec.Header().Get("Location") != "/?login=error" {
+	if rec.Header().Get("Location") != "/me?login=error" {
 		t.Fatalf("want login error, got %q", rec.Header().Get("Location"))
 	}
 	if mustVerified(t, store, victim.ID) || passwordHash(t, store, victim.ID) != "victim-hash" {
@@ -282,7 +282,7 @@ func TestGoogleSubPendingDeletionAccount(t *testing.T) {
 	if got := sessionUser(t, store, rec); got != active.ID {
 		t.Fatalf("want session for the subject's account %s, got %q", active.ID, got)
 	}
-	if loc := rec.Header().Get("Location"); loc != "/" {
+	if loc := rec.Header().Get("Location"); loc != "/me" {
 		t.Fatalf("changed email must not reach the pending account, got %q", loc)
 	}
 	if u, _ := store.GetUserByID(ctx, frozen.ID); u.DeletedAt == 0 {
@@ -383,7 +383,7 @@ func assertNoGoogleSession(t *testing.T, store *SQLiteStore, rec *httptest.Respo
 	if got := sessionUser(t, store, rec); got != "" {
 		t.Fatalf("no session may be issued, got one for %q", got)
 	}
-	if loc := rec.Header().Get("Location"); loc != "/?login=error" {
+	if loc := rec.Header().Get("Location"); loc != "/me?login=error" {
 		t.Fatalf("want login error, got %q", loc)
 	}
 	if n := googleSubCount(t, store, `SELECT COUNT(*) FROM sessions WHERE user_id = ?`, userID); n != 0 {
@@ -472,7 +472,7 @@ func TestGoogleSubUnlinkBeforeReactivationTokenIssuesNothing(t *testing.T) {
 		}
 	}
 	rec := googleSubCallback(t, googleSubService(t, hs, "sub-LF", "unlf@example.com", true))
-	if loc := rec.Header().Get("Location"); loc != "/?login=error" {
+	if loc := rec.Header().Get("Location"); loc != "/me?login=error" {
 		t.Fatalf("want login error, got %q", loc)
 	}
 	if n := googleSubCount(t, store, `SELECT COUNT(*) FROM email_tokens WHERE user_id = ? AND purpose = 'reactivate'`, u.ID); n != 0 {
@@ -600,7 +600,7 @@ func TestGoogleSubReactivateTokenFencedByLifecycleAndEpoch(t *testing.T) {
 				hs := &credentialHookStore{SQLiteStore: store}
 				hs.beforeToken = func() { tc.moved(t, store, u.ID) }
 				rec := googleSubCallback(t, googleSubService(t, hs, "sub-P", "pend@example.com", true))
-				if loc := rec.Header().Get("Location"); loc != "/?login=error" {
+				if loc := rec.Header().Get("Location"); loc != "/me?login=error" {
 					t.Fatalf("want login error, got %q", loc)
 				}
 				// commitDeletion mints its own confirmation-flow token; count only others.
@@ -649,7 +649,7 @@ func TestGoogleSubUnseenSubjectLinkedElsewhereBeforeTokenIssuesNothing(t *testin
 		}
 	}
 	rec := googleSubCallback(t, googleSubService(t, hs, "sub-N", "pendb@example.com", true))
-	if loc := rec.Header().Get("Location"); loc != "/?login=error" {
+	if loc := rec.Header().Get("Location"); loc != "/me?login=error" {
 		t.Fatalf("want login error, got %q", loc)
 	}
 	if n := googleSubCount(t, store, `SELECT COUNT(*) FROM email_tokens WHERE user_id = ? AND purpose = 'reactivate'`, pending.ID); n != 0 {
