@@ -436,7 +436,7 @@
   .max-hint { display: block; margin-top: var(--space-2); font-size: var(--fs-xs); color: var(--text); }
   .backup-note { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border-inline-start: 3px solid var(--accent-action); background: var(--surface); color: var(--text-h); font-size: var(--fs-sm); line-height: 1.55; }
   .backup-note p { margin: .25em 0 0; color: var(--text); }
-  .backup-note a { color: var(--accent-action); white-space: nowrap; }
+  .backup-note a { color: var(--accent-fg); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
   .notbackup { margin: var(--space-2) 0 0; font-size: var(--fs-xs); color: var(--text); }
   .bignote {
     margin: var(--space-3) 0 0; padding: var(--space-3) var(--space-4);
