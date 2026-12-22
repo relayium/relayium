@@ -28,6 +28,7 @@ export interface DeviceRow {
   LastIP?: string;
   Kind: string;
   Inbox?: unknown;
+  CLIIdle?: { never: boolean; revision: string };
 }
 
 /** The device kinds this account list is about, each with its own row badge.
@@ -118,6 +119,10 @@ function normalizeRow(raw: unknown): DeviceRow | null {
     Kind: str(r.Kind),
     Inbox: r.Inbox,
   };
+  const idle = r.CLIIdle as Partial<DeviceRow["CLIIdle"]> | undefined;
+  if (row.Kind === "cli" && typeof idle?.never === "boolean" && typeof idle.revision === "string" && idle.revision) {
+    row.CLIIdle = { never: idle.never, revision: idle.revision };
+  }
   if (typeof r.LastIP === "string") row.LastIP = r.LastIP;
   return row;
 }

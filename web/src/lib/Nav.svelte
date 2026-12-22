@@ -1,13 +1,14 @@
 <script lang="ts">
   import {
     currentRoute, navigate,
-    LAN_PATH, CROSS_PATH, OFFLINE_PATH, CLI_PATH, APPS_PATH, DEVICE_INBOX_PATH, PRICING_PATH,
+    LAN_PATH, ME_PATH, CROSS_PATH, OFFLINE_PATH, CLI_PATH, APPS_PATH, DEVICE_INBOX_PATH, PRICING_PATH,
     type Route,
   } from "./router.svelte";
   import { lang, setLang, LANGS, messages, dir, type Lang, type Messages } from "./i18n.svelte";
   import { loginOpen, setLoginOpen } from "./login.svelte";
   import ThemeSelect from "./ThemeSelect.svelte";
   import Account from "./Account.svelte";
+  import { session } from "./auth.svelte";
   import Logo from "./Logo.svelte";
 
   const t = $derived<Messages>(messages[lang()]);
@@ -53,13 +54,20 @@
     { id: "pricing", href: PRICING_PATH, label: () => t.pricingPage.navLink, short: () => t.pricingPage.navLink },
   ]);
 
-  // The account control only appears on the login-gated flows (async storage,
-  // realtime pairing, pricing, personal center, Device Inbox) — the same set
-  // that needs an account for its primary action.
-  const showAccount = $derived(
+  // The destination is unconditional. The quick dialog is only needed for
+  // in-place sign-in, so visiting LAN never starts an account request.
+  const showAccount = $derived(currentRoute() !== "me" && (
     currentRoute() === "cross" || currentRoute() === "offline" || currentRoute() === "pricing"
-    || currentRoute() === "me" || currentRoute() === "device-inbox",
-  );
+    || currentRoute() === "device-inbox"
+    // The initial route is LAN until App reads the real URL on mount.
+    // Let /me own the single pending retry even during that first frame.
+    || (session().logoutPending && location.pathname !== ME_PATH)
+  ));
+  function openAccount(e: MouseEvent) {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    navigate("me");
+  }
 
   // Every SPA route except the recipient's download page renders inside the
   // settings shell (App's `.appshell.shell`), so on a wide viewport this header
@@ -114,7 +122,7 @@
   // A menu that survives the navigation it just performed is a menu covering the
   // page you asked for.
   $effect(() => {
-    void currentRoute();
+    if (currentRoute() === "me") setLoginOpen(false);
     moreOpen = false;
   });
   // Escape and a click elsewhere close it, and Escape returns focus to the
@@ -243,9 +251,19 @@
        on `moreOpen` above; this is the slot that keeps the sign-in dialog
        reachable when a page's own button opens it. -->
   <div class="util-slot">
-    {#if showAccount}
-      <Account bind:open={() => loginOpen(), (v) => setLoginOpen(v)} />
-    {/if}
+    <div class="account-tools">
+      <a class="account-entry" href={ME_PATH} onclick={openAccount}
+         inert={loginOpen() ? true : undefined}
+         aria-current={currentRoute() === "me" ? "page" : undefined}>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="7.5" r="3.6" /><path d="M4.5 20a7.5 6.5 0 0 1 15 0" />
+        </svg>
+        <span>{!showAccount && !session().user && currentRoute() !== "me" ? t.account.signInEntry : t.account.hub}</span>
+      </a>
+      {#if showAccount}
+        <Account quick bind:open={() => loginOpen(), (v) => setLoginOpen(v)} />
+      {/if}
+    </div>
 
     <details
       class="more"
@@ -331,6 +349,19 @@
   /* The stable slot. Account and the disclosure are siblings here, never
      ancestor and descendant. */
   .util-slot { display: flex; align-items: center; gap: var(--space-2); flex: none; }
+  .account-tools { display: flex; align-items: center; gap: var(--space-1); }
+  .account-entry {
+    display: inline-flex; gap: 5px; align-items: center; min-block-size: 32px;
+    color: var(--text-h); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap;
+    border-radius: var(--radius-sm); padding-inline: var(--space-2); text-decoration: none;
+  }
+  .account-entry:hover, .account-entry[aria-current] { background: var(--social-bg); color: var(--accent-fg); }
+  @media (min-width: 1180px) { .account-entry { flex: 1; } }
+  @media (max-width: 440px) {
+    .account-entry { font-size: var(--fs-xs); padding-inline: 4px; }
+    .account-entry svg { display: none; }
+  }
+  @media (pointer: coarse) { .account-entry { min-block-size: 44px; min-inline-size: 44px; justify-content: center; } }
   /* Wide default: the disclosure is a plain container. `open` is forced true and
      the summary is hidden, so tools and utilities sit in the header row exactly
      as they did — one DOM structure, two presentations. */
@@ -348,6 +379,10 @@
   .side-group { display: none; }
 
   .tabs { display: flex; gap: 6px; margin: 0 auto 0 8px; min-inline-size: 0; }
+  @media (min-width: 1100px) and (max-width: 1179px) {
+    .topnav .tabs .tab { padding-inline: var(--space-2); }
+    .topnav .tools, .topnav .more-panel { gap: var(--space-2); }
+  }
   .tab {
     display: inline-flex; align-items: center; justify-content: center;
     /* Border box, at every width. In the narrow grid each destination is
@@ -474,7 +509,7 @@
        ~600px of empty rail between. The list is now top-aligned like a settings
        sidebar, with the empty space below it instead of through it. */
     .topnav.shell .util-slot { display: contents; }
-    .topnav.shell .util-slot > :global(.account) { order: 1; margin-block-end: var(--space-2); }
+    .topnav.shell .account-tools { order: 1; margin-block-end: var(--space-2); }
     .topnav.shell .tabs { order: 2; }
     .topnav.shell .more { order: 3; }
     .topnav.shell .side-group {

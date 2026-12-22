@@ -1,5 +1,6 @@
 import { forgetAllUploadKeys } from "./upload-keys";
 import { setHistoryAccount } from "./device-history.svelte";
+import { sweepShares } from "./share-cache";
 import { clearHistory } from "./history";
 // Session + account state for Relayium, driven by Svelte 5 runes. The LAN transfer
 // flow does not depend on this; login only gates future cross-network features.
@@ -40,8 +41,44 @@ export interface SessionUser {
 
 let user = $state<SessionUser | null>(null);
 
-export function session(): { user: SessionUser | null } {
-  return { user };
+const PENDING_LOGOUT = "relayium.pendingLogout";
+function pendingOwner(): string {
+  try { return localStorage.getItem(PENDING_LOGOUT) ?? ""; } catch { return ""; }
+}
+let pending = $state(pendingOwner());
+let sessionGeneration = 0;
+let logoutRequest: Promise<boolean> | undefined;
+
+function setPending(owner: string) {
+  pending = owner;
+  try {
+    if (owner) localStorage.setItem(PENDING_LOGOUT, owner);
+    else localStorage.removeItem(PENDING_LOGOUT);
+  } catch { /* keep the warning in memory */ }
+}
+
+export function session() {
+  return { user, logoutPending: !!pending };
+}
+
+function clearLocalSession() {
+  sessionGeneration++;
+  user = null;
+  setHistoryAccount("");
+  try {
+    for (const k of ROLE_KEYS) sessionStorage.removeItem(k);
+  } catch { /* private mode */ }
+  forgetAllUploadKeys();
+  clearHistory();
+  void sweepShares(true);
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== PENDING_LOGOUT) return;
+    pending = pendingOwner();
+    if (event.newValue) clearLocalSession();
+  });
 }
 
 /**
@@ -74,9 +111,13 @@ async function errorCode(res: Response, fallback = "error"): Promise<string> {
 }
 
 export async function refreshSession(): Promise<void> {
+  if (pending || logoutRequest) return;
+  const gen = sessionGeneration;
   const res = await fetch("/api/me", { credentials: "include" });
+  if (gen !== sessionGeneration) return;
   if (res.ok) {
     const body = (await res.json()) as { user: SessionUser };
+    if (gen !== sessionGeneration) return;
     user = body.user;
     setHistoryAccount(user?.id ?? "");
   } else {
@@ -104,26 +145,34 @@ export async function requestMagicLink(
 // later sign-in doesn't inherit a stale "I minted this code" side.
 const ROLE_KEYS = ["relayium_pair_exp"];
 
-export async function logout(): Promise<void> {
-  try {
-    await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
-  } catch {
-    /* offline — clear local state regardless so the UI reflects signed-out */
+// A failed request clears this browser immediately but does not demonstrate
+// server revocation. Keep the retry tied to the account that requested it.
+export function logout(): Promise<boolean> {
+  if (logoutRequest) return logoutRequest;
+  const owner = pending || user?.id || "";
+  // On retry the cookie might already belong to another account. Do not
+  // erase that account's new local data before the server identifies it.
+  if (!pending || user) {
+    setPending(owner);
+    clearLocalSession();
   }
-  user = null;
-  setHistoryAccount("");
-  try {
-    for (const k of ROLE_KEYS) sessionStorage.removeItem(k);
-  } catch {
-    /* storage may be unavailable */
-  }
-  // 本机留下的东西也要一起清，否则「退出登录」只退了 UI：
-  //  - 上传密钥：每条 id→key 都是一份完整能力凭证，/d/<id>#k=<key> 无需会话即可下载；
-  //  - 传输历史：文件名 + 对端设备名，是一份相当直白的活动记录。
-  // 两者都是**本机便利**功能，不是账号数据——所以登出时清掉不会丢任何服务端的东西，
-  // 而留着的话，下一个用这台机器的人就继承了它们。
-  forgetAllUploadKeys();
-  clearHistory();
+  const gen = sessionGeneration;
+  logoutRequest = (async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const res = await fetch("/api/auth/logout", {
+        method: "POST", credentials: "include", signal: controller.signal,
+        redirect: "error", headers: owner ? { "X-Relayium-Logout-Owner": owner } : {},
+      });
+      const ok = res.status === 204 || (res.status === 200 && (await res.json()).status === "ok");
+      const changed = res.status === 409 && (await res.text()).trim() === "session changed";
+      if (gen === sessionGeneration && pending === owner && (ok || changed)) setPending("");
+      return ok;
+    } catch { return false; }
+    finally { clearTimeout(timeout); }
+  })().finally(() => { logoutRequest = undefined; });
+  return logoutRequest;
 }
 
 export function googleLoginUrl(): string {
@@ -183,7 +232,9 @@ async function readSignedInBody(res: Response): Promise<SignInResult> {
   if (body.status === "pending_deletion") {
     return { ok: false, pendingDeletion: true, reactivateToken: body.reactivateToken ?? "" };
   }
-  if (!body.user) return { ok: false, error: "error" };
+  if (pending || logoutRequest || !body.user) return { ok: false, error: "error" };
+  sessionGeneration++;
+  setPending("");
   user = body.user;
   setHistoryAccount(user?.id ?? "");
   return { ok: true };

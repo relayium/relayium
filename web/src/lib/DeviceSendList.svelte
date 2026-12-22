@@ -32,13 +32,14 @@
     manage?: boolean;
     /** Accessible name for the list, since the rows themselves are not headings. */
     label?: string;
+    onIdle?: (d: DeviceRow) => Promise<void>;
     onRevoke?: (d: DeviceRow) => void;
     onRename?: (d: DeviceRow, name: string) => Promise<RenameOutcome>;
     onOpen?: (d: DeviceRow) => void;
     openLabel?: (d: DeviceRow) => string;
   }
 
-  const { devices, manage = false, label, onRevoke, onRename, onOpen, openLabel }: Props = $props();
+  const { devices, manage = false, label, onIdle, onRevoke, onRename, onOpen, openLabel }: Props = $props();
   const t = $derived<Messages>(messages[lang()]);
 </script>
 
@@ -55,6 +56,7 @@
       signedIn={deviceSignedInText(d, t, lang())}
       deviceRef={deviceRefText(d, t)}
       {manage}
+      onIdle={onIdle ? () => onIdle(d) : undefined}
       onRevoke={onRevoke ? () => onRevoke(d) : undefined}
       onRename={onRename ? (name) => onRename(d, name) : undefined}
       onOpen={onOpen ? () => onOpen(d) : undefined}

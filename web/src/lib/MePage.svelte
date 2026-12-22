@@ -2,16 +2,15 @@
   import { onMount, onDestroy } from "svelte";
   import { confirmDialog, resolveConfirm } from "./confirm-dialog.svelte";
   import { session, refreshSession } from "./auth.svelte";
-  import { setLoginOpen } from "./login.svelte";
-  import { lang, messages, type Messages } from "./i18n.svelte";
+  import Account from "./Account.svelte";
+  import { lang, messages, legalUrl, type Messages } from "./i18n.svelte";
   import { navigate, CLI_PATH } from "./router.svelte";
   import { formatSize, formatRemaining } from "./format";
   import { nodeRunCommand, nodePortsCommand } from "./nodes";
   import { buildDownloadLink } from "./stored-file";
   import { copyFeedback } from "./clipboard.svelte";
-  import { uploadKey, forgetUploadKey, pruneUploadKeys } from "./upload-keys";
+  import { removeShareKey, shareKey } from "./upload-keys";
   import Icon from "./Icon.svelte";
-  import WhyAccount from "./WhyAccount.svelte";
   import CommandBlock from "./CommandBlock.svelte";
   import { reveal, countUp } from "./reveal";
   import PlanCard from "./PlanCard.svelte";
@@ -60,9 +59,8 @@
 
   let stats = $state<Stats | null>(null);
   let files = $state<FileRow[]>([]);
-  // Local id→key map for files this browser uploaded, so their share link (whose
-  // key the server never holds) can be rebuilt and re-copied from here.
-  let fileKeys = $state<Record<string, string>>({});
+  // Keep availability flags only. Recheck expiry on copy instead of retaining keys in UI state.
+  let fileKeys = $state<Record<string, boolean>>({});
   const linkCopy = copyFeedback(); // file id whose "copy link" just fired, for the localized copied state
   // Transient failure notice for the write actions below. Without it a failed
   // request was completely silent: the row simply didn't change and the user had
@@ -90,7 +88,30 @@
   // 都会换一个代号；旧列表/旧吊销请求的迟到响应因此不能改写当前页面。
   let deviceSessionGen = 0;
 
+  let deviceRead = 0;
+  async function changeIdle(d: DeviceRow) {
+    const gen = deviceSessionGen;
+    if (d.Kind !== "cli" || !d.CLIIdle) return;
+    const { never, revision } = d.CLIIdle;
+    const label = [d.Name, deviceRefText(d, t), deviceSignedInText(d, t, lang())].filter(Boolean).join(" · ");
+    if (!(await confirmDialog(never ? t.me.confirmIdleRestore(label) : t.me.confirmIdleDisable(label),
+      never ? t.me.idleRestore : t.me.idleDisable)) || gen !== deviceSessionGen) return;
+    try {
+      const res = await fetch(`/api/devices/${encodeURIComponent(d.ID)}/idle-expiry`, {
+        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ never: !never, revision }),
+      });
+      const policy = res.ok ? await res.json() : null;
+      if (gen !== deviceSessionGen) return;
+      if (policy?.revision !== revision || policy.never !== !never) { failed(); await loadDevices(gen); return; }
+      deviceRead++;
+      devices = devices.map(row => row.ID === d.ID && row.CLIIdle?.revision === revision
+        ? { ...row, CLIIdle: policy } : row);
+    } catch { if (gen === deviceSessionGen) failed(); }
+  }
+
   async function loadDevices(gen: number) {
+    const read = deviceRead;
     if (gen !== deviceSessionGen) return;
     try {
       const res = await fetch("/api/devices", { credentials: "include" });
@@ -101,7 +122,7 @@
       // so retaining here cannot expose a previous account's rows.
       if (!res.ok) return;
       const all: unknown[] = (await res.json()).devices ?? [];
-      if (gen !== deviceSessionGen) return;
+      if (gen !== deviceSessionGen || read !== deviceRead) return;
       devices = supportedDevices(all);
       browserSenders = browserSenderIdentities(all);
     } catch {
@@ -262,7 +283,10 @@
     }
   }
 
+  let filesUnavailable = $state(false);
   async function load(deviceGen: number) {
+    const owner = session().user?.id;
+    const current = () => !!owner && owner === session().user?.id && deviceGen === deviceSessionGen;
     loading = true;
     try {
       const [sr, fr, mr] = await Promise.all([
@@ -270,34 +294,43 @@
         fetch("/api/files", { credentials: "include" }),
         fetch("/api/me", { credentials: "include" }),
       ]);
-      stats = sr.ok ? await sr.json() : null;
-      files = fr.ok ? ((await fr.json()).files ?? []) : [];
-      strict = mr.ok ? Boolean((await mr.json()).user?.onlyOwnNodes) : false;
-      // Recover locally-held keys for the current files, and drop keys for files
-      // the server no longer lists (expired/deleted) so the store can't grow forever.
-      const ids = files.map((f) => f.id);
-      pruneUploadKeys(ids);
-      const km: Record<string, string> = {};
-      for (const id of ids) {
-        const k = uploadKey(id);
-        if (k) km[id] = k;
+      const nextStats = sr.ok ? await sr.json() : null;
+      const account = mr.ok ? (await mr.json()).user : null;
+      const nextFiles = fr.ok ? (await fr.json()).files : null;
+      if (!current()) return;
+      if (account?.id !== owner || !Array.isArray(nextFiles) ||
+          !nextFiles.every(f => f && typeof f.id === "string" && f.id.length > 0)) throw new Error("Incomplete file list");
+      stats = nextStats;
+      strict = Boolean(account.onlyOwnNodes);
+      files = nextFiles;
+      filesUnavailable = false;
+      // Never infer deletion from absence. Even a successful response can
+      // precede a newer upload in another tab. Expiry and explicit deletion
+      // retire individual keys independently of the network.
+      const km: Record<string, boolean> = {};
+      for (const { id } of files) {
+        const k = shareKey(owner!, id);
+        if (k) km[id] = true;
       }
       fileKeys = km;
     } catch {
+      if (!current()) return;
       stats = null;
       files = [];
       strict = false;
       fileKeys = {};
+      filesUnavailable = true;
     } finally {
-      loading = false;
+      if (current()) loading = false;
     }
+    if (!current()) return;
     await loadNodes();
     await loadDevices(deviceGen);
   }
 
   async function copyLink(id: string) {
-    const key = fileKeys[id];
-    if (!key) return;
+    const key = shareKey(session().user?.id ?? "", id);
+    if (!key) { fileKeys[id] = false; failed(); return; }
     await linkCopy.copy(buildDownloadLink(location.origin, id, key), id);
   }
 
@@ -353,27 +386,28 @@
   }
 
   async function del(id: string) {
-    if (!(await confirmDialog(t.me.confirmDel))) return;
-    let res: Response;
+    const owner = session().user?.id;
+    const gen = deviceSessionGen;
+    if (!(await confirmDialog(t.me.confirmDel)) || !owner || gen !== deviceSessionGen) return;
+    const current = () => gen === deviceSessionGen && session().user?.id === owner;
     try {
-      res = await fetch(`/api/files/${id}`, { method: "DELETE", credentials: "include" });
-    } catch {
-      failed();
-      return;
-    }
-    if (!res.ok) failed();
-    if (res.ok) {
+      const res = await fetch(`/api/files/${encodeURIComponent(id)}`, { method: "DELETE", credentials: "include", redirect: "error" });
+      if (res.status !== 200 || (await res.json()).status !== "ok") throw new Error("Deletion not confirmed");
+      if (!current()) return;
       files = files.filter((f) => f.id !== id);
-      forgetUploadKey(id);
+      removeShareKey(owner, id);
       const { [id]: _drop, ...rest } = fileKeys;
       fileKeys = rest;
       // A deleted link can no longer be downloaded, but its past downloads still
       // count toward lifetime stats — so refresh the numbers, not just the list.
       try {
         const sr = await fetch("/api/stats", { credentials: "include" });
-        if (sr.ok) stats = await sr.json();
+        if (sr.ok) {
+          const next = await sr.json();
+          if (current()) stats = next;
+        }
       } catch { /* keep stale stats on a transient error */ }
-    }
+    } catch { if (current()) failed(); }
   }
 
   const totalTraffic = $derived(
@@ -457,6 +491,7 @@
     const uid = session().user?.id ?? "";
     if (uid && uid !== loadedFor) {
       loadedFor = uid;
+      files = []; fileKeys = {}; filesUnavailable = false;
       const deviceGen = ++deviceSessionGen;
       devices = [];
       browserSenders = [];
@@ -468,7 +503,7 @@
       deviceSessionGen++;
       devices = [];
       browserSenders = [];
-      stats = null; files = []; loading = false;
+      stats = null; files = []; fileKeys = {}; loading = false;
       nodes = []; strict = false; newToken = null; addingNode = false; renamingId = null;
       resetDeleteRequest();
     }
@@ -489,13 +524,18 @@
   }
 
   let tick: ReturnType<typeof setInterval>;
+  let ready = $state(false);
+  let disposed = false;
   onMount(async () => {
-    await refreshSession();
+    try { await refreshSession(); } catch { /* keep the sign-in page reachable offline */ }
+    if (disposed) return;
+    ready = true;
     tick = setInterval(() => (nowSec = Math.floor(Date.now() / 1000)), 30_000);
     presenceTick = setInterval(refreshDevicesIfVisible, DEVICE_REFRESH_MS);
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
   });
   onDestroy(() => {
+    disposed = true;
     clearInterval(tick);
     if (presenceTick !== undefined) clearInterval(presenceTick);
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
@@ -516,11 +556,14 @@
     <p class="action-err" role="alert">{actionErr}</p>
   {/if}
 
-  {#if !session().user}
-    <div class="gate">
-      <p>{t.me.loginRequired}</p>
-      <button class="btn btn-primary" onclick={() => setLoginOpen(true)}>{t.me.signIn}</button>
-      <WhyAccount compact />
+  {#if ready}<Account embedded />{/if}
+  {#if !ready}
+    <p aria-busy="true">…</p>
+  {:else if !session().user}
+    <div class="account-notes">
+      <p><strong>{t.stored.backupTitle}</strong> {t.stored.deliveryRisk}</p>
+      <a href={legalUrl("terms", lang())} target="_blank" rel="noopener noreferrer">{t.legal.terms}</a>
+      <a href={legalUrl("privacy", lang())} target="_blank" rel="noopener noreferrer">{t.legal.privacy}</a>
     </div>
   {:else}
     <PlanCard />
@@ -560,6 +603,8 @@
 
       {#if loading}
         <p class="muted">…</p>
+      {:else if filesUnavailable}
+        <p class="muted" role="alert">{t.me.filesUnavailable}</p>
       {:else if files.length === 0}
         <p class="muted">{t.me.filesEmpty}</p>
       {:else}
@@ -698,6 +743,7 @@
           {devices}
           manage
           label={t.me.deviceTitle}
+          onIdle={changeIdle}
           onRevoke={revokeDevice}
           onRename={renameDevice}
         />
@@ -829,10 +875,12 @@
   :global(.appshell.shell) .me-head { text-align: start; padding-block: 0 var(--space-4); }
   :global(.appshell.shell) .me-head h1 { font-size: var(--fs-page-title); letter-spacing: -0.3px; }
 
-  .gate {
-    display: flex; flex-direction: column; align-items: center; gap: var(--space-3);
-    padding: var(--space-8) var(--space-4); text-align: center; color: var(--text);
+  .account-notes {
+    max-width: 420px; margin: var(--space-4) auto; text-align: center;
+    color: var(--text); font-size: var(--fs-xs); line-height: 1.65;
   }
+  .account-notes p { margin: 0 0 var(--space-2); }
+  .account-notes a { color: var(--accent-fg); display: inline-block; padding: var(--space-2); }
 
   .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-3); margin-top: var(--space-5); }
   .stat {

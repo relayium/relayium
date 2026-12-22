@@ -531,3 +531,24 @@ describe("Nav returns focus to whatever opened the account dialog", () => {
     }
   });
 });
+
+describe("permanent account destination", () => {
+  it("keeps one real /me link outside the utility disclosure on every main page", () => {
+    for (const route of ["lan", "cli", "apps", "pricing", "offline", "cross", "device-inbox", "me"] as const) {
+      navigate(route);
+      flushSync();
+      const links = target.querySelectorAll<HTMLAnchorElement>('a[href="/me"]');
+      expect(links).toHaveLength(1);
+      expect(links[0]!.closest("details")).toBeNull();
+      expect(links[0]!.getAttribute("aria-current")).toBe(route === "me" ? "page" : null);
+    }
+  });
+
+  it("does not fetch account data on LAN and opens the account page without a dialog", () => {
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    target.querySelector<HTMLAnchorElement>('a[href="/me"]')!.click();
+    flushSync();
+    expect(location.pathname).toBe("/me");
+    expect(target.querySelector('[role="dialog"]')).toBeNull();
+  });
+});

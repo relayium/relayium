@@ -136,6 +136,7 @@ export function rail({ lang, home, current = null, foot = "" }) {
   }).join("");
   return `<header class="rail">`
     + `<a class="brand" href="${home}">${brandMark(26)}<span>Relayium</span></a>`
+    + (flat ? "" : `<a class="row tool account-entry" href="/me">${lang === "zh" ? "登录 / 个人中心" : "Sign in / Account"}</a>`)
     + `<nav class="railnav" aria-label="${esc(t.navLabel)}">${body}</nav>`
     + (foot ? `<div class="rail-foot">${foot}</div>` : "")
     + `</header>`;

@@ -15,7 +15,9 @@
 
   const t = $derived<Messages>(messages[lang()]);
 
-  let { open = $bindable(false) }: { open?: boolean } = $props();
+  let { open = $bindable(false), embedded = false, quick = false }: {
+    open?: boolean; embedded?: boolean; quick?: boolean;
+  } = $props();
   let email = $state("");
   let password = $state("");
   let mode = $state<"login" | "register" | "forgot">("login");
@@ -50,6 +52,17 @@
     : mode === "register" ? t.account.createAccount
     : t.account.signIn,
   );
+
+  // Do not carry secrets or form state from one owner to the next.
+  const ownerID = $derived(session().user?.id);
+  $effect(() => {
+    void ownerID;
+    password = ""; curPw = ""; newPw = ""; confirmPw = ""; email = "";
+    pwOpen = false; pwDone = false; pwError = ""; proofSent = false;
+    showPricing = false; portalError = ""; unlinkErr = "";
+    mode = "login"; forgotSent = false; registeredEmail = ""; magicSent = false;
+    pendingInDialog = false; reactivateToken = ""; error = "";
+  });
 
   // magic-link 备用入口（仅当后端开启）
   let magicSent = $state(false);
@@ -186,8 +199,7 @@
 
   // Stripe Checkout redirects back to `${BASE_URL}/me?billing=success|cancel`
   // (see server billing.go's SuccessURL/CancelURL). This runs in Account,
-  // which the nav mounts on every route, so the banner shows wherever the
-  // return lands — the check is on location.search, not the path. Show a
+  // mounted inline on /me and in the other gated routes’ navigation. Show a
   // one-shot banner and strip just that param — mirrors share-target.ts's
   // clean-but-keep-other-params approach — so a refresh doesn't re-show it.
   function consumeBillingReturn() {
@@ -234,11 +246,27 @@
     }
   }
 
+  onMount(() => {
+    const retry = () => { if (session().logoutPending) void onLogout(); };
+    window.addEventListener("online", retry);
+    if (navigator.onLine) retry();
+    return () => window.removeEventListener("online", retry);
+  });
+
   onMount(async () => {
     consumeBillingReturn();
     consumeReactivateReturn();
+    if (embedded) {
+      const url = new URL(location.href);
+      if (url.searchParams.get("login") === "error") {
+        error = t.account.providerFailed;
+        url.searchParams.delete("login");
+        history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+      }
+    }
     methods = await fetchAuthMethods();
-    await refreshSession();
+    // The account page resolves the session before mounting this panel.
+    if (!embedded) await refreshSession().catch(() => {});
     if (session().user) claimDevice();
   });
 
@@ -397,28 +425,37 @@
     }
   }
 
+  let signingOut = $state(false);
   async function onLogout() {
-    await logout();
+    if (signingOut) return;
+    signingOut = true;
     open = false;
+    try { await logout(); } finally { signingOut = false; }
   }
 
   // Focus the field the moment it mounts (modal opened) so keyboard users land in
   // the form without a stray Tab. An action avoids Svelte's autofocus a11y warning.
   function focusOnMount(node: HTMLElement) {
-    node.focus();
+    if (!embedded) node.focus();
   }
 </script>
 
 <svelte:window onkeydown={(e) => { if (e.key === "Escape" && open) open = false; }} />
 
 <div class="account">
+  {#if session().logoutPending}
+    <div class="billing-toast logout-notice" role="alert">
+      {signingOut ? t.account.signingOut : t.account.logoutPending}
+      {#if !signingOut}<button class="btn btn-ghost" onclick={onLogout}>{t.account.retryLogout}</button>{/if}
+    </div>
+  {/if}
   {#if billingBanner}
     <div class="billing-toast" class:cancel={billingBanner === "cancel"}>
       <span>{billingBanner === "success" ? t.billing.checkoutSuccess : t.billing.checkoutCanceled}</span>
       <button type="button" class="toast-close" aria-label={t.close} onclick={() => (billingBanner = "")}><Icon name="close" size={12} /></button>
     </div>
   {/if}
-  {#if reactivateToken}
+  {#if reactivateToken && !(embedded && pendingInDialog)}
     <div class="billing-toast reactivate-toast">
       <span>{reactivateError || t.account.pendingDeletion}</span>
       <button type="button" class="reactivate-btn" onclick={onReactivate} disabled={reactivateBusy}>
@@ -427,15 +464,37 @@
       <button type="button" class="toast-close" aria-label={t.close} onclick={() => { reactivateToken = ""; reactivateError = ""; }}><Icon name="close" size={12} /></button>
     </div>
   {/if}
-  {#if session().user}
-    <button class="acct-btn" onclick={() => (open = !open)}>
-      {session().user!.email}
+  {#if embedded}
+    {#if session().user}
+      <div class="identity">
+        <strong class="address">{session().user!.email}</strong>
+        <button type="button" class="btn btn-ghost" onclick={onLogout}>{t.account.signOut}</button>
+      </div>
+      <details class="account-settings">
+        <summary>{t.account.settings}</summary>
+        {@render panel()}
+      </details>
+    {:else if !session().logoutPending}
+      <section class="sign-in-card" aria-label={dialogName}>
+        <h2>{dialogName}</h2>
+        <p class="hint">{t.me.loginRequired}</p>
+        {@render panel()}
+      </section>
+    {/if}
+  {:else if session().user}
+    <button class="acct-btn" onclick={() => (open = !open)}
+            aria-label={quick ? t.account.settings : undefined} title={quick ? t.account.settings : undefined}>
+      {#if quick}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 7h4m4 0h8M4 17h8m4 0h4" /><circle cx="10" cy="7" r="2" /><circle cx="14" cy="17" r="2" />
+        </svg>
+      {:else}{session().user!.email}{/if}
     </button>
   {:else}
-    <button class="acct-btn" onclick={() => (open = !open)}>{t.account.signIn}</button>
+    <button class="acct-btn" disabled={session().logoutPending} onclick={() => (open = !open)}>{t.account.signIn}</button>
   {/if}
 
-  {#if open}
+  {#if !embedded && open && !session().logoutPending}
     <button type="button" class="backdrop" aria-label={t.close} onclick={() => (open = false)}></button>
     <!-- One dialog element, five real submodes. The name follows whichever is on
          screen, in the same branch order the template renders them — a fixed
@@ -443,9 +502,14 @@
          email or reset a password. -->
     <div class="modal" role="dialog" aria-modal="true" aria-label={dialogName} use:trapFocus>
       <button class="close-x" onclick={() => (open = false)} aria-label={t.close}><Icon name="close" size={16} /></button>
+      {@render panel()}
+    </div>
+  {/if}
+
+  {#snippet panel()}
       {#if session().user}
         <div class="menu">
-          <div class="who">{t.account.signedInAs(session().user!.email)}</div>
+          {#if !embedded}<div class="who">{t.account.signedInAs(session().user!.email)}</div>{/if}
 
           <div class="billing-section">
             <p class="hint plan-line">
@@ -529,8 +593,10 @@
             </div>
           {/if}
 
-          <button class="btn btn-ghost" onclick={() => { open = false; navigate("me"); }}>{t.account.personalCenter}</button>
-          <button class="btn btn-ghost" onclick={onLogout}>{t.account.signOut}</button>
+          {#if !embedded}
+            <button class="btn btn-ghost" onclick={() => { open = false; navigate("me"); }}>{t.account.personalCenter}</button>
+            <button class="btn btn-ghost" onclick={onLogout}>{t.account.signOut}</button>
+          {/if}
         </div>
       {:else if registeredEmail}
         <div class="menu">
@@ -618,18 +684,31 @@
           {/if}
         </form>
       {/if}
-    </div>
-  {/if}
+  {/snippet}
 </div>
 
 <style>
   .account { position: relative; font-size: var(--fs-xs); }
+  .sign-in-card, .account-settings {
+    box-sizing: border-box; background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text-h); font-size: var(--fs-sm);
+  }
+  .sign-in-card { max-width: 420px; margin: var(--space-5) auto; padding: clamp(16px, 4vw, 28px); }
+  .sign-in-card h2 { font-size: var(--fs-h3); margin: 0 0 var(--space-2); }
+  .sign-in-card > .hint { margin: 0 0 var(--space-4); }
+  .identity { display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; margin-bottom: var(--space-3); }
+  .identity .address { overflow-wrap: anywhere; font-weight: 500; font-size: var(--fs-sm); color: var(--text-h); }
+  .identity .btn { flex: none; }
+  .account-settings { margin-bottom: var(--space-4); }
+  .account-settings summary { cursor: pointer; padding: var(--space-3) var(--space-4); font-weight: 500; }
+  .account-settings .menu { padding: 0 var(--space-4) var(--space-4); }
   .acct-btn {
     padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--border);
     background: var(--social-bg); color: var(--text-h); cursor: pointer; font: inherit; font-size: var(--fs-xs);
     max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     transition: border-color .13s;
   }
+  .acct-btn svg { display: block; margin: auto; }
   .acct-btn:hover { border-color: var(--accent-border); }
   .backdrop {
     position: fixed; inset: 0; z-index: 40; border: 0; padding: 0; cursor: default;
@@ -716,6 +795,7 @@
     background: var(--surface); box-shadow: var(--shadow); color: var(--text-h); font-size: var(--fs-xs);
     max-width: calc(100vw - 32px);
   }
+  .logout-notice { width: max-content; max-width: min(34rem, calc(100vw - 32px)); flex-wrap: wrap; line-height: 1.5; }
   .billing-toast.cancel { color: var(--text); }
   .reactivate-btn {
     padding: 2px var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm);

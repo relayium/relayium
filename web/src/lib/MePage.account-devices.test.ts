@@ -44,6 +44,7 @@ const USER_B = { id: "u2", email: "b@c.d", displayName: "B", hasPassword: true }
 let currentUser: typeof USER_A | null = USER_A;
 let devicesReply: () => Promise<Response>;
 let deleteReply: () => Promise<Response>;
+let filesReply: () => Promise<Response>;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -62,11 +63,14 @@ function stubFetch() {
   const calls: { url: string; init?: RequestInit }[] = [];
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
+    if (url === "/api/devices" && init?.method === "POST") return json({});
     if (url.startsWith("/api/devices") && init?.method === "DELETE") return deleteReply();
+    if (url.endsWith("/idle-expiry") && init?.method === "PUT") return json(JSON.parse(String(init.body)));
     if (url.startsWith("/api/devices")) return devicesReply();
+    if (url.startsWith("/api/files") && init?.method === "DELETE") return deleteReply();
+    if (url.startsWith("/api/files")) return filesReply();
     const body =
       url.startsWith("/api/nodes/mine") ? { nodes: [] } :
-      url.startsWith("/api/files") ? { files: [] } :
       url.startsWith("/api/stats") ? { transfers: 0, downloads: 0, uploadBytes: 0, downloadBytes: 0, relayBytes: 0 } :
       // QuotaMeters 会自己去拉这个；不给它正确形状的话组件会在渲染里抛异常，
       // 表现为"用例过了但有未处理错误"——那种噪音会掩盖真正的失败。
@@ -89,6 +93,7 @@ beforeEach(async () => {
   document.body.innerHTML = "";
   currentUser = USER_A;
   devicesReply = async () => json(DEVICES);
+  filesReply = async () => json({ files: [] });
   deleteReply = async () => json({});
   // auth.svelte 的会话跨用例存活；先清掉，避免上一条用例的账号抢跑渲染。
   vi.stubGlobal("fetch", vi.fn(async () => new Response("unauthorized", { status: 401 })));
@@ -113,7 +118,6 @@ async function render() {
   const target = document.createElement("div");
   document.body.appendChild(target);
   const app = mount(MePage, { target });
-  mountSharedDialog(target);
   mountSharedDialog(target);
   await settle();
   return { target, app };
@@ -394,8 +398,80 @@ it("未登录时不渲染账号设备区块", async () => {
   document.body.appendChild(target);
   const app = mount(MePage, { target });
   mountSharedDialog(target);
-  mountSharedDialog(target);
   await settle();
   expect(target.querySelector(".accountdevices"), "未登录也渲染了账号设备区块").toBeNull();
   unmount(app);
+});
+
+it.each([500, 401, 200, 204])("keeps local link keys even if the file list is empty or fails (%s)", async status => {
+  const existing = JSON.stringify({ existing: "legacy-secret" });
+  localStorage.setItem("relayium.uploadKeys.v1", existing);
+  filesReply = async () => status === 204 ? new Response(null, { status }) : json({ files: [] }, status);
+  stubFetch();
+  const { target, app } = await render();
+  expect(target.textContent?.includes("Could not load the file list")).toBe(status !== 200);
+  expect(localStorage.getItem("relayium.uploadKeys.v1")).toBe(existing);
+  localStorage.removeItem("relayium.uploadKeys.v1");
+  await unmount(app);
+});
+
+it("offers idle expiry only for supported CLI credentials and confirms both changes", async () => {
+  devicesReply = async () => json({ devices: DEVICES.devices.map(d =>
+    d.ID === "d-cli-1" ? { ...d, CLIIdle: { never: false, revision: "example" } } : d) });
+  const { calls } = stubFetch();
+  const { target, app } = await render();
+  const change = async (label: string, never: boolean) => {
+    const choices = [...target.querySelectorAll("button")].filter(b => b.textContent?.trim() === label);
+    expect(choices).toHaveLength(1);
+    choices[0]!.click();
+    await settle();
+    expect(calls.filter(c => c.init?.method === "PUT")).toHaveLength(never ? 0 : 1);
+    clickConfirm(new RegExp(label, "i"));
+    await settle();
+    const put = calls.filter(c => c.init?.method === "PUT").at(-1)!;
+    expect(put.url).toBe("/api/devices/d-cli-1/idle-expiry");
+    expect(JSON.parse(String(put.init?.body))).toEqual({ never, revision: "example" });
+  };
+  await change("Never expire", true);
+  await change("Restore 90 days", false);
+  await unmount(app);
+});
+
+it.each([false, true])("only forgets a key after an acknowledged delete (confirmed %s)", async confirmed => {
+  const slot = "relayium.uploadKeys.v1";
+  localStorage.setItem(slot, JSON.stringify({ file: "original", another: "keep" }));
+  filesReply = async () => json({files:[{ id: "file", size: 12, expiresAt: 2_000_000_000, downloadCount: 0 }]});
+  deleteReply = async () => confirmed ? json({ status: "ok" }) : new Response("<html>proxy</html>");
+  stubFetch();
+  const { target, app } = await render();
+  target.querySelector<HTMLButtonElement>(".filelist .del")!.click();
+  await settle();
+  clickConfirm(/confirm/i);
+  await settle();
+  expect(JSON.parse(localStorage.getItem(slot)!)).toEqual(confirmed ? { another: "keep" } : { file: "original", another: "keep" });
+  localStorage.removeItem(slot);
+  await unmount(app);
+});
+
+it("renders sign-in on a direct /me visit and transitions to the account in place", async () => {
+  currentUser = null;
+  const { fetchMock } = stubFetch();
+  const { target, app } = await render();
+  const field = (type: string, value: string) => {
+    const input = target.querySelector<HTMLInputElement>('.sign-in-card input[type=' + type + ']')!;
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  expect(target.querySelector('[role="dialog"]')).toBeNull();
+  field("email", USER_A.email);
+  field("password", "test-fixture");
+  currentUser = USER_A;
+  fetchMock.mockResolvedValueOnce(json({ user: USER_A }));
+  target.querySelector<HTMLButtonElement>('.sign-in-card button[type="submit"]')!.click();
+  await settle();
+  expect(fetchMock.mock.calls.some(([url]) => url === "/api/auth/password/login")).toBe(true);
+  expect(target.querySelector(".identity")?.textContent).toContain(USER_A.email);
+  expect(target.querySelector(".sign-in-card")).toBeNull();
+  expect(target.querySelector(".devicelist")).not.toBeNull();
+  await unmount(app);
 });

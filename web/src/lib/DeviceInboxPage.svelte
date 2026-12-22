@@ -387,6 +387,7 @@
        people who need it read it once. It now follows the tool. -->
   <div class="block start" id="start" data-di="start" data-state={session().user ? step : "signed-out"}>
     <h2>{t.deviceInboxPage.startH2}</h2>
+    <p><strong>{t.stored.backupTitle}</strong> {t.stored.deliveryRisk}</p>
 
     {#if session().user}
       <p class="lead">{t.deviceInboxPage.signedInLead(session().user!.email)}</p>

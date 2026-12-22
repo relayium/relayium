@@ -38,38 +38,28 @@ services:
   # TURN needs the host's real IP and a wide UDP relay-port range, so it runs
   # with host networking. See docs/self-hosting.md.
   #
-  # THE SECRET HAS TO BE SET IN TWO PLACES, and the failure when it isn't is
-  # silent. coturn reads it from the interpolation below, which Compose resolves
-  # from the shell or the project-root .env — NOT from ./server/.env, which is an
-  # `env_file` and therefore only ever reaches the container it is attached to.
-  # The server reads RELAYIUM_TURN_SECRET / RELAYIUM_TURN_URLS from its OWN
-  # environment (./server/.env), and an empty -turn-secret disables TURN outright
-  # (server/main.go). Set only the shell variable and you get a running coturn
-  # that the server never hands out credentials for: the stack looks healthy and
-  # strict-NAT transfers keep failing with nothing logged anywhere.
-  #
-  # Not fixed by adding a `RELAYIUM_TURN_SECRET: ${RELAYIUM_TURN_SECRET:-}`
-  # passthrough here: `environment:` outranks `env_file:`, and the empty default
-  # counts as set, so that would blank out the value of everyone who correctly
-  # keeps their secret in ./server/.env.
+  # The server reads server/.env. Mount only the matching TURN configuration
+  # in coturn, never the whole server environment or a secret in command args.
   coturn:
-    image: coturn/coturn:latest
+    image: coturn/coturn:debian
     profiles: ["relay"]
     restart: unless-stopped
     network_mode: host
+    secrets:
+      - turn_config
+    entrypoint: ["/bin/sh", "-ec"]
     command:
-      - -n
-      - --realm=relayium.app
-      - --listening-port=3478
-      - --tls-listening-port=5349
-      - --min-port=49152
-      - --max-port=65535
-      - --use-auth-secret
-      - --static-auth-secret=${RELAYIUM_TURN_SECRET:?set it in the shell or the project-root .env for coturn, AND in ./server/.env so the server enables TURN too — see docs/self-hosting.md}
-      - --no-cli
-      # - --external-ip=YOUR.PUBLIC.IP
-      # Relay-byte metering: also write stats to redis (host-networked, so localhost):
-      # - --redis-statsdb=ip=127.0.0.1 dbname=0
+      - |
+        cfg=/run/secrets/turn_config
+        if ! grep -Eq '^static-auth-secret=[a-zA-Z0-9_-]{32,128}$$' "$$cfg" ||
+           grep -qvE '^static-auth-secret=[a-zA-Z0-9_-]{32,128}$$' "$$cfg" ||
+           [ "$$(grep -c '^static-auth-secret=' "$$cfg")" != 1 ]; then
+          echo 'Missing or invalid TURN configuration' >&2
+          exit 1
+        fi
+        exec turnserver -c "$$cfg" --realm=relayium.app --listening-port=3478 \
+          --tls-listening-port=5349 --min-port=49152 --max-port=65535 \
+          --use-auth-secret --no-cli --log-file=stdout
 
   # --- Optional: Redis for coturn relay stats (profile: relay). The server's
   # ingest of these stats is DISABLED pending a re-keyed design (F02). ---
@@ -85,3 +75,7 @@ services:
 volumes:
   relayium-data:
   relayium-redis:
+
+secrets:
+  turn_config:
+    file: ./.relayium-secrets/turnserver.conf

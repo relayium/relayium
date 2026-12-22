@@ -173,7 +173,7 @@
       <button class="retry" type="button" onclick={retryLoad}>{t.pairStorage.retry}</button>
     {:else}
       <p class="intro">{t.pairStorage.intro}</p>
-      <p class="noname">{t.pairStorage.noName}</p>
+      <p class="noname">{t.pairStorage.noName} {t.stored.deliveryRisk}</p>
 
     {#if rooms.length > 0}
       <p class="totals">{t.pairStorage.totals(totals.rooms, formatSize(totals.bytes))}</p>

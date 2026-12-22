@@ -62,7 +62,7 @@ describe("legal pages describe temporary text accurately", () => {
       // same maintained copy. The seven frozen translations keep the date their
       // prose was last actually true for.
       expect(privacy.langs[lang].updated).toBe(
-        MAINTAINED_LANGS.includes(lang) ? "2026-10-15" : "2026-08-13",
+        MAINTAINED_LANGS.includes(lang) ? "2026-12-22" : "2026-08-13",
       );
       expect(all).toMatch(TEXT_WORD[lang]);
       expect(all).toMatch(ONLINE_WORD[lang]);
@@ -161,9 +161,8 @@ describe("legal pages describe temporary text accurately", () => {
       const text = JSON.stringify(textSection);
       const limits = sectionBlob(security, lang, 7);
 
-      // Bumped when the SAS section stopped describing the code as something
-      // both screens always show: advanced verification is off by default.
-      expect(security.langs[lang].updated).toBe("2026-08-02");
+      // Only the maintained pages describe optional local key retention.
+      expect(security.langs[lang].updated).toBe(MAINTAINED_LANGS.includes(lang) ? "2026-12-22" : "2026-08-02");
       for (const token of ["X25519", "AES-256-GCM", "CLI"]) {
         expect(browserCrypto, `security.${lang}.browserCrypto.${token}`).toContain(token);
       }

@@ -5,7 +5,7 @@
 import { probeStreamSupport, streamDownloadsActive } from "./filesink";
 import { markAppUpdatePending, markAppUpdateReloadReady } from "./app-update.svelte";
 
-const SHARE_CACHE = "relayium-share";
+import { SHARE_CACHE, freshShare, sweepShares } from "./share-cache";
 
 /** 检查等待中的 SW 能不能放行的间隔。只在真有一个 waiting 版本时才起表。 */
 const ACTIVATE_RETRY_MS = 15_000;
@@ -32,6 +32,8 @@ type RetireVerdict =
 /** Register the service worker. Production + secure context only; the offline
  *  shell and share target are best-effort, so failures are swallowed. */
 export function registerServiceWorker(): void {
+  void sweepShares();
+  window.addEventListener("pageshow", () => void sweepShares());
   if (!import.meta.env.PROD) return;
   if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
   // 必须在 register() **之前**读，而且要作为显式参数传下去。register() 返回的是
@@ -364,6 +366,10 @@ export async function drainSharedFiles(): Promise<SharedDrain> {
   let failed = false;
   try {
     cache = await caches.open(SHARE_CACHE);
+    if (!freshShare(token)) {
+      await purgeShareToken(cache, base, 0);
+      return { files: [], failed: true };
+    }
     const countRes = await cache.match(base + "count");
     count = countRes ? parseInt(await countRes.text(), 10) : NaN;
     if (!Number.isFinite(count) || count < 0) {

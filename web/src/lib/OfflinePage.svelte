@@ -66,6 +66,7 @@
           <div class="signin">
             <button class="btn btn-primary" onclick={() => setLoginOpen(true)}>{t.account.signIn}</button>
             <p class="hint">{t.offline.signIn}</p>
+            <p class="hint"><strong>{t.stored.backupTitle}</strong> {t.stored.notBackup}</p>
           </div>
         {/if}
       </div>

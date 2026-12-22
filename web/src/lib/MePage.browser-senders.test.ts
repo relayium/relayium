@@ -50,6 +50,7 @@ function stubFetch() {
   const calls: { url: string; init?: RequestInit }[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
+    if (url === "/api/devices" && init?.method === "POST") return json({});
     if (url.startsWith("/api/devices") && init?.method === "DELETE") return deleteReply();
     if (url.startsWith("/api/devices")) return devicesReply();
     if (url.startsWith("/api/me") && !url.startsWith("/api/me/usage") && !currentUser) {

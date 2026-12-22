@@ -255,6 +255,9 @@ export interface Messages {
     forgotPanel: string;
     panel: string;
     signIn: string;
+    signingOut: string;
+    logoutPending: string;
+    retryLogout: string;
     signOut: string;
     email: string;
     sendLink: string;
@@ -304,6 +307,10 @@ export interface Messages {
     linkedTitle: string; // heading for the linked-login-methods list
     unlink: string; // remove a linked provider button
     errLastMethod: string; // refused: can't remove the only login method
+    hub: string;
+    signInEntry: string;
+    settings: string;
+    providerFailed: string;
     personalCenter: string; // menu entry → /me
     verifySentBody: (email: string) => string; // "check your email" panel body after register
     resendVerification: string; // resend button label on the "check your email" panel
@@ -558,6 +565,13 @@ export interface Messages {
     deviceNotUsedSinceSignIn: string;
     deviceSignedIn: (when: string) => string; // 这枚凭据是什么时候被批准的
     deviceRef: (suffix: string) => string; // 设备 ID 的短后缀——**只有**这一小截，永不显示完整 ID
+    idleNever: string;
+    idleDefault: string;
+    idleRestore: string;
+    idleDisable: string;
+    confirmIdleDisable: (name: string) => string;
+    confirmIdleRestore: (name: string) => string;
+    filesUnavailable: string;
     deviceRevoke: string; // 每行都一样的可见按钮文字
     // 可访问名称与确认框都要带齐「标签 + 类型 + 后缀 + 登录时间」：同名两行时，
     // 这四样里后三样才是真正能区分它们的东西。
@@ -1513,6 +1527,11 @@ export interface Messages {
     forgetHint: string;
     burnLabel: string;
     ttlLabel: string;
+    deliveryRisk: string;
+    backupTitle: string;
+    rememberKey: string;
+    keySaved: string;
+    saveLink: string;
     notBackup: string; // gentle reminder: stored links are temporary delivery, not a backup
     ttl1h: string;
     ttl1d: string;

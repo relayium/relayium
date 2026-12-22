@@ -4,7 +4,7 @@ const en = {
   description:
     "How Relayium protects your files and temporary text: per-session keys, authenticated encryption, SAS verification, direct and relayed paths, zero-knowledge download links, and an honest account of what we do and do not defend against.",
   updatedLabel: "Last updated",
-  updated: "2026-08-02",
+  updated: "2026-12-22",
   otherDocLabel: "Privacy Policy",
   lead: [
     "Relayium is built so that the people transferring files or temporary text — not the server — hold the keys. This page describes exactly what is protected, how it works, and the limits of that protection.",
@@ -70,9 +70,9 @@ const en = {
       ],
     },
     {
-      heading: "Stored download links — the key never leaves your browser",
+      heading: "Stored download links and local key storage",
       body: [
-        "The optional download-link mode is for when the recipient is not online. Your browser encrypts the files with AES-256-GCM before anything is uploaded, and the decryption key is placed only in the URL fragment — the part after the # — which browsers never send to the server.",
+        "The optional download-link mode is for when the recipient is not online. Your browser encrypts the files with AES-256-GCM before anything is uploaded, and the link carries the key after # in the URL fragment. Browsers never send this fragment to the server. New keys stay in this tab by default. If you ask this browser to remember a key for My Files, it can be used for up to seven days or until the link expires. Avoid this option on shared devices.",
       ],
       bullets: [
         "The server stores only ciphertext, plus the ciphertext size and timestamps for quota and cleanup — never plaintext, filenames, or keys.",
@@ -123,7 +123,7 @@ const zh = {
   description:
     "Relayium 如何保护你的文件与临时文本：每次会话独立的密钥、认证加密、SAS 校验、直连与中继路径、零知识下载链接，以及对我们能防和不能防什么的坦诚说明。",
   updatedLabel: "最后更新",
-  updated: "2026-08-02",
+  updated: "2026-12-22",
   otherDocLabel: "隐私政策",
   lead: [
     "Relayium 的设计宗旨是：掌握密钥的是传输文件或临时文本的双方，而不是服务器。本页说明究竟保护了什么、如何保护，以及这份保护的边界。",
@@ -189,9 +189,9 @@ const zh = {
       ],
     },
     {
-      heading: "暂存下载链接——密钥绝不离开你的浏览器",
+      heading: "暂存下载链接与本机密钥",
       body: [
-        "可选的下载链接模式用于对方不在线的场景。你的浏览器在任何内容上传之前先用 AES-256-GCM 加密文件，而解密密钥只放在 URL 片段中——也就是 # 之后的部分——浏览器绝不会把它发送给服务器。",
+        "可选的下载链接模式用于对方不在线的场景。你的浏览器在任何内容上传之前先用 AES-256-GCM 加密文件，链接中的密钥位于 # 之后，浏览器不会将这部分发送给服务器。新密钥默认只保存在当前标签页内存中。如果选择记住密钥，可在当前浏览器的「我的文件」中复制链接，最长 7 天且不超过链接有效期。请勿在共用设备上开启。",
       ],
       bullets: [
         "服务器只存储密文，外加用于配额与清理的密文大小和时间戳——绝不存明文、文件名或密钥。",
