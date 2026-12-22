@@ -21,7 +21,7 @@ vi.mock("./stored-file", () => ({
     constructor(public outcome: string) { super(outcome); }
   },
 }));
-vi.mock("./upload-keys", () => ({ rememberUploadKey: () => {} }));
+vi.mock("./upload-keys", () => ({ saveShareKey: vi.fn(() => false) }));
 
 import StoredUpload from "./StoredUpload.svelte";
 import { loadLang } from "./i18n.svelte";
@@ -285,4 +285,13 @@ it("offers the previous upload and waits for an explicit resume", async () => {
   await vi.waitFor(() => expect(recover).toHaveBeenCalledTimes(1));
   expect(recover.mock.calls[0].slice(-2)).toEqual(["owner", "slot"]);
   expect(uploadFileResumable).not.toHaveBeenCalled();
+});
+
+it("shows backup risk and the applicable terms before selecting any files", async () => {
+  await mountUpload();
+  const note = target.querySelector(".backup-note")!;
+  expect(note.textContent).toContain("backup");
+  expect(note.textContent).toContain("file loss");
+  expect(note.querySelector("a")?.getAttribute("href")).toContain("/terms");
+  expect(note.compareDocumentPosition(target.querySelector("input[type=file]")!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });

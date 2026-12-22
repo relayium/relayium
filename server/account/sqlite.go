@@ -9650,8 +9650,8 @@ func (s *SQLiteStore) AuthenticateCLIToken(ctx context.Context, tokenHash string
 		return "", "", false, err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE cli_tokens
-		SET last_seen_at = ?, idle_expires_at = ? WHERE token_hash = ?`,
-		at, at+cliTokenIdleTTLSeconds, tokenHash); err != nil {
+		SET last_seen_at = ?, idle_expires_at = CASE WHEN idle_expires_at = ? THEN idle_expires_at ELSE ? END WHERE token_hash = ?`,
+		at, cliNeverIdle, at+cliTokenIdleTTLSeconds, tokenHash); err != nil {
 		return "", "", false, err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE devices

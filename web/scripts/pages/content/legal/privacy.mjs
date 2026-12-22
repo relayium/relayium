@@ -4,7 +4,7 @@ const en = {
   description:
     "How Relayium handles files and ephemeral text: content is end-to-end encrypted, live message bodies are never stored by Relayium, and stored download links keep files zero-knowledge encrypted.",
   updatedLabel: "Last updated",
-  updated: "2026-10-15",
+  updated: "2026-12-22",
   otherDocLabel: "Terms of Service",
   lead: [
     "Relayium is built so that your files and ephemeral text stay yours. Local browser sessions are direct; cross-network browser sessions may carry end-to-end encrypted ciphertext through TURN; CLI pairing-code sessions do so whenever the server issues a relay for the code; and stored download links hold only zero-knowledge encrypted file ciphertext.",
@@ -32,7 +32,7 @@ const en = {
     {
       heading: "Stored transfer (download links)",
       body: [
-        "When you use the optional stored download-link mode, your files are encrypted with AES-256-GCM on your own device before they leave it. That is true of every client that can create or open one of these links: a browser, the command-line tool, and our native macOS and iOS apps all encrypt and decrypt locally, and none of them uploads anything the server could read. The decryption key exists only in the URL fragment — it is never sent to the server. This means:",
+        "When you use the optional stored download-link mode, your files are encrypted with AES-256-GCM on your own device before they leave it. That is true of every client that can create or open one of these links: a browser, the command-line tool, and our native macOS and iOS apps all encrypt and decrypt locally, and none of them uploads anything the server could read. The link carries its decryption key in the URL fragment — it is never sent to the server. This means:",
       ],
       bullets: [
         "The server stores only ciphertext. It cannot read your file contents, filenames, or keys.",
@@ -71,7 +71,10 @@ const en = {
     {
       heading: "Cookies and local storage",
       body: [
-        "We use one session cookie to keep you signed in. In your browser's local storage we keep a random device id so a device you registered can be recognized; up to 20 recent realtime transfer entries (file name, size, direction, peer name and time) when local history is enabled; and the decryption keys needed to copy links you created back from My Files in that same browser. None of this browser-local history or key material is synced to the server. The history panel can clear its entries or turn recording off, and signing out clears both transfer history and stored-link keys. Clearing this site's browser data also removes them, after which a lost download-link key cannot be recovered by us. We do not use advertising or tracking cookies.",
+        "A session cookie keeps you signed in. Local storage holds a random device ID and, if enabled, up to 20 recent realtime transfer entries (file name, size, direction, peer name and time). You can clear or disable history. If sign-out fails, the browser can keep your account ID to retry until sign-out completes or the account changes. We do not use advertising or tracking cookies.",
+        "New download-link decryption keys stay in the tab by default. If you opt in, the browser can remember a key for My Files for up to seven days or until link expiry, whichever is sooner. Expired entries are removed on subsequent use. Older keys may remain until deleted. Separately, enabling resumable storage saves an encrypted copy and a recovery key locally until completion or discard. In this browser, signing out clears both local transfer history and these keys. We cannot recover lost keys.",
+        "When you share a file to the web app from another app, the browser may temporarily cache the original file unencrypted. The app removes it after import and checks for leftover files on return. Entries at least 24 hours old are rejected and scheduled for removal. Signing out also requests cleanup. Clear this site's data to remove local copies.",
+        "CLI credentials expire by default after 90 days of inactivity. You can turn off idle expiry for an individual CLI credential in your account and revoke it at any time.",
         "The browser also keeps a separate, local relay-performance history to help choose a faster route for large files: at most 30 records. Only the past 24 hours are used; expired records are removed when this history is next opened or used. Each record contains a salted hash of the relay identifier, transport type, coarse network class, minute, quantized speed and volume, and round-trip time. It contains no file name, file content, peer identifier or IP address. These records are separate from the optional transfer-history panel; its switch and sign-out do not clear them. Clearing this site’s browser data removes them. Derived speed estimates and their upper bounds are shared through signaling with the other participant to agree on a relay; the stored records themselves are not uploaded.",
       ],
     },
@@ -144,7 +147,7 @@ const zh = {
   description:
     "Relayium 如何处理文件与临时文本：内容采用端到端加密，Relayium 不存储实时消息正文，暂存下载链接中的文件保持零知识加密。",
   updatedLabel: "最后更新",
-  updated: "2026-10-15",
+  updated: "2026-12-22",
   otherDocLabel: "服务条款",
   lead: [
     "Relayium 的设计宗旨是让你的文件与临时文本始终属于你。浏览器局域网会话直接连接；跨网络浏览器会话可能通过 TURN 传输端到端加密的密文；CLI 配对码会话在服务器为该码签发中继时也是如此；暂存下载链接只保存零知识加密的文件密文。",
@@ -170,7 +173,7 @@ const zh = {
     {
       heading: "暂存传输（下载链接）",
       body: [
-        "使用可选的暂存下载链接功能时，文件在离开你的设备之前就已在本机以 AES-256-GCM 加密。所有能创建或打开这类链接的客户端都是如此：浏览器、命令行工具，以及我们的 macOS 与 iOS 原生 App，都在本地完成加解密，没有任何一方会上传服务器可读的内容。解密密钥仅存在于链接的 URL 片段（# 部分）中，绝不发送至服务器。这意味着：",
+        "使用可选的暂存下载链接功能时，文件在离开你的设备之前就已在本机以 AES-256-GCM 加密。所有能创建或打开这类链接的客户端都是如此：浏览器、命令行工具，以及我们的 macOS 与 iOS 原生 App，都在本地完成加解密，没有任何一方会上传服务器可读的内容。链接中的解密密钥位于 URL 片段（# 部分）中，绝不发送至服务器。这意味着：",
       ],
       bullets: [
         "服务器仅存储密文，无法读取你的文件内容、文件名或密钥。",
@@ -204,7 +207,10 @@ const zh = {
     {
       heading: "Cookie 与本地存储",
       body: [
-        "我们使用一个会话 cookie 来保持你的登录状态。浏览器本地存储会保存：一个用于识别已注册设备的随机设备 id；启用本机历史时最近最多 20 条实时传输记录（文件名、大小、方向、对端名称和时间）；以及让你能在同一浏览器的「我的文件」中重新复制自己所建链接的解密密钥。这些本机历史和密钥材料都不会同步到服务器。历史面板可以清空记录或关闭记录功能；退出登录会同时清除传输历史和暂存链接密钥。清除本站的浏览器数据也会移除它们，此后遗失的下载链接密钥无法由我们恢复。我们不使用广告或追踪 cookie。",
+        "会话 Cookie 用于保持登录状态。浏览器会在本地保存随机设备 ID。开启本机历史后，还会保存最近最多 20 条实时传输记录，包括文件名、大小、方向、对端名称和时间。你可以清空或关闭历史记录。退出登录失败时，浏览器可暂存账号 ID 用于重试，直到退出完成或账号变更。我们不使用广告或追踪 Cookie。",
+        "新建下载链接的密钥默认只保存在当前标签页内存中。你可以选择让当前浏览器记住密钥，以便从「我的文件」复制链接，最长 7 天且不超过链接有效期。过期记录在后续使用时清理。旧版保存的密钥可能保留至删除。另行开启断点续传时，浏览器会在本地保存加密文件和恢复密钥，直至上传完成或放弃。退出登录会同时清除本机传输历史、暂存链接密钥和恢复密钥。遗失的密钥无法由我们找回。",
+        "从其他应用分享文件到网页版时，浏览器可能临时缓存未加密的原文件。导入后应用会清理文件，再次打开时检查残留。缓存满 24 小时后，应用将拒绝读取并尝试清理。退出登录也会触发清理。清除本站浏览器数据可移除本地副本。",
+        "CLI 凭据默认连续 90 天未使用即过期。你可以在账号页针对单个 CLI 凭据关闭闲置过期，并随时吊销该凭据。",
         "浏览器还会单独保存用于选择大文件更快路径的本机中继性能记录：最多 30 条，仅使用过去 24 小时内的记录；下次打开或使用这份历史时会删除过期记录。每条只包含加盐后的中继标识哈希、传输类型、粗略网络类别、分钟、量化后的速度和数据量区间，以及往返时间，不包含文件名、文件内容、对端标识或 IP 地址。这些记录独立于可选的传输历史面板，关闭该面板的记录功能或退出登录不会清除它们；清除本站浏览器数据会移除它们。派生的速度估计及其上界会通过信令与另一位参与者交换，以协商中继；本机保存的记录本身不会上传。",
       ],
     },

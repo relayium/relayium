@@ -4,7 +4,7 @@ import {
   passwordLogin, requestMagicLink, logout,
   appleLoginUrl, fetchAuthMethods,
 } from "./auth.svelte";
-import { rememberUploadKey, uploadKey } from "./upload-keys";
+import { uploadKey } from "./upload-keys";
 import { recordTransfer, loadHistory } from "./history";
 
 test("appleLoginUrl points at the web start route", () => {
@@ -199,13 +199,15 @@ describe("logout", () => {
     await logout();
     expect(session().user).toBeNull();
     expect(sessionStorage.getItem("relayium_pair_exp")).toBeNull();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
+    expect(await logout()).toBe(true);
   });
 });
 
 describe("logout 清本机凭证", () => {
   it("清掉上传密钥和传输历史 —— 否则「退出登录」只退了 UI", async () => {
     // 每条 id→key 都是完整能力凭证：/d/<id>#k=<key> 不需要任何会话就能下载。
-    rememberUploadKey("file-1", "k1");
+    localStorage.setItem("relayium.uploadKeys.v1", JSON.stringify({ "file-1": "k1" }));
     recordTransfer({ name: "salary.pdf", size: 10, direction: "send", peer: "Mac-1" });
     expect(uploadKey("file-1")).toBe("k1");
     expect(loadHistory().length).toBe(1);
@@ -218,9 +220,37 @@ describe("logout 清本机凭证", () => {
   });
 
   it("服务端登出请求失败也照样清本机 —— 本机状态不该由网络决定", async () => {
-    rememberUploadKey("file-2", "k2");
+    localStorage.setItem("relayium.uploadKeys.v1", JSON.stringify({ "file-2": "k2" }));
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
     await logout();
     expect(uploadKey("file-2")).toBeUndefined();
   });
+});
+
+it("keeps logout pending across failures and ignores stale session responses until acknowledged", async () => {
+  const signedIn = () => Response.json({ user: { id: "owner", email: "test@example.test" } });
+  let resolve!: (response: Response) => void;
+  const http = vi.fn().mockResolvedValueOnce(signedIn())
+    .mockImplementationOnce(() => new Promise<Response>(r => { resolve = r; }))
+    .mockResolvedValueOnce(new Response("unavailable", { status: 500 }))
+    .mockResolvedValueOnce(new Response("<html>"))
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(Response.json({ status: "ok" }));
+  vi.stubGlobal("fetch", http);
+  await refreshSession();
+  const old = refreshSession();
+  expect(await logout()).toBe(false);
+  resolve(signedIn());
+  await old;
+  await refreshSession();
+  expect(http).toHaveBeenCalledTimes(3);
+  expect(session()).toEqual({ user: null, logoutPending: true });
+  expect(localStorage.getItem("relayium.pendingLogout")).toBe("owner");
+  expect(await logout()).toBe(false);
+  expect(await logout()).toBe(false);
+  expect(session().logoutPending).toBe(true);
+  expect(await logout()).toBe(true);
+  expect(http.mock.calls.at(-1)?.[1].headers["X-Relayium-Logout-Owner"]).toBe("owner");
+  expect(session().logoutPending).toBe(false);
+  expect(localStorage.getItem("relayium.pendingLogout")).toBeNull();
 });

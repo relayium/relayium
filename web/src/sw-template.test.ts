@@ -944,7 +944,7 @@ describe("sw-template share-target hand-off", () => {
     expect(res.status).toBe(303);
     const loc = new URL(res.headers.get("location")!);
     const token = loc.searchParams.get("share-target");
-    expect(token).toBeTruthy();
+    expect(token).toMatch(/^[a-z0-9]+-[a-f0-9]{32}$/);
     const keys = [...sw.shareEntries.keys()].map((u) => new URL(u).pathname);
     expect(keys).toEqual([`/__shared__/${token}/count`, `/__shared__/${token}/0`, `/__shared__/${token}/1`]);
     expect(sw.put.map((p) => p.body), "the parked bytes are the shared files' contents").toEqual(["2", "body-0", "body-1"]);

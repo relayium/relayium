@@ -110,7 +110,7 @@ async function sweepStaleShares(cache) {
       const at = m ? parseInt(m[1], 36) : NaN;
       // 解不出时间戳的**也删**：那是坏数据或另一套命名留下的，没人会来取，
       // 留着就是一份永远不过期的明文文件。
-      if (!Number.isFinite(at) || now - at > SHARE_TTL_MS) await cache.delete(req);
+      if (!Number.isFinite(at) || at > now || now - at >= SHARE_TTL_MS) await cache.delete(req);
     }
   } catch {
     /* 缓存不可用——没什么可清的 */
@@ -535,7 +535,7 @@ async function handleShare(req) {
   try {
     const form = await req.formData();
     const files = form.getAll("files").filter((f) => f instanceof File);
-    const token = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+    const token = Date.now().toString(36) + "-" + crypto.randomUUID().replaceAll("-", "");
     cache = await caches.open(SHARE_CACHE);
     await sweepStaleShares(cache); // 顺手清掉过期的（见 SHARE_TTL_MS）
     base = "/__shared__/" + token + "/";

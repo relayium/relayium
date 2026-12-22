@@ -82,7 +82,7 @@ const en = {
       heading: "The zero-knowledge guarantee, and its limits",
       body: [
         "Here's what actually happens when you create a link. Your browser generates a random AES-256-GCM key — a different mechanism from Relayium's realtime mode, which negotiates a key between two devices with X25519; a stored link's key is generated locally, with nothing to negotiate. That key encrypts your files and the list of filenames before anything leaves your device, and it's appended to the download link after a # — a part of the URL that browsers never send to any server. The server stores the ciphertext it's given, and only the ciphertext; it has no way to decrypt it, because it never receives the key.",
-        "That design has real trade-offs worth knowing. The key never reaches the server, so there is no password reset we could offer you. It is not quite the link's only copy, though: the browser you uploaded from keeps it locally as well, and “My files” on the account page can rebuild and copy the link in that same browser. What makes a file unrecoverable is losing both — the full link and that local copy, which is what opening the account page on a different device, or clearing this browser's site data, amounts to. After that the stored ciphertext is permanently unreadable, to you and to us. Creating a link requires the sender to be signed in, and every link counts against your account's storage quota until it's deleted or expires. And it's worth being precise about what \"zero-knowledge\" means here: the ciphertext is genuinely stored on Relayium's server between creation and download — it's just unreadable without the key that never left your browser.",
+        "Save the entire link, including #k=. The server cannot recover the key. By default the browser holds it only in this tab. If you choose to remember it, you can copy the link in “My files” in the same browser for up to seven days, until expiry or until sign-out, whichever comes first. Creating a link requires an account and uses its storage quota. Keep an independent backup of important files. A service or storage failure can make a link unusable even before expiry.",
       ],
       troubleshooting: {
         label: "Symptom, check, fix",
@@ -95,7 +95,7 @@ const en = {
           {
             symptom: "Decryption fails even though the whole link arrived.",
             code: ["https://relayium.com/d/8f3c2a1b#k=hQ2r…   # one id belongs to exactly one key"],
-            fix: "The id and the key came from different links, which happens when two uploads are copied in the same sitting. Copy the newest link in one piece from the page that created it, or open “My files” on the account page in that same browser and copy the link from the right entry — the #k= fragment and that browser's local copy are the only two places the key exists, because it never reached the server.",
+            fix: "Copy the full link including #k= from the upload page. If the same browser still has the key, you can also copy the matching link from “My files”.",
           },
           {
             symptom: "The link says it is invalid, expired, or already downloaded and deleted.",
@@ -109,8 +109,8 @@ const en = {
           },
           {
             symptom: "You need the file back and no longer have the link.",
-            code: ["https://relayium.com/me   # “My files” rebuilds the link in the browser that uploaded it"],
-            fix: "Try the one recovery path there is first: the browser you uploaded from kept the key locally, so open the account page in that same browser, find the entry under “My files” and use its copy-link button. On any other device, or after that browser's site data was cleared, the key is gone and the stored ciphertext is unreadable to everyone, us included — upload again from your own copy, which is why the page tells you to keep one.",
+            code: ["https://relayium.com/me   # Check “My files” in the original browser"],
+            fix: "Look for a copy button in “My files” in the original tab or the browser where you chose to remember the key. If the key and full link are both gone, upload again from your own backup.",
           },
         ],
       },
@@ -125,7 +125,7 @@ const en = {
       },
       {
         q: "Can Relayium read my file?",
-        a: "No. Your browser encrypts the files with a random AES-256-GCM key before anything is uploaded, and that key travels only in the URL fragment, which never reaches the server. The browser you uploaded from also keeps a local copy of it so “My files” can rebuild the link later; the server stores ciphertext it has no way to decrypt — a zero-knowledge design.",
+        a: "No. Your browser encrypts files locally with AES-256-GCM. The link carries the key in the URL fragment, which never reaches the server. Remembering it for “My files” is optional and local.",
       },
       {
         q: "How long do links last?",
@@ -215,7 +215,7 @@ const zh = {
       heading: "零知识保证，以及它的边界",
       body: [
         "创建链接时实际发生的是这样的：你的浏览器会生成一把随机的 AES-256-GCM 密钥——这跟 Relayium 实时模式的机制不一样，实时模式要通过 X25519 在两台设备之间协商密钥，而存储链接的密钥是在本地直接生成的，没有什么可协商。这把密钥会在文件离开你的设备之前，把文件本身和文件名列表一并加密，然后被附加到下载链接的 # 之后——这是浏览器永远不会发给任何服务器的那部分 URL。服务器只保存它收到的密文，而且只有密文；它没有办法解密，因为它从未拿到过密钥。",
-        "这个设计有几个值得了解的真实取舍。密钥从不上传到服务器，所以我们没有「找回密码」可以提供。不过它也不是只存在于链接里：上传时用的那个浏览器会在本地留一份，在同一个浏览器里打开账户页的「我的文件」，就能重建并复制出那条链接。真正让文件无法找回的，是这两份都丢了——完整链接，以及那个浏览器里的本地副本（换一台设备打开账户页，或者清掉这个浏览器的站点数据，就等于丢了它）。到那一步，服务器上的密文就永久不可读了，对你对我们都一样。创建链接需要发送方处于登录状态，而且每个链接在被删除或过期之前，都会占用你账号的存储配额。这里的「零知识」也有必要说清楚：密文确实在创建到下载之间存放在 Relayium 的服务器上——只是少了那把从未离开过你浏览器的密钥，谁都读不懂它。",
+        "请保存包含 #k= 的完整链接。服务器无法找回密钥。浏览器默认只在当前标签页内存中保存密钥。选择记住密钥后，最多可在同一浏览器的「我的文件」中重新复制链接 7 天，链接到期或退出登录后即不可用。创建链接需要登录并占用账号的存储配额。即使链接尚未到期，服务或存储故障也可能导致文件无法访问。重要文件请另行备份。",
       ],
       troubleshooting: {
         label: "现象、检查、处理",
@@ -228,7 +228,7 @@ const zh = {
           {
             symptom: "整条链接都到了，解密还是失败。",
             code: ["https://relayium.com/d/8f3c2a1b#k=hQ2r…   # 一个 id 只对应一把密钥"],
-            fix: "id 和密钥来自两条不同的链接——一次坐下来上传两回时很容易这样。请从生成它的那个页面上把最新的链接整条复制下来，或者在同一个浏览器里打开账户页的「我的文件」，从对应的那一条复制链接——密钥只存在于这两个地方：链接的 #k= 片段，以及那个浏览器里的本地副本，因为它从未到达服务器。",
+            fix: "请从上传页复制包含 #k= 的完整链接。如果同一浏览器仍有密钥，也可从「我的文件」复制对应链接。",
           },
           {
             symptom: "链接提示无效、已过期，或者已经被下载并删除。",
@@ -242,8 +242,8 @@ const zh = {
           },
           {
             symptom: "你需要把文件取回，但链接已经不在了。",
-            code: ["https://relayium.com/me   # 「我的文件」能在当初上传的那个浏览器里重建链接"],
-            fix: "先试唯一存在的那条找回路径：上传时用的那个浏览器把密钥留在了本地，所以请在同一个浏览器里打开账户页，在「我的文件」里找到那一条，用它的复制链接按钮。换成任何别的设备，或者那个浏览器的站点数据被清掉之后，密钥就没了，服务器上的密文对任何人都不可读，包括我们——那就从你自己的副本重新上传一次，这正是页面提醒你留一份的原因。",
+            code: ["https://relayium.com/me   # 在原浏览器打开「我的文件」"],
+            fix: "在原标签页或选择记住密钥的浏览器中，查看「我的文件」是否仍有复制按钮。如果完整链接和密钥都丢失了，请用自己的备份重新上传。",
           },
         ],
       },
@@ -258,7 +258,7 @@ const zh = {
       },
       {
         q: "Relayium 能看到我的文件内容吗？",
-        a: "不能。你的浏览器会在上传前用一把随机生成的 AES-256-GCM 密钥加密文件，这把密钥只随 URL 片段传递，永远不会到达服务器；上传时用的那个浏览器还会在本地留一份，好让「我的文件」以后能重建出链接。服务器保存的是它无法解密的密文——这就是零知识设计。",
+        a: "不能。浏览器上传前会用 AES-256-GCM 在本地加密文件。链接中的密钥位于不会发送给服务器的 URL 片段中。你可选择在本机记住密钥，方便从「我的文件」复制链接。",
       },
       {
         q: "链接能保留多久？",

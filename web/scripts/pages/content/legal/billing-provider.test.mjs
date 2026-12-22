@@ -29,7 +29,7 @@ const REVISED = "2026-08-13";
 //
 // Expressed as a per-locale lookup rather than a second literal at each call
 // site, so the next correction to either document changes one line here.
-const TERMS_DATE = (lang) => (MAINTAINED_LANGS.includes(lang) ? "2026-09-03" : REVISED);
+const TERMS_DATE = (lang) => (MAINTAINED_LANGS.includes(lang) ? "2026-12-22" : REVISED);
 
 const REFUND = {
   en: /refund/i,

@@ -15,7 +15,7 @@ const en = {
   // performs it, so it neither names a client nor implies that any particular
   // one is available. The seven frozen translations keep 2026-08-13 and their
   // original wording, per the 2026-08-14 language freeze.
-  updated: "2026-09-03",
+  updated: "2026-12-22",
   otherDocLabel: "Privacy Policy",
   lead: [
     "By using Relayium you agree to these terms. Relayium is an open-source service that lets you send files and real-time text between devices, end-to-end encrypted. The core service is free; some optional plans are paid — see Subscriptions and billing.",
@@ -85,11 +85,11 @@ const en = {
       heading: "Stored content",
       body: [
         "When you use the optional stored download-link mode, the files are encrypted on your own device before they are uploaded, and the server stores only ciphertext. Because we cannot decrypt stored content (zero-knowledge), we cannot pre-screen it. You agree to use stored transfers only for content you have the right to share and that does not violate applicable law.",
-        "Stored transfers are a temporary way to deliver files, not a backup. Because links expire and files are deleted after download or at expiry, please keep your own copy of anything important — we cannot recover stored content once it is gone.",
+        "Keep an independent backup of important files. Relayium stores files temporarily for delivery. The retention period is an upper limit. Network outages, service interruptions, storage failures or other incidents may interrupt a transfer, cause files to be lost or make a link stop working even before it expires. We may be unable to recover a lost file. Before deleting the original, verify that the recipient can download and open the file and that your backup is usable.",
       ],
       bullets: [
         "You may request removal of a specific download link by reporting the file id to support@relayium.com.",
-        "Stored ciphertext is automatically deleted at expiry or on the first complete download (burn-after-read), whichever comes first.",
+        "Stored ciphertext is deleted at expiry. If burn-after-read is enabled, it is also deleted after the first complete download.",
         "We reserve the right to suspend or remove stored content that is credibly reported as illegal.",
       ],
     },
@@ -102,7 +102,8 @@ const en = {
     {
       heading: "Limitation of liability",
       body: [
-        "To the maximum extent permitted by law, Relayium and its contributors are not liable for any indirect, incidental, or consequential damages, or for any loss of data, arising from your use of the service.",
+        "To the extent permitted by applicable law, Relayium and its contributors are not liable for indirect, incidental or consequential damages, or for loss that an independent backup would have prevented if you kept your only copy on Relayium and the file was lost or became inaccessible.",
+        "This provision preserves your statutory consumer rights and does not limit or exclude liability that cannot lawfully be waived, including liability for property damage caused intentionally or through gross negligence.",
       ],
     },
     {
@@ -135,7 +136,7 @@ const zh = {
   description: "使用 Relayium 的条款——一项开源、端到端加密的设备间文件与实时文本传输服务。核心服务免费，另有可选的付费套餐。",
   updatedLabel: "最后更新",
   // Same 2026-09-03 correction as the English above.
-  updated: "2026-09-03",
+  updated: "2026-12-22",
   otherDocLabel: "隐私政策",
   lead: [
     "使用 Relayium 即表示你同意本条款。Relayium 是一项开源服务，让你在设备之间端到端加密地发送文件与实时文本。核心服务免费，部分可选套餐需付费——详见「订阅与计费」。",
@@ -203,11 +204,11 @@ const zh = {
       heading: "暂存内容",
       body: [
         "使用可选的暂存下载链接功能时，文件在上传前就已在你自己的设备本机加密，服务器仅存储密文。由于我们无法解密暂存内容（零知识），因此无法预审其内容。你同意暂存传输仅用于你有权分享且不违反适用法律的内容。",
-        "暂存传输是投递文件的临时方式，并非备份。由于链接会过期、文件在下载后或到期时即被删除，请自行保留重要文件的副本——内容一旦消失，我们无法恢复。",
+        "重要文件请另行备份。Relayium 仅为传输临时保存文件。页面显示的有效期是最长保留期限。即使尚未到期，网络中断、服务或存储故障等意外也可能导致传输失败、文件丢失或链接提前失效。丢失的文件可能无法恢复。删除原件前，请确认收件人已成功下载并能打开文件，同时确认自己的备份可用。",
       ],
       bullets: [
         "你可以通过向 support@relayium.com 举报文件 id 来申请删除特定下载链接。",
-        "暂存密文在到期或首次完整下载（阅后即焚）时自动删除，以较早发生者为准。",
+        "暂存密文到期后会自动删除。若开启阅后即焚，首次完整下载后也会自动删除。",
         "我们保留暂停或删除被可信举报为违法内容的权利。",
       ],
     },
@@ -220,7 +221,8 @@ const zh = {
     {
       heading: "责任限制",
       body: [
-        "在法律允许的最大范围内，对于因你使用本服务而产生的任何间接、附带或后果性损害，或任何数据丢失，Relayium 及其贡献者概不负责。",
+        "如果你只在 Relayium 保留文件的唯一副本，文件一旦丢失或无法访问，在适用法律允许的范围内，Relayium 及其贡献者对本可通过独立备份避免的损失不承担责任。在适用法律允许的范围内，我们也不承担因使用本服务产生的间接、附带或后果性损失。",
+        "本条不影响消费者依法享有的权利，也不免除或限制依法不得免除或限制的责任，包括因故意或重大过失造成财产损失的责任。",
       ],
     },
     {

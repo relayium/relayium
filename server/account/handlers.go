@@ -191,6 +191,7 @@ func (s *Service) routeMux() *http.ServeMux {
 	mux.HandleFunc("GET /api/devices", s.RequireAuth(s.handleListDevices))
 	mux.HandleFunc("POST /api/devices", s.RequireSession(s.handleUpsertDevice))
 	mux.HandleFunc("POST /api/devices/browser-install", s.RequireSession(s.handleBrowserDeviceInstall))
+	mux.HandleFunc("PUT /api/devices/{id}/idle-expiry", s.RequireSession(s.handleCLIIdlePolicy))
 	mux.HandleFunc("PATCH /api/devices/{id}", s.RequireAuth(s.handleRenameDevice))
 	mux.HandleFunc("DELETE /api/devices/{id}", s.RequireAuth(s.handleDeleteDevice))
 	// Device Inbox (Phase 1A). All RequireAuth; the device-self vs.
@@ -328,13 +329,14 @@ func (s *Service) handleConfig(w http.ResponseWriter, r *http.Request) {
 // client for no benefit; a NEW field is additive and simply ignored by clients
 // that don't know it.
 type deviceView struct {
-	ID         string `json:"ID"`
-	UserID     string `json:"UserID"`
-	Name       string `json:"Name"`
-	CreatedAt  int64  `json:"CreatedAt"`
-	LastSeenAt int64  `json:"LastSeenAt"`
-	LastIP     string `json:"LastIP"`
-	Kind       string `json:"Kind"`
+	CLIIdle    *CLIIdlePolicy `json:"CLIIdle,omitempty"`
+	ID         string         `json:"ID"`
+	UserID     string         `json:"UserID"`
+	Name       string         `json:"Name"`
+	CreatedAt  int64          `json:"CreatedAt"`
+	LastSeenAt int64          `json:"LastSeenAt"`
+	LastIP     string         `json:"LastIP"`
+	Kind       string         `json:"Kind"`
 	// Current marks the device whose bearer token authenticated THIS request,
 	// so a native client can label it and warn before revoking itself. False
 	// for every row of a cookie-authenticated request: a browser holds a
@@ -375,6 +377,14 @@ func (s *Service) handleListDevices(w http.ResponseWriter, r *http.Request, u Us
 		return
 	}
 	currentID := s.bearerDeviceID(r, u.ID)
+	var policies map[string]CLIIdlePolicy
+	if _, cookieErr := r.Cookie(sessionCookie); cookieErr == nil {
+		policies, err = s.store.CLIIdlePolicies(r.Context(), u.ID, s.now().Unix())
+		if err != nil {
+			http.Error(w, "server error", http.StatusInternalServerError)
+			return
+		}
+	}
 	out := make([]deviceView, 0, len(ds))
 	for _, d := range ds {
 		v := deviceView{
@@ -383,6 +393,9 @@ func (s *Service) handleListDevices(w http.ResponseWriter, r *http.Request, u Us
 			// currentID is "" for a cookie caller, and device ids are never
 			// empty, so this cannot accidentally mark a row.
 			Current: currentID != "" && d.ID == currentID,
+		}
+		if policy, ok := policies[d.ID]; ok && d.Kind == "cli" {
+			v.CLIIdle = &policy
 		}
 		if in, ok := inboxes[d.ID]; ok {
 			key, hasKey := keys[d.ID]
@@ -668,6 +681,18 @@ func (s *Service) handleMagicVerify(w http.ResponseWriter, r *http.Request) {
 func (s *Service) handleLogout(w http.ResponseWriter, r *http.Request) {
 	var revokeErr error
 	if c, err := r.Cookie(sessionCookie); err == nil {
+		// A deferred web retry must not sign out a different account.
+		if owner := r.Header.Get("X-Relayium-Logout-Owner"); owner != "" {
+			existing, ok, err := s.store.GetSession(r.Context(), c.Value)
+			if err != nil {
+				http.Error(w, "server error", http.StatusInternalServerError)
+				return
+			}
+			if ok && existing.UserID != owner {
+				http.Error(w, "session changed", http.StatusConflict)
+				return
+			}
+		}
 		revokeErr = s.store.RevokeSession(r.Context(), c.Value)
 	}
 	const bearerPrefix = "Bearer "
@@ -679,11 +704,12 @@ func (s *Service) handleLogout(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.clearSessionCookie(w)
 	if revokeErr != nil {
 		http.Error(w, "server error", http.StatusInternalServerError)
 		return
 	}
+	// Retain the HttpOnly cookie on failure so a retry can actually revoke it.
+	s.clearSessionCookie(w)
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 

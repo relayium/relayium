@@ -43,15 +43,7 @@
     sendTextToDevice,
   } from "./device-send";
 
-  interface DeviceRow {
-    ID: string;
-    Name: string;
-    CreatedAt: number;
-    LastSeenAt: number;
-    LastIP?: string;
-    Kind: string;
-    Inbox?: unknown;
-  }
+  import type { DeviceRow } from "./device-list";
 
   interface Props {
     device: DeviceRow;
@@ -77,6 +69,7 @@
      *  vocabulary on a surface whose own copy says to manage devices elsewhere. */
     manage?: boolean;
     /** Required when `manage` is true; ignored otherwise. */
+    onIdle?: () => Promise<void>;
     onRevoke?: () => void;
     /** Persist a new label. Resolves with what happened, so the row can say
      *  "that name can't be used" and "the request failed" differently — the
@@ -92,11 +85,12 @@
 
   export type RenameOutcome = "ok" | "rejected" | "failed";
 
-  const { device, kind, lastUsed, signedIn, deviceRef, manage = true, onRevoke, onRename, onOpen, openLabel }: Props = $props();
+  const { device, kind, lastUsed, signedIn, deviceRef, manage = true, onIdle, onRevoke, onRename, onOpen, openLabel }: Props = $props();
 
   // Each control is gated on its own handler as well as on `manage`: a caller
   // that asks for management without supplying one would otherwise render a
   // button that does nothing, which is worse than the missing button.
+  let idleBusy = $state(false);
   const canRevoke = $derived(manage && !!onRevoke);
   const canRename = $derived(manage && !!onRename);
   const t = $derived<Messages>(messages[lang()]);
@@ -831,6 +825,15 @@
     {/if}
   </p>
 
+  {#if manage && device.Kind === "cli" && device.CLIIdle && onIdle}
+    <div class="devicemeta">
+      <span>{device.CLIIdle.never ? t.me.idleNever : t.me.idleDefault}</span>
+      <button type="button" class="chk" disabled={idleBusy} onclick={async () => {
+        idleBusy = true;
+        try { await onIdle?.(); } finally { idleBusy = false; }
+      }}>{device.CLIIdle.never ? t.me.idleRestore : t.me.idleDisable}</button>
+    </div>
+  {/if}
   {#if renameError && canRename}
     <p class="renameerr" role="status" aria-live="polite">
       {renameError === "rejected" ? t.me.deviceRenameRejected : t.me.deviceRenameFailed}

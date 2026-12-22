@@ -60,7 +60,7 @@ import { describe, it, expect } from "vitest";
 import privacy from "./content/legal/privacy.mjs";
 import { MAINTAINED_LANGS, FROZEN_LANGS, LANGS } from "./shared.mjs";
 
-const MAINTAINED_DATE = "2026-10-15";
+const MAINTAINED_DATE = "2026-12-22";
 const FROZEN_DATE = "2026-08-13";
 
 /** Every string in a locale's document, flattened, so a sentence cannot hide
@@ -259,14 +259,14 @@ describe("stored-link encryption is claimed for every client, not just the brows
     const en = textOf("en");
     expect(en).toMatch(/encrypted with AES-256-GCM on your own device before they leave it/);
     expect(en).toMatch(/our native macOS and iOS apps all encrypt and decrypt locally/);
-    expect(en).toMatch(/The decryption key exists only in the URL fragment — it is never sent to the server\./);
+    expect(en).toMatch(/The link carries its decryption key in the URL fragment — it is never sent to the server\./);
   });
 
   it("chinese covers browser, CLI and both native apps", () => {
     const zh = textOf("zh");
     expect(zh).toMatch(/在离开你的设备之前就已在本机以 AES-256-GCM 加密/);
     expect(zh).toMatch(/我们的 macOS 与 iOS 原生 App，都在本地完成加解密/);
-    expect(zh).toMatch(/解密密钥仅存在于链接的 URL 片段（# 部分）中，绝不发送至服务器。/);
+    expect(zh).toMatch(/链接中的解密密钥位于 URL 片段（# 部分）中，绝不发送至服务器。/);
   });
 });
 

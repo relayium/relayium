@@ -523,7 +523,7 @@ type ApprovedDeviceRegistration struct {
 }
 
 // CLIToken is a hashed bearer credential minted at the end of a device-code
-// CLI login flow. It remains valid while used within each 90-day idle window.
+// CLI login flow. It defaults to rolling 90-day idle expiry.
 // Only its hash is stored; the raw token is shown to the CLI once (via
 // ConsumeDeviceAuth's pending_token handoff).
 type CLIToken struct {
@@ -2838,6 +2838,8 @@ type Store interface {
 	// DeleteExpiredDeviceAuth reclaims device-auth rows past their expiry.
 	DeleteExpiredDeviceAuth(ctx context.Context, now int64) error
 	// cli_tokens (long-lived hashed CLI bearer tokens; prefix "rlm_cli_")
+	CLIIdlePolicies(ctx context.Context, user string, now int64) (map[string]CLIIdlePolicy, error)
+	SetCLIIdlePolicy(ctx context.Context, user, device, sessionHash string, desired CLIIdlePolicy, now int64) (bool, error)
 	CreateCLIToken(ctx context.Context, t CLIToken) error
 	// CreateCLITokenAtEpoch inserts t only while the user's credential_epoch
 	// still equals epoch (false = a password reset/change got there first).

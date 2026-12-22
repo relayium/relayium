@@ -16,9 +16,8 @@ web/dist/
 /.deployed-sha
 server/relayium-node
 
-# Compose reads a project-root .env for variable interpolation, so a self-hoster
-# following docs/self-hosting.md may create one holding a real TURN secret.
-# server/.gitignore already covers server/.env; the repository root did not.
+# Self-hosting environment and restricted Compose secret files.
+/.relayium-secrets/
 /.env
 /.env.*
 !/.env.example

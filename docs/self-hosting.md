@@ -8,7 +8,7 @@ Run your own Relayium instance. Everything below uses example values — replace
 ```bash
 git clone https://github.com/relayium/relayium.git
 cd relayium
-RELAYIUM_TURN_SECRET=changeme docker compose up -d --build
+docker compose up -d --build
 ```
 
 This builds one self-contained image (Svelte SPA + Go signaling/account server,
@@ -16,14 +16,10 @@ This builds one self-contained image (Svelte SPA + Go signaling/account server,
 SQLite database and any stored-transfer ciphertext persist in the named volume
 `relayium-data`, mounted at `/data`.
 
-> **Why `RELAYIUM_TURN_SECRET` even though you're not using TURN yet:**
-> `docker-compose.yml` also defines an optional `coturn` service (see
-> [Cross-network transfers](#cross-network-transfers)) that is gated behind
-> the `relay` profile and off by default. Docker Compose still validates that
-> service's required variable when parsing the file, even when its profile
-> isn't active, so `docker compose up` fails without *some* value here. Any
-> placeholder works until you actually enable the `relay` profile, at which
-> point it becomes a real secret — see below.
+The default profile does not use TURN. Before enabling the optional
+`relay` profile, configure the [TURN secret](#cross-network-transfers).
+If upgrading from the old Compose setup, create the new secret file first.
+The relay no longer reads a secret interpolated into its command line.
 
 Build and run without compose, if you'd rather:
 
@@ -68,7 +64,7 @@ definitions in [`server/main.go`](../server/main.go). The essentials:
 | `RELAYIUM_BLOB_DIR` | Directory for stored-transfer ciphertext blobs. Docker image default: `/data/blobs`. |
 | `RELAYIUM_STATIC` | Built SPA directory the Go server falls back to serving. Docker image default: `/app/web/dist`. |
 | `RELAYIUM_STUN_URLS` | Comma-separated STUN URLs for cross-network NAT traversal. Empty is derived from `RELAYIUM_TURN_URLS` (a TURN server answers STUN on the same host:port); with neither set, no STUN is advertised and only same-LAN transfers work. |
-| `RELAYIUM_TURN_URLS` / `RELAYIUM_TURN_SECRET` | Optional TURN relay for transfers where a direct P2P connection isn't possible (see [Cross-network transfers](#cross-network-transfers) below). With the bundled `relay` profile the secret must be set in **two** places — see that section; setting only one of them leaves TURN silently off. |
+| `RELAYIUM_TURN_URLS` / `RELAYIUM_TURN_SECRET` | Optional TURN relay for transfers where a direct P2P connection isn't possible (see [Cross-network transfers](#cross-network-transfers) below). With the bundled `relay` profile the secret must be set in **two** places — see that section; the server needs the secret to issue credentials and coturn needs the matching file to start. |
 | `RELAYIUM_REDIS_ADDR` | **Disabled; leave unset.** It used to start a coturn→Redis relay-byte ingest, but that ingest keyed usage by coturn's session id, which restarts from zero on every coturn restart, so it could bill one account for another's traffic. Setting it now starts nothing and only logs a warning at startup; coturn relay traffic is not metered until a re-keyed ingest replaces it. Transfers work either way. |
 | `RELAYIUM_ADMIN_ENABLED` | `true` turns on the `/admin` console; off (the default) makes `/admin` 404 and fall through to the SPA. Sign-in is **Passkey-only** and passkeys are managed with the local `relayium-server admin` command — see [Admin dashboard](#admin-dashboard-optional-and-not-read-only) and [admin-passkeys.md](admin-passkeys.md). It is a full mutating console, not a read-only viewer. |
 | `RELAYIUM_ADMIN_PATH` | Console path, default `/admin`. Deployment-only setting shared with the local admin command; custom values replace the old path. See [admin access policy](admin-passkeys.md#deployment-only-path-and-ip-access-policy). |
@@ -467,44 +463,45 @@ direct peer-to-peer connection still can't be established.
 The compose file includes an optional `relay` profile that also starts
 coturn and Redis.
 
-**The secret has to go in two places, and the failure when it doesn't is
-silent.** coturn gets it from Compose variable interpolation, which resolves
-from the shell or the project-root `.env` — an `env_file:` like `server/.env`
-is only injected into the container it is attached to and is never used for
-interpolation. The *server* reads `RELAYIUM_TURN_SECRET` and
-`RELAYIUM_TURN_URLS` from its own environment, and an empty `-turn-secret`
-disables TURN outright. Set just the shell variable and you get a running
-coturn that the server never issues credentials for: `docker compose ps` is
-green, nothing is logged, and strict-NAT transfers keep failing exactly as
-they did before.
+**Configure the same secret in two places.** Use a password manager to
+generate a random value of 32–128 ASCII letters, digits, underscores or
+hyphens. Keep it out of shell arguments, logs and source control. Put
+`RELAYIUM_TURN_URLS=turn:example.com:3478,turns:example.com:5349` and
+`RELAYIUM_TURN_SECRET=<value>` in `server/.env` (mode `0600`). A missing
+server secret disables TURN credential issuance.
 
-Put both keys in `server/.env` (mode `0600`) so the server picks them up:
+Create `.relayium-secrets/` (mode `0700`) outside the tracked files. In a
+private editor create `.relayium-secrets/turnserver.conf` with exactly one line,
+`static-auth-secret=<value>`, replacing the placeholder with the same value.
+The file is mounted read-only at `/run/secrets/turn_config`. Grant the
+container user read access only to that file. On a rootful Linux Docker host
+with the Debian image's default `nobody:nogroup`, use group 65534 and mode
+`0640` inside the private directory. Adapt the mapping for rootless Docker.
+Never share the server environment file with coturn. The relay refuses
+missing, malformed or unreadable configuration.
 
-```bash
-RELAYIUM_TURN_SECRET=<the same long random value>
-RELAYIUM_TURN_URLS=turn:example.com:3478,turns:example.com:5349
-```
-
-then export that same file into the shell before starting the profile, so
-Compose's interpolation sees the value coturn needs. Sourcing it keeps one
-source of truth and, unlike `RELAYIUM_TURN_SECRET=… docker compose …`, keeps
-the secret off the command line where `ps` would expose it:
+Check both files locally without displaying either value, then start the profile.
+Recreate both services together when rotating the secret.
 
 ```bash
-set -a; . ./server/.env; set +a
+python3 - <<'PYTHON'
+from pathlib import Path
+import re
+values = [line.partition("=")[2] for line in Path("server/.env").read_text().splitlines()
+          if line.startswith("RELAYIUM_TURN_SECRET=")]
+config = Path(".relayium-secrets/turnserver.conf").read_text().splitlines()
+if len(values) != 1 or not re.fullmatch("[a-zA-Z0-9_-]{32,128}", values[0]) or config != ["static-auth-secret=" + values[0]]:
+    raise SystemExit("TURN configuration missing, invalid or inconsistent")
+print("TURN configuration matches")
+PYTHON
 docker compose --profile relay up -d --build
 ```
 
-Confirm the server side actually came up with it — this is the check that
-catches the silent case, because coturn being up proves nothing about the
-server:
-
-```bash
-docker compose exec server env | grep RELAYIUM_TURN   # both keys, non-empty
-```
+Check that coturn remains running and verify an actual cross-network transfer.
+Do not print the container environment to diagnose a mismatch.
 
 A plain `docker compose up` does **not** start coturn or Redis — you must
-pass `--profile relay` and set `RELAYIUM_TURN_SECRET` for it to come up (see
+pass `--profile relay` and configure both files for relaying (see
 the `coturn:` and `redis:` service comments in `docker-compose.yml`). coturn
 needs a real public IP and a wide open UDP port range for the TURN relay
 ports; any standards-compliant TURN server works if you'd rather run your own

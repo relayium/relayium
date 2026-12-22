@@ -36,7 +36,7 @@ const en = {
   hero: {
     h1: "Send a file as an encrypted link",
     pitch:
-      "When the other side isn't online, upload now and share a link. Your browser encrypts before upload; the server keeps only ciphertext it can't read — the key never leaves the link.",
+      "When the other side isn't online, upload now and share a link. Your browser encrypts before upload; the server keeps only ciphertext it can't read — the key is shared in the link. Transfers can fail and links may stop working early. Keep a separate backup of important files.",
     cta: "Upload a file",
   },
   how: {
@@ -118,7 +118,7 @@ const zh = {
   hero: {
     h1: "把文件变成一个加密链接发出去",
     pitch:
-      "当对方不在线时，先上传，再分享一个链接。你的浏览器会在上传前加密文件；服务器只保存它无法读取的密文——密钥始终只存在于链接里。",
+      "当对方不在线时，先上传，再分享一个链接。你的浏览器会在上传前加密文件；服务器只保存它无法读取的密文——密钥随链接分享。传输可能失败，链接可能提前失效，重要文件请另行备份。",
     cta: "上传文件",
   },
   how: {

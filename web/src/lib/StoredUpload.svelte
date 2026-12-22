@@ -4,10 +4,10 @@
   import { pendingShare, recoverySlot, recoveryAvailable, forgetShare, withShareLock, type SavedShare } from "./upload-recovery";
   import { uploadRecoverableShare, type UploadProgress, uploadFileResumable, buildDownloadLink, UploadError, UploadFinalizeError } from "./stored-file";
   import { canShare, share } from "./share";
-  import { lang, messages, type Messages } from "./i18n.svelte";
+  import { lang, legalUrl, messages, type Messages } from "./i18n.svelte";
   import { maxSizeHint } from "./max-size";
   import { hasFiles, filesFromDataTransfer } from "./drag";
-  import { rememberUploadKey } from "./upload-keys";
+  import { saveShareKey } from "./upload-keys";
   import { progressPercent } from "./progress-percent";
   import { formatSize } from "./format";
   import TransferSpeedPref from "./TransferSpeedPref.svelte";
@@ -136,6 +136,20 @@
 
   const canRecover = recoveryAvailable();
   let durable = $state(false);
+  let rememberKey = $state(false);
+  let savedKey = $state(false);
+  const accountID = $derived(session().user?.id);
+  $effect(() => {
+    const owner = accountID;
+    return () => {
+      if (owner) {
+        controller?.abort();
+        link = "";
+        rememberKey = false;
+        durable = false;
+      }
+    };
+  });
   let pending = $state<SavedShare | null>(null);
   let activeOwner: string | undefined;
   function refreshPending() {
@@ -147,7 +161,7 @@
     catch { pending = null; }
   }
   $effect(() => {
-    const owner = session().user?.id;
+    const owner = accountID;
     if (!canRecover) return;
     refreshPending();
     const changed = (event: StorageEvent) => {
@@ -214,9 +228,7 @@
       if (controller.signal.aborted || session().user?.id !== owner) return;
       link = buildDownloadLink(location.origin, out.id, out.key);
       expiresAt = out.expiresAt;
-      // Persist the zero-knowledge key locally so it can be recovered from
-      // "My Files" later — the server never sees it, so this is the only copy.
-      rememberUploadKey(out.id, out.key);
+      savedKey = !!owner && saveShareKey(owner, out.id, out.key, out.expiresAt, rememberKey);
       if (recover) {
         const saved = pendingShare(owner!);
         if (saved?.key === out.key) forgetShare(saved.file);
@@ -264,6 +276,9 @@
     {#if canRecover && !pending}
       <label class="opt"><span class="opt-label">{t.stored.recoverable}</span><input type="checkbox" disabled={busy} bind:checked={durable} /></label>
     {/if}
+    {#if session().user}
+      <label class="opt"><span class="opt-label">{t.stored.rememberKey}</span><input type="checkbox" disabled={busy} bind:checked={rememberKey} /></label>
+    {/if}
     <label class="opt"><span class="opt-label">{t.stored.burnLabel}</span><input type="checkbox" disabled={busy || !!pending} bind:checked={burn} /></label>
     <label class="opt"><span class="opt-label">{t.stored.ttlLabel}</span>
       <select disabled={busy || !!pending} bind:value={ttl}>
@@ -274,7 +289,10 @@
     </label>
   </div>
   <!-- A standing limit, not an explanation: it stays in the open. -->
-  <p class="notbackup">{t.stored.notBackup}</p>
+  <aside class="backup-note">
+    <strong>{t.stored.backupTitle}</strong>
+    <p>{t.stored.notBackup} <a href={legalUrl("terms", lang())} target="_blank" rel="noopener noreferrer">{t.legal.terms} ↗</a></p>
+  </aside>
 
   <label
     class="pick"
@@ -305,6 +323,7 @@
 
   {#if link}
     <p class="ready">{t.stored.linkReady}</p>
+    <p class="notbackup">{savedKey ? t.stored.keySaved : t.stored.saveLink}</p>
     <div class="row">
       <input readonly value={link} />
       <button class="btn btn-ghost" onclick={copy}>{linkCopy.value ? t.stored.copied : t.stored.copy}</button>
@@ -415,6 +434,9 @@
     .pick.dragover { transform: none; }
   }
   .max-hint { display: block; margin-top: var(--space-2); font-size: var(--fs-xs); color: var(--text); }
+  .backup-note { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border-inline-start: 3px solid var(--accent-action); background: var(--surface); color: var(--text-h); font-size: var(--fs-sm); line-height: 1.55; }
+  .backup-note p { margin: .25em 0 0; color: var(--text); }
+  .backup-note a { color: var(--accent-action); white-space: nowrap; }
   .notbackup { margin: var(--space-2) 0 0; font-size: var(--fs-xs); color: var(--text); }
   .bignote {
     margin: var(--space-3) 0 0; padding: var(--space-3) var(--space-4);

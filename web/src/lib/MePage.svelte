@@ -9,7 +9,7 @@
   import { nodeRunCommand, nodePortsCommand } from "./nodes";
   import { buildDownloadLink } from "./stored-file";
   import { copyFeedback } from "./clipboard.svelte";
-  import { uploadKey, forgetUploadKey, pruneUploadKeys } from "./upload-keys";
+  import { removeShareKey, shareKey } from "./upload-keys";
   import Icon from "./Icon.svelte";
   import WhyAccount from "./WhyAccount.svelte";
   import CommandBlock from "./CommandBlock.svelte";
@@ -90,7 +90,30 @@
   // 都会换一个代号；旧列表/旧吊销请求的迟到响应因此不能改写当前页面。
   let deviceSessionGen = 0;
 
+  let deviceRead = 0;
+  async function changeIdle(d: DeviceRow) {
+    const gen = deviceSessionGen;
+    if (d.Kind !== "cli" || !d.CLIIdle) return;
+    const { never, revision } = d.CLIIdle;
+    const label = [d.Name, deviceRefText(d, t), deviceSignedInText(d, t, lang())].filter(Boolean).join(" · ");
+    if (!(await confirmDialog(never ? t.me.confirmIdleRestore(label) : t.me.confirmIdleDisable(label),
+      never ? t.me.idleRestore : t.me.idleDisable)) || gen !== deviceSessionGen) return;
+    try {
+      const res = await fetch(`/api/devices/${encodeURIComponent(d.ID)}/idle-expiry`, {
+        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ never: !never, revision }),
+      });
+      const policy = res.ok ? await res.json() : null;
+      if (gen !== deviceSessionGen) return;
+      if (policy?.revision !== revision || policy.never !== !never) { failed(); await loadDevices(gen); return; }
+      deviceRead++;
+      devices = devices.map(row => row.ID === d.ID && row.CLIIdle?.revision === revision
+        ? { ...row, CLIIdle: policy } : row);
+    } catch { if (gen === deviceSessionGen) failed(); }
+  }
+
   async function loadDevices(gen: number) {
+    const read = deviceRead;
     if (gen !== deviceSessionGen) return;
     try {
       const res = await fetch("/api/devices", { credentials: "include" });
@@ -101,7 +124,7 @@
       // so retaining here cannot expose a previous account's rows.
       if (!res.ok) return;
       const all: unknown[] = (await res.json()).devices ?? [];
-      if (gen !== deviceSessionGen) return;
+      if (gen !== deviceSessionGen || read !== deviceRead) return;
       devices = supportedDevices(all);
       browserSenders = browserSenderIdentities(all);
     } catch {
@@ -262,7 +285,10 @@
     }
   }
 
+  let filesUnavailable = $state(false);
   async function load(deviceGen: number) {
+    const owner = session().user?.id;
+    const current = () => !!owner && owner === session().user?.id && deviceGen === deviceSessionGen;
     loading = true;
     try {
       const [sr, fr, mr] = await Promise.all([
@@ -270,33 +296,42 @@
         fetch("/api/files", { credentials: "include" }),
         fetch("/api/me", { credentials: "include" }),
       ]);
-      stats = sr.ok ? await sr.json() : null;
-      files = fr.ok ? ((await fr.json()).files ?? []) : [];
-      strict = mr.ok ? Boolean((await mr.json()).user?.onlyOwnNodes) : false;
-      // Recover locally-held keys for the current files, and drop keys for files
-      // the server no longer lists (expired/deleted) so the store can't grow forever.
-      const ids = files.map((f) => f.id);
-      pruneUploadKeys(ids);
+      const nextStats = sr.ok ? await sr.json() : null;
+      const account = mr.ok ? (await mr.json()).user : null;
+      const nextFiles = fr.ok ? (await fr.json()).files : null;
+      if (!current()) return;
+      if (account?.id !== owner || !Array.isArray(nextFiles) ||
+          !nextFiles.every(f => f && typeof f.id === "string" && f.id.length > 0)) throw new Error("Incomplete file list");
+      stats = nextStats;
+      strict = Boolean(account.onlyOwnNodes);
+      files = nextFiles;
+      filesUnavailable = false;
+      // Never infer deletion from absence. Even a successful response can
+      // precede a newer upload in another tab. Expiry and explicit deletion
+      // retire individual keys independently of the network.
       const km: Record<string, string> = {};
-      for (const id of ids) {
-        const k = uploadKey(id);
+      for (const { id } of files) {
+        const k = shareKey(owner!, id);
         if (k) km[id] = k;
       }
       fileKeys = km;
     } catch {
+      if (!current()) return;
       stats = null;
       files = [];
       strict = false;
       fileKeys = {};
+      filesUnavailable = true;
     } finally {
-      loading = false;
+      if (current()) loading = false;
     }
+    if (!current()) return;
     await loadNodes();
     await loadDevices(deviceGen);
   }
 
   async function copyLink(id: string) {
-    const key = fileKeys[id];
+    const key = shareKey(session().user?.id ?? "", id);
     if (!key) return;
     await linkCopy.copy(buildDownloadLink(location.origin, id, key), id);
   }
@@ -353,27 +388,28 @@
   }
 
   async function del(id: string) {
-    if (!(await confirmDialog(t.me.confirmDel))) return;
-    let res: Response;
+    const owner = session().user?.id;
+    const gen = deviceSessionGen;
+    if (!(await confirmDialog(t.me.confirmDel)) || !owner || gen !== deviceSessionGen) return;
+    const current = () => gen === deviceSessionGen && session().user?.id === owner;
     try {
-      res = await fetch(`/api/files/${id}`, { method: "DELETE", credentials: "include" });
-    } catch {
-      failed();
-      return;
-    }
-    if (!res.ok) failed();
-    if (res.ok) {
+      const res = await fetch(`/api/files/${encodeURIComponent(id)}`, { method: "DELETE", credentials: "include", redirect: "error" });
+      if (res.status !== 200 || (await res.json()).status !== "ok") throw new Error("Deletion not confirmed");
+      if (!current()) return;
       files = files.filter((f) => f.id !== id);
-      forgetUploadKey(id);
+      removeShareKey(owner, id);
       const { [id]: _drop, ...rest } = fileKeys;
       fileKeys = rest;
       // A deleted link can no longer be downloaded, but its past downloads still
       // count toward lifetime stats — so refresh the numbers, not just the list.
       try {
         const sr = await fetch("/api/stats", { credentials: "include" });
-        if (sr.ok) stats = await sr.json();
+        if (sr.ok) {
+          const next = await sr.json();
+          if (current()) stats = next;
+        }
       } catch { /* keep stale stats on a transient error */ }
-    }
+    } catch { if (current()) failed(); }
   }
 
   const totalTraffic = $derived(
@@ -457,6 +493,7 @@
     const uid = session().user?.id ?? "";
     if (uid && uid !== loadedFor) {
       loadedFor = uid;
+      files = []; fileKeys = {}; filesUnavailable = false;
       const deviceGen = ++deviceSessionGen;
       devices = [];
       browserSenders = [];
@@ -468,7 +505,7 @@
       deviceSessionGen++;
       devices = [];
       browserSenders = [];
-      stats = null; files = []; loading = false;
+      stats = null; files = []; fileKeys = {}; loading = false;
       nodes = []; strict = false; newToken = null; addingNode = false; renamingId = null;
       resetDeleteRequest();
     }
@@ -560,6 +597,8 @@
 
       {#if loading}
         <p class="muted">…</p>
+      {:else if filesUnavailable}
+        <p class="muted" role="alert">{t.me.filesUnavailable}</p>
       {:else if files.length === 0}
         <p class="muted">{t.me.filesEmpty}</p>
       {:else}
@@ -698,6 +737,7 @@
           {devices}
           manage
           label={t.me.deviceTitle}
+          onIdle={changeIdle}
           onRevoke={revokeDevice}
           onRename={renameDevice}
         />

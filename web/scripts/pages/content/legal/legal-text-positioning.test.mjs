@@ -62,7 +62,7 @@ describe("legal pages describe temporary text accurately", () => {
       // same maintained copy. The seven frozen translations keep the date their
       // prose was last actually true for.
       expect(privacy.langs[lang].updated).toBe(
-        MAINTAINED_LANGS.includes(lang) ? "2026-10-15" : "2026-08-13",
+        MAINTAINED_LANGS.includes(lang) ? "2026-12-22" : "2026-08-13",
       );
       expect(all).toMatch(TEXT_WORD[lang]);
       expect(all).toMatch(ONLINE_WORD[lang]);
@@ -92,7 +92,7 @@ describe("legal pages describe temporary text accurately", () => {
       // stored-encryption guard below. The frozen seven keep the date their
       // prose was last actually true for.
       expect(terms.langs[lang].updated).toBe(
-        MAINTAINED_LANGS.includes(lang) ? "2026-09-03" : "2026-08-13",
+        MAINTAINED_LANGS.includes(lang) ? "2026-12-22" : "2026-08-13",
       );
       expect(all).toMatch(TEXT_WORD[lang]);
       expect(liveText, `terms.${lang}.liveText`).toBeDefined();
@@ -161,9 +161,8 @@ describe("legal pages describe temporary text accurately", () => {
       const text = JSON.stringify(textSection);
       const limits = sectionBlob(security, lang, 7);
 
-      // Bumped when the SAS section stopped describing the code as something
-      // both screens always show: advanced verification is off by default.
-      expect(security.langs[lang].updated).toBe("2026-08-02");
+      // Only the maintained pages describe optional local key retention.
+      expect(security.langs[lang].updated).toBe(MAINTAINED_LANGS.includes(lang) ? "2026-12-22" : "2026-08-02");
       for (const token of ["X25519", "AES-256-GCM", "CLI"]) {
         expect(browserCrypto, `security.${lang}.browserCrypto.${token}`).toContain(token);
       }
@@ -191,4 +190,13 @@ describe("legal pages describe temporary text accurately", () => {
     expect(all).not.toContain("The service is designed so that the following never reach our servers, in any mode");
     expect(all).not.toContain("Sending across networks with a pairing code requires the sender to sign in");
   });
+});
+
+it("states the risks before expiry, backup responsibility and mandatory rights in both maintained terms", () => {
+  for (const text of ["before it expires", "independent backup", "statutory consumer rights", "gross negligence"]) {
+    expect(blob(terms, "en")).toContain(text);
+  }
+  for (const text of ["尚未到期", "独立备份", "本可通过独立备份避免的损失", "消费者依法享有的权利", "重大过失"]) {
+    expect(blob(terms, "zh")).toContain(text);
+  }
 });

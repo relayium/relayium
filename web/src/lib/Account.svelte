@@ -234,6 +234,13 @@
     }
   }
 
+  onMount(() => {
+    const retry = () => { if (session().logoutPending) void onLogout(); };
+    window.addEventListener("online", retry);
+    if (navigator.onLine) retry();
+    return () => window.removeEventListener("online", retry);
+  });
+
   onMount(async () => {
     consumeBillingReturn();
     consumeReactivateReturn();
@@ -397,9 +404,12 @@
     }
   }
 
+  let signingOut = $state(false);
   async function onLogout() {
-    await logout();
+    if (signingOut) return;
+    signingOut = true;
     open = false;
+    try { await logout(); } finally { signingOut = false; }
   }
 
   // Focus the field the moment it mounts (modal opened) so keyboard users land in
@@ -412,6 +422,12 @@
 <svelte:window onkeydown={(e) => { if (e.key === "Escape" && open) open = false; }} />
 
 <div class="account">
+  {#if session().logoutPending}
+    <div class="billing-toast logout-notice" role="alert">
+      {signingOut ? t.account.signingOut : t.account.logoutPending}
+      {#if !signingOut}<button class="btn btn-ghost" onclick={onLogout}>{t.account.retryLogout}</button>{/if}
+    </div>
+  {/if}
   {#if billingBanner}
     <div class="billing-toast" class:cancel={billingBanner === "cancel"}>
       <span>{billingBanner === "success" ? t.billing.checkoutSuccess : t.billing.checkoutCanceled}</span>
@@ -432,10 +448,10 @@
       {session().user!.email}
     </button>
   {:else}
-    <button class="acct-btn" onclick={() => (open = !open)}>{t.account.signIn}</button>
+    <button class="acct-btn" disabled={session().logoutPending} onclick={() => (open = !open)}>{t.account.signIn}</button>
   {/if}
 
-  {#if open}
+  {#if open && !session().logoutPending}
     <button type="button" class="backdrop" aria-label={t.close} onclick={() => (open = false)}></button>
     <!-- One dialog element, five real submodes. The name follows whichever is on
          screen, in the same branch order the template renders them — a fixed
@@ -716,6 +732,7 @@
     background: var(--surface); box-shadow: var(--shadow); color: var(--text-h); font-size: var(--fs-xs);
     max-width: calc(100vw - 32px);
   }
+  .logout-notice { width: max-content; max-width: min(34rem, calc(100vw - 32px)); flex-wrap: wrap; line-height: 1.5; }
   .billing-toast.cancel { color: var(--text); }
   .reactivate-btn {
     padding: 2px var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm);

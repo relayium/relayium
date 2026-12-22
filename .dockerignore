@@ -16,3 +16,25 @@ server/blobs
 
 # Local env / secrets
 **/.env
+
+# SQLite sidecars can contain complete pages. Keep runtime data, local-only
+# configuration and development credentials out of every build stage.
+**/*.db-*
+**/*.sqlite
+**/*.sqlite-*
+**/*.sqlite3
+**/*.sqlite3-*
+**/.env.*
+**/.relayium-secrets
+**/*.key
+**/*.p8
+**/*.p12
+**/*.pfx
+**/*.pem
+**/.npmrc
+**/.netrc
+**/.git
+**/.worktrees
+**/.playwright-cli
+server/relayium
+server/relayium-node

@@ -130,6 +130,15 @@ pair `relayium up` / `relayium down`: `up` uploads a client-side-encrypted copy 
 so that a browser can open the link, which is the whole point of it — and that means it counts against your
 account plan's storage cap, monthly traffic allowance, daily upload quota and retention window, exactly like
 a stored download link created in the browser. Downloading with `relayium down` still needs no account.
+Keep independent backups of important files. Transfers can fail and stored links can stop working
+before expiry. Save the complete link securely. The web app keeps new keys in tab memory by default,
+with optional local retention for up to seven days, capped by link expiry.
+
+On servers supporting per-device idle expiry, CLI credentials expire after 90 idle days by default.
+In your web account, select the CLI device and confirm the option to disable idle expiry only for
+a trusted device. Revoke it if the device is lost. Restoring the default starts a new 90-day window.
+A new login uses the default even on the same device.
+
 Since CLI v0.27.5, a download refused because a destination already exists prints commands to back up
 the existing path or retry in a different directory. It never moves or overwrites the existing file automatically.
 In the published CLI v0.29.0, `relayium login` and `relayium up` refuse a plain `http://` server

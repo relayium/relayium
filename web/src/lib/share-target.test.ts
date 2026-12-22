@@ -43,6 +43,14 @@ afterEach(() => {
 });
 
 describe("drainSharedFiles", () => {
+  const token = Date.now().toString(36) + "-test";
+  it("rejects and removes stale shares before reading any file", async () => {
+    const stale = (Date.now()-86400001).toString(36) + "-stale";
+    history.replaceState(null, "", "/?share-target="+stale);
+    const map = stubCaches({[`/__shared__/${stale}/count`]:new Response("1"), [`/__shared__/${stale}/0`]:new Response("expired")});
+    expect(await drainSharedFiles()).toEqual({ files: [], failed: true });
+    expect(map.size).toBe(0);
+  });
   it("returns nothing and leaves the URL alone when there is no token", async () => {
     history.replaceState(null, "", "/?foo=bar");
     expect(await drainSharedFiles()).toEqual({ files: [], failed: false });
@@ -50,13 +58,13 @@ describe("drainSharedFiles", () => {
   });
 
   it("reconstructs shared files, then clears the cache and the URL param", async () => {
-    history.replaceState(null, "", "/?share-target=tok123&keep=1");
+    history.replaceState(null, "", `/?share-target=${token}&keep=1`);
     const store = stubCaches({
-      "/__shared__/tok123/count": new Response("2"),
-      "/__shared__/tok123/0": new Response(new TextEncoder().encode("hello"), {
+      [`/__shared__/${token}/count`]: new Response("2"),
+      [`/__shared__/${token}/0`]: new Response(new TextEncoder().encode("hello"), {
         headers: { "content-type": "text/plain", "x-name": encodeURIComponent("a.txt") },
       }),
-      "/__shared__/tok123/1": new Response(new TextEncoder().encode("<x>"), {
+      [`/__shared__/${token}/1`]: new Response(new TextEncoder().encode("<x>"), {
         headers: { "content-type": "image/svg+xml", "x-name": encodeURIComponent("图 片.svg") },
       }),
     });
@@ -80,22 +88,22 @@ describe("drainSharedFiles", () => {
   // empty list — the app opened as if nothing had been shared — and a throw
   // left the token's plaintext in the cache until the SW's 24 h sweep.
   it("reports a missing cache entry as a failure and still cleans up", async () => {
-    history.replaceState(null, "", "/?share-target=tokX");
-    const store = stubCaches({ "/__shared__/tokX/count": new Response("1") }); // entry 0 absent
+    history.replaceState(null, "", `/?share-target=${token}`);
+    const store = stubCaches({ [`/__shared__/${token}/count`]: new Response("1") }); // entry 0 absent
     expect(await drainSharedFiles()).toEqual({ files: [], failed: true });
     expect(store.size).toBe(0);
   });
 
   it("delivers what it could read, flags the rest, and deletes all plaintext when a read throws", async () => {
-    history.replaceState(null, "", "/?share-target=tokY");
+    history.replaceState(null, "", `/?share-target=${token}`);
     const store = stubCaches(
       {
-        "/__shared__/tokY/count": new Response("2"),
-        "/__shared__/tokY/0": new Response("a", { headers: { "x-name": "a.txt" } }),
-        "/__shared__/tokY/1": new Response("b", { headers: { "x-name": "b.txt" } }),
+        [`/__shared__/${token}/count`]: new Response("2"),
+        [`/__shared__/${token}/0`]: new Response("a", { headers: { "x-name": "a.txt" } }),
+        [`/__shared__/${token}/1`]: new Response("b", { headers: { "x-name": "b.txt" } }),
         "/__shared__/other/0": new Response("keep"),
       },
-      { failMatch: "/__shared__/tokY/1" },
+      { failMatch: `/__shared__/${token}/1` },
     );
     const out = await drainSharedFiles();
     expect(out.failed).toBe(true);
@@ -106,10 +114,10 @@ describe("drainSharedFiles", () => {
   });
 
   it("deletes entries even when the count itself is unreadable", async () => {
-    history.replaceState(null, "", "/?share-target=tokZ");
+    history.replaceState(null, "", `/?share-target=${token}`);
     const store = stubCaches({
-      "/__shared__/tokZ/count": new Response("garbage"),
-      "/__shared__/tokZ/0": new Response("secret"),
+      [`/__shared__/${token}/count`]: new Response("garbage"),
+      [`/__shared__/${token}/0`]: new Response("secret"),
     });
     expect(await drainSharedFiles()).toEqual({ files: [], failed: true });
     expect(store.size).toBe(0);
