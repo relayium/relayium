@@ -25,7 +25,7 @@ func openFileHarness(t *testing.T, path string, now int64) *pairHarness {
 		t.Fatalf("open %s: %v", path, err)
 	}
 	h := newPairHarnessOn(t, store)
-	h.now = now
+	h.setNow(now)
 	return h
 }
 

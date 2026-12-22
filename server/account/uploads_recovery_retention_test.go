@@ -124,7 +124,7 @@ func TestG34N5RecoversAnUnboundTaskObjectUntilItsOwnExpiry(t *testing.T) {
 	}
 
 	// Past both one-hour bounds that used to delete the object and its record.
-	h.now = sf.CreatedAt + int64(taskObjectBindGrace/time.Second) + 60
+	h.setNow(sf.CreatedAt + int64(taskObjectBindGrace/time.Second) + 60)
 	for i := 0; i < 3; i++ {
 		sweepAll(h)
 	}
@@ -139,12 +139,12 @@ func TestG34N5RecoversAnUnboundTaskObjectUntilItsOwnExpiry(t *testing.T) {
 	sweepAll(h)
 	check("after restart")
 
-	h.now = sf.ExpiresAt - 1
+	h.setNow(sf.ExpiresAt - 1)
 	sweepAll(h)
 	check("expires_at-1")
 
 	// At expires_at: refused before any sweep, and the sweep takes everything.
-	h.now = sf.ExpiresAt
+	h.setNow(sf.ExpiresAt)
 	wantOutcome(t, finalizeT(t, h, id, recoverOptIn), "expired")
 	sweepAll(h)
 	sweepAll(h)
@@ -155,7 +155,7 @@ func TestG34N5RecoversAnUnboundTaskObjectUntilItsOwnExpiry(t *testing.T) {
 		t.Fatal("the expired object's ciphertext survived the sweep")
 	}
 	for _, at := range []int64{sf.ExpiresAt, sf.ExpiresAt + 3600} {
-		h.now = at
+		h.setNow(at)
 		wantLegacy404(t, finalizeT(t, h, id, recoverOptIn))
 		wantLegacy404(t, finalizeT(t, h, id, ""))
 	}
@@ -173,7 +173,7 @@ func TestG34N5RecoversAnUnboundTaskObjectUntilItsOwnExpiry(t *testing.T) {
 func TestG34N5AnotherAccountCannotRecoverTheRetainedObject(t *testing.T) {
 	h := newRecoveryHarness(t)
 	id, _, sf := lostDeviceTaskFinalize(t, h)
-	h.now = sf.CreatedAt + int64(taskObjectBindGrace/time.Second) + 60
+	h.setNow(sf.CreatedAt + int64(taskObjectBindGrace/time.Second) + 60)
 	sweepAll(h)
 	other, _ := h.otherCookie(t, "other@example.com")
 	before := ledgerOf(t, h)
@@ -252,7 +252,7 @@ func TestG34N5ObjectsWithoutARecoverableRecordKeepTheBindGrace(t *testing.T) {
 func TestG34N5ConditionalDeletesReevaluateTheLink(t *testing.T) {
 	h := newRecoveryHarness(t)
 	id, key, sf := lostDeviceTaskFinalize(t, h)
-	h.now = sf.CreatedAt + int64(taskObjectBindGrace/time.Second) + 60
+	h.setNow(sf.CreatedAt + int64(taskObjectBindGrace/time.Second) + 60)
 	grace := int64(taskObjectBindGrace / time.Second)
 	listed, err := h.store.ListReclaimableTaskObjects(context.Background(), h.now, grace)
 	if err != nil || len(listed) != 0 {
@@ -272,7 +272,7 @@ func TestG34N5ConditionalDeletesReevaluateTheLink(t *testing.T) {
 		t.Fatalf("a retained object's blob was queued: %+v", q)
 	}
 	// At expires_at the same statements do reclaim.
-	h.now = sf.ExpiresAt
+	h.setNow(sf.ExpiresAt)
 	ok, err = h.store.DeleteTaskObjectIfReclaimable(context.Background(), sf.ID, h.now, grace)
 	if err != nil || !ok {
 		t.Fatalf("reclaim at expiry: ok=%v err=%v", ok, err)
@@ -300,10 +300,10 @@ func TestG34N5AFailingDatabaseDeletesNothing(t *testing.T) {
 		}
 	}
 	before := ledgerOf(t, h)
-	h.now = sf.CreatedAt + int64(taskObjectBindGrace/time.Second) + 60
+	h.setNow(sf.CreatedAt + int64(taskObjectBindGrace/time.Second) + 60)
 	sweepAll(h)
 	wantRecovered(t, finalizeT(t, h, id, recoverOptIn), sf.ID, sf.ExpiresAt)
-	h.now = sf.ExpiresAt + 60
+	h.setNow(sf.ExpiresAt + 60)
 	sweepAll(h)
 	if !h.storedFileExists(t, sf.ID) || !h.sessionExists(t, id) {
 		t.Fatal("a refused delete still removed a row")

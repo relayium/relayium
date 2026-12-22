@@ -328,7 +328,7 @@ func TestFinalizeRecoveryT1DefaultAnswersAreUnchanged(t *testing.T) {
 			reapIdle(h)
 			if purpose == StoredPurposeDeviceTask {
 				wantLegacy409(t, finalizeT(t, h, id, ""))
-				h.now = first.body.ExpiresAt
+				h.setNow(first.body.ExpiresAt)
 				h.svc.ReapPendingUploads(h.now)
 			}
 			wantLegacy404(t, finalizeT(t, h, id, ""))
@@ -752,9 +752,9 @@ func TestFinalizeRecoveryT9ExpiredAndRemovedAreNotReturned(t *testing.T) {
 			if a.status != 200 {
 				t.Fatalf("finalize = %s", a)
 			}
-			h.now = a.body.ExpiresAt - 1
+			h.setNow(a.body.ExpiresAt - 1)
 			wantRecovered(t, finalizeT(t, h, id, recoverOptIn), a.body.ID, a.body.ExpiresAt)
-			h.now = a.body.ExpiresAt
+			h.setNow(a.body.ExpiresAt)
 			wantOutcome(t, finalizeT(t, h, id, recoverOptIn), "expired")
 		}
 	})
@@ -1007,7 +1007,7 @@ func TestFinalizeRecoveryUpgradeAndRollbackCompatibility(t *testing.T) {
 	reapIdle(h)
 	wantRecovered(t, finalizeT(t, h, newID, recoverOptIn), newLink, sf.ExpiresAt)
 	wantLegacy404(t, finalizeT(t, h, rbID, recoverOptIn))
-	h.now = sf.ExpiresAt
+	h.setNow(sf.ExpiresAt)
 	h.svc.ReapPendingUploads(h.now)
 	wantLegacy404(t, finalizeT(t, h, newID, recoverOptIn))
 	for _, k := range []string{legacyKey, rbKey} {

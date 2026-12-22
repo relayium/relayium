@@ -87,15 +87,15 @@ func TestOpeningARoomGivesItsCodeTheRoomsOwnDeadline(t *testing.T) {
 
 	// Not one byte has been uploaded since. The code must nonetheless live as
 	// long as the room does — to its join deadline, and not to the mint's.
-	h.now = mintedAt + signal.CodeTTLSeconds
+	h.setNow(mintedAt + signal.CodeTTLSeconds)
 	if !h.codes.valid("434343") {
 		t.Fatal("the code expired on its mint TTL while the room it opened was still joinable")
 	}
-	h.now = pairRoomJoinDeadline(room) - 1
+	h.setNow(pairRoomJoinDeadline(room) - 1)
 	if !h.codes.valid("434343") {
 		t.Fatal("the code must last to the room's join deadline")
 	}
-	h.now = pairRoomJoinDeadline(room)
+	h.setNow(pairRoomJoinDeadline(room))
 	if h.codes.valid("434343") {
 		t.Fatal("...and no further: the room is over at its join deadline")
 	}
@@ -140,7 +140,7 @@ func TestTricklingCannotHoldACodePastTheSixHourCeiling(t *testing.T) {
 		t.Fatalf("code expiry = %d, want the ceiling %d", got, ceiling)
 	}
 
-	h.now = ceiling
+	h.setNow(ceiling)
 	if h.codes.valid("424242") {
 		t.Fatal("the code must be dead at the ceiling, whatever the upload is doing")
 	}
@@ -165,7 +165,7 @@ func TestAnAppendThatCommitsNothingBuysNoTime(t *testing.T) {
 	// The REAL registry, not the harness's fake: the code's expiry is half of what
 	// "renewed nothing" has to mean, and it is the half a stub can be wrong about
 	// for free.
-	reg := signal.NewPairRegistry(signal.CodeTTLSeconds, func() int64 { return h.now })
+	reg := signal.NewPairRegistry(signal.CodeTTLSeconds, h.clockNow)
 	h.svc.SetPairCodes(reg)
 	code, _ := reg.MintFor(h.userID)
 	if code == "" {
@@ -225,11 +225,11 @@ func TestAnAppendThatCommitsNothingBuysNoTime(t *testing.T) {
 	// The real registry's own expiry, pinned from both sides: the code is alive
 	// for the last second of the window the last BYTE bought, and dead the instant
 	// after it. A free renewal would have moved this boundary out by 240s.
-	h.now = deadline - 1
+	h.setNow(deadline - 1)
 	if !reg.Validate(code) {
 		t.Fatal("the code died before the window its last accepted byte bought")
 	}
-	h.now = deadline
+	h.setNow(deadline)
 	if reg.Validate(code) {
 		t.Fatal("no-progress appends renewed the code's window — holding a code open must cost the bytes the billing rule charges for")
 	}
@@ -419,7 +419,7 @@ func TestPreUploadIsUnavailableWithoutTheCodeRegistry(t *testing.T) {
 // presents six digits.
 func TestARealPairRegistryFollowsAProgressingUpload(t *testing.T) {
 	h := newPairHarness(t)
-	reg := signal.NewPairRegistry(signal.CodeTTLSeconds, func() int64 { return h.now })
+	reg := signal.NewPairRegistry(signal.CodeTTLSeconds, h.clockNow)
 	h.svc.SetPairCodes(reg)
 	code, exp := reg.MintFor(h.userID)
 	if code == "" {

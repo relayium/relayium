@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,6 +28,11 @@ import (
 // pairing-code registry, so a test can make a deadline pass without sleeping and
 // can mint a code owned by whoever it likes.
 type pairHarness struct {
+	// Keep first for 64-bit atomic alignment on 32-bit platforms. Only the
+	// test driver moves time. HTTP handlers can still be metering a download
+	// after the client has read the body, so callbacks must use clockNow.
+	now int64
+
 	ts     *httptest.Server
 	svc    *Service
 	store  *SQLiteStore
@@ -38,7 +44,6 @@ type pairHarness struct {
 	// owner-facing suite (pairroom_owner_test.go) is what needs it: "user A
 	// cannot see or release user B's room" is not assertable with one user.
 	mail *capturingMailer
-	now  int64
 	// codes is the live pairing-code registry, in miniature. The real one is
 	// signal.PairRegistry, in memory in the signaling layer; the account layer
 	// only ever sees it through the PairCodes interface, which is exactly what
@@ -132,8 +137,8 @@ func newPairHarnessOn(t *testing.T, store *SQLiteStore) *pairHarness {
 		svc: svc, store: store, disk: disk, mail: mail,
 		now: 1_767_312_000, // 2026-01-02 00:00:00 UTC
 	}
-	h.codes = &fakeCodes{now: func() int64 { return h.now }, codes: map[string]fakeCode{}}
-	svc.now = func() time.Time { return time.Unix(h.now, 0) }
+	h.codes = &fakeCodes{now: h.clockNow, codes: map[string]fakeCode{}}
+	svc.now = func() time.Time { return time.Unix(h.clockNow(), 0) }
 	svc.SetPairCodes(h.codes)
 	// Pre-upload is off unless a deployment opts in, so every test of it has to
 	// say so. TestPreUploadIsOffUnlessTheDeploymentTurnsItOn is the one that does
@@ -160,9 +165,12 @@ func (h *pairHarness) mintCode(code, owner string) {
 	h.codes.codes[code] = fakeCode{owner: owner, exp: h.now + signal.CodeTTLSeconds}
 }
 
+func (h *pairHarness) clockNow() int64      { return atomic.LoadInt64(&h.now) }
+func (h *pairHarness) setNow(seconds int64) { atomic.StoreInt64(&h.now, seconds) }
+
 // advance moves the clock. Nothing else happens: no sweep, no GC, no reaper —
 // which is the point of every expiry test below.
-func (h *pairHarness) advance(seconds int64) { h.now += seconds }
+func (h *pairHarness) advance(seconds int64) { atomic.AddInt64(&h.now, seconds) }
 
 // initPairUpload starts a pre-upload for `code` and returns (status, uploadId,
 // chunkSize).
