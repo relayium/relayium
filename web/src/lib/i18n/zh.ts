@@ -1287,6 +1287,7 @@ const zh: Messages = {
     files: "待下载文件",
     summary: (c, s) => `共 ${c} 个文件 · 合计 ${s}`,
     expiresIn: (l) => `有效期剩余 ${l}`,
+    expiresSoon: "距离过期不到一分钟",
     durUnits: { d: "天", h: "小时", m: "分钟" },
     zeroKnowledge: "🔒 文件在发送方浏览器端加密，连我们的服务器也无法解密或查看内容。下载前请确认链接来自你信任的发送者。",
     burnWarning: "⚠️ 此文件仅可下载一次，下载完成后立即永久删除、不可恢复。请确保网络稳定，一次下完。",

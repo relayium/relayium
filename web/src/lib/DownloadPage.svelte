@@ -57,7 +57,17 @@
   let burnAfterRead = $state(false);
   let now = $state(Math.floor(Date.now() / 1000)); // ticks so the countdown stays live
 
-  let ticker: ReturnType<typeof setInterval> | undefined;
+  let ticker: ReturnType<typeof setTimeout> | undefined;
+
+  // Schedule the final tick for the actual deadline, even when the page
+  // opened between 30-second ticks. A running transfer is never cancelled.
+  function tickExpiry() {
+    const ms = Date.now();
+    now = Math.floor(ms / 1000);
+    const left = expiresAt * 1000 - ms;
+    if (left > 0) ticker = setTimeout(tickExpiry, Math.min(left, 30_000));
+  }
+
   /**
    * 页面被拆掉时用来掐断还在跑的那次下载。
    *
@@ -72,7 +82,6 @@
   let run: AbortController | null = null;
   let destroyed = false;
   onMount(async () => {
-    ticker = setInterval(() => (now = Math.floor(Date.now() / 1000)), 30_000);
     if (!window.isSecureContext || !crypto.subtle) { pageState = "error"; errKey = "unsupported"; return; }
     const k = parseDownloadKey(location.hash);
     // Scrub the key from the URL as soon as it's read: #k= is the zero-knowledge
@@ -87,7 +96,7 @@
   });
   onDestroy(() => {
     destroyed = true;
-    clearInterval(ticker);
+    clearTimeout(ticker);
     // 真正掐断正在流的那次下载（为什么外面没有别的办法，见 downloadBlob），连同
     // 重连之间的退避一起。sink 一律是"丢掉"而不是 close() —— close() 就是提交，在
     // 这里提交等于把半个文件交给用户（见 stored-download 的 openSink）。
@@ -113,7 +122,7 @@
       expiresAt = Number.isSafeInteger(meta.expiresAt) && meta.expiresAt > 0 && meta.expiresAt <= endOfYear9999
         ? meta.expiresAt : 0;
       burnAfterRead = meta.burnAfterRead === true;
-      now = Math.floor(Date.now() / 1000);
+      tickExpiry();
       pageState = "ready";
     } catch (e) {
       if (destroyed) return;
@@ -430,8 +439,10 @@
       {/each}
     </ul>
 
-    {#if expiresAt > 0}
-      <p class="expiry" class:soon={secLeft < 3600}>⏳ {t.download.expiresIn(formatRemaining(secLeft, t.download.durUnits))}</p>
+    {#if secLeft > 0}
+      <p class="expiry" class:soon={secLeft < 3600}>
+        ⏳ {secLeft < 60 ? t.download.expiresSoon : t.download.expiresIn(formatRemaining(secLeft, t.download.durUnits))}
+      </p>
     {/if}
 
     <p class="trust">{t.download.zeroKnowledge}</p>

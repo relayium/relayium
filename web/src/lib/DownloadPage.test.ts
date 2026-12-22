@@ -865,6 +865,27 @@ describe("DownloadPage 服务端说没有了（404）", () => {
       expect(downloadBlob).toHaveBeenCalledTimes(1);
     });
 
+    it(`keeps a short link usable until the actual deadline in ${language}`, async () => {
+      await setLang(language); // Resolve the language module before controlling timers.
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      try {
+        vi.setSystemTime(1_800_000_000_000);
+        const mounting = mountPage({ canStream: false, files, lang: language, expiresAt: 1_800_000_012 });
+        await vi.advanceTimersByTimeAsync(10);
+        await mounting;
+        expect(target.querySelector(".expiry")?.textContent).toContain(language === "zh" ? "不到一分钟" : "less than a minute");
+        await vi.advanceTimersByTimeAsync(11_989);
+        expect(target.querySelector(".dl .btn-primary")).not.toBeNull();
+        await vi.advanceTimersByTimeAsync(1);
+        flushSync();
+        expect(target.querySelector(".dl button")).toBeNull();
+        expect(target.querySelector(".dl .error")?.textContent).toContain(language === "zh" ? "有效期已于" : "has passed");
+        expect(downloadBlob).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it(`shows the known expiry without fetching the blob in ${language}`, async () => {
       const expiresAt = 1_600_000_000;
       await mountPage({ canStream: false, files, lang: language, expiresAt, burnAfterRead: true });

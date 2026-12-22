@@ -1327,6 +1327,7 @@ const en: Messages = {
     files: "Files to download",
     summary: (c, s) => `${c} file${c === 1 ? "" : "s"} · ${s} total`,
     expiresIn: (l) => `Expires in ${l}`,
+    expiresSoon: "Expires in less than a minute",
     durUnits: { d: "d", h: "h", m: "m" },
     zeroKnowledge: "🔒 Files are encrypted in the sender's browser — not even our server can decrypt or view them. Before downloading, make sure the link comes from someone you trust.",
     burnWarning: "⚠️ This file can be downloaded only once — it's permanently deleted right after, with no recovery. Make sure your connection is stable enough to finish in one go.",
