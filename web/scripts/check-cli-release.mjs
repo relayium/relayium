@@ -1,7 +1,7 @@
 // Run from web/. This script only reads committed files and public endpoints.
 // In particular it never regenerates stale pages before comparing them.
-import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { buildAllPages, buildSiteSitemap } from "./gen-pages.mjs";
 import { RELEASES } from "./pages/content/releases.mjs";
 import guide from "./pages/content/articles/cli-cloud-async.mjs";
@@ -25,7 +25,8 @@ function requireMatch(ok, label) {
 function checkCopy(path, body, tag) {
   if (path.endsWith("releases/index.html")) {
     const tags = [...body.matchAll(/href="https:\/\/github\.com\/relayium\/relayium\/releases\/tag\/(v[\d.]+)"/g)];
-    requireMatch(tags[0]?.[1] === tag && tags.length === RELEASES.length, "missing or stale release history");
+    requireMatch(tags[0]?.[1] === tag && tags.length === RELEASES.length &&
+      tags.every((m, i) => m[1] === RELEASES[i].version), "missing or stale release history");
     return;
   }
   if (path === "install.sh") {
@@ -147,4 +148,7 @@ async function main([tag, mode = "--local", ...extra]) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));
+// Node resolves a symlink in import.meta.url but can keep it in argv[1].
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  await main(process.argv.slice(2));
+}

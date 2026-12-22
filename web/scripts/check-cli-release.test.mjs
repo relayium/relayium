@@ -1,4 +1,7 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkLocal, checkAssets, checkSite } from "./check-cli-release.mjs";
 import { RELEASES } from "./pages/content/releases.mjs";
@@ -10,6 +13,18 @@ describe("CLI publication audit", () => {
   it("checks the committed pages without regenerating them, even in a tagless clone", () => {
     expect(checkLocal(tag)).toBeGreaterThan(400);
     expect(() => checkLocal("v999.999.999")).toThrow(/release history/);
+  });
+  it("never silently succeeds from a symlinked workspace", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cli-audit-"));
+    try {
+      const alias = join(dir, "scripts");
+      symlinkSync(resolve("scripts"), alias, "junction");
+      const r = spawnSync(process.execPath, [join(alias, "check-cli-release.mjs"), "v999.999.999"], { encoding: "utf8" });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("release history begins at");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
   it.each([
     ["llms.txt", /published CLI/g],
@@ -29,6 +44,12 @@ describe("CLI publication audit", () => {
     };
     await expect(checkSite(tag, site())).resolves.toBe(6);
     await expect(checkSite(tag, site("zh/releases/index.html"))).rejects.toThrow("zh/releases/index.html");
+    const changed = async url => {
+      const response = await site()(url);
+      if (!url.endsWith("/releases/")) return response;
+      return new Response((await response.text()).replace("/tag/" + RELEASES[1].version, "/tag/" + tag));
+    };
+    await expect(checkSite(tag, changed)).rejects.toThrow("stale release history");
   });
 
   const base = "https://github.com/relayium/relayium/releases";
