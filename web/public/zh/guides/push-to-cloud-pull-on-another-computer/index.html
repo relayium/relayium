@@ -239,13 +239,13 @@ ol.steps>li>pre{margin:8px 0 0}
       <ul><li>CLI 会打印一个短码和一个网址（relayium.com/device）。在已登录 relayium.com 的浏览器里打开它（若尚未登录，先在那里登录），输入短码并确认——这台机器就绑定好了。</li><li>登录信息存在 ~/.config/relayium/ 下，所以每台机器只需做一次。relayium whoami 显示当前绑定的账号；relayium logout 清除它。</li><li>以后要撤销某台机器，在浏览器里从账号的「设备」页删掉对应设备即可。</li></ul></section>
       <section class="sheet"><h2>从第一台电脑上传</h2>
       <p>up 会遍历你给的文件，在本地加密，上传密文，并打印一个取件链接：</p>
-      <ol class="steps" data-block="steps"><li><p>确认这台机器还绑定在你的账号上。它会打印账号和所绑定的服务器；如果显示未登录，先回到上面那步登录。</p><pre tabindex="0"><code>relayium whoami</code></pre></li><li><p>交付前需要回下载校验时，单独指定 --ttl 1d，申请 24 小时内可重复下载。旧版 CLI 可能沿用服务器默认策略，这条命令也适用。</p><pre tabindex="0"><code>relayium up ./report.pdf --ttl 1d</code></pre></li><li><p>只允许下载一次可用 --burn，指定下载上限可用 --max-downloads。回下载校验也会占用一次下载。</p><pre tabindex="0"><code># 按需选择一种保留策略
+      <ol class="steps" data-block="steps"><li><p>确认这台机器还绑定在你的账号上。它会打印账号和所绑定的服务器；如果显示未登录，先回到上面那步登录。</p><pre tabindex="0"><code>relayium whoami</code></pre></li><li><p>从 CLI v0.29.1 起，relayium up 默认申请 24 小时有效期，期间可重复下载。服务器可能缩短有效期。旧版 CLI 可用下面的命令明确申请相同策略。</p><pre tabindex="0"><code>relayium up ./report.pdf --ttl 1d</code></pre></li><li><p>只允许下载一次可用 --burn，指定下载上限可用 --max-downloads。回下载校验也会占用一次下载。</p><pre tabindex="0"><code># 按需选择一种保留策略
 relayium up ./report.pdf --burn              # 下载一次后即删除
 relayium up ./report.pdf --ttl 7d            # 保留 7 天（上限取决于套餐）
-relayium up ./report.pdf --max-downloads 5   # 允许下载 5 次，之后删除</code></pre></li><li><p>把链接送到第二台机器能读到的地方。只有链接会走 stdout，所以管道里很干净。</p><pre tabindex="0"><code>relayium up ./report.pdf --ttl 1d | pbcopy</code></pre></li></ol>
-      <div class="cbox ok" data-block="success"><p class="cbox-t">上传成功是什么样</p><p>标准输出只有一行链接，进度和保留策略提示写到标准错误。请妥善保管完整链接。</p><pre tabindex="0"><code>relayium up ./report.pdf --ttl 1d
+relayium up ./report.pdf --max-downloads 5   # 申请最多下载 5 次</code></pre></li><li><p>把链接送到第二台机器能读到的地方。只有链接会走 stdout，所以管道里很干净。</p><pre tabindex="0"><code>relayium up ./report.pdf --ttl 1d | pbcopy</code></pre></li></ol>
+      <div class="cbox ok" data-block="success"><p class="cbox-t">上传成功是什么样</p><p>默认情况下，标准输出只有一行链接。回下载校验前，请先查看标准错误中的到期时间、阅后即焚状态和下载上限。请妥善保管完整链接。</p><pre tabindex="0"><code>relayium up ./report.pdf --ttl 1d
 https://relayium.com/d/7fK2p…#k=Xr8s…</code></pre></div>
-      <ul><li>过期时间表示链接最晚能用到什么时候。使用 --burn 或 --max-downloads 1 时，即使还剩几个小时，首次下载后链接也会失效。需要重复下载时，单独使用 --ttl 1d。</li><li>--ttl 接受带单位的时长——30m、12h、7d、2w——也接受纯秒数，所以 --ttl 3600 和 --ttl 1h 是同一个请求。上限由你的套餐决定：Free 1 天、Plus 3 天、Pro 7 天、Max 14 天。要求超过上限时，服务器会静默地只按上限保留——up 随后会打印一行提示，告诉你它实际保留了多久。</li></ul></section>
+      <ul><li>过期时间表示链接最晚能用到什么时候。使用 --burn 或 --max-downloads 1 时，即使还剩几个小时，首次下载后链接也会失效。</li><li>自动化脚本可使用 relayium up ./report.pdf --json。上传成功后，检查 expiresAt（Unix 秒）、burnAfterRead 和 maxDownloads。上限为 0 表示有效期内不限次数，正数表示包含回下载校验在内的总次数，null 表示未知。返回结果含完整链接，请勿写入日志。</li><li>--ttl 接受带单位的时长——30m、12h、7d、2w——也接受纯秒数，所以 --ttl 3600 和 --ttl 1h 是同一个请求。上限由你的套餐决定：Free 1 天、Plus 3 天、Pro 7 天、Max 14 天。要求超过上限时，服务器会静默地只按上限保留——up 随后会打印一行提示，告诉你它实际保留了多久。</li></ul></section>
       <section class="sheet"><h2>在第二台电脑下载</h2>
       <p>在另一台机器上，把链接交给 down。无需登录、无需配置——解密文件的密钥就在链接里，所以 down 完全不需要你的账号：</p>
       <div class="builder" data-download-builder><label class="bf"><span>你的分享链接</span><input data-link type="text" placeholder="https://relayium.com/d/…#k=…" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" data-token="你的链接" /></label><label class="bf"><span>保存到（粘贴你的 pwd 输出）</span><input data-dest type="text" placeholder="/home/you/downloads" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" /></label><div class="bcmd"><pre tabindex="0"><code data-cmd>relayium down &#39;&lt;你的链接&gt;&#39; &lt;目标目录&gt;</code></pre><button type="button" class="bcopy" data-copy data-copied="已复制" hidden>复制命令</button></div></div>
@@ -265,7 +265,7 @@ downloads/report.pdf
       <div class="cbox fix" data-block="troubleshooting"><p class="cbox-t">现象、检查、修复</p><dl><dt>up 直接拒绝并提示 “run relayium login first”。</dt><dd><pre tabindex="0"><code>relayium whoami
 # not logged in (run `relayium login`)</code></pre><p>上传是把文件存到你的账号名下，所以这台机器需要凭据。运行 relayium login，在浏览器的 relayium.com/device 上批准；之后 whoami 就会打印出你的账号和它绑定的服务器。</p></dd><dt>down 解析不了链接，密钥像是凭空消失了。</dt><dd><pre tabindex="0"><code>echo relayium down https://relayium.com/d/7fK2p#k=Xr8s
 # relayium down https://relayium.com/d/7fK2p</code></pre><p>在大多数 shell 里，没加引号的 # 会开启注释，于是从 #k= 起的部分根本没进到命令里——echo 会原样告诉你活下来的是哪一截。把整条链接用单引号括起来，那个片段（也就是解密密钥）就能完整送达。</p></dd><dt>链接比你要的 --ttl 更早失效。</dt><dd><pre tabindex="0"><code>relayium up ./report.pdf --ttl 7d
-# 检查服务器是否缩短了有效期。</code></pre><p>先核对完整链接、过期时间和下载次数上限。文件被删除或链接复制不全也可能返回 404。若要先校验再交付，请单独指定 --ttl 1d 重新上传，不设置次数上限。</p></dd><dt>明明登录了，up 却说你登录在别处。</dt><dd><pre tabindex="0"><code>relayium whoami
+# 检查服务器是否缩短了有效期。</code></pre><p>请核对完整链接和最初的上传结果。仅凭 404 无法区分链接复制错误、文件过期、文件被删除或次数用尽。如果回下载校验用掉了唯一一次下载，请单独指定 --ttl 1d 重新上传，不设置次数上限。</p></dd><dt>明明登录了，up 却说你登录在别处。</dt><dd><pre tabindex="0"><code>relayium whoami
 # you@example.com (https://relayium.com)</code></pre><p>不是签发你令牌的那个 --server，会被拒绝而不是把凭据发过去——发过去既会泄露它，在那边也根本认证不了。要么去掉 --server，让它用 whoami 刚打印出来的那个绑定服务器；要么先对另一台主机执行 relayium login。</p></dd></dl></div></section>
       <h2>常见问题</h2>
       <h3>我需要账号吗？</h3>

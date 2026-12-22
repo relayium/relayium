@@ -60,7 +60,7 @@ const en = {
           code: ["relayium whoami"],
         },
         {
-          text: "To verify a file before delivery, use --ttl 1d for 24 hours of repeat downloads. This also works on older CLIs that inherit the server’s default policy.",
+          text: "Since CLI v0.29.1, relayium up requests 24 hours of repeat downloads by default. The server can shorten that window. Use the explicit option below for the same request on older versions.",
           code: ["relayium up ./report.pdf --ttl 1d"],
         },
         {
@@ -69,7 +69,7 @@ const en = {
             `# choose one policy
 relayium up ./report.pdf --burn              # deleted after one download
 relayium up ./report.pdf --ttl 7d            # kept 7 days (your plan sets the cap)
-relayium up ./report.pdf --max-downloads 5   # allow 5 downloads, then gone`,
+relayium up ./report.pdf --max-downloads 5   # request up to 5 downloads`,
           ],
         },
         {
@@ -80,7 +80,7 @@ relayium up ./report.pdf --max-downloads 5   # allow 5 downloads, then gone`,
       success: {
         label: "What a successful upload looks like",
         body: [
-          "Only the link appears on stdout. Progress and retention notices go to stderr. Keep the complete link private.",
+          "By default, only the link appears on stdout. Check the expiry time, burn setting and download limit on stderr before verifying the file. Keep the complete link private.",
         ],
         code: [
           `relayium up ./report.pdf --ttl 1d
@@ -88,7 +88,8 @@ https://relayium.com/d/7fK2p…#k=Xr8s…`,
         ],
       },
       bullets: [
-        "The expiry time is the latest the link can work. With --burn or --max-downloads 1, the first download ends access even if hours remain. Use --ttl 1d on its own for repeat downloads.",
+        "The expiry time is the latest the link can work. With --burn or --max-downloads 1, the first download ends access even if hours remain.",
+        "For automation, use relayium up ./report.pdf --json. After a successful upload, check expiresAt (Unix seconds), burnAfterRead and maxDownloads. A zero limit allows repeat downloads until expiry. A positive limit counts all downloads, including verification. If the limit is null, it is unknown. Keep the JSON private because it contains the full link.",
         "--ttl takes a duration with a unit — 30m, 12h, 7d, 2w — or a plain number of seconds, so --ttl 3600 and --ttl 1h are the same request. Your plan sets the ceiling: 1 day on Free, 3 days on Plus, 7 days on Pro, 14 days on Max. Ask for longer than your ceiling and the server silently keeps it for the ceiling instead — up prints a note afterwards telling you how long it actually kept it.",
       ],
     },
@@ -184,7 +185,7 @@ downloads/report.pdf
               `relayium up ./report.pdf --ttl 7d
 # Check whether the server shortened the requested window.`,
             ],
-            fix: "Check the complete link, expiry and download limit. A 404 can also mean the file was deleted or the link was copied incorrectly. For a fresh link that allows verification and delivery, upload again with --ttl 1d and no count limit.",
+            fix: "Check the complete link and the original upload result. A 404 alone cannot tell you whether a link was copied incorrectly, expired, was deleted or reached its download limit. If a verification download used the only download, upload again with --ttl 1d and no count limit.",
           },
           {
             symptom: "You are logged in, but up says you're logged in somewhere else.",
@@ -292,7 +293,7 @@ const zh = {
           code: ["relayium whoami"],
         },
         {
-          text: "交付前需要回下载校验时，单独指定 --ttl 1d，申请 24 小时内可重复下载。旧版 CLI 可能沿用服务器默认策略，这条命令也适用。",
+          text: "从 CLI v0.29.1 起，relayium up 默认申请 24 小时有效期，期间可重复下载。服务器可能缩短有效期。旧版 CLI 可用下面的命令明确申请相同策略。",
           code: ["relayium up ./report.pdf --ttl 1d"],
         },
         {
@@ -301,7 +302,7 @@ const zh = {
             `# 按需选择一种保留策略
 relayium up ./report.pdf --burn              # 下载一次后即删除
 relayium up ./report.pdf --ttl 7d            # 保留 7 天（上限取决于套餐）
-relayium up ./report.pdf --max-downloads 5   # 允许下载 5 次，之后删除`,
+relayium up ./report.pdf --max-downloads 5   # 申请最多下载 5 次`,
           ],
         },
         {
@@ -312,7 +313,7 @@ relayium up ./report.pdf --max-downloads 5   # 允许下载 5 次，之后删除
       success: {
         label: "上传成功是什么样",
         body: [
-          "标准输出只有一行链接，进度和保留策略提示写到标准错误。请妥善保管完整链接。",
+          "默认情况下，标准输出只有一行链接。回下载校验前，请先查看标准错误中的到期时间、阅后即焚状态和下载上限。请妥善保管完整链接。",
         ],
         code: [
           `relayium up ./report.pdf --ttl 1d
@@ -320,7 +321,8 @@ https://relayium.com/d/7fK2p…#k=Xr8s…`,
         ],
       },
       bullets: [
-        "过期时间表示链接最晚能用到什么时候。使用 --burn 或 --max-downloads 1 时，即使还剩几个小时，首次下载后链接也会失效。需要重复下载时，单独使用 --ttl 1d。",
+        "过期时间表示链接最晚能用到什么时候。使用 --burn 或 --max-downloads 1 时，即使还剩几个小时，首次下载后链接也会失效。",
+        "自动化脚本可使用 relayium up ./report.pdf --json。上传成功后，检查 expiresAt（Unix 秒）、burnAfterRead 和 maxDownloads。上限为 0 表示有效期内不限次数，正数表示包含回下载校验在内的总次数，null 表示未知。返回结果含完整链接，请勿写入日志。",
         "--ttl 接受带单位的时长——30m、12h、7d、2w——也接受纯秒数，所以 --ttl 3600 和 --ttl 1h 是同一个请求。上限由你的套餐决定：Free 1 天、Plus 3 天、Pro 7 天、Max 14 天。要求超过上限时，服务器会静默地只按上限保留——up 随后会打印一行提示，告诉你它实际保留了多久。",
       ],
     },
@@ -416,7 +418,7 @@ downloads/report.pdf
               `relayium up ./report.pdf --ttl 7d
 # 检查服务器是否缩短了有效期。`,
             ],
-            fix: "先核对完整链接、过期时间和下载次数上限。文件被删除或链接复制不全也可能返回 404。若要先校验再交付，请单独指定 --ttl 1d 重新上传，不设置次数上限。",
+            fix: "请核对完整链接和最初的上传结果。仅凭 404 无法区分链接复制错误、文件过期、文件被删除或次数用尽。如果回下载校验用掉了唯一一次下载，请单独指定 --ttl 1d 重新上传，不设置次数上限。",
           },
           {
             symptom: "明明登录了，up 却说你登录在别处。",

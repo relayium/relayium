@@ -150,6 +150,12 @@ it("shows how to verify a share without consuming a one-download link", () => {
     const lang = LANGS[i];
     if (!MAINTAINED_LANGS.includes(lang)) continue;
     expect(page.html).toContain("relayium up ./report.pdf --ttl 1d");
+    expect(page.html).toContain("v0.29.1");
+    expect(page.html).toContain(lang === "zh" ? "默认申请 24 小时" : "requests 24 hours of repeat downloads by default");
+    expect(page.html).toContain("relayium up ./report.pdf --json");
+    for (const field of ["burnAfterRead", "maxDownloads", "expiresAt", "null"]) {
+      expect(page.html).toContain(field);
+    }
     expect(page.html).toContain("--burn");
     expect(page.html).toContain("--max-downloads 1");
     expect(page.html).toContain(lang === "zh" ? "回下载校验" : "verification download");
