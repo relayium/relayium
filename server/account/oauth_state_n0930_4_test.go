@@ -80,7 +80,7 @@ func TestOAuthStateN0930ReplayedPairRefused(t *testing.T) {
 	}
 
 	first := googleCallbackWith(svc, state)
-	if first.Header().Get("Location") != "/" || sessionUser(t, store, first) == "" {
+	if first.Header().Get("Location") != "/me" || sessionUser(t, store, first) == "" {
 		t.Fatalf("first use of an issued state must sign in, got %q", first.Header().Get("Location"))
 	}
 	if n := oauthStateRows(t, store); n != 0 {
@@ -89,7 +89,7 @@ func TestOAuthStateN0930ReplayedPairRefused(t *testing.T) {
 	sessionsBefore := googleSubCount(t, store, `SELECT COUNT(*) FROM sessions`)
 
 	replay := googleCallbackWith(svc, state)
-	if loc := replay.Header().Get("Location"); loc != "/?login=error" {
+	if loc := replay.Header().Get("Location"); loc != "/me?login=error" {
 		t.Fatalf("replayed state/cookie pair must be refused, got %q", loc)
 	}
 	if got := sessionUser(t, store, replay); got != "" {
@@ -127,10 +127,10 @@ func TestOAuthStateN0930ExpiredAndUnissuedRefused(t *testing.T) {
 	svc.now = func() time.Time { return base }
 	state := googleStart(t, svc)
 	svc.now = func() time.Time { return base.Add(oauthStateTTL * time.Second) }
-	if loc := googleCallbackWith(svc, state).Header().Get("Location"); loc != "/?login=error" {
+	if loc := googleCallbackWith(svc, state).Header().Get("Location"); loc != "/me?login=error" {
 		t.Fatalf("expired state must be refused, got %q", loc)
 	}
-	if loc := googleCallbackWith(svc, "never-issued").Header().Get("Location"); loc != "/?login=error" {
+	if loc := googleCallbackWith(svc, "never-issued").Header().Get("Location"); loc != "/me?login=error" {
 		t.Fatalf("unissued state must be refused, got %q", loc)
 	}
 	if n := googleSubCount(t, store, `SELECT COUNT(*) FROM sessions`); n != 0 {
@@ -159,7 +159,7 @@ func TestOAuthStateN0930SweepIsBounded(t *testing.T) {
 	if n := oauthStateRows(t, store); n != 2 {
 		t.Fatalf("second start must sweep the rest and keep live rows: want 2, got %d", n)
 	}
-	if loc := googleCallbackWith(svc, live).Header().Get("Location"); loc != "/" {
+	if loc := googleCallbackWith(svc, live).Header().Get("Location"); loc != "/me" {
 		t.Fatalf("a live state must survive the sweep, got %q", loc)
 	}
 }
@@ -189,12 +189,12 @@ func TestOAuthStateN0930AppleWebReplayRefused(t *testing.T) {
 		svc.handleAppleWebCallback(rec, req)
 		return rec
 	}
-	if loc := callback().Header().Get("Location"); loc != "/" {
+	if loc := callback().Header().Get("Location"); loc != "/me" {
 		t.Fatalf("first use must sign in, got %q", loc)
 	}
 	before := googleSubCount(t, store, `SELECT COUNT(*) FROM sessions`)
 	replay := callback()
-	if loc := replay.Header().Get("Location"); loc != "/?login=error" {
+	if loc := replay.Header().Get("Location"); loc != "/me?login=error" {
 		t.Fatalf("replayed apple state/cookie pair must be refused, got %q", loc)
 	}
 	if n := googleSubCount(t, store, `SELECT COUNT(*) FROM sessions`); n != before {

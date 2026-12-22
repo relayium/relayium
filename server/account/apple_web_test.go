@@ -165,7 +165,7 @@ func TestAppleWebCallback_HappyPath(t *testing.T) {
 
 	svc.handleAppleWebCallback(rec, req)
 
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" {
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/me" {
 		t.Fatalf("want 302 → /, got %d → %q", rec.Code, rec.Header().Get("Location"))
 	}
 	if !hasSessionCookie(rec.Result().Cookies()) {
@@ -242,8 +242,8 @@ func TestAppleWebCallback_VerifyGatedOnPasswordDrop(t *testing.T) {
 	svc.handleAppleWebCallback(rec, req)
 
 	// The login must fail (no session) rather than verify-and-admit.
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/?login=error" {
-		t.Fatalf("want redirect to /?login=error, got %d → %q", rec.Code, rec.Header().Get("Location"))
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/me?login=error" {
+		t.Fatalf("want redirect to /me?login=error, got %d → %q", rec.Code, rec.Header().Get("Location"))
 	}
 	if hasSessionCookie(rec.Result().Cookies()) {
 		t.Fatal("failed password drop must not create a session")
@@ -323,8 +323,8 @@ func TestAppleWebCallback_MissingNonceRejected(t *testing.T) {
 
 	svc.handleAppleWebCallback(rec, req)
 
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/?login=error" {
-		t.Fatalf("want redirect to /?login=error, got %d → %q", rec.Code, rec.Header().Get("Location"))
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/me?login=error" {
+		t.Fatalf("want redirect to /me?login=error, got %d → %q", rec.Code, rec.Header().Get("Location"))
 	}
 	if hasSessionCookie(rec.Result().Cookies()) {
 		t.Fatal("missing nonce cookie must not create a session")
@@ -340,8 +340,8 @@ func TestAppleWebCallback_StateMismatch(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: oauthStateCookie, Value: "STATE1"})
 	rec := httptest.NewRecorder()
 	svc.handleAppleWebCallback(rec, req)
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/?login=error" {
-		t.Fatalf("want redirect to /?login=error, got %d → %q", rec.Code, rec.Header().Get("Location"))
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/me?login=error" {
+		t.Fatalf("want redirect to /me?login=error, got %d → %q", rec.Code, rec.Header().Get("Location"))
 	}
 	if hasSessionCookie(rec.Result().Cookies()) {
 		t.Fatal("state mismatch must not create a session")

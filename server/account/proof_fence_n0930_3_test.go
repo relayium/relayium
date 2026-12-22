@@ -96,7 +96,7 @@ func TestProofFenceN0930GoogleReplacementAfterProofGetsNothing(t *testing.T) {
 	if hs.beforeResolve != nil {
 		t.Fatal("the login never reached the interleaving point")
 	}
-	if loc := rec.Header().Get("Location"); loc != "/?login=error" {
+	if loc := rec.Header().Get("Location"); loc != "/me?login=error" {
 		t.Fatalf("want login error, got %q", loc)
 	}
 	pfAssertReplacementUntouched(t, store, rep)
@@ -115,7 +115,7 @@ func TestProofFenceN0930AppleWebReplacementAfterProofGetsNothing(t *testing.T) {
 	if hs.beforeResolve != nil {
 		t.Fatal("the login never reached the interleaving point")
 	}
-	if loc := rec.Header().Get("Location"); loc != "/?login=error" {
+	if loc := rec.Header().Get("Location"); loc != "/me?login=error" {
 		t.Fatalf("want login error, got %q", loc)
 	}
 	pfAssertReplacementUntouched(t, store, rep)
@@ -228,7 +228,7 @@ func TestProofFenceN0930SameSecondReplacementRefused(t *testing.T) {
 				svc := googleSubService(t, hs, "sub-ss", "ss-g@example.com", true)
 				svc.wallNow = func() time.Time { return proofAt }
 				rec := googleSubCallback(t, svc)
-				if hs.beforeResolve != nil || rec.Header().Get("Location") != "/?login=error" {
+				if hs.beforeResolve != nil || rec.Header().Get("Location") != "/me?login=error" {
 					t.Fatalf("want a refused login after the interleaving, got %q", rec.Header().Get("Location"))
 				}
 				pfAssertReplacementUntouched(t, store, rep)
@@ -240,7 +240,7 @@ func TestProofFenceN0930SameSecondReplacementRefused(t *testing.T) {
 				svc := n3WebService(t, hs, "ss-a@example.com")
 				svc.wallNow = func() time.Time { return proofAt }
 				rec := n3WebCallback(t, svc)
-				if hs.beforeResolve != nil || rec.Header().Get("Location") != "/?login=error" {
+				if hs.beforeResolve != nil || rec.Header().Get("Location") != "/me?login=error" {
 					t.Fatalf("want a refused login after the interleaving, got %q", rec.Header().Get("Location"))
 				}
 				pfAssertReplacementUntouched(t, store, rep)
@@ -323,7 +323,7 @@ func TestProofFenceN0930ReactivationExpiryDuringSettings(t *testing.T) {
 	if hs.duringSettings != nil {
 		t.Fatal("the issuer never resolved its settings")
 	}
-	if loc := rec.Header().Get("Location"); loc != "/?login=error" {
+	if loc := rec.Header().Get("Location"); loc != "/me?login=error" {
 		t.Fatalf("want login error, got %q", loc)
 	}
 	if n := googleSubCount(t, store, `SELECT COUNT(*) FROM email_tokens WHERE user_id = ? AND purpose = 'reactivate'`, u.ID); n != 0 {

@@ -96,7 +96,7 @@ func (s *Service) handleAppleWebStart(w http.ResponseWriter, r *http.Request) {
 // authorization code for an identity token, verifies it, and resolves it to a
 // session exactly like handleGoogleCallback does for Google.
 func (s *Service) handleAppleWebCallback(w http.ResponseWriter, r *http.Request) {
-	fail := func() { http.Redirect(w, r, "/?login=error", http.StatusFound) }
+	fail := func() { http.Redirect(w, r, "/me?login=error", http.StatusFound) }
 	// Spend the state and nonce on every outcome (see clearOAuthCookie). The
 	// request still carries them, so the checks below read them as before.
 	s.clearOAuthCookie(w, oauthStateCookie, http.SameSiteNoneMode)

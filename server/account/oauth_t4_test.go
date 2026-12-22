@@ -76,7 +76,7 @@ func TestAppleWebCallbackClearsStateAndNonceCookies(t *testing.T) {
 	claims["aud"], claims["nonce"] = "com.relayium.web", "NONCE1"
 	svc, _ = appleWebT4Service(t, claims)
 	rec := appleWebT4Callback(t, svc)
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" {
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/me" {
 		t.Fatalf("want 302 -> /, got %d -> %q", rec.Code, rec.Header().Get("Location"))
 	}
 	for _, name := range []string{oauthStateCookie, oauthNonceCookie} {
@@ -99,8 +99,8 @@ func TestAppleWebCallbackRefusesUnverifiedEmailLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := appleWebT4Callback(t, svc)
-	if loc := rec.Header().Get("Location"); rec.Code != http.StatusFound || loc != "/?login=error" {
-		t.Fatalf("want 302 -> /?login=error, got %d -> %q", rec.Code, loc)
+	if loc := rec.Header().Get("Location"); rec.Code != http.StatusFound || loc != "/me?login=error" {
+		t.Fatalf("want 302 -> /me?login=error, got %d -> %q", rec.Code, loc)
 	}
 	if hasSessionCookie(rec.Result().Cookies()) {
 		t.Fatal("unverified Apple email produced a session")
