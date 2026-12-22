@@ -60,8 +60,7 @@ func TestUpRefusesNegativeMaxDownloadsBeforeAnyRequest(t *testing.T) {
 	}
 }
 
-// 0 keeps its documented meaning: the parameter is not sent, and the server's
-// default policy applies. (The help says so; it never promises "unlimited".)
+// A zero count must still send an explicit TTL, even on a burn-default server.
 func TestUpZeroMaxDownloadsSendsNoLimit(t *testing.T) {
 	var gotQuery string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -84,11 +83,11 @@ func TestUpZeroMaxDownloadsSendsNoLimit(t *testing.T) {
 	if code := runUp([]string{"--max-downloads", "0", src}, &out, &errOut); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut.String())
 	}
-	if strings.Contains(gotQuery, "maxDownloads") {
-		t.Fatalf("0 must leave the limit to the server, query was %q", gotQuery)
+	if gotQuery != "ttl=86400" {
+		t.Fatalf("zero should request only 24h retention, got %q", gotQuery)
 	}
-	if !strings.Contains(upUsage, "not necessarily") || strings.Contains(strings.ToLower(upUsage), "0 means unlimited") {
-		t.Fatalf("help must describe 0 as the server default, not unlimited:\n%s", upUsage)
+	if !strings.Contains(upUsage, "24 hours with repeat downloads") || !strings.Contains(upUsage, "0 for no count limit unless --burn") {
+		t.Fatalf("help must explain the default and the burn exception:\n%s", upUsage)
 	}
 }
 

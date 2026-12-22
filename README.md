@@ -134,6 +134,12 @@ Keep independent backups of important files. Transfers can fail and stored links
 before expiry. Save the complete link securely. The web app keeps new keys in tab memory by default,
 with optional local retention for up to seven days, capped by link expiry.
 
+For a verification download before delivery, use `relayium up --ttl 1d ./report.pdf`.
+This requests 24 hours of repeat downloads even on older CLIs that inherit the
+server's default policy. The server can shorten the window. With `--burn` or
+`--max-downloads 1`, verification uses the only download. The expiry time alone
+does not tell you how many downloads are allowed.
+
 On servers supporting per-device idle expiry, CLI credentials expire after 90 idle days by default.
 In your web account, select the CLI device and confirm the option to disable idle expiry only for
 a trusted device. Revoke it if the device is lost. Restoring the default starts a new 90-day window.

@@ -71,6 +71,7 @@ func TestRunUpLargeAutomaticallyUsesResumableThroughGateway(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("resumable failed: %d %s %s", code, out, stderr)
 	}
+	requireUploadPolicy(t, out, 0)
 	d := decodeUpDoc(t, out)
 	if d.Status != "uploaded" || e.objects() != 1 || e.records() != 0 || patches.Load() < 2 || wholePosts.Load() != 0 {
 		t.Fatalf("unexpected result: %+v objects=%d records=%d patches=%d", d, e.objects(), e.records(), patches.Load())

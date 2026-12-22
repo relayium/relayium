@@ -341,9 +341,8 @@ func formatTTL(secs int64) string {
 // explanation — so without this the user is told nothing and only finds out
 // when the link dies early. Returns "" when there is nothing to report.
 //
-// requestedSecs is 0 when --ttl was not passed (the server picks its own
-// default, which is not a truncation), and expiresAt is 0 on servers old
-// enough not to report it; both mean "cannot compare, stay quiet".
+// requestedSecs is 0 for old operations with no requested TTL, and
+// expiresAt is 0 if the server omitted it. Neither permits a comparison.
 func truncatedTTLNotice(requestedSecs, expiresAt, now int64) string {
 	if requestedSecs <= 0 || expiresAt <= 0 {
 		return ""
@@ -352,11 +351,14 @@ func truncatedTTLNotice(requestedSecs, expiresAt, now int64) string {
 	// Client/server clocks differ by a few seconds routinely; comparing
 	// strictly would make every single upload print a bogus warning.
 	const skewToleranceSecs = 60
-	if granted >= requestedSecs-skewToleranceSecs {
+	if granted <= 0 || granted >= requestedSecs-skewToleranceSecs {
 		return ""
 	}
+	if chineseMessages() {
+		return fmt.Sprintf("提示：实际有效期为 %s，请求值为 %s。", formatTTL(granted), formatTTL(requestedSecs))
+	}
 	return fmt.Sprintf(
-		"note: your plan caps retention, so this link is kept %s, not the %s you asked for",
+		"note: the server granted %s of retention (requested %s)",
 		formatTTL(granted), formatTTL(requestedSecs))
 }
 
@@ -376,8 +378,8 @@ func runUp(args []string, stdout, stderr io.Writer) int {
 	var maxDownloads int64
 	var server, configDir string
 	fs.BoolVar(&burn, "burn", false, "delete after first download")
-	fs.StringVar(&ttlArg, "ttl", "", "retention, as a duration (7d, 2h, 90m) or seconds")
-	fs.Int64Var(&maxDownloads, "max-downloads", 0, "max number of downloads allowed")
+	fs.StringVar(&ttlArg, "ttl", "", "retention as a duration or seconds (default 24h)")
+	fs.Int64Var(&maxDownloads, "max-downloads", 0, "max downloads (default unlimited unless --burn)")
 	fs.StringVar(&server, "server", "", "override the cloud server (defaults to the logged-in server)")
 	fs.StringVar(&configDir, "config-dir", "", "credential directory (default ~/.config/relayium)")
 	fs.BoolVar(&asJSON, "json", false, "print one JSON document with the outcome")
@@ -419,14 +421,24 @@ func runUp(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "up needs <path...>")
 		return 2
 	}
-	// A negative limit is a mistake (a script's empty or mistyped variable),
-	// not a request: refuse it before credentials, files or the network are
-	// touched. 0 is the flag's documented "not set" value, which leaves the
-	// download limit to the server's own default policy -- it is NOT a promise
-	// of unlimited downloads, and the help says so.
+	// Specify retention even when no flags were passed. A server may burn
+	// shares that omit all three options. Never change a recorded request.
 	if maxDownloads < 0 {
-		fmt.Fprintf(stderr, "up: --max-downloads must be a positive count (got %d); leave it out, or pass 0, to use the server's default\n", maxDownloads)
+		fmt.Fprintln(stderr, "up: --max-downloads must be zero or a positive count")
 		return 2
+	}
+	ttlSeconds := secsPerDay
+	if ttlArg != "" {
+		parsed, err := parseTTL(ttlArg)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		if parsed <= 0 {
+			fmt.Fprintln(stderr, "up: --ttl must be at least one second")
+			return 2
+		}
+		ttlSeconds = parsed
 	}
 
 	cfgDir, err := resolveConfigDir(configDir)
@@ -439,15 +451,6 @@ func runUp(args []string, stdout, stderr io.Writer) int {
 	}
 	if !ok {
 		return out.fail("not_logged_in", errors.New("run `relayium login` first"))
-	}
-
-	var ttlSeconds int64
-	if ttlArg != "" {
-		ttlSeconds, err = parseTTL(ttlArg)
-		if err != nil {
-			fmt.Fprintln(stderr, err)
-			return 2
-		}
 	}
 
 	// Never send the access token to a server other than the one that issued it.
@@ -490,7 +493,7 @@ func runUp(args []string, stdout, stderr io.Writer) int {
 	bar := newProgressBar(stderr, "⇡", "Uploading")
 	client.Progress = bar.update
 	client.Confirming = bar.confirming
-	id, expiresAt, err := client.UploadPrepared(context.Background(), prep, op.OpKey)
+	result, err := client.UploadPrepared(context.Background(), prep, op.OpKey)
 	bar.finish()
 	if err != nil {
 		var unknown *cloud.UploadUnconfirmedError
@@ -503,7 +506,7 @@ func runUp(args []string, stdout, stderr io.Writer) int {
 		_ = cloud.RemoveUpOperation(cfgDir, op.ID)
 		return out.fail("upload_failed", err)
 	}
-	return out.uploaded(cfgDir, op, client.DownloadLink(client.Server, id, prep.Key()), id, expiresAt, ttlSeconds)
+	return out.uploaded(cfgDir, op, client, result)
 }
 
 // runDown fetches and decrypts a claim (a full `relayium up` link, or a bare
@@ -557,6 +560,9 @@ func runDown(args []string, stdout, stderr io.Writer) int {
 	bar.finish()
 	if err != nil {
 		fmt.Fprintln(stderr, termtext.Safe(err.Error()))
+		if errors.Is(err, cloud.ErrLinkUnavailable) {
+			printUnavailableHint(stderr)
+		}
 		printDownCollisionHint(stderr, err, destDir, server != "")
 		return 1
 	}

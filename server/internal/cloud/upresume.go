@@ -227,6 +227,7 @@ func (c *Client) resumeJSON(ctx context.Context, method, path string, body []byt
 	req.Header.Set("Content-Type", "application/octet-stream")
 	if strings.HasSuffix(path, "/finalize") {
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(uploadPolicyHeader, "1")
 	}
 	if rangeHeader != "" {
 		req.Header.Set("Content-Range", rangeHeader)
@@ -302,26 +303,26 @@ func (r *resumeBodyProgress) Read(p []byte) (int, error) {
 
 // ResumeUpOperation continues exactly the recorded session. An unknown/dead
 // session is retained and refused; it is NEVER silently replaced or resealed.
-func (c *Client) ResumeUpOperation(ctx context.Context, dir string, o *UpOperation) (string, int64, error) {
+func (c *Client) ResumeUpOperation(ctx context.Context, dir string, o *UpOperation) (UploadResult, error) {
 	if o.Version != 2 {
-		return "", 0, ErrUpOperationCorrupt
+		return UploadResult{}, ErrUpOperationCorrupt
 	}
 	if err := o.validate(); err != nil {
-		return "", 0, err
+		return UploadResult{}, err
 	}
 	if !sameUploadServer(c.Server, o.Server) {
-		return "", 0, fmt.Errorf("resumable operation belongs to a different server")
+		return UploadResult{}, fmt.Errorf("resumable operation belongs to a different server")
 	}
 	f, err := openUpSpool(dir, *o)
 	if err != nil {
-		return "", 0, err
+		return UploadResult{}, err
 	}
 	defer f.Close()
 	total := o.BodyLength - o.HeaderBytes
 	if o.Phase == "planned" {
 		header := make([]byte, o.HeaderBytes)
 		if _, err = f.ReadAt(header, 0); err != nil {
-			return "", 0, err
+			return UploadResult{}, err
 		}
 		var init struct {
 			ID    string `json:"uploadId"`
@@ -330,14 +331,14 @@ func (c *Client) ResumeUpOperation(ctx context.Context, dir string, o *UpOperati
 		q := uploadQuery(o.Opts())
 		q += "&size=" + fmt.Sprint(total)
 		if err = c.resumeJSON(ctx, http.MethodPost, "/api/uploads?"+q, header, "", &init); err != nil {
-			return "", 0, err
+			return UploadResult{}, err
 		}
 		if !uploadIDPattern.MatchString(init.ID) || init.Chunk <= 0 || init.Chunk > 16<<20 {
-			return "", 0, fmt.Errorf("unusable upload session")
+			return UploadResult{}, fmt.Errorf("unusable upload session")
 		}
 		o.Phase, o.UploadID, o.ChunkSize = "uploading", init.ID, init.Chunk
 		if err = SaveUpOperation(dir, *o); err != nil {
-			return "", 0, err
+			return UploadResult{}, err
 		}
 	}
 	path := "/api/uploads/" + url.PathEscape(o.UploadID)
@@ -346,10 +347,10 @@ func (c *Client) ResumeUpOperation(ctx context.Context, dir string, o *UpOperati
 			Received *int64 `json:"received"`
 		}
 		if err = c.resumeJSON(ctx, http.MethodGet, path, nil, "", &status); err != nil {
-			return "", 0, err
+			return UploadResult{}, err
 		}
 		if status.Received == nil || *status.Received < 0 || *status.Received > total {
-			return "", 0, fmt.Errorf("unusable durable upload offset")
+			return UploadResult{}, fmt.Errorf("unusable durable upload offset")
 		}
 		from := *status.Received
 		chunk := min(o.ChunkSize, int64(1<<20))
@@ -360,17 +361,17 @@ func (c *Client) ResumeUpOperation(ctx context.Context, dir string, o *UpOperati
 			n := min(chunk, total-from)
 			part := buf[:n]
 			if _, err = f.ReadAt(part, o.HeaderBytes+from); err != nil {
-				return "", 0, err
+				return UploadResult{}, err
 			}
 			var ack struct {
 				Received *int64 `json:"received"`
 			}
 			hdr := fmt.Sprintf("bytes %d-%d/%d", from, from+n-1, total)
 			if err = c.resumeJSON(ctx, http.MethodPatch, path, part, hdr, &ack); err != nil {
-				return "", 0, err
+				return UploadResult{}, err
 			}
 			if ack.Received == nil || *ack.Received != from+n {
-				return "", 0, fmt.Errorf("unexpected durable upload offset; resume will recheck server")
+				return UploadResult{}, fmt.Errorf("unexpected durable upload offset; resume will recheck server")
 			}
 			from = *ack.Received
 			empty = false
@@ -380,20 +381,17 @@ func (c *Client) ResumeUpOperation(ctx context.Context, dir string, o *UpOperati
 		}
 		o.Phase = "finalizing"
 		if err = SaveUpOperation(dir, *o); err != nil {
-			return "", 0, err
+			return UploadResult{}, err
 		}
 	}
-	var done struct {
-		ID      string `json:"id"`
-		Expires int64  `json:"expiresAt"`
-	}
+	var done UploadResult
 	if err = c.resumeJSON(ctx, http.MethodPost, path+"/finalize", []byte(`{"recoverFinalized":true}`), "", &done); err != nil {
-		return "", 0, err
+		return UploadResult{}, err
 	}
-	if !usableID.MatchString(done.ID) || done.Expires <= 0 {
-		return "", 0, fmt.Errorf("unusable finalize response")
+	if !usableID.MatchString(done.ID) || done.ExpiresAt <= 0 {
+		return UploadResult{}, fmt.Errorf("unusable finalize response")
 	}
-	return done.ID, done.Expires, nil
+	return done, nil
 }
 
 func sameUploadServer(a, b string) bool {

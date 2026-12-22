@@ -30,9 +30,8 @@ const (
 
 // RecoverResult is RecoverUpload's definitive answer.
 type RecoverResult struct {
-	State     RecoverState
-	ID        string
-	ExpiresAt int64
+	State RecoverState
+	UploadResult
 }
 
 // UploadRecoveryUnknownError means recovery could not establish the outcome.
@@ -145,6 +144,7 @@ func (c *Client) RecoverUpload(ctx context.Context, opKey string, opts UploadOpt
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("Idempotency-Key", opKey)
+	req.Header.Set(uploadPolicyHeader, "1")
 	req.Header.Set("Expect", "100-continue")
 
 	resp, err := c.recoverClient().Do(req)
@@ -161,14 +161,12 @@ func (c *Client) RecoverUpload(ctx context.Context, opKey string, opts UploadOpt
 	// a proxy, or from the origin itself).
 	switch {
 	case resp.StatusCode == http.StatusOK && resp.Header.Get("Idempotent-Replay") == "true":
-		var out struct {
-			ID        string `json:"id"`
-			ExpiresAt int64  `json:"expiresAt"`
-		}
+		var out UploadResult
 		if err := json.NewDecoder(io.LimitReader(resp.Body, maxConfirmBody)).Decode(&out); err != nil || !usableID.MatchString(out.ID) {
 			return RecoverResult{}, &UploadRecoveryUnknownError{Status: resp.StatusCode, Err: errors.New("unreadable answer")}
 		}
-		return RecoverResult{State: RecoveredCommitted, ID: out.ID, ExpiresAt: out.ExpiresAt}, nil
+		out.Recovered = true
+		return RecoverResult{State: RecoveredCommitted, UploadResult: out}, nil
 	case resp.StatusCode == http.StatusGone:
 		return RecoverResult{State: RecoveredGone}, nil
 	case resp.StatusCode == http.StatusUnprocessableEntity:

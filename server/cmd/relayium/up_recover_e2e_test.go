@@ -255,7 +255,7 @@ func TestUpLostAnswerRecoversSameObjectOnceE2E(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			e := newUpEnv(t)
 			e.fault.setMode(mode)
-			code, stdout, stderr := e.up("--json", e.src)
+			code, stdout, stderr := e.up("--json", "--max-downloads", "101", e.src)
 			if code != exitUpUnknown {
 				t.Fatalf("first up: code %d, want %d\nstdout=%s\nstderr=%s", code, exitUpUnknown, stdout, stderr)
 			}
@@ -280,6 +280,7 @@ func TestUpLostAnswerRecoversSameObjectOnceE2E(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("recover: code %d\nstdout=%s\nstderr=%s", code, stdout, stderr)
 			}
+			requireUploadPolicy(t, stdout, 100) // original cap, not the request
 			rd := decodeUpDoc(t, stdout)
 			if rd.Status != "uploaded" || rd.Link == "" || rd.Operation != doc.Operation {
 				t.Fatalf("recover doc: %+v", rd)

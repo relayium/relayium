@@ -88,10 +88,10 @@ func upResume(id, configDir string, out upOutput, discard bool) int {
 func finishResumable(dir string, client *cloud.Client, op cloud.UpOperation, out upOutput) int {
 	bar := newProgressBar(out.stderr, "⇡", "Uploading ciphertext")
 	client.Progress = bar.update
-	id, expires, err := client.ResumeUpOperation(context.Background(), dir, &op)
+	result, err := client.ResumeUpOperation(context.Background(), dir, &op)
 	bar.finish()
 	if err != nil {
 		return upPaused(out, op.ID, err)
 	}
-	return out.uploaded(dir, op, client.DownloadLink(client.Server, id, op.ContentKey), id, expires, op.TTLSeconds)
+	return out.uploaded(dir, op, client, result)
 }

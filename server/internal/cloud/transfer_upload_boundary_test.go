@@ -68,7 +68,7 @@ func TestRecordedUploadFinalProgressCannotHideCommittedBody(t *testing.T) {
 	const op = "relayium-up.0123456789abcdef0123456789abcdef"
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_, _, err = c.UploadPrepared(ctx, p, op)
+	_, err = c.UploadPrepared(ctx, p, op)
 	if fc.posts() != 1 || fc.stored(t) != 1 || fc.env.QuotaBytes(fc.uid) != 64<<10 {
 		t.Fatal("expected one committed upload and one 64KiB minimum debit")
 	}

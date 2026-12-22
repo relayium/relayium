@@ -20,6 +20,7 @@ const exitUpUnknown = 3
 // upDoc is `up --json`'s one document. Only an "uploaded" document carries the
 // link (and with it the key); no other outcome carries anything secret.
 type upDoc struct {
+	*UploadPolicy
 	Status    string                     `json:"status"` // uploaded | unknown | gone | conflict | failed | pending
 	Link      string                     `json:"link,omitempty"`
 	ID        string                     `json:"id,omitempty"`
@@ -62,12 +63,14 @@ func (o upOutput) unknown(opID string, err error) int {
 
 // uploaded prints the link and only then forgets the operation: if the link
 // cannot be written, the record (and the only copy of its key) stays.
-func (o upOutput) uploaded(cfgDir string, op cloud.UpOperation, link, id string, expiresAt, ttl int64) int {
+func (o upOutput) uploaded(cfgDir string, op cloud.UpOperation, client *cloud.Client, result cloud.UploadResult) int {
+	link := client.DownloadLink(op.Server, result.ID, op.ContentKey)
+	policy := resolvedPolicy(op, result)
 	var err error
 	if o.json {
 		enc := json.NewEncoder(o.stdout)
 		enc.SetEscapeHTML(false)
-		err = enc.Encode(upDoc{Status: "uploaded", Link: link, ID: id, ExpiresAt: expiresAt, Operation: op.ID})
+		err = enc.Encode(upDoc{Status: "uploaded", Link: link, ID: result.ID, ExpiresAt: result.ExpiresAt, Operation: op.ID, UploadPolicy: policy})
 	} else {
 		_, err = fmt.Fprintln(o.stdout, link)
 	}
@@ -95,9 +98,17 @@ func (o upOutput) uploaded(cfgDir string, op cloud.UpOperation, link, id string,
 		// ends up in logs, CI output and pasted bug reports, and a ready-made
 		// `down '<link>'` command would also put the key into the next
 		// process's argument list. `down -` reads the link from standard input.
-		fmt.Fprintln(o.stderr, "opens in a browser, or fetch it with `relayium down -`, piping the link in (for example: pbpaste | relayium down -)")
+		policy.print(o.stderr, result)
 	}
-	if notice := truncatedTTLNotice(ttl, expiresAt, time.Now().Unix()); notice != "" {
+	// A recovered upload may already be hours old. Compare the original
+	// duration when available, never mistake elapsed time for a plan cap.
+	created := time.Now().Unix()
+	if result.TTLSeconds > 0 {
+		created = result.ExpiresAt - result.TTLSeconds
+	} else if result.Recovered {
+		return 0 // Legacy server: original duration is unknown.
+	}
+	if notice := truncatedTTLNotice(op.TTLSeconds, result.ExpiresAt, created); notice != "" {
 		fmt.Fprintln(o.stderr, notice)
 	}
 	return 0
@@ -159,7 +170,7 @@ func upRecover(id, configDir string, out upOutput) int {
 	}
 	switch res.State {
 	case cloud.RecoveredCommitted:
-		return out.uploaded(cfgDir, op, client.DownloadLink(op.Server, res.ID, op.ContentKey), res.ID, res.ExpiresAt, op.TTLSeconds)
+		return out.uploaded(cfgDir, op, client, res.UploadResult)
 	case cloud.RecoveredGone:
 		// Proven: it was stored and no longer exists. Nothing to recover.
 		_ = cloud.RemoveUpOperation(cfgDir, id)

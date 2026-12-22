@@ -350,8 +350,8 @@ to the server. Anyone with the link can open it in a browser or fetch it with
 "relayium down" — no account needed on their side.
 
 This is a hosted, asynchronous stored-link mode: the ciphertext sits in
-Relayium's storage until someone fetches it, so the two ends never have to be
-online together. That is what makes it unlike the pairing-code modes
+Relayium's storage until expiry, deletion or a download limit. The two ends
+need not be online together. That is what makes it unlike the pairing-code modes
 ("send"/"receive"/"text") and the direct server modes ("push"/"sync"
 with "serve"), which move bytes straight between two machines. It is not the
 only CLI mode that involves the server, though — the Device Inbox is hosted and
@@ -365,20 +365,23 @@ positional arguments:
   <path...>   files or directories to upload
 
 flags:
-  --burn                 delete after the first download
-  --ttl D                retention: 7d, 2w, 2h, 90m, or a number of seconds. The
+  --burn                 delete after the first download (overrides the count)
+  --ttl D                retention: 7d, 2w, 2h, 90m, or positive seconds. The
                          plan's cap still applies and a longer request is
                          shortened (you are told when that happens).
-  --max-downloads N      stop serving the link after N downloads. N must be
-                         positive; leaving it out (or 0) applies the server's
-                         default download policy, which is not necessarily
-                         unlimited. A negative N is refused before anything
-                         is uploaded.
+  --max-downloads N      stop after N downloads (1 is equivalent to --burn).
+                         Omit or pass 0 for no count limit unless --burn is set.
+                         The server can lower a positive count.
   --server URL           override the cloud server. It must be the server you
                          are logged in to; the token is never sent elsewhere.
   --config-dir D         credential directory (default ~/.config/relayium)
 
+New links default to 24 hours with repeat downloads and burn-after-read off.
+The server may shorten retention. Verification downloads count toward any limit.
 The link goes to stdout, so "relayium up f | pbcopy" copies only the link.
+The upload summary and expiry go to stderr.
+新链接默认有效期为 24 小时，可重复下载。--burn 限下载一次，回下载校验也计入次数。
+服务器可缩短有效期或降低次数上限。标准输出仅含链接，保留策略显示在标准错误中。
 
 For default uploads, when the answer is lost: each upload is recorded privately in
 --config-dir (the record holds the link's key, like the credential beside it).
@@ -404,9 +407,12 @@ exit status: 0 uploaded (or recovered); 1 failed, or recovery found it gone;
 for --recover (default uploads) or --resume (resumable uploads).
 
   --json         print one JSON document: {"status", "link", "id",
-                 "expiresAt", "operation"} when uploaded, or {"status",
-                 "operation", "error"} otherwise. Only an "uploaded" document
-                 carries the link (and its key).
+                 "expiresAt", "burnAfterRead", "maxDownloads", "operation"}
+                 when uploaded. expiresAt is Unix time in seconds if reported.
+                 maxDownloads is the total limit (0 = unlimited). Unknown
+                 policy fields on older servers are null. Only an "uploaded"
+                 document carries the link (and its key). Other outcomes
+                 include status and, where applicable, operation and error.
   --recover ID   ask the server for the outcome of operation ID
   --pending      list operations whose outcome is still unknown
 `

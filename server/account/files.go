@@ -558,7 +558,7 @@ func (s *Service) handleUploadFile(w http.ResponseWriter, r *http.Request, u Use
 	// billable traffic. Metering them here (as it used to) let a user's own-node
 	// traffic eat their plan's monthly cap, contradicting that contract.
 	meterConsumed()
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"id": id, "expiresAt": sf.ExpiresAt})
+	httpx.WriteJSON(w, http.StatusOK, uploadConfirmation(r, sf.Purpose, sf.ID, sf.ExpiresAt, sf.ExpiresAt-sf.CreatedAt, sf.MaxDownloads))
 }
 
 // Idempotency-Key bounds. A key is the client's own identifier for one
@@ -680,7 +680,7 @@ func (s *Service) answerUploadOperation(w http.ResponseWriter, r *http.Request, 
 	}
 	answer()
 	w.Header().Set("Idempotent-Replay", "true")
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"id": sf.ID, "expiresAt": sf.ExpiresAt})
+	httpx.WriteJSON(w, http.StatusOK, uploadConfirmation(r, sf.Purpose, sf.ID, sf.ExpiresAt, sf.ExpiresAt-sf.CreatedAt, sf.MaxDownloads))
 	return true
 }
 
@@ -1245,4 +1245,17 @@ func (s *Service) liveFile(r *http.Request, id string) (StoredFile, bool) {
 		return StoredFile{}, false
 	}
 	return sf, true
+}
+
+// uploadConfirmation reports the original, resolved policy only to an uploader
+// that requested it. Older clients rely on the exact shape of the JSON. The
+// opt-in changes the response only, never the idempotency digest. A limit of
+// one is burn-after-read, zero is unlimited until expiry.
+func uploadConfirmation(r *http.Request, purpose, id string, expiresAt, ttl, maxDownloads int64) map[string]any {
+	body := map[string]any{"id": id, "expiresAt": expiresAt}
+	if purpose == StoredPurposeShare && r.Header.Get("X-Relayium-Upload-Policy") == "1" {
+		body["ttlSeconds"] = ttl
+		body["maxDownloads"] = maxDownloads
+	}
+	return body
 }

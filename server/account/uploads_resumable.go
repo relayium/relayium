@@ -1464,7 +1464,7 @@ func (s *Service) handleUploadFinalize(w http.ResponseWriter, r *http.Request, u
 	if recoverAnswer && sess.Done {
 		// Already terminal: answer from the durable record without taking the
 		// writer for a claim that can only lose.
-		s.answerFinalizeRecovery(w, r, sess.ID, u.ID)
+		s.answerFinalizeRecovery(w, r, sess)
 		return
 	}
 	// Claim the session terminally AND settle its meter, in one store transaction:
@@ -1491,7 +1491,7 @@ func (s *Service) handleUploadFinalize(w http.ResponseWriter, r *http.Request, u
 		if recoverAnswer {
 			// A racing finalize (or the reaper) claimed it between the read above
 			// and this claim: the same pure read answers it.
-			s.answerFinalizeRecovery(w, r, sess.ID, u.ID)
+			s.answerFinalizeRecovery(w, r, sess)
 			return
 		}
 		http.Error(w, "already finalized", http.StatusConflict)
@@ -1768,7 +1768,7 @@ func (s *Service) handleUploadFinalize(w http.ResponseWriter, r *http.Request, u
 	// The row's own deadline, which for a pre-upload is the room's and never the
 	// session TTL sf still carries. This number is what the sender counts down and
 	// treats as certainty about its code, so it has to be the one that landed.
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"id": fid, "expiresAt": persisted.ExpiresAt})
+	httpx.WriteJSON(w, http.StatusOK, uploadConfirmation(r, sess.Purpose, fid, persisted.ExpiresAt, sess.TTL, sess.MaxDL))
 }
 
 // finalizeRecoverable reports whether a finalize of a session with this purpose
@@ -1811,8 +1811,8 @@ const finalizeRecoveryRetryAfter = "5"
 // deletes the row (→ D1). A session finalized by a binary that predates the
 // link also reads D8 until its tombstone is purged — "cannot confirm", never an
 // id the link did not name.
-func (s *Service) answerFinalizeRecovery(w http.ResponseWriter, r *http.Request, sessionID, userID string) {
-	rec, ok, err := s.store.GetUploadFinalizeRecord(r.Context(), sessionID, userID)
+func (s *Service) answerFinalizeRecovery(w http.ResponseWriter, r *http.Request, sess UploadSessionRow) {
+	rec, ok, err := s.store.GetUploadFinalizeRecord(r.Context(), sess.ID, sess.UserID)
 	if err != nil {
 		http.Error(w, "server error", http.StatusInternalServerError)
 		return
@@ -1825,7 +1825,11 @@ func (s *Service) answerFinalizeRecovery(w http.ResponseWriter, r *http.Request,
 	outcome := ""
 	switch {
 	case rec.FileID != "" && rec.FileFound && rec.FileExpiresAt > now:
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"id": rec.FileID, "expiresAt": rec.FileExpiresAt, "recovered": true})
+		// A share's policy is fixed at init. Never recompute it from settings
+		// that might have changed while the original answer was lost.
+		body := uploadConfirmation(r, rec.Purpose, rec.FileID, rec.FileExpiresAt, sess.TTL, sess.MaxDL)
+		body["recovered"] = true
+		httpx.WriteJSON(w, http.StatusOK, body)
 		return
 	case rec.FileID != "" && rec.FileFound:
 		outcome = "expired"

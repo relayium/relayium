@@ -100,7 +100,7 @@ func TestPreparedUploadCancelAfterBodySentIsUnknown(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, _, err = c.UploadPrepared(ctx, p, "relayium-up."+strings.Repeat("d", 32))
+			_, err = c.UploadPrepared(ctx, p, "relayium-up."+strings.Repeat("d", 32))
 			return err
 		}
 		_, _, _, err := c.Upload(ctx, []string{src}, UploadOpts{})

@@ -119,7 +119,7 @@ func TestResumableUpSurvivesPartialAndLostFinalizeAcrossClients(t *testing.T) {
 	dir, op, raw, src := preparedSpool(t, srv.URL, bytes.Repeat([]byte("private payload"), 40000))
 	c := NewClient(srv.URL)
 	c.Token = "synthetic"
-	if _, _, err := c.ResumeUpOperation(context.Background(), dir, &op); err == nil {
+	if _, err := c.ResumeUpOperation(context.Background(), dir, &op); err == nil {
 		t.Fatal("lost PATCH reported success")
 	}
 	if len(received) == 0 || op.Phase != "uploading" {
@@ -134,7 +134,7 @@ func TestResumableUpSurvivesPartialAndLostFinalizeAcrossClients(t *testing.T) {
 	}
 	c = NewClient(srv.URL)
 	c.Token = "synthetic"
-	if _, _, err = c.ResumeUpOperation(context.Background(), dir, &op2); err == nil {
+	if _, err = c.ResumeUpOperation(context.Background(), dir, &op2); err == nil {
 		t.Fatal("lost finalize reported success")
 	}
 	if op2.Phase != "finalizing" || !bytes.Equal(received, raw[op.HeaderBytes:]) {
@@ -147,8 +147,8 @@ func TestResumableUpSurvivesPartialAndLostFinalizeAcrossClients(t *testing.T) {
 	}
 	c = NewClient(srv.URL)
 	c.Token = "synthetic"
-	id, _, err := c.ResumeUpOperation(context.Background(), dir, &op3)
-	if err != nil || id != "object1" || patches != count || finalizes != 2 {
+	result, err := c.ResumeUpOperation(context.Background(), dir, &op3)
+	if err != nil || result.ID != "object1" || patches != count || finalizes != 2 {
 		t.Fatalf("finalize replay uploaded or failed: %v", err)
 	}
 }
@@ -169,14 +169,14 @@ func TestResumableFinalizeRequiresUsableClaimID(t *testing.T) {
 			if err := SaveUpOperation(dir, op); err != nil {
 				t.Fatal(err)
 			}
-			got, _, err := NewClient(srv.URL).ResumeUpOperation(context.Background(), dir, &op)
+			got, err := NewClient(srv.URL).ResumeUpOperation(context.Background(), dir, &op)
 			if size == 128 {
-				if err != nil || got != id {
-					t.Fatalf("valid claim ID rejected: %q %v", got, err)
+				if err != nil || got.ID != id {
+					t.Fatalf("valid claim ID rejected: %q %v", got.ID, err)
 				}
 			} else {
-				if err == nil || got != "" {
-					t.Fatalf("unusable claim ID accepted: %q %v", got, err)
+				if err == nil || got.ID != "" {
+					t.Fatalf("unusable claim ID accepted: %q %v", got.ID, err)
 				}
 				if _, err := LoadUpOperation(dir, op.ID); err != nil {
 					t.Fatalf("recovery record lost: %v", err)
@@ -214,10 +214,10 @@ func TestResumableFinalizeExplainsKnownOutcomesAndKeepsRecovery(t *testing.T) {
 			if err := SaveUpOperation(dir, op); err != nil {
 				t.Fatal(err)
 			}
-			id, _, err := NewClient(srv.URL).ResumeUpOperation(context.Background(), dir, &op)
+			result, err := NewClient(srv.URL).ResumeUpOperation(context.Background(), dir, &op)
 			var httpErr *HTTPError
-			if id != "" || err == nil || !strings.Contains(err.Error(), tc.message) || !errors.As(err, &httpErr) || httpErr.Status != tc.status {
-				t.Fatalf("outcome not explained or HTTP identity lost: id=%q err=%v", id, err)
+			if result.ID != "" || err == nil || !strings.Contains(err.Error(), tc.message) || !errors.As(err, &httpErr) || httpErr.Status != tc.status {
+				t.Fatalf("outcome not explained or HTTP identity lost: id=%q err=%v", result.ID, err)
 			}
 			if calls.Load() != 1 {
 				t.Fatal("finalize failure triggered another request")
@@ -253,7 +253,7 @@ func TestResumableUpRefusesDamagedCopyOrKeyBeforeNetwork(t *testing.T) {
 				op.TotalBytes--
 			}
 			c := NewClient(srv.URL)
-			if _, _, err := c.ResumeUpOperation(context.Background(), dir, &op); err == nil || calls != 0 {
+			if _, err := c.ResumeUpOperation(context.Background(), dir, &op); err == nil || calls != 0 {
 				t.Fatalf("damaged state reached network: %v calls%d", err, calls)
 			}
 		})
@@ -320,7 +320,7 @@ func TestResumableUpDoesNotReplaceDeadSessionOrTrustInvalidOffset(t *testing.T) 
 			if err := SaveUpOperation(dir, op); err != nil {
 				t.Fatal(err)
 			}
-			if _, _, err := NewClient(srv.URL).ResumeUpOperation(context.Background(), dir, &op); err == nil {
+			if _, err := NewClient(srv.URL).ResumeUpOperation(context.Background(), dir, &op); err == nil {
 				t.Fatal("unusable session accepted")
 			}
 			restored, err := LoadUpOperation(dir, op.ID)

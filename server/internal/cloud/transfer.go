@@ -130,11 +130,11 @@ func (c *Client) Upload(ctx context.Context, paths []string, opt UploadOpts) (id
 	if err != nil {
 		return "", "", 0, err
 	}
-	id, expiresAt, err = c.sendUpload(ctx, p, "")
+	result, err := c.sendUpload(ctx, p, "")
 	if err != nil {
 		return "", "", 0, err
 	}
-	return id, p.Key(), expiresAt, nil
+	return result.ID, p.Key(), result.ExpiresAt, nil
 }
 
 // PreparedUpload is everything an upload sends, decided before any request:
@@ -200,22 +200,34 @@ func PrepareUpload(paths []string, opt UploadOpts) (*PreparedUpload, error) {
 // plaintext (FrameChunk: uint32 length || ciphertext+tag).
 const gcmTagSize = 16
 
+const uploadPolicyHeader = "X-Relayium-Upload-Policy"
+
+// UploadResult holds the server's effective expiry and resolved share policy.
+// Older servers omit the policy. A missing limit is distinct from zero.
+type UploadResult struct {
+	Recovered    bool   `json:"recovered"`
+	ID           string `json:"id"`
+	ExpiresAt    int64  `json:"expiresAt"`
+	TTLSeconds   int64  `json:"ttlSeconds"`
+	MaxDownloads *int64 `json:"maxDownloads"`
+}
+
 // UploadPrepared sends a prepared upload under the Idempotency-Key opKey, with
 // an exact Content-Length, so the server can answer a later recovery probe
 // (Recover) for the same request without a second body. It never retries.
-func (c *Client) UploadPrepared(ctx context.Context, p *PreparedUpload, opKey string) (id string, expiresAt int64, err error) {
+func (c *Client) UploadPrepared(ctx context.Context, p *PreparedUpload, opKey string) (UploadResult, error) {
 	if err := checkSecureServer(c.Server); err != nil {
-		return "", 0, err
+		return UploadResult{}, err
 	}
 	if opKey == "" {
-		return "", 0, errors.New("upload: an operation key is required")
+		return UploadResult{}, errors.New("upload: an operation key is required")
 	}
 	return c.sendUpload(ctx, p, opKey)
 }
 
 // sendUpload posts p. With opKey empty it behaves exactly as Upload always
 // did (chunked body, no key); with opKey it adds the key and the exact length.
-func (c *Client) sendUpload(ctx context.Context, p *PreparedUpload, opKey string) (id string, expiresAt int64, err error) {
+func (c *Client) sendUpload(ctx context.Context, p *PreparedUpload, opKey string) (UploadResult, error) {
 	files, key, encManifest, total, opt := p.files, p.key, p.encManifest, p.total, p.opts
 
 	// The wait for the server's answer is bounded here rather than by the
@@ -291,12 +303,13 @@ func (c *Client) sendUpload(ctx context.Context, p *PreparedUpload, opKey string
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, reqURL, pr)
 	if err != nil {
 		pr.Close()
-		return "", 0, err
+		return UploadResult{}, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("Content-Type", "application/octet-stream")
 	if opKey != "" {
 		req.Header.Set("Idempotency-Key", opKey)
+		req.Header.Set(uploadPolicyHeader, "1")
 		req.ContentLength = p.BodyLength
 		req.Body = &uploadBodyBoundary{ReadCloser: pr, length: p.BodyLength, sent: &bodySent}
 	}
@@ -330,13 +343,13 @@ func (c *Client) sendUpload(ctx context.Context, p *PreparedUpload, opKey string
 	resp, err := httpc.Do(req)
 	if err != nil {
 		if bodySent.Load() {
-			return "", 0, unknown(0, err)
+			return UploadResult{}, unknown(0, err)
 		}
 		var unconfirmed *UploadUnconfirmedError
 		if errors.As(context.Cause(ctx), &unconfirmed) {
-			return "", 0, unconfirmed
+			return UploadResult{}, unconfirmed
 		}
-		return "", 0, err
+		return UploadResult{}, err
 	}
 	defer resp.Body.Close()
 
@@ -345,28 +358,22 @@ func (c *Client) sendUpload(ctx context.Context, p *PreparedUpload, opKey string
 		// failed, or chose that status, after central stored the upload: a status
 		// does not establish who sent it, so none of them is definite.
 		if resp.StatusCode >= 500 && bodySent.Load() {
-			return "", 0, unknown(resp.StatusCode, fmt.Errorf("upload: unexpected status %d", resp.StatusCode))
+			return UploadResult{}, unknown(resp.StatusCode, fmt.Errorf("upload: unexpected status %d", resp.StatusCode))
 		}
-		return "", 0, uploadStatusError(resp.StatusCode)
+		return UploadResult{}, uploadStatusError(resp.StatusCode)
 	}
 
-	var out struct {
-		ID string `json:"id"`
-		// ExpiresAt is the EFFECTIVE expiry, already clamped to the account's
-		// plan retention cap. Callers compare it against the requested TTL to
-		// notice a silent truncation; 0 means the server did not report one.
-		ExpiresAt int64 `json:"expiresAt"`
-	}
+	var out UploadResult
 	// A 2xx is central accepting the upload, so a confirmation that cannot be
 	// read, or names no id a link can carry, leaves an upload that exists with
 	// no usable link: unknown, never a broken link and never a failure.
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxConfirmBody)).Decode(&out); err != nil {
-		return "", 0, unknown(0, fmt.Errorf("upload: unreadable confirmation: %w", err))
+		return UploadResult{}, unknown(0, fmt.Errorf("upload: unreadable confirmation: %w", err))
 	}
 	if !usableID.MatchString(out.ID) {
-		return "", 0, unknown(0, errors.New("upload: the confirmation carries no usable id"))
+		return UploadResult{}, unknown(0, errors.New("upload: the confirmation carries no usable id"))
 	}
-	return out.ID, out.ExpiresAt, nil
+	return out, nil
 }
 
 // uploadBodyBoundary counts bytes consumed, not producer callbacks completed.
@@ -528,12 +535,16 @@ func ParseClaim(s string) (server, id, keyB64Url string, err error) {
 	return "", head, key, nil
 }
 
+// ErrLinkUnavailable deliberately does not distinguish missing objects from
+// expired, removed or exhausted ones. No server response text is exposed.
+var ErrLinkUnavailable = errors.New("link not found")
+
 // downloadStatusError maps a meta/blob fetch's HTTP status to an actionable
 // message, distinct from a bare "unexpected status N".
 func downloadStatusError(what string, status int) error {
 	switch status {
-	case http.StatusNotFound:
-		return fmt.Errorf("cloud: %s: not found (expired, burned, or wrong id)", what)
+	case http.StatusNotFound, http.StatusGone:
+		return fmt.Errorf("cloud: %s: %w (HTTP %d)", what, ErrLinkUnavailable, status)
 	case http.StatusServiceUnavailable:
 		return fmt.Errorf("cloud: %s: storage temporarily unavailable, try again later", what)
 	case http.StatusForbidden:

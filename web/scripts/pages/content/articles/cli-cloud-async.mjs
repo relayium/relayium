@@ -4,6 +4,7 @@
 // Commands stay English in every language; the # comments around them are translated.
 
 const en = {
+  updated: "2026-12-22",
   title: "Push files to the cloud, pull them on another computer",
   description:
     "Async file transfer through your Relayium account: upload from one machine with relayium up, download on another with relayium down whenever it's convenient — end-to-end encrypted, and only uploading needs an account.",
@@ -59,13 +60,13 @@ const en = {
           code: ["relayium whoami"],
         },
         {
-          text: "Upload the file. up encrypts it locally, sends only ciphertext, and prints the claim link on stdout.",
-          code: ["relayium up ./report.pdf"],
+          text: "To verify a file before delivery, use --ttl 1d for 24 hours of repeat downloads. This also works on older CLIs that inherit the server’s default policy.",
+          code: ["relayium up ./report.pdf --ttl 1d"],
         },
         {
-          text: "Add a retention flag if the 24-hour default isn't what you want. Your plan caps how long the server will actually keep it.",
+          text: "Use --burn for one download or --max-downloads for a specific limit. A verification download counts toward either limit.",
           code: [
-            `# choose how long it lives (default: 24 hours):
+            `# choose one policy
 relayium up ./report.pdf --burn              # deleted after one download
 relayium up ./report.pdf --ttl 7d            # kept 7 days (your plan sets the cap)
 relayium up ./report.pdf --max-downloads 5   # allow 5 downloads, then gone`,
@@ -73,22 +74,21 @@ relayium up ./report.pdf --max-downloads 5   # allow 5 downloads, then gone`,
         },
         {
           text: "Move the link to where the second machine can read it. Only the link goes to stdout, so a pipe stays clean.",
-          code: ["relayium up ./report.pdf | pbcopy"],
+          code: ["relayium up ./report.pdf --ttl 1d | pbcopy"],
         },
       ],
       success: {
         label: "What a successful upload looks like",
         body: [
-          "A progress bar runs on stderr while it uploads, then clears. The link lands on stdout on a line of its own, and the human hint — plus any retention note — follows on stderr.",
+          "Only the link appears on stdout. Progress and retention notices go to stderr. Keep the complete link private.",
         ],
         code: [
-          `relayium up ./report.pdf
-https://relayium.com/d/7fK2p…#k=Xr8s…
-opens in a browser, or fetch it with \`relayium down 'https://relayium.com/d/7fK2p…#k=Xr8s…'\``,
+          `relayium up ./report.pdf --ttl 1d
+https://relayium.com/d/7fK2p…#k=Xr8s…`,
         ],
       },
       bullets: [
-        "Retention: --burn removes the file after a single download; --ttl <duration> keeps it for a fixed time; --max-downloads <n> allows a fixed number of downloads. Give none of them and the link lives 24 hours, the default when --ttl is absent.",
+        "The expiry time is the latest the link can work. With --burn or --max-downloads 1, the first download ends access even if hours remain. Use --ttl 1d on its own for repeat downloads.",
         "--ttl takes a duration with a unit — 30m, 12h, 7d, 2w — or a plain number of seconds, so --ttl 3600 and --ttl 1h are the same request. Your plan sets the ceiling: 1 day on Free, 3 days on Plus, 7 days on Pro, 14 days on Max. Ask for longer than your ceiling and the server silently keeps it for the ceiling instead — up prints a note afterwards telling you how long it actually kept it.",
       ],
     },
@@ -182,9 +182,9 @@ downloads/report.pdf
             symptom: "The link stops working sooner than the --ttl you asked for.",
             code: [
               `relayium up ./report.pdf --ttl 7d
-# note: your plan caps retention, so this link is kept 1d, not the 7d you asked for`,
+# Check whether the server shortened the requested window.`,
             ],
-            fix: "The server silently clamps a request beyond your plan's ceiling — 1 day on Free, 3 on Plus, 7 on Pro, 14 on Max — and up prints that note afterwards to say what it actually got. A link also ends early on --burn or --max-downloads. Upload again for a fresh one.",
+            fix: "Check the complete link, expiry and download limit. A 404 can also mean the file was deleted or the link was copied incorrectly. For a fresh link that allows verification and delivery, upload again with --ttl 1d and no count limit.",
           },
           {
             symptom: "You are logged in, but up says you're logged in somewhere else.",
@@ -236,6 +236,7 @@ downloads/report.pdf
 };
 
 const zh = {
+  updated: "2026-12-22",
   title: "在一台电脑上传到云端，在另一台电脑取回",
   description:
     "通过 Relayium 账号做异步文件传输：用 relayium up 从一台机器上传，之后随时用 relayium down 在另一台机器下载——端到端加密，且只有上传才需要账号。",
@@ -291,13 +292,13 @@ const zh = {
           code: ["relayium whoami"],
         },
         {
-          text: "上传文件。up 会在本地加密，只把密文发出去，并把取件链接打印到 stdout。",
-          code: ["relayium up ./report.pdf"],
+          text: "交付前需要回下载校验时，单独指定 --ttl 1d，申请 24 小时内可重复下载。旧版 CLI 可能沿用服务器默认策略，这条命令也适用。",
+          code: ["relayium up ./report.pdf --ttl 1d"],
         },
         {
-          text: "如果 24 小时的默认值不合适，就加一个保留策略参数。服务器实际保留多久，上限由你的套餐决定。",
+          text: "只允许下载一次可用 --burn，指定下载上限可用 --max-downloads。回下载校验也会占用一次下载。",
           code: [
-            `# 选择它能存活多久（默认 24 小时）：
+            `# 按需选择一种保留策略
 relayium up ./report.pdf --burn              # 下载一次后即删除
 relayium up ./report.pdf --ttl 7d            # 保留 7 天（上限取决于套餐）
 relayium up ./report.pdf --max-downloads 5   # 允许下载 5 次，之后删除`,
@@ -305,22 +306,21 @@ relayium up ./report.pdf --max-downloads 5   # 允许下载 5 次，之后删除
         },
         {
           text: "把链接送到第二台机器能读到的地方。只有链接会走 stdout，所以管道里很干净。",
-          code: ["relayium up ./report.pdf | pbcopy"],
+          code: ["relayium up ./report.pdf --ttl 1d | pbcopy"],
         },
       ],
       success: {
         label: "上传成功是什么样",
         body: [
-          "上传过程中 stderr 上会有一个进度条，结束后清除。链接会单独一行落在 stdout 上，随后是给人看的提示行——以及可能出现的保留时长提示——都在 stderr 上。",
+          "标准输出只有一行链接，进度和保留策略提示写到标准错误。请妥善保管完整链接。",
         ],
         code: [
-          `relayium up ./report.pdf
-https://relayium.com/d/7fK2p…#k=Xr8s…
-opens in a browser, or fetch it with \`relayium down 'https://relayium.com/d/7fK2p…#k=Xr8s…'\``,
+          `relayium up ./report.pdf --ttl 1d
+https://relayium.com/d/7fK2p…#k=Xr8s…`,
         ],
       },
       bullets: [
-        "保留策略：--burn 下载一次后即删；--ttl <时长> 保留固定时间；--max-downloads <n> 允许固定下载次数。三者都不给时，链接保留 24 小时——这就是不带 --ttl 时的默认值。",
+        "过期时间表示链接最晚能用到什么时候。使用 --burn 或 --max-downloads 1 时，即使还剩几个小时，首次下载后链接也会失效。需要重复下载时，单独使用 --ttl 1d。",
         "--ttl 接受带单位的时长——30m、12h、7d、2w——也接受纯秒数，所以 --ttl 3600 和 --ttl 1h 是同一个请求。上限由你的套餐决定：Free 1 天、Plus 3 天、Pro 7 天、Max 14 天。要求超过上限时，服务器会静默地只按上限保留——up 随后会打印一行提示，告诉你它实际保留了多久。",
       ],
     },
@@ -414,9 +414,9 @@ downloads/report.pdf
             symptom: "链接比你要的 --ttl 更早失效。",
             code: [
               `relayium up ./report.pdf --ttl 7d
-# note: your plan caps retention, so this link is kept 1d, not the 7d you asked for`,
+# 检查服务器是否缩短了有效期。`,
             ],
-            fix: "超过套餐上限的请求，服务器会静默地按上限处理——Free 1 天、Plus 3 天、Pro 7 天、Max 14 天——随后 up 会打印这行提示，告诉你实际拿到了多久。此外 --burn 和 --max-downloads 也会让链接提前作废。想要新的就重新上传一次。",
+            fix: "先核对完整链接、过期时间和下载次数上限。文件被删除或链接复制不全也可能返回 404。若要先校验再交付，请单独指定 --ttl 1d 重新上传，不设置次数上限。",
           },
           {
             symptom: "明明登录了，up 却说你登录在别处。",

@@ -128,12 +128,14 @@ describe("the rewritten CLI guides carry the date of their rewrite", () => {
     for (const [name, article] of Object.entries(REWRITTEN)) {
       const pages = buildArticlePages([article]);
       expect(pages, name).toHaveLength(LANGS.length);
-      for (const page of pages) {
+      for (const [i, page] of pages.entries()) {
+        const revised = name === "cli-cloud-async" && MAINTAINED_LANGS.includes(LANGS[i]);
+        const date = revised ? "2026-12-22" : expectedDate(name);
         expect(page.html, `${name}: ${page.path} dateModified`).toContain(
-          `"dateModified":"${expectedDate(name)}"`,
+          `"dateModified":"${date}"`,
         );
         expect(page.html, `${name}: ${page.path} visible date`).toContain(
-          `<bdi>${expectedDate(name)}</bdi>`,
+          `<bdi>${date}</bdi>`,
         );
         expect(page.html, `${name}: ${page.path} still shows ${stale.get(name)}`).not.toContain(
           stale.get(name),
@@ -141,6 +143,18 @@ describe("the rewritten CLI guides carry the date of their rewrite", () => {
       }
     }
   });
+});
+
+it("shows how to verify a share without consuming a one-download link", () => {
+  for (const [i, page] of buildArticlePages([cliCloudAsync]).entries()) {
+    const lang = LANGS[i];
+    if (!MAINTAINED_LANGS.includes(lang)) continue;
+    expect(page.html).toContain("relayium up ./report.pdf --ttl 1d");
+    expect(page.html).toContain("--burn");
+    expect(page.html).toContain("--max-downloads 1");
+    expect(page.html).toContain(lang === "zh" ? "回下载校验" : "verification download");
+    expect(page.html).not.toMatch(/Give none of them|三者都不给|opens in a browser, or fetch it with/);
+  }
 });
 
 // ── The six-mode chooser ────────────────────────────────────────────────────

@@ -226,7 +226,7 @@ func TestResumableUpLostFinalizeRealServerSettlesOnce(t *testing.T) {
 	if err := cloud.Save(e.cfgDir, cloud.Creds{Server: ts.URL, AccessToken: e.token, AccountEmail: "up@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	code, stdout, stderr := e.up("--resumable", "--json", e.src)
+	code, stdout, stderr := e.up("--resumable", "--max-downloads", "101", "--json", e.src)
 	if code != exitUpUnknown {
 		t.Fatalf("lost finalize not retained: %d %s %s", code, stdout, stderr)
 	}
@@ -246,6 +246,7 @@ func TestResumableUpLostFinalizeRealServerSettlesOnce(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("finalize recovery failed: %d %s %s", code, stdout, stderr)
 	}
+	requireUploadPolicy(t, stdout, 100) // recovered from the same finalized session
 	completed := decodeUpDoc(t, stdout)
 	if e.objects() != 1 || e.records() != 0 || e.uploadedBytes() != meterBefore || appended.Load() != bytesBefore {
 		t.Fatal("lost finalize recovery duplicated bytes/object/meter")
