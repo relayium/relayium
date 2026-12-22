@@ -13,6 +13,7 @@ A dated design, an unchecked task list or a passing test is not a release claim.
 | Testing / actual execution boundaries | [TESTING](TESTING.md), [CI platform boundary](CI-PLATFORM-BOUNDARY.md) |
 | Self-hosting and administrator access | [self-hosting](self-hosting.md), [Passkey-only admin](admin-passkeys.md) |
 | Upload behavior | [ordered pipeline](upload-pipeline.md), [packing preference](upload-chunk-tuning.md), [CLI resume](cli-resumable-upload.md) |
+| CLI publication | [Release and website checks](cli-publication.md) |
 | Channel submission history | [macOS](macos-app-store-submission.md), [iOS](ios-app-store-submission.md), [Android](android-development.md) |
 | Security reporting / supported fixes | [SECURITY](../SECURITY.md) |
 
