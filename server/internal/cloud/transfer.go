@@ -539,6 +539,18 @@ func ParseClaim(s string) (server, id, keyB64Url string, err error) {
 // expired, removed or exhausted ones. No server response text is exposed.
 var ErrLinkUnavailable = errors.New("link not found")
 
+// UnavailableBlobError means the manifest opened before a 404 or 410 on
+// the file data. These hints describe the link, not the cause of its loss.
+// Keep the original status and ErrLinkUnavailable for existing callers.
+type UnavailableBlobError struct {
+	cause         error
+	ExpiresAt     int64
+	BurnAfterRead bool
+}
+
+func (e *UnavailableBlobError) Error() string { return e.cause.Error() }
+func (e *UnavailableBlobError) Unwrap() error { return e.cause }
+
 // downloadStatusError maps a meta/blob fetch's HTTP status to an actionable
 // message, distinct from a bare "unexpected status N".
 func downloadStatusError(what string, status int) error {
@@ -548,7 +560,7 @@ func downloadStatusError(what string, status int) error {
 	case http.StatusServiceUnavailable:
 		return fmt.Errorf("cloud: %s: storage temporarily unavailable, try again later", what)
 	case http.StatusForbidden:
-		return fmt.Errorf("cloud: %s: the storage node rejected the download link as already used", what)
+		return fmt.Errorf("cloud: %s: download refused (HTTP 403), try again later", what)
 	default:
 		return fmt.Errorf("cloud: %s: unexpected status %d", what, status)
 	}
@@ -822,6 +834,9 @@ func (c *Client) Download(ctx context.Context, id, keyB64Url, destDir string) ([
 	}
 	var meta struct {
 		EncManifest string `json:"encManifest"`
+		// Optional hints. A malformed value must not prevent a valid download.
+		ExpiresAt     json.RawMessage `json:"expiresAt"`
+		BurnAfterRead json.RawMessage `json:"burnAfterRead"`
 	}
 	if err := json.NewDecoder(metaResp.Body).Decode(&meta); err != nil {
 		return nil, fmt.Errorf("cloud: fetch metadata: %w", err)
@@ -906,6 +921,13 @@ func (c *Client) Download(ctx context.Context, id, keyB64Url, destDir string) ([
 		var fe *fatalError
 		if errors.As(serr, &fe) {
 			removePartials(w, priorPaths) // corrupt/tampered data or a disk error — don't leave junk
+			if errors.Is(fe.err, ErrLinkUnavailable) {
+				lost := &UnavailableBlobError{cause: fe.err}
+				// No diagnostic GET: that could consume a limited download.
+				_ = json.Unmarshal(meta.ExpiresAt, &lost.ExpiresAt)
+				_ = json.Unmarshal(meta.BurnAfterRead, &lost.BurnAfterRead)
+				return nil, lost
+			}
 			return nil, fe.err
 		}
 		attempt++

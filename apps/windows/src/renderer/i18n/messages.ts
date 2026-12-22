@@ -469,7 +469,7 @@ export const en = {
   storedUnconfirmed:
     "This could not be confirmed. Check the folder you chose before trying again.",
   storedFailedLinkInvalid: "That is not a Relayium link.",
-  storedFailedNotFound: "That link has expired, or has already been used once.",
+  storedFailedNotFound: "Check the full link or ask for a new one. The file may have expired, been deleted or reached its download limit. With burn after reading, a verification download uses the only download.",
   storedFailedForbidden: "That link cannot be opened from this account.",
   storedFailedIntegrity:
     "The file did not match its link. Nothing was saved, and trying again will not help — ask the sender for a new link.",
@@ -1173,7 +1173,7 @@ export const zh: Record<MessageKey, string> = {
   storedResidue: "该文件夹中可能仍有写了一半的文件。",
   storedUnconfirmed: "结果无法确认。请先检查你选择的文件夹，再决定是否重试。",
   storedFailedLinkInvalid: "这不是 Relayium 链接。",
-  storedFailedNotFound: "该链接已过期，或已被使用过一次。",
+  storedFailedNotFound: "请核对完整链接，或索取新链接。文件可能已过期、被删除或已达下载上限。开启阅后即焚时，回下载校验也会用掉唯一一次下载。",
   storedFailedForbidden: "此账户无法打开该链接。",
   storedFailedIntegrity:
     "文件与链接不匹配。没有保存任何内容，重试也无济于事——请让发送方重新发一个链接。",

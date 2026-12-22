@@ -607,7 +607,7 @@
 "error.cloud.monthlyTraffic" = "Your account has reached its monthly traffic limit. Uploads resume next month, or upgrade to continue now.";
 "error.cloud.downloadLimited" = "Too many download requests right now, or the sender's monthly transfer allowance is used up. Wait a few minutes, then try opening the link again.";
 "error.cloud.downloadUnavailable" = "The server or storage is temporarily unavailable. This response does not indicate a problem with the file or its key. Try again shortly.";
-"error.cloud.notFound" = "This link has expired, was already downloaded, or was mistyped.";
+"error.cloud.notFound" = "Check the full link or ask for a new one. The file may have expired, been deleted or reached its download limit. With burn after reading, a verification download uses the only download.";
 "error.cloud.server" = "The server returned an error (%@). Try again shortly.";
 "error.cloud.network" = "Couldn't reach the server. Check your internet connection.";
 "error.cloud.decoding" = "The server sent a response this version of the app doesn't understand. Updating may fix it.";

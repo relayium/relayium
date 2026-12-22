@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -71,6 +73,7 @@ func TestDownUnavailableDoesNotTrustErrorBody(t *testing.T) {
 		code         int
 		locale, want string
 	}{
+		{403, "C", "download refused (HTTP 403)"},
 		{404, "zh_CN", "回下载校验"},
 		{410, "C", "verification download"},
 		{503, "C", "temporarily unavailable"},
@@ -84,8 +87,57 @@ func TestDownUnavailableDoesNotTrustErrorBody(t *testing.T) {
 		srv.Close()
 		msg := stderr.String()
 		if code != 1 || out.Len() != 0 || !strings.Contains(msg, tc.want) || strings.Contains(msg, "untrusted") || strings.Contains(msg, key) ||
-			strings.Contains(msg, "--burn") != (tc.code != 503) {
+			strings.Contains(msg, "already used") || strings.Contains(msg, "--burn") != (tc.code == 404 || tc.code == 410) {
 			t.Errorf("unsafe or missing hint for HTTP %d", tc.code)
+		}
+	}
+}
+
+func TestDownLostBlobUsesOnlyKnownPolicy(t *testing.T) {
+	raw, err := storecrypto.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := storecrypto.EncodeKey(raw)
+	sealed, err := storecrypto.EncryptManifest(raw, storecrypto.Manifest{Files: []storecrypto.FileEntry{{Name: "private-name.bin", Size: 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		status               int
+		policy, locale, want string
+	}{
+		{404, `"burnAfterRead":true`, "C", "one download"},
+		{410, `"burnAfterRead":true`, "zh_CN", "可能已用掉"},
+		{404, `"expiresAt":1600000000,"burnAfterRead":true`, "C", "2020-09-13"},
+		{410, `"expiresAt":1600000000`, "zh_CN", "2020-09-13"},
+		{404, `"burnAfterRead":false`, "C", "available when"},
+		{404, `"burnAfterRead":"true","expiresAt":"untrusted"`, "C", "available when"},
+		{404, `"burnAfterRead":true,"expiresAt":4102444800`, "C", "one download"},
+		{503, `"expiresAt":1600000000,"burnAfterRead":true`, "C", "temporarily unavailable"},
+	} {
+		t.Setenv("LC_ALL", tc.locale)
+		var requests atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests.Add(1)
+			switch r.URL.Path {
+			case "/api/files/example/meta":
+				io.WriteString(w, `{"encManifest":"`+base64.StdEncoding.EncodeToString(sealed)+`",`+tc.policy+`}`)
+			case "/api/files/example/blob":
+				http.Error(w, "untrusted reason", tc.status)
+			default:
+				t.Error("unexpected probe")
+				http.NotFound(w, r)
+			}
+		}))
+		var out, stderr bytes.Buffer
+		code := runDown([]string{srv.URL + "/d/example#k=" + key, t.TempDir()}, &out, &stderr)
+		srv.Close()
+		msg := stderr.String()
+		if code != 1 || out.Len() != 0 || requests.Load() != 2 || !strings.Contains(msg, tc.want) ||
+			strings.Contains(msg, "untrusted") || strings.Contains(msg, key) || strings.Contains(msg, "private-name.bin") ||
+			strings.Contains(msg, "--burn") || (tc.status == 503 && strings.Contains(msg, "2020-09-13")) {
+			t.Errorf("incorrect or unsafe %d hint, wanted %q, requests %d", tc.status, tc.want, requests.Load())
 		}
 	}
 }

@@ -109,12 +109,14 @@ async function mountPage(o: {
   metaError?: unknown;
   /** 只让**第一次** fetchMeta 失败，之后照常成功 —— 用来考重试是否真能恢复。 */
   metaErrorOnce?: unknown;
+  expiresAt?: number;
+  burnAfterRead?: boolean;
   /** 渲染语言。默认 en；终端那一段的九语用例逐个换掉它。 */
   lang?: Lang;
 }) {
   restorePickers = stubPickers(o.canStream);
   manifestFiles.mockReturnValue(o.files);
-  const ok = { expiresAt: 0, burnAfterRead: false, encManifest: "" };
+  const ok = { expiresAt: o.expiresAt ?? 0, burnAfterRead: o.burnAfterRead ?? false, encManifest: "" };
   if (o.metaError) fetchMeta.mockRejectedValue(o.metaError);
   else if (o.metaErrorOnce) fetchMeta.mockRejectedValueOnce(o.metaErrorOnce).mockResolvedValue(ok);
   else fetchMeta.mockResolvedValue(ok);
@@ -770,7 +772,7 @@ describe("DownloadPage 拿写入端失败", () => {
 // 那句话是在指控用户的密钥或这份文件，而真相是这条链接根本不指向任何东西，而且一个
 // 字节都没取、密钥一次都没用上。重试更是白搭——同一个 id 会被同样地拒掉。
 describe("DownloadPage 被拒的标识符", () => {
-  it("加载阶段被拒：说「链接无效或已过期」，不是「密钥错误或文件损坏」，且不给重试", async () => {
+  it("加载阶段被拒：提示检查链接格式，不是「密钥错误或文件损坏」，且不给重试", async () => {
     await mountPage({
       canStream: false,
       files: [{ name: "a.bin", size: SMALL }],
@@ -779,7 +781,7 @@ describe("DownloadPage 被拒的标识符", () => {
 
     const err = target.querySelector(".error");
     expect(err, "被拒了就得说出来").not.toBeNull();
-    expect(err!.textContent!.trim()).toBe(messages.en.download.notFound);
+    expect(err!.textContent!.trim()).toBe(messages.en.download.invalidLink);
     expect(err!.textContent!.trim()).not.toBe(messages.en.download.decryptFail);
     expect(target.querySelector("button"), "同一个 id 重试还是被拒").toBeNull();
     expect(downloadBlob, "一个字节都不该取").not.toHaveBeenCalled();
@@ -795,7 +797,7 @@ describe("DownloadPage 被拒的标识符", () => {
 
     const err = target.querySelector(".error");
     expect(err).not.toBeNull();
-    expect(err!.textContent!.trim()).toBe(messages.en.download.notFound);
+    expect(err!.textContent!.trim()).toBe(messages.en.download.invalidLink);
     expect(err!.textContent!.trim()).not.toBe(messages.en.download.decryptFail);
     expect(target.querySelector(".btn-primary"), "重试没有意义").toBeNull();
     expect(refreshHolds(), "错误路径漏放会让刷新按钮永远是灰的").toBe(0);
@@ -823,19 +825,81 @@ describe("DownloadPage 服务端说没有了（404）", () => {
   });
 
   // 竞态那条：清单已经加载好、文件列表都显示出来了，用户点下载的那一刻对象刚好没了。
-  it("清单加载成功后取字节时 404：仍是链接无效，不给重试，并释放刷新闸门", async () => {
+  it("清单加载成功后取字节时 404：提醒获取新链接，不给重试，并释放刷新闸门", async () => {
     downloadBlob.mockRejectedValue(new StoredDownloadHttpError(404, "blob"));
     await mountPage({ canStream: false, files: [{ name: "a.bin", size: SMALL }] });
     await clickDownload();
 
     const err = target.querySelector(".error");
     expect(err).not.toBeNull();
-    expect(err!.textContent!.trim()).toBe(messages.en.download.notFound);
+    expect(err!.textContent!.trim()).toBe(messages.en.download.wasAvailable);
     expect(err!.textContent!.trim()).not.toBe(messages.en.download.decryptFail);
     // manifest 已加载，所以重试按钮的闸门（netFail/swFail/cancelled + manifest）
     // 是真的被考到的：归因错一次就会多出一个点了也没用的按钮。
     expect(target.querySelector(".btn-primary"), "文件已经不在了，重试没有意义").toBeNull();
     expect(refreshHolds(), "错误路径漏放会让刷新按钮永远是灰的").toBe(0);
+  });
+
+  for (const language of ["en", "zh"] as const) {
+    const files = [{ name: "private-name.bin", size: SMALL }];
+    it(`keeps an opaque 410 private and explains the verification risk in ${language}`, async () => {
+      await mountPage({ canStream: false, files, lang: language, metaError: new StoredDownloadHttpError(410, "metadata") });
+      const copy = target.querySelector(".error")!.textContent!.trim();
+      expect(copy).toBe(messages[language].download.notFound);
+      expect(copy).toContain(language === "zh" ? "下载上限" : "download limit");
+      expect(copy).toContain(language === "zh" ? "回下载校验" : "verification download");
+      expect(target.querySelector("button")).toBeNull();
+      expect(downloadBlob).not.toHaveBeenCalled();
+    });
+
+    it(`uses only the previously observed single-use policy on a missing blob in ${language}`, async () => {
+      downloadBlob.mockRejectedValue(new StoredDownloadHttpError(404, "blob"));
+      await mountPage({ canStream: false, files, lang: language, burnAfterRead: true });
+      await clickDownload();
+      const copy = target.querySelector(".error")!.textContent!.trim();
+      expect(copy).toBe(messages[language].download.singleUseUnavailable);
+      expect(copy).toContain(language === "zh" ? "可能" : "may");
+      expect(target.textContent).not.toContain(files[0].name);
+      expect(target.querySelector("button")).toBeNull();
+      expect(fetchMeta).toHaveBeenCalledTimes(1);
+      expect(downloadBlob).toHaveBeenCalledTimes(1);
+    });
+
+    it(`shows the known expiry without fetching the blob in ${language}`, async () => {
+      const expiresAt = 1_600_000_000;
+      await mountPage({ canStream: false, files, lang: language, expiresAt, burnAfterRead: true });
+      const when = new Date(expiresAt * 1000).toLocaleString(language);
+      expect(target.querySelector(".error")!.textContent!.trim()).toBe(messages[language].download.expiredAt(when));
+      expect(target.textContent).toContain(when);
+      expect(downloadBlob).not.toHaveBeenCalled();
+      expect(target.querySelector("button")).toBeNull();
+    });
+  }
+
+  it("does not claim expiry or single use from malformed optional metadata", async () => {
+    fetchMeta.mockResolvedValueOnce({ encManifest: "", expiresAt: "10", burnAfterRead: "false" });
+    downloadBlob.mockRejectedValue(new StoredDownloadHttpError(404, "blob"));
+    await mountPage({ canStream: false, files: [{ name: "a.bin", size: SMALL }] });
+    expect(target.querySelector(".dl .burn, .dl .expiry")).toBeNull();
+    await clickDownload();
+    expect(target.querySelector(".error")!.textContent!.trim()).toBe(messages.en.download.wasAvailable);
+    expect(downloadBlob).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the deadline at failure even between countdown ticks", async () => {
+    const expiresAt = Math.floor(Date.now() / 1000) + 60;
+    downloadBlob.mockRejectedValue(new StoredDownloadHttpError(410, "blob"));
+    await mountPage({ canStream: false, files: [{ name: "a.bin", size: SMALL }], expiresAt, burnAfterRead: true });
+    const clock = vi.spyOn(Date, "now").mockReturnValue(expiresAt * 1000);
+    try {
+      await clickDownload();
+      const when = new Date(expiresAt * 1000).toLocaleString("en");
+      expect(target.querySelector(".error")!.textContent!.trim()).toBe(messages.en.download.expiredAt(when));
+      expect(downloadBlob).toHaveBeenCalledTimes(1);
+      expect(target.querySelector("button")).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("非 404 的响应失败不算「链接无效」，也不算「密钥错误或文件损坏」", async () => {

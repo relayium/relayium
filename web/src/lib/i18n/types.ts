@@ -1574,6 +1574,10 @@ export interface Messages {
     resuming: (attempt: number, max: number) => string;
     done: string;
     notFound: string;
+    invalidLink: string;
+    expiredAt: (when: string) => string;
+    singleUseUnavailable: string;
+    wasAvailable: string;
     noKey: string;
     decryptFail: string;
     unsupported: string;
