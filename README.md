@@ -432,7 +432,7 @@ pairing code requires sign-in; joining with that code does not.
 | **macOS** | [1.5.7 direct download](https://github.com/relayium/relayium/releases/tag/macos-v1.5.7) and [1.4.10 on the Mac App Store](https://apps.apple.com/app/id6801142976) | The independently versioned channels share the core transfer capabilities, are released on their own schedules, and use Developer ID/Sparkle and Mac App Store/StoreKit delivery respectively. |
 | **Android** | Direct-APK public preview, from its own `android-v*` GitHub Release | Five screens — Transfer, Nearby, Inbox, Cloud, Account: pairing transfers either direction, nearby devices with no code, Device Inbox receiving with durable history, encrypted stored links, and an account. Foreground only — no background delivery and no resident session. Received files live in app-private storage; exporting elsewhere is explicit. No Google Play listing and no Play Services. |
 | **Windows** | Unsigned x64 desktop preview, web app or CLI | Download the preview from the Apps page. It may have bugs; automatic updating is not enabled. |
-| **iPhone, iPad, Linux** | The web app, plus the CLI on Linux | No public native app is offered for these platforms. |
+| **iPhone, iPad, Linux** | The web app, plus the CLI on Linux | The iOS App Store listing covers iPhone and iPad. Linux also supports the CLI. |
 
 Relayium currently maintains English and Simplified Chinese; the seven earlier
 locales are archived translations, not product languages. Detailed native
@@ -440,7 +440,7 @@ implementation notes, release evidence, acceptance procedures, and future work
 live in [`docs/`](docs/) rather than on this project overview.
 
 **On iOS:** `apps/ios/` exists in this repository and its development has
-**resumed**, at version `0.6.0`. It has never been publicly released and has no App Store listing. Internal TestFlight testers can install build 19.
+**resumed**, at version `0.6.2`. The App Store offers iOS 0.6.1. Version 0.6.2 is a release candidate.
 
 **On Android:** `apps/android/` is a native Kotlin/Compose client, at version
 `0.3.6` (versionCode 15), offered as a **public preview** distributed as a direct

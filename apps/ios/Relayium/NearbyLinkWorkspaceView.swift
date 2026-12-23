@@ -205,6 +205,11 @@ struct NearbyLinkWorkspaceView: View {
         if let sas = link.sasToCompare {
             verification(sas)
         } else {
+            // The phone may have a keyboard and a full transcript on screen.
+            // Never wait for a lazy history row to appear before offering consent.
+            if let files = link.fileModel {
+                LinkTransfersSection(link: link, files: files, offersOnly: true)
+            }
             conversation
             fileSend
             transfers
@@ -638,8 +643,16 @@ private struct LinkTransfersSection: View {
     @ObservedObject var link: LinkWorkspaceModel
     @ObservedObject var files: LinkFilePresentationModel
 
+    var offersOnly = false
+
     var body: some View {
-        if !files.batches.isEmpty || !link.armedFiles.isEmpty {
+        if offersOnly {
+            if let offer = files.batches.first(where: { $0.state == .offered }) {
+                SectionCard(L10n.t(.linkTransfersHeading)) {
+                    batchRow(offer)
+                }
+            }
+        } else if files.batches.contains(where: { $0.state != .offered }) || !link.armedFiles.isEmpty {
             SectionCard(L10n.t(.linkTransfersHeading)) {
                 if !link.armedFiles.isEmpty {
                     // A batch the lane has not seen. Its own state rather than
@@ -655,7 +668,7 @@ private struct LinkTransfersSection: View {
                     // batch already finished. `batchesNewestFirst` reverses
                     // without renaming, so each row's Accept/Cancel stays bound
                     // to its own batch id as the list grows.
-                    ForEach(files.batchesNewestFirst) { batch in
+                    ForEach(files.batchesNewestFirst.filter { $0.state != .offered }) { batch in
                         batchRow(batch)
                     }
                 }

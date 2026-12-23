@@ -37,6 +37,7 @@ public final class LocalPeerSignalingChannel: WebSocketChannel, LocalPeerTranspo
         let connection: LocalPeerConnection
         let outbound: Bool
         var reader = LocalPeerFraming.Reader()
+        var discoveryConfirmed = false
         var heldFrames: [String] = []
 
         init(connection: LocalPeerConnection, outbound: Bool) {
@@ -135,7 +136,7 @@ public final class LocalPeerSignalingChannel: WebSocketChannel, LocalPeerTranspo
                 self.queue.async {
                     guard self.contains(record) else { return }
                     let identity = self.identity(for: record)
-                    if identity == nil || self.discovered[identity!] == nil {
+                    if identity == nil || !record.discoveryConfirmed {
                         self.drop(record, emitDeparture: false)
                     }
                 }
@@ -182,7 +183,6 @@ public final class LocalPeerSignalingChannel: WebSocketChannel, LocalPeerTranspo
               let target = envelope.to,
               LocalPeerAdvertisement.isValidIdentity(target),
               target != advertisement.identity,
-              let peer = discovered[target],
               let payload = envelope.data else { return }
         if connections[target] == nil, Self.isRosterCapabilityAnnouncement(payload) { return }
 
@@ -190,9 +190,17 @@ public final class LocalPeerSignalingChannel: WebSocketChannel, LocalPeerTranspo
         guard let encoded = try? JSONEncoder().encode(envelope),
               let json = String(data: encoded, encoding: .utf8),
               let frame = LocalPeerFraming.encode(json) else { return }
-        let record = connections[target] ?? adopt(transport.connect(to: peer),
-                                                   identity: target,
-                                                   outbound: true)
+        // Browse updates describe dial targets. A previously matched stream
+        // may still be exchanging the answer and ICE candidates during a gap.
+        let record: Record
+        if let live = connections[target], live.discoveryConfirmed {
+            record = live
+        } else {
+            guard let peer = discovered[target] else { return }
+            record = connections[target] ?? adopt(transport.connect(to: peer),
+                                                    identity: target, outbound: true)
+            record.discoveryConfirmed = true
+        }
         record.connection.send(frame)
     }
 
@@ -268,7 +276,7 @@ public final class LocalPeerSignalingChannel: WebSocketChannel, LocalPeerTranspo
             guard connections[sender] === record else { return }
         }
 
-        guard discovered[sender] != nil else {
+        guard record.discoveryConfirmed || discovered[sender] != nil else {
             guard record.heldFrames.count < Self.maximumGraceFrames else {
                 drop(record, emitDeparture: true)
                 return
@@ -276,11 +284,13 @@ public final class LocalPeerSignalingChannel: WebSocketChannel, LocalPeerTranspo
             record.heldFrames.append(text)
             return
         }
+        record.discoveryConfirmed = true
         deliverSignal(from: sender, data: payload)
     }
 
     private func flushHeldFrames(for identity: String) {
         guard let record = connections[identity], !record.heldFrames.isEmpty else { return }
+        record.discoveryConfirmed = true
         let held = record.heldFrames
         record.heldFrames.removeAll(keepingCapacity: true)
         for text in held {

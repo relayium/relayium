@@ -620,7 +620,7 @@ public final class LinkLaneOwner: @unchecked Sendable {
     /// Launch the head of the queue if the lane can take it.
     public func pumpFiles() { inert { file.pump() } }
     /// Drop a batch that is still WAITING to launch.
-    public func cancelQueuedBatch(_ batch: Int) { inert { file.cancelQueued(batch) } }
+    public func cancelQueuedBatch(_ batch: Int) { inert { file.cancelPending(batch, includeOffer: true) } }
     /// Cancel the batch that is on the lane right now.
     public func cancelOutboundBatch() { inert { file.cancelOutbound() } }
     public func acceptInboundBatch() { inert { file.acceptInbound() } }

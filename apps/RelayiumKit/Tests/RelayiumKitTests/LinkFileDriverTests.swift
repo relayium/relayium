@@ -509,6 +509,54 @@ final class LinkFileDriverTests: XCTestCase {
 
     /// A timer that fires for work that has moved on must not touch what replaced
     /// it. The handle's TOKEN is its identity, so a stale wake-up finds nothing.
+    func testGapPumpResumesAndConsentCancelCannotHitNextOffer() throws {
+        let h = harness()
+        let identity = LinkIdentity(peerId: "peer", role: .initiator, sas: "123456", codecs: h.codecs)
+        _ = h.driver.onTransportLost(identity)
+        let first = try h.driver.enqueue(files: [meta("a", 1536)], stage: { [] })
+        let second = try h.driver.enqueue(files: [meta("b", 8)], stage: { [] })
+        h.driver.pump()
+        XCTAssertNil(h.driver.activeOutboundBatch)
+        let replacement = FakeLinkTransport()
+        try h.driver.onAttach(identity, replacement)
+        XCTAssertEqual(h.driver.activeOutboundBatch, first)
+        XCTAssertFalse(replacement.sent.isEmpty)
+        h.driver.cancelPending(first, includeOffer: true)
+        h.driver.cancelPending(first, includeOffer: true)
+        XCTAssertEqual(h.driver.activeOutboundBatch, second)
+    }
+
+    func testRepeatedBusyIsBounded() throws {
+        let h = harness()
+        _ = try h.driver.enqueue(files: [meta("a", 1536)], stage: { [] })
+        h.driver.pump()
+        for _ in 0...6 {
+            h.transport.deliver(.file, [LINK_FILE_BUSY])
+            h.driver.settle()
+            h.scheduler.fireAll()
+            h.driver.settle()
+        }
+        XCTAssertTrue(h.driver.retainedSourceBatches.isEmpty)
+        XCTAssertFalse(h.driver.isTerminal)
+    }
+
+    func testBusyRetryAndNextQueuedOfferNeedNoMoreUserActions() throws {
+        let h = harness()
+        let first = try h.driver.enqueue(files: [meta("a", 1536)], stage: { [] })
+        h.driver.pump()
+        let second = try h.driver.enqueue(files: [meta("b", 8)], stage: { [] })
+        h.driver.pump()
+        h.transport.deliver(.file, [LINK_FILE_BUSY])
+        h.driver.settle()
+        XCTAssertNil(h.driver.activeOutboundBatch)
+        h.scheduler.fireAll()
+        h.driver.settle()
+        XCTAssertEqual(h.driver.activeOutboundBatch, first)
+        h.transport.deliver(.file, [RealtimeControl.reject.rawValue])
+        h.driver.settle()
+        XCTAssertEqual(h.driver.activeOutboundBatch, second)
+    }
+
     func testAStaleTimerCallbackCannotRetireALaterBatch() throws {
         let h = harness()
         _ = try h.driver.enqueue(files: [meta("a", 8)], stage: { [] })

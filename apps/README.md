@@ -18,7 +18,7 @@ download URL are recorded in [`web/native-releases.json`](../web/native-releases
 The separately
 versioned Mac App Store channel is public at [1.4.10](https://apps.apple.com/app/id6801142976), released
 by Apple on 2026-10-21. Its version and publication date are recorded separately
-from the direct release in `web/mac-app-store-release.json`. Android **0.3.9 (18)** is the signed direct APK preview (`android-v0.3.9`), built from `d4dea9b2d`. Internal TestFlight offers iOS **0.6.0 (20)**. On both clients, Device Inbox history search initially shows 20 matches and can reveal the remaining results in batches.
+from the direct release in `web/mac-app-store-release.json`. Android **0.3.9 (18)** is the signed direct APK preview (`android-v0.3.9`), built from `d4dea9b2d`. iOS **0.6.2 (21)** is the next release candidate. On both clients, Device Inbox history search initially shows 20 matches and can reveal the remaining results in batches.
 Earlier **0.5.3 (14)** introduced faster foreground Inbox checks and Copy above
 and below received text. The website and Sparkle feed have their own deployment and public verification;
 the public URLs determine the version currently offered.
@@ -46,7 +46,7 @@ the public URLs determine the version currently offered.
   inside the released 1.5.7 app. The system Share menu is verified to list it; a
   real Finder share has not yet been driven by hand.
 - `ios/` — iOS SwiftUI app (`com.relayium.mac`), same local package. **In
-  development at 0.6.0 and not public.** The bundle id is macOS's on purpose:
+  development at 0.6.2.** The bundle id is macOS's on purpose:
   iOS and macOS are two platforms of ONE universal-purchase App Store record
   (Apple ID `6801142976`), and Apple requires every platform in such a record to
   carry the same Bundle ID. That is also what puts an iOS build in front of the
@@ -111,7 +111,7 @@ the public URLs determine the version currently offered.
   outstanding gap are tracked in `windows/DURABLE-PARITY.md`.
 - `ios/RelayiumShare/` — the iOS Share Extension (`com.relayium.mac.ShareIOS`),
   embedded in the app at `PlugIns/RelayiumShare.appex`. Links `RelayiumShareKit`
-  only. **In development at 0.6.0 and not public.** Its identifier is *not*
+  only. **In development at 0.6.2.** Its identifier is *not*
   `com.relayium.mac.Share` — that is the macOS extension. The target record's
   iOS TestFlight build metadata reports extension application identifier
   `7PVYUG4YQS.com.relayium.mac.ShareIOS`, so that is what this project must
@@ -240,11 +240,8 @@ after a verified migration, and the hosting account's quota and relay policy may
 refuse it. **No physical-device, WAN or transfer-speed result is claimed for any
 of them**, and the public Mac App Store release is unchanged and out of scope.
 
-The macOS status above covers macOS only. iOS development resumed on
-2026-09-01 at version 0.3.0: internal TestFlight builds were used for
-development acceptance before the earlier pause, and neither the iOS app nor its share extension is publicly
-offered. There is no public App Store release and no Relayium download surface
-offers iOS. The current internal TestFlight build is **`0.5.6 (17)`**, from source
+The macOS status above covers macOS only. The App Store offers iOS 0.6.1.
+The earlier internal TestFlight build was **`0.5.6 (17)`**, from source
 `7409f16e9f6885169ac881e8f8c50dde1b3a908f`. Apple build `32885198-9872-41b8-aadb-e6096f80ccb8` reports
 `VALID` and `IN_BETA_TESTING` in the internal group. The build folds long
 Device Inbox texts individually and keeps Copy available for the full text.
@@ -1290,10 +1287,7 @@ Developer ID identity.
 
 `apps/ios/Relayium.xcodeproj` (bundle id `com.relayium.mac`,
 `IPHONEOS_DEPLOYMENT_TARGET = 16.0`, iPhone + iPad) is a SwiftUI app over the
-same local `RelayiumKit` package. **In development at 0.6.0 and not public** —
-internal TestFlight builds were used for development acceptance before the
-earlier pause, but there is no public App Store listing and the website offers
-no iOS download.
+same local `RelayiumKit` package. **In development at 0.6.2** with 0.6.1 available on the App Store.
 
 The bundle id is shared with macOS because iOS is the second platform of one
 universal-purchase App Store record (Apple ID `6801142976`), which Apple

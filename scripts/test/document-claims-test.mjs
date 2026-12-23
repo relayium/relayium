@@ -293,11 +293,7 @@ const WHY = {
     + "different promises, so the documents must say what the published artifact IS",
   approval: "the readiness manifest records the OWNER's approval and the release job gates on "
     + "it; an accidental revert must fail here rather than reach the release as \"not approved\"",
-  iosStatus: "the status has to be STATED, not merely left unclaimed: iOS development resumed "
-    + "at 0.3.0, the current development version is named, nothing was ever released, and "
-    + "internal TestFlight use is dated history rather than a current distribution channel. "
-    + "When the iOS version moves, the document sentence and this pin move in ONE commit — "
-    + "that they could move separately is the incident this file exists for",
+  iosStatus: "the repository candidate and public iOS version must both be accurate",
   width: "decision 5 moved the window floor from 380 pt to 860×560; a document that still "
     + "names the old floor tells the next person the wrong width to check truncation at",
   workspace: "the merged Workspace and a browseable \"Open a link\" no longer exist; a "
@@ -308,9 +304,7 @@ const WHY = {
     + "sentences must be present rather than merely deleted",
   evidence: "the readiness manifest must name the artifact it actually observed (signed Debug) "
     + "and keep the caveat that a signed Release build was never exercised that way",
-  iosRow: "the delivery-status table is what a reader can GET; iOS has shipped nothing, so it "
-    + "has no row — and the section must still say what `apps/ios/` is, because a claim removed "
-    + "instead of corrected is this repository's recurring documentation failure",
+  iosRow: "use the combined iPhone and iPad row for the public App Store listing",
   browsersRow: "the platforms with no public native client must still be told what to use; Android "
     + "and Windows have independent preview rows",
   windowsRow: "Windows has a separate unsigned x64 preview with in-app password login and no automatic "
@@ -324,11 +318,9 @@ const WHY = {
     + "only the denial forms of the Android sentence are banned so the truth stays writable",
 };
 
-const IOS_STATUS_SENTENCE = "iOS development resumed on 2026-09-01 at version 0.3.0: internal "
-  + "TestFlight builds were used for development acceptance before the earlier pause, and "
-  + "neither the iOS app nor its share extension is publicly offered.";
+const IOS_STATUS_SENTENCE = "The App Store offers iOS 0.6.1.";
 const ROOT_IOS_STATE = "`apps/ios/` exists in this repository and its development has "
-  + "**resumed**, at version `0.6.0`";
+  + "**resumed**, at version `0.6.2`";
 
 const ban = (doc, shape, needle, why) => ({ kind: "ban", doc, shape, needle, why });
 const need = (doc, shape, needle, why) => ({ kind: "require", doc, shape, needle, why });
@@ -360,12 +352,12 @@ const NEEDLE_CLAIMS = [
   // 2026-09-20 incident turned red with nobody watching.
   need(APPS, "flat", IOS_STATUS_SENTENCE, WHY.iosStatus),
   ban(APPS, "flat", "are engineering builds distributed through internal TestFlight", WHY.iosStatus),
-  need(APPS, "flat", "**In development at 0.6.0 and not public**", WHY.iosStatus),
+  need(APPS, "flat", "**In development at 0.6.2**", WHY.iosStatus),
   need(APPS, "flat", "**Development resumed 2026-09-01, at version 0.3.0.**", WHY.iosStatus),
   ban(APPS, "flat", "**Development paused", WHY.iosStatus),
   ban(README, "flat", "The iOS app runs its transfer, nearby and account workflows", WHY.iosStatus),
   need(README, "flat", ROOT_IOS_STATE, WHY.iosStatus),
-  need(README, "flat", "It has never been publicly released", WHY.iosStatus),
+  need(README, "flat", "The App Store offers iOS 0.6.1.", WHY.iosStatus),
 
   // Was `testNoDocumentAssertsTheOldMinimumWidth`.
   ...across(CLAIM_SURFACES, (doc) => ["380pt", "380 pt", "380-pt"]
@@ -400,10 +392,10 @@ const NEEDLE_CLAIMS = [
   // Was `IOSSurfaceGuardTests.testTheReadmeDoesNotListIOSAsADeliveryPlatform`
   // (the row-presence halves are procedural and live in section 4).
   need(README, "deliveryFlat", ROOT_IOS_STATE, WHY.iosRow),
-  need(README, "deliveryFlat", "It has never been publicly released", WHY.iosRow),
-  need(README, "deliveryLower", "no app store listing", WHY.iosRow),
+  need(README, "deliveryFlat", "The App Store offers iOS 0.6.1.", WHY.iosRow),
+  need(README, "deliveryLower", "ios app store listing", WHY.iosRow),
   need(README, "row:iPhone, iPad, Linux", "web app", WHY.browsersRow),
-  need(README, "row:iPhone, iPad, Linux", "no public native app is offered for these platforms", WHY.browsersRow),
+  need(README, "row:iPhone, iPad, Linux", "ios app store listing", WHY.browsersRow),
   ban(README, "row:iPhone, iPad, Linux", "android", WHY.browsersRow),
   ban(README, "row:iPhone, iPad, Linux", "windows", WHY.browsersRow),
   need(README, "row:Windows", "unsigned x64 desktop preview", WHY.windowsRow),
@@ -748,11 +740,11 @@ const realMacBuild = realMac.build;
 const MUTATIONS = [
   // -- the incident, replayed: the document moves and the pin does not
   { name: "INCIDENT: apps/README.md moves the iOS development version without this pin moving",
-    world: () => sub(APPS, "**In development at 0.6.0 and not public**",
+    world: () => sub(APPS, "**In development at 0.6.2**",
       "**In development at 0.4.2 and not public**"),
-    expect: [`require|${APPS}|flat|**In development at 0.6.0 and not public**`] },
+    expect: [`require|${APPS}|flat|**In development at 0.6.2**`] },
   { name: "INCIDENT: the root README moves the iOS development version without this pin moving",
-    world: () => sub(README, "at version `0.6.0`", "at version `0.4.2`"),
+    world: () => sub(README, "at version `0.6.2`", "at version `0.4.2`"),
     expect: [`require|${README}|flat|${ROOT_IOS_STATE}`, `require|${README}|deliveryFlat|${ROOT_IOS_STATE}`] },
 
   { name: "INCIDENT: 583760be4 — the release bump leaves the headline at 1.4.3 (40) while the manifest says 1.4.4",
@@ -841,7 +833,7 @@ const MUTATIONS = [
   { name: "iOS returns to the delivery-status table",
     world: () => sub(README, "\n| **Android** |", "\n| **iOS** | Internal TestFlight | In development. |\n| **Android** |"),
     expect: ["row-absent|iOS"] },
-  { name: "the no-native-app row is deleted",
+  { name: "the iPhone, iPad and Linux row is deleted",
     world: () => sub(README, "| **iPhone, iPad, Linux** |", "| **Other platforms** |"),
     expect: ["row-present|iPhone, iPad, Linux", `require|${README}|row:iPhone, iPad, Linux|web app`,
       `ban|${README}|row:iPhone, iPad, Linux|android`] },
@@ -854,7 +846,7 @@ const MUTATIONS = [
     expect: ["row-present|Android", `require|${README}|row:Android|apk`, `ban|${README}|row:Android|no device inbox`] },
   { name: "the Delivery status heading is renamed, so the section reads as empty",
     world: () => sub(README, "## Delivery status", "## Where things stand"),
-    expect: [`require|${README}|deliveryFlat|${ROOT_IOS_STATE}`, `require|${README}|deliveryLower|no app store listing`] },
+    expect: [`require|${README}|deliveryFlat|${ROOT_IOS_STATE}`, `require|${README}|deliveryLower|ios app store listing`] },
 
   // -- the predicted figure
   { name: "a projected number is published in the root README",
@@ -879,7 +871,7 @@ const MUTATIONS = [
       `macOS\n**${realMacVersion}** is\n   published through the direct-download channel.`),
     refuse: /./ },
   { name: "the iOS status sentence is re-wrapped across lines",
-    world: () => sub(APPS, "**In development at 0.6.0 and not public**", "**In development\nat 0.6.0 and\n   not public**"),
+    world: () => sub(APPS, "**In development at 0.6.2**", "**In development\nat 0.6.2**"),
     refuse: /./ },
   { name: "the affirmative Android sentence stays writable",
     world: () => append(README, "The Relayium app for Android is a public preview."),

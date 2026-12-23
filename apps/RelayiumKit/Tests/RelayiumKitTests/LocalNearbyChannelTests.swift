@@ -264,6 +264,27 @@ final class LocalNearbyChannelTests: XCTestCase {
         XCTAssertFalse(envelopes.contains { $0.type == "left" })
     }
 
+    func testBoundStreamSurvivesBrowseGapButCannotRedial() {
+        openAndJoin()
+        discover()
+        let stream = accept()
+        stream.deliver(.init(type: SignalType.signal, from: theirs, to: mine, data: .string("offer")))
+        drain()
+        transport.delegate?.localPeerTransport(didDiscover: [])
+        drain()
+        timers.forEach { $0() }
+        drain()
+        send(.string("answer"))
+        XCTAssertEqual(stream.envelopes.last?.data, .string("answer"))
+        stream.deliver(.init(type: SignalType.signal, from: theirs, to: mine, data: .string("ice")))
+        drain()
+        XCTAssertEqual(envelopes.last?.data, .string("ice"))
+        stream.cancel()
+        drain()
+        send(.string("new"))
+        XCTAssertTrue(transport.dialled.isEmpty)
+    }
+
     func testInboundRequiresDiscoveryAndStableIdentity() {
         openAndJoin()
         texts = []

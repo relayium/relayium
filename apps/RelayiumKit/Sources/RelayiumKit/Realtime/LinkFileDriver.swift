@@ -458,6 +458,7 @@ public final class LinkFileDriver: @unchecked Sendable {
     private var lastOutboundProgress: (batch: Int, bytes: Int)?
 
     private enum TimerKey: Hashable {
+        case busyRetry
         case outboundConsent(batch: Int)
         case inboundConsent(batch: Int)
         case complete(batch: Int)
@@ -713,7 +714,24 @@ public final class LinkFileDriver: @unchecked Sendable {
         // ceiling that stopped at the driver would leave exactly one frame class
         // — the largest one a folder send produces — sized for a connection that
         // may be gone.
-        withState { applyLocked { session.pump(maxFrameBytes: frameCeiling) } }
+        withState {
+            requested.formUnion(session.queuedBatchIds)
+            cancel(.busyRetry)
+            advanceLocked()
+        }
+    }
+
+    // A pump covers the queue as it existed at that call. Preserve that
+    // intent across an occupied lane, a peer BUSY or a transport gap.
+    private var requested = Set<Int>()
+    private var busyAttempts = 0
+    private var busyBatch: Int?
+
+    private func advanceLocked() {
+        guard !fileTerminal, !linkEnded, transport != nil,
+              session.outboundBatch == nil, timers[.busyRetry] == nil,
+              let head = session.queuedBatchIds.first, requested.contains(head) else { return }
+        runEffectsLocked(session.pump(maxFrameBytes: frameCeiling))
     }
 
     /// Drop a batch that is still WAITING to launch.
@@ -725,7 +743,17 @@ public final class LinkFileDriver: @unchecked Sendable {
     /// still running and report a result for a batch whose real outcome has not
     /// happened yet. Cancelling the active batch is `cancelOutbound`'s.
     public func cancelQueued(_ batch: Int) {
+        cancelPending(batch, includeOffer: false)
+    }
+
+    // Until the first progress event the UI also presents an unanswered
+    // offer as queued. Check its ID and phase under the same lock as cancel.
+    func cancelPending(_ batch: Int, includeOffer: Bool) {
         withState {
+            if includeOffer, session.outboundBatch == batch, session.outboundPhase == .waitingAccept {
+                applyLocked { session.cancelOutbound() }
+                return
+            }
             // The queue BEFORE the call is what decides whether there is anything
             // to retire, and the queue after it is what proves the call did it.
             let wasQueued = session.queuedBatchIds.contains(batch)
@@ -846,6 +874,7 @@ public final class LinkFileDriver: @unchecked Sendable {
         wireOwner = mine
         if !fileTerminal {
             applyLocked { session.didAttachReplacementTransport() }
+            advanceLocked()
         }
         lock.unlock()
 
@@ -1077,7 +1106,21 @@ public final class LinkFileDriver: @unchecked Sendable {
         // A peer BUSY is not a retirement: the batch went back to the HEAD of the
         // queue, because it is older than everything behind it, and it still needs
         // its staged sources.
-        guard !session.queuedBatchIds.contains(before) else { return }
+        if session.queuedBatchIds.contains(before) {
+            busyBatch = before
+            if busyAttempts < 6 {
+                let delay = TimeInterval(1 << busyAttempts)
+                busyAttempts += 1
+                arm(.busyRetry, after: delay) { [weak self] token in
+                    self?.timerFired(.busyRetry, token) {
+                        self?.advanceLocked()
+                        return []
+                    }
+                }
+                return
+            }
+            runEffectsLocked(session.cancelQueued(before))
+        }
         retireOutboundLocked(before, ok: outboundSucceeded == before)
     }
 
@@ -1091,7 +1134,14 @@ public final class LinkFileDriver: @unchecked Sendable {
         guard sources.removeValue(forKey: batch) != nil else { return }
         if outboundSucceeded == batch { outboundSucceeded = nil }
         if lastOutboundProgress?.batch == batch { lastOutboundProgress = nil }
+        requested.remove(batch)
+        if busyBatch == batch {
+            busyBatch = nil
+            busyAttempts = 0
+            cancel(.busyRetry)
+        }
         emitLocked(.outboundFinished(batch: batch, ok: ok))
+        advanceLocked()
     }
 
     /// Interpret every effect in order.
