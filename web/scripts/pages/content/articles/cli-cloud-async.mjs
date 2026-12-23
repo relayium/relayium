@@ -103,6 +103,10 @@ https://relayium.com/d/7fK2p…#k=Xr8s…`,
           text: "Get the link onto the second machine, however suits you. Nothing has to be installed or logged in there beyond the CLI itself.",
         },
         {
+          text: "With CLI v0.29.2 or later, you can check a trusted link before downloading. On macOS, copy the full link and run this command. It verifies the file list without using a download. It cannot verify file contents or reserve a download for later.",
+          code: ["pbpaste | relayium inspect - --json"],
+        },
+        {
           text: "Hand it to down inside single quotes, with the directory the files should land in.",
           code: ["relayium down 'https://relayium.com/d/7fK2p…#k=Xr8s…' ./downloads"],
         },
@@ -334,6 +338,10 @@ https://relayium.com/d/7fK2p…#k=Xr8s…`,
       steps: [
         {
           text: "用你顺手的方式把链接弄到第二台机器上。那边除了 CLI 本身，不需要安装或登录任何东西。",
+        },
+        {
+          text: "使用 CLI v0.29.2 或更高版本时，可以先检查可信来源的链接。在 macOS 上复制完整链接，再运行下面的命令。检查只验证文件清单，不消耗下载次数，也不会验证文件内容或为你保留下载机会。",
+          code: ["pbpaste | relayium inspect - --json"],
         },
         {
           text: "把链接用单引号括起来交给 down，后面跟上文件该落地的目录。",
