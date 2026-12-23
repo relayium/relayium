@@ -1561,6 +1561,7 @@ export interface Messages {
     files: string;
     summary: (count: number, size: string) => string; // file count + total size
     expiresIn: (left: string) => string; // countdown, `left` pre-formatted by formatRemaining
+    expiresSoon: string;
     durUnits: { d: string; h: string; m: string }; // suffixes for the countdown
     zeroKnowledge: string; // reassurance + phishing caution
     burnWarning: string; // shown only for burn-after-read links
@@ -1574,6 +1575,10 @@ export interface Messages {
     resuming: (attempt: number, max: number) => string;
     done: string;
     notFound: string;
+    invalidLink: string;
+    expiredAt: (when: string) => string;
+    singleUseUnavailable: string;
+    wasAvailable: string;
     noKey: string;
     decryptFail: string;
     unsupported: string;

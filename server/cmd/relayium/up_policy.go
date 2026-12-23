@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -96,8 +97,32 @@ func (policy *UploadPolicy) print(w io.Writer, result cloud.UploadResult) {
 	fmt.Fprintln(w, label("Open the link in a browser or pipe it to `relayium down -` (for example, pbpaste | relayium down -).", "可在浏览器中打开链接，也可以通过管道传给 `relayium down -`，例如 pbpaste | relayium down -。"))
 }
 
-func printUnavailableHint(w io.Writer) {
-	if chineseMessages() {
+func printUnavailableHint(w io.Writer, err error) {
+	zh := chineseMessages()
+	var lost *cloud.UnavailableBlobError
+	if errors.As(err, &lost) {
+		switch {
+		case lost.ExpiresAt > 0 && lost.ExpiresAt <= time.Now().Unix():
+			when := time.Unix(lost.ExpiresAt, 0).UTC().Format(time.RFC3339)
+			if zh {
+				fmt.Fprintf(w, "此链接的有效期已于 %s 结束。请向发送者索取新链接。\n", when)
+			} else {
+				fmt.Fprintf(w, "The deadline for this link (%s) has passed. Ask the sender for a new link.\n", when)
+			}
+		case lost.BurnAfterRead:
+			if zh {
+				fmt.Fprintln(w, "此链接仅限下载一次。之前的下载（包括回下载校验）可能已用掉这次机会。请向发送者索取新链接。")
+			} else {
+				fmt.Fprintln(w, "This link allowed one download. A previous download, including a verification download, may have used it. Ask the sender for a new link.")
+			}
+		case zh:
+			fmt.Fprintln(w, "链接打开后，文件已无法下载。文件可能已过期、被删除或已达下载上限。请向发送者索取新链接。")
+		default:
+			fmt.Fprintln(w, "The file was available when the link opened. It may have expired, been deleted or reached its download limit. Ask the sender for a new link.")
+		}
+		return
+	}
+	if zh {
 		fmt.Fprintln(w, "请核对完整链接。文件可能已过期、被删除或已达下载上限。开启阅后即焚（--burn）时，回下载校验也会用掉唯一一次下载。请向发送者确认保留策略或索取新链接。")
 		return
 	}

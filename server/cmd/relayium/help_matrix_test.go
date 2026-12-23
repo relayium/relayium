@@ -33,6 +33,7 @@ var publicCommands = []struct {
 	{"logout", "relayium logout"},
 	{"whoami", "relayium whoami"},
 	{"up", "relayium up"},
+	{"inspect", "relayium inspect"},
 	{"down", "relayium down"},
 	{"inbox", "relayium inbox"},
 	{"update", "relayium update"},
@@ -181,7 +182,7 @@ func TestHelpDoesNoAccountOrNetworkWork(t *testing.T) {
 
 	for _, args := range [][]string{
 		{"id", "-h"}, {"login", "-h"}, {"logout", "-h"}, {"whoami", "-h"},
-		{"up", "-h"}, {"down", "-h"}, {"update", "-h"}, {"authorize", "-h"},
+		{"up", "-h"}, {"inspect", "-h"}, {"down", "-h"}, {"update", "-h"}, {"authorize", "-h"},
 		{"serve", "-h"}, {"pair", "-h"}, {"send", "-h"}, {"receive", "-h"}, {"text", "-h"},
 		{"inbox", "enable", "-h"}, {"inbox", "run", "-h"}, {"inbox", "status", "-h"},
 		{"inbox", "disable", "-h"}, {"inbox", "service", "-h"},
@@ -222,6 +223,7 @@ func TestMissingAndUnknownStillExitTwo(t *testing.T) {
 		{[]string{"pull", "only-one"}, 2},         //
 		{[]string{"receive"}, 2},                  //
 		{[]string{"up"}, 2},                       //
+		{[]string{"inspect"}, 2},                  //
 		{[]string{"down"}, 2},                     //
 		{[]string{"authorize"}, 2},                //
 		{[]string{"authorize", "not-hex"}, 2},     // bad fingerprint
@@ -321,6 +323,7 @@ func TestHelpStatesAccountAndOnlineConstraints(t *testing.T) {
 		"logout":    {"needs network access"},
 		"whoami":    {"Local only"},
 		"up":        {"requires \"relayium login\""},
+		"inspect":   {"No account is needed", "Requires network access"},
 		"down":      {"No account is needed"},
 		"update":    {"no Relayium account is involved"},
 		"version":   {"no account, no network"},
@@ -376,6 +379,7 @@ func TestHelpNamesItsPositionals(t *testing.T) {
 		"text":      {"[code]"},
 		"authorize": {"<fingerprint>"},
 		"up":        {"<path...>"},
+		"inspect":   {"<link-or-code>"},
 		"down":      {"<link-or-code>", "[destDir]"},
 	}
 	for cmd, needles := range want {

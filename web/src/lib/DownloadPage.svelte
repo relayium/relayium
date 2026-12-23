@@ -16,7 +16,8 @@
 
   type PageState = "loading" | "ready" | "downloading" | "done" | "error";
   type ErrKey =
-    | "notFound" | "noKey" | "decryptFail" | "unsupported"
+    | "invalidLink" | "notFound" | "expired" | "singleUseUnavailable" | "wasAvailable"
+    | "noKey" | "decryptFail" | "unsupported"
     | "netFail" | "cancelled" | "swFail" | "limited" | "unavailable" | "";
   let pageState: PageState = $state("loading");
   let errKey: ErrKey = $state("");
@@ -54,9 +55,19 @@
   let recovery = $state<{ attempt: number; max: number } | null>(null);
   let expiresAt = $state(0); // unix seconds; 0 until meta loads
   let burnAfterRead = $state(false);
-  let now = $state(Math.floor(Date.now() / 1000)); // ticks so the countdown stays live
+  let msLeft = $state(0);
 
-  let ticker: ReturnType<typeof setInterval> | undefined;
+  let ticker: ReturnType<typeof setTimeout> | undefined;
+
+  // Refresh as the last minute begins and again at the deadline.
+  // Keep the link usable at 1 ms and the one-minute label at exactly 60 s.
+  function tickExpiry() {
+    msLeft = expiresAt > 0 ? expiresAt * 1000 - Date.now() : 0;
+    if (msLeft <= 0) return;
+    const nextBoundary = msLeft >= 60_000 ? msLeft - 60_000 + 1 : msLeft;
+    ticker = setTimeout(tickExpiry, Math.min(nextBoundary, 30_000));
+  }
+
   /**
    * 页面被拆掉时用来掐断还在跑的那次下载。
    *
@@ -71,7 +82,6 @@
   let run: AbortController | null = null;
   let destroyed = false;
   onMount(async () => {
-    ticker = setInterval(() => (now = Math.floor(Date.now() / 1000)), 30_000);
     if (!window.isSecureContext || !crypto.subtle) { pageState = "error"; errKey = "unsupported"; return; }
     const k = parseDownloadKey(location.hash);
     // Scrub the key from the URL as soon as it's read: #k= is the zero-knowledge
@@ -86,7 +96,7 @@
   });
   onDestroy(() => {
     destroyed = true;
-    clearInterval(ticker);
+    clearTimeout(ticker);
     // 真正掐断正在流的那次下载（为什么外面没有别的办法，见 downloadBlob），连同
     // 重连之间的退避一起。sink 一律是"丢掉"而不是 close() —— close() 就是提交，在
     // 这里提交等于把半个文件交给用户（见 stored-download 的 openSink）。
@@ -102,13 +112,17 @@
     errKey = "";
     try {
       const meta = await fetchMeta(id);
-      expiresAt = meta.expiresAt;
-      burnAfterRead = meta.burnAfterRead;
       key = await keyFromFragment(fragKey);
       manifest = await decryptManifest(key, base64ToBytes(meta.encManifest));
       // 元数据这一段也有三个 await，页面同样可能在它们中间被拆掉。晚到的结果不再
       // 写状态 —— 没有观众，而且那次写会把一次卸载记成一屏内容或一屏错误。
       if (destroyed) return;
+      // Only use well-formed hints from this link, after opening its manifest.
+      const endOfYear9999 = 253_402_300_799; // Last four-digit UTC year, in Unix seconds.
+      expiresAt = Number.isSafeInteger(meta.expiresAt) && meta.expiresAt > 0 && meta.expiresAt <= endOfYear9999
+        ? meta.expiresAt : 0;
+      burnAfterRead = meta.burnAfterRead === true;
+      tickExpiry();
       pageState = "ready";
     } catch (e) {
       if (destroyed) return;
@@ -132,27 +146,6 @@
   }
 
   /**
-   * 「这条链接指不向任何东西」的两种说法，归成同一句文案。
-   *
-   * 404 是服务端说的——链接曾经指向的那份东西现在不在了：TTL 到了、别的接收方
-   * burn 掉了、或者 GC 正好跑在读完 meta 和取字节之间。InvalidStoredObjectIdError
-   * 是 stored-file 在发请求**之前**说的——链接里的那个 id 是 Relayium 根本不可能
-   * 签发的形状。两者用户能做的事完全一样（换一条链接，找发件人重发），所以同一句
-   * 话；也都不给重试——文件不会自己回来，同一个 id 也只会被同样地拒掉。
-   *
-   * 只认结构化的 404，不再拿正则搜 message。正则那版只在加载阶段说得对：取字节
-   * 阶段压根不问它，一次「文件已经不在了」被说成「密钥错误或文件损坏」——在指控
-   * 用户的密钥和这份文件。而且它两头都不牢：改一句措辞就漏掉真 404，「offset 404」
-   * 这类解密诊断又会被当成链接失效，可那正是唯一该让用户去查密钥的场合。
-   * 403/429/5xx 同样是类型化的响应失败，但它们不是「不在了」——各自的归因见
-   * classifyError。
-   */
-  function isRefusedLink(e: unknown): boolean {
-    return (e instanceof StoredDownloadHttpError && e.status === 404)
-      || e instanceof InvalidStoredObjectIdError;
-  }
-
-  /**
    * 一次失败该说哪句话 —— 加载阶段和取字节阶段共用这一个判据。
    *
    * 两个阶段以前各写各的 if 链，而且加载阶段那条只有两个分支（404 / 其它），于是
@@ -167,9 +160,15 @@
   function classifyError(e: unknown): ErrKey {
     if (e instanceof SinkCancelledError) return "cancelled";
     if (e instanceof SinkTransportError) return "swFail";
-    // 这条链接指不向任何东西：404 或者一个 Relayium 不可能签发的 id。
-    if (isRefusedLink(e)) return "notFound";
+    if (e instanceof InvalidStoredObjectIdError) return "invalidLink";
     if (e instanceof StoredDownloadHttpError) {
+      // The public endpoint deliberately hides why a link disappeared.
+      // Use only what this page already learned, never a diagnostic GET.
+      if (e.status === 404 || e.status === 410) {
+        if (!manifest) return "notFound";
+        if (expiresAt > 0 && Date.now() >= expiresAt * 1000) return "expired";
+        return burnAfterRead ? "singleUseUnavailable" : "wasAvailable";
+      }
       // 429 只有一个状态码，背后却是两个闸门：per-IP 的下载起始限流，和发件人账号的
       // 月流量上限。服务端**只在英文响应体里**区分它们，而按那段文本分流等于把归因
       // 钉死在一句服务端文案上 —— 改一个词前端就错。一句话覆盖两者，不给立即重试。
@@ -197,10 +196,10 @@
     return out;
   }
   const totalBytes = $derived(manifest ? manifest.files.reduce((n, f) => n + f.size, 0) : 0);
-  const secLeft = $derived(expiresAt > 0 ? expiresAt - now : 0);
-  // A link that lapses while the tab is open. Gated to the "ready" state in the
-  // template so it can't interrupt an in-flight download.
-  const expired = $derived(expiresAt > 0 && secLeft <= 0);
+  const secLeft = $derived(Math.ceil(msLeft / 1000));
+  // Only replace a pending action. Keep in-flight transfers, results and terminal errors intact.
+  const expired = $derived(expiresAt > 0 && msLeft <= 0);
+  const deadline = $derived(new Date(expiresAt * 1000).toLocaleString(lang()));
 
   // 内存提示已经显示，等用户决定继续还是换个浏览器。
   let memWarn = $state(false);
@@ -236,6 +235,11 @@
   async function startDownload(force: boolean) {
     if (!manifest || !key) return;
     if (downloadInFlight) return; // 见 downloadInFlight：第二下当场丢掉
+    // A suspended tab can deliver a click before its timer catches up.
+    if (expiresAt > 0 && Date.now() >= expiresAt * 1000) {
+      msLeft = 0;
+      return;
+    }
     // warnsAboutMemory 而不是手写的同一条件：文件夹清单现在会走 ZIP 分支，峰值约
     // 2× 批次总量，而 memoryPeakBytes 正是按 pickSaveTarget 的分支逐字算这个的。
     // 手写版对扁平批次结果完全一样，只有文件夹会（正确地）更早提示。
@@ -402,9 +406,15 @@
   <h1 id="dl-title" class="sr-only">{t.download.title}</h1>
   {#if pageState === "loading"}
     <p>{t.download.loading}</p>
+  {:else if expired && (pageState === "ready" || (pageState === "error" && canRetry))}
+    <p class="error">{t.download.expiredAt(deadline)}</p>
   {:else if pageState === "error"}
     <p class="error">
-      {#if errKey === "notFound"}{t.download.notFound}
+      {#if errKey === "invalidLink"}{t.download.invalidLink}
+      {:else if errKey === "notFound"}{t.download.notFound}
+      {:else if errKey === "expired"}{t.download.expiredAt(deadline)}
+      {:else if errKey === "singleUseUnavailable"}{t.download.singleUseUnavailable}
+      {:else if errKey === "wasAvailable"}{t.download.wasAvailable}
       {:else if errKey === "noKey"}{t.download.noKey}
       {:else if errKey === "unsupported"}{t.download.unsupported}
       {:else if errKey === "netFail"}{t.download.netFail}
@@ -420,8 +430,6 @@
     {#if canRetry}
       <button class="btn btn-primary" onclick={retry}>{t.download.retry}</button>
     {/if}
-  {:else if pageState === "ready" && expired}
-    <p class="error">{t.download.notFound}</p>
   {:else}
     <div class="head">
       <h2>{t.download.files}</h2>
@@ -435,8 +443,10 @@
       {/each}
     </ul>
 
-    {#if expiresAt > 0}
-      <p class="expiry" class:soon={secLeft < 3600}>⏳ {t.download.expiresIn(formatRemaining(secLeft, t.download.durUnits))}</p>
+    {#if secLeft > 0}
+      <p class="expiry" class:soon={secLeft < 3600}>
+        ⏳ {msLeft < 60_000 ? t.download.expiresSoon : t.download.expiresIn(formatRemaining(secLeft, t.download.durUnits))}
+      </p>
     {/if}
 
     <p class="trust">{t.download.zeroKnowledge}</p>

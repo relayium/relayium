@@ -396,7 +396,7 @@
     <string name="cloud_error_timeout">The server took too long to answer.</string>
     <string name="cloud_error_malformed">The server\'s answer could not be read.</string>
     <string name="cloud_error_link_invalid">That is not a Relayium link this app can open.</string>
-    <string name="cloud_error_not_found">This link is expired, already downloaded, or was deleted.</string>
+    <string name="cloud_error_not_found">Check the full link or ask for a new one. The file may have expired, been deleted or reached its download limit. With burn after reading, a verification download uses the only download.</string>
     <string name="cloud_error_download_limited">Too many downloads just now, or the sender is out of traffic. Try again later.</string>
     <string name="cloud_error_download_unavailable">The files could not be fetched right now. Your link and key are fine — try again later.</string>
     <string name="cloud_error_untrusted_redirect">The server pointed somewhere this app will not follow.</string>

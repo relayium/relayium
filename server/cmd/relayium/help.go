@@ -417,6 +417,37 @@ for --recover (default uploads) or --resume (resumable uploads).
   --pending      list operations whose outcome is still unknown
 `
 
+const inspectUsage = `relayium inspect — verify a stored link's file list without using a download
+
+usage:
+  relayium inspect <link-or-code> [--json] [--server URL]
+  relayium inspect - [--json]              read one link from a pipe
+
+No account is needed. Requires network access to the link's server. Only the
+encrypted file list is fetched and verified locally. No file data is requested
+or saved. This does not verify file contents or guarantee a later download.
+
+positional arguments:
+  <link-or-code>   a full link from "relayium up" or <id>#k=<key>
+  -                read one line (up to 8 KiB) from non-terminal stdin
+
+Prefer "pbpaste | relayium inspect - --json" to keep the key out of shell
+history and the process list. Use links from trusted servers only.
+
+flags:
+  --server URL   use this HTTPS origin instead of the link's server or the
+                 default https://relayium.com (HTTP only on loopback)
+  --json         print aggregate counts and sizes, no filenames or key.
+                 expiresAt is Unix seconds. null means unknown. A false
+                 burnAfterRead alone does not imply unlimited downloads.
+                 maxDownloads is 1 for single-use links, otherwise null.
+
+Exit 0 means available and manifestVerified at check time. Exit 1 means
+unavailable (available=false), manifest_unverified or metadata_error
+(available=null). Exit 2 means invalid input or usage. A JSON error document
+has manifestVerified=false and an error code. Flag errors go to stderr.
+`
+
 const downUsage = `relayium down — fetch and decrypt a stored link
 
 usage:
@@ -641,6 +672,7 @@ var commandUsage = map[string]string{
 	"logout":    logoutUsage,
 	"whoami":    whoamiUsage,
 	"up":        upUsage,
+	"inspect":   inspectUsage,
 	"down":      downUsage,
 	"inbox":     inboxUsage,
 	"update":    updateUsage,

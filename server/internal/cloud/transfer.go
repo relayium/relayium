@@ -2,7 +2,6 @@ package cloud
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -522,6 +521,11 @@ func ParseClaim(s string) (server, id, keyB64Url string, err error) {
 	}
 
 	if u, uerr := url.Parse(head); uerr == nil && u.Scheme != "" && u.Host != "" {
+		// A share never contains URL credentials. Reject them before reducing
+		// the URL to its origin, where the misleading host prefix would be lost.
+		if u.User != nil {
+			return "", "", "", errors.New("cloud: download links must not contain user information")
+		}
 		id, ok := strings.CutPrefix(u.Path, "/d/")
 		if !ok || id == "" {
 			return "", "", "", errors.New("cloud: not a download link: expected https://<host>/d/<id>#k=<key>")
@@ -539,6 +543,18 @@ func ParseClaim(s string) (server, id, keyB64Url string, err error) {
 // expired, removed or exhausted ones. No server response text is exposed.
 var ErrLinkUnavailable = errors.New("link not found")
 
+// UnavailableBlobError means the manifest opened before a 404 or 410 on
+// the file data. These hints describe the link, not the cause of its loss.
+// Keep the original status and ErrLinkUnavailable for existing callers.
+type UnavailableBlobError struct {
+	cause         error
+	ExpiresAt     int64
+	BurnAfterRead bool
+}
+
+func (e *UnavailableBlobError) Error() string { return e.cause.Error() }
+func (e *UnavailableBlobError) Unwrap() error { return e.cause }
+
 // downloadStatusError maps a meta/blob fetch's HTTP status to an actionable
 // message, distinct from a bare "unexpected status N".
 func downloadStatusError(what string, status int) error {
@@ -548,7 +564,7 @@ func downloadStatusError(what string, status int) error {
 	case http.StatusServiceUnavailable:
 		return fmt.Errorf("cloud: %s: storage temporarily unavailable, try again later", what)
 	case http.StatusForbidden:
-		return fmt.Errorf("cloud: %s: the storage node rejected the download link as already used", what)
+		return fmt.Errorf("cloud: %s: download refused (HTTP 403), try again later", what)
 	default:
 		return fmt.Errorf("cloud: %s: unexpected status %d", what, status)
 	}
@@ -808,32 +824,13 @@ func (c *Client) Download(ctx context.Context, id, keyB64Url, destDir string) ([
 	// can't smuggle extra path segments into the request URL.
 	idPath := url.PathEscape(id)
 
-	metaReq, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Server+"/api/files/"+idPath+"/meta", nil)
+	meta, err := c.fetchMeta(ctx, httpc, idPath)
 	if err != nil {
 		return nil, err
 	}
-	metaResp, err := httpc.Do(metaReq)
+	manifest, err := meta.open(key)
 	if err != nil {
-		return nil, fmt.Errorf("cloud: fetch metadata: %w", err)
-	}
-	defer metaResp.Body.Close()
-	if metaResp.StatusCode < 200 || metaResp.StatusCode >= 300 {
-		return nil, downloadStatusError("fetch metadata", metaResp.StatusCode)
-	}
-	var meta struct {
-		EncManifest string `json:"encManifest"`
-	}
-	if err := json.NewDecoder(metaResp.Body).Decode(&meta); err != nil {
-		return nil, fmt.Errorf("cloud: fetch metadata: %w", err)
-	}
-
-	encManifest, err := base64.StdEncoding.DecodeString(meta.EncManifest)
-	if err != nil {
-		return nil, fmt.Errorf("cloud: fetch metadata: bad encManifest encoding: %w", err)
-	}
-	manifest, err := storecrypto.DecryptManifest(key, encManifest)
-	if err != nil {
-		return nil, fmt.Errorf("cloud: decrypt failed (wrong key, or corrupt/tampered manifest): %w", err)
+		return nil, err
 	}
 
 	var expectedTotal int64
@@ -906,6 +903,13 @@ func (c *Client) Download(ctx context.Context, id, keyB64Url, destDir string) ([
 		var fe *fatalError
 		if errors.As(serr, &fe) {
 			removePartials(w, priorPaths) // corrupt/tampered data or a disk error — don't leave junk
+			if errors.Is(fe.err, ErrLinkUnavailable) {
+				lost := &UnavailableBlobError{cause: fe.err}
+				// No diagnostic GET: that could consume a limited download.
+				_ = json.Unmarshal(meta.ExpiresAt, &lost.ExpiresAt)
+				_ = json.Unmarshal(meta.BurnAfterRead, &lost.BurnAfterRead)
+				return nil, lost
+			}
 			return nil, fe.err
 		}
 		attempt++

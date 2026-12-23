@@ -561,7 +561,7 @@ func runDown(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(stderr, termtext.Safe(err.Error()))
 		if errors.Is(err, cloud.ErrLinkUnavailable) {
-			printUnavailableHint(stderr)
+			printUnavailableHint(stderr, err)
 		}
 		printDownCollisionHint(stderr, err, destDir, server != "")
 		return 1

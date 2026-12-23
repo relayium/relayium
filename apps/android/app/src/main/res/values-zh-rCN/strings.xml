@@ -335,7 +335,7 @@
     <string name="cloud_error_timeout">服务器响应超时。</string>
     <string name="cloud_error_malformed">无法解析服务器的响应。</string>
     <string name="cloud_error_link_invalid">这不是本应用能打开的 Relayium 链接。</string>
-    <string name="cloud_error_not_found">该链接已过期、已被下载或已被删除。</string>
+    <string name="cloud_error_not_found">请核对完整链接，或索取新链接。文件可能已过期、被删除或已达下载上限。开启阅后即焚时，回下载校验也会用掉唯一一次下载。</string>
     <string name="cloud_error_download_limited">当前下载请求过多，或发送方流量已用尽，请稍后再试。</string>
     <string name="cloud_error_download_unavailable">暂时无法获取文件。你的链接和密钥没有问题，请稍后再试。</string>
     <string name="cloud_error_untrusted_redirect">服务器指向了本应用不会跟随的地址。</string>
