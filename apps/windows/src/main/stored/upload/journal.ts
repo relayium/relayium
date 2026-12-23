@@ -70,6 +70,7 @@ export interface UploadRecord extends SharePolicy {
   readonly fileCount: number;
   readonly totalBytes: number;
   readonly cipherBytes: number;
+  /** Requested at creation, replaced by the matched object's flag on reconciliation. */
   readonly burnAfterRead: boolean;
   /** Unix seconds, from the server at finalize. 0 until then. */
   readonly expiresAt: number;
@@ -340,7 +341,7 @@ export class UploadJournal {
   /** Move a record forward. The whole document is rewritten atomically. */
   update(
     jobId: string,
-    patch: Partial<Pick<UploadRecord, "state" | "uploadId" | "objectId" | "expiresAt" | "note" | keyof SharePolicy>>,
+    patch: Partial<Pick<UploadRecord, "state" | "uploadId" | "objectId" | "expiresAt" | "burnAfterRead" | "note" | keyof SharePolicy>>,
   ): Promise<UploadRecord> {
     return this.serialize(async () => {
       const records = await this.load();

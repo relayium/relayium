@@ -200,12 +200,15 @@ function integer(value: unknown): number | null {
 }
 
 export interface UploadTransportOptions {
+  /** Inbox uses the same byte transport but never negotiates share policy. */
+  readonly purpose?: "share" | "device_task";
   readonly fetchImpl?: typeof fetch;
   readonly requestTimeoutMs?: number;
   readonly appendTimeoutMs?: number;
 }
 
 export class UploadTransport implements UploadByteTransport {
+  private readonly requestSharePolicy: boolean;
   private readonly fetchImpl: typeof fetch;
   private readonly requestTimeoutMs: number;
   private readonly appendTimeoutMs: number;
@@ -215,6 +218,7 @@ export class UploadTransport implements UploadByteTransport {
     private readonly bearer: string,
     options: UploadTransportOptions = {},
   ) {
+    this.requestSharePolicy = (options.purpose ?? "share") === "share";
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.appendTimeoutMs = options.appendTimeoutMs ?? DEFAULT_APPEND_TIMEOUT_MS;
@@ -242,6 +246,10 @@ export class UploadTransport implements UploadByteTransport {
 
   private headers(extra: Record<string, string> = {}): Record<string, string> {
     return { accept: "application/json", authorization: `Bearer ${this.bearer}`, ...extra };
+  }
+
+  private finalizeHeaders(extra: Record<string, string> = {}): Record<string, string> {
+    return this.headers(this.requestSharePolicy ? { ...extra, "x-relayium-upload-policy": "1" } : extra);
   }
 
   private async send(
@@ -455,7 +463,7 @@ export class UploadTransport implements UploadByteTransport {
   async finalize(uploadId: string, signal?: AbortSignal): Promise<FinalizeReceipt> {
     const response = await this.send(
       this.url(`/api/uploads/${this.checkedId(uploadId)}/finalize`),
-      { method: "POST", headers: this.headers({ "x-relayium-upload-policy": "1" }) },
+      { method: "POST", headers: this.finalizeHeaders() },
       withDeadline(this.requestTimeoutMs, signal),
       signal,
     );
@@ -474,7 +482,7 @@ export class UploadTransport implements UploadByteTransport {
     if (typeof id !== "string" || !OBJECT_ID.test(id) || expiresAt === null) {
       throw new UploadTransportError("malformed");
     }
-    return { outcome: "finalized", id, expiresAt, ...sharePolicy(parsed) };
+    return { outcome: "finalized", id, expiresAt, ...(this.requestSharePolicy ? sharePolicy(parsed) : {}) };
   }
 
   /** The server's durable session-to-object binding is the only recovery
@@ -482,7 +490,7 @@ export class UploadTransport implements UploadByteTransport {
    * upload is inferred from a 409, 404 or a missing list entry. */
   async finalizeRecoverable(uploadId: string, signal?: AbortSignal): Promise<FinalizeRecoveryReceipt> {
     const response = await this.send(this.url(`/api/uploads/${this.checkedId(uploadId)}/finalize`), {
-      method: "POST", headers: this.headers({ "content-type": "application/json", "x-relayium-upload-policy": "1" }),
+      method: "POST", headers: this.finalizeHeaders({ "content-type": "application/json" }),
       body: JSON.stringify({ recoverFinalized: true }),
     }, withDeadline(this.requestTimeoutMs, signal), signal);
     if (!response.ok && response.status !== 409) {
@@ -505,7 +513,7 @@ export class UploadTransport implements UploadByteTransport {
     const id = parsed["id"];
     const expiresAt = integer(parsed["expiresAt"]);
     if (typeof id !== "string" || !OBJECT_ID.test(id) || expiresAt === null) throw new UploadTransportError("malformed");
-    return { outcome: "finalized", id, expiresAt, ...sharePolicy(parsed) };
+    return { outcome: "finalized", id, expiresAt, ...(this.requestSharePolicy ? sharePolicy(parsed) : {}) };
   }
 
   /** The account's shares. Task-purpose objects are excluded server-side, so

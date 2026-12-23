@@ -1658,7 +1658,7 @@ export class InboxSendService {
     return new UploadTransport(
       this.deps.origin,
       bearer,
-      this.deps.fetchImpl === undefined ? {} : { fetchImpl: this.deps.fetchImpl },
+      { purpose: "device_task", ...(this.deps.fetchImpl === undefined ? {} : { fetchImpl: this.deps.fetchImpl }) },
     );
   }
 }
