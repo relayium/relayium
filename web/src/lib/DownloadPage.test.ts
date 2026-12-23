@@ -886,6 +886,25 @@ describe("DownloadPage 服务端说没有了（404）", () => {
       }
     });
 
+    it(`switches to the last-minute message as soon as less than 60 seconds remain in ${language}`, async () => {
+      await setLang(language);
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      try {
+        vi.setSystemTime(1_800_000_000_000);
+        const mounting = mountPage({ canStream: false, files, lang: language, expiresAt: 1_800_000_065 });
+        await vi.advanceTimersByTimeAsync(5_000);
+        await mounting;
+        const soon = messages[language].download.expiresSoon;
+        expect(target.querySelector(".expiry")!.textContent).not.toContain(soon);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(target.querySelector(".expiry")!.textContent).toContain(soon);
+        expect(target.querySelector(".dl .btn-primary")).not.toBeNull();
+        expect(downloadBlob).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it(`shows the known expiry without fetching the blob in ${language}`, async () => {
       const expiresAt = 1_600_000_000;
       await mountPage({ canStream: false, files, lang: language, expiresAt, burnAfterRead: true });
@@ -897,6 +916,28 @@ describe("DownloadPage 服务端说没有了（404）", () => {
     });
   }
 
+  it("retires a retry button at the deadline without another request", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      vi.setSystemTime(1_800_000_000_000);
+      const mounting = mountPage({ canStream: false, files: [{ name: "a", size: SMALL }], expiresAt: 1_800_000_012 });
+      await vi.advanceTimersByTimeAsync(10);
+      await mounting;
+      downloadBlob.mockRejectedValueOnce(new StoredDownloadHttpError(503, "blob"));
+      const attempt = clickDownload();
+      await vi.advanceTimersByTimeAsync(11_989);
+      await attempt;
+      expect(target.querySelector(".dl button")?.textContent).toContain(messages.en.download.retry);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(target.querySelector(".dl button")).toBeNull();
+      expect(target.querySelector(".error")?.textContent).toContain("has passed");
+      expect(fetchMeta).toHaveBeenCalledTimes(1);
+      expect(downloadBlob).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not claim expiry or single use from malformed optional metadata", async () => {
     fetchMeta.mockResolvedValueOnce({ encManifest: "", expiresAt: "10", burnAfterRead: "false" });
     downloadBlob.mockRejectedValue(new StoredDownloadHttpError(404, "blob"));
@@ -907,11 +948,63 @@ describe("DownloadPage 服务端说没有了（404）", () => {
     expect(downloadBlob).toHaveBeenCalledTimes(1);
   });
 
+  for (const retry of [false, true]) {
+    it(`checks the clock on a stale ${retry ? "retry" : "download"} click before the timer wakes`, async () => {
+      const expiresAt = Math.floor(Date.now() / 1000) + 60;
+      await mountPage({ canStream: false, files: [{ name: "a.bin", size: SMALL }], expiresAt });
+      if (retry) {
+        downloadBlob.mockRejectedValueOnce(new DownloadNetworkError());
+        await clickDownload();
+        expect(target.querySelector("button")?.textContent).toContain(messages.en.download.retry);
+      }
+      const clock = vi.spyOn(Date, "now").mockReturnValue(expiresAt * 1000);
+      try {
+        await clickDownload();
+        expect(downloadBlob).toHaveBeenCalledTimes(retry ? 1 : 0);
+        expect(target.querySelector(".error")?.textContent).toContain("has passed");
+        expect(target.querySelector("button")).toBeNull();
+      } finally {
+        clock.mockRestore();
+      }
+    });
+  }
+
+  it("lets a transfer finish when it crosses the deadline", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      vi.setSystemTime(1_800_000_000_000);
+      const mounting = mountPage({ canStream: false, files: [{ name: "a", size: 1 }], expiresAt: 1_800_000_012 });
+      await vi.advanceTimersByTimeAsync(10);
+      await mounting;
+      let finish!: () => void;
+      downloadBlob.mockImplementationOnce(async (_id, _key, write) => {
+        await new Promise<void>(resolve => { finish = resolve; });
+        await write(new Uint8Array(1));
+      });
+      const attempt = clickDownload();
+      await vi.advanceTimersByTimeAsync(12_000);
+      await attempt;
+      expect(target.querySelector(".progress-bar")).not.toBeNull();
+      expect(refreshHolds()).toBe(1);
+      finish();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(target.querySelector(".dl .ok")?.textContent).toContain(messages.en.download.done);
+      expect(refreshHolds()).toBe(0);
+      expect(downloadBlob).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("uses the deadline at failure even between countdown ticks", async () => {
     const expiresAt = Math.floor(Date.now() / 1000) + 60;
-    downloadBlob.mockRejectedValue(new StoredDownloadHttpError(410, "blob"));
     await mountPage({ canStream: false, files: [{ name: "a.bin", size: SMALL }], expiresAt, burnAfterRead: true });
-    const clock = vi.spyOn(Date, "now").mockReturnValue(expiresAt * 1000);
+    const clock = vi.spyOn(Date, "now");
+    // The click precedes the deadline. The response arrives at the deadline.
+    downloadBlob.mockImplementationOnce(async () => {
+      clock.mockReturnValue(expiresAt * 1000);
+      throw new StoredDownloadHttpError(410, "blob");
+    });
     try {
       await clickDownload();
       const when = new Date(expiresAt * 1000).toLocaleString("en");

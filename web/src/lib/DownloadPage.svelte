@@ -55,17 +55,17 @@
   let recovery = $state<{ attempt: number; max: number } | null>(null);
   let expiresAt = $state(0); // unix seconds; 0 until meta loads
   let burnAfterRead = $state(false);
-  let now = $state(Math.floor(Date.now() / 1000)); // ticks so the countdown stays live
+  let msLeft = $state(0);
 
   let ticker: ReturnType<typeof setTimeout> | undefined;
 
-  // Schedule the final tick for the actual deadline, even when the page
-  // opened between 30-second ticks. A running transfer is never cancelled.
+  // Refresh as the last minute begins and again at the deadline.
+  // Keep the link usable at 1 ms and the one-minute label at exactly 60 s.
   function tickExpiry() {
-    const ms = Date.now();
-    now = Math.floor(ms / 1000);
-    const left = expiresAt * 1000 - ms;
-    if (left > 0) ticker = setTimeout(tickExpiry, Math.min(left, 30_000));
+    msLeft = expiresAt > 0 ? expiresAt * 1000 - Date.now() : 0;
+    if (msLeft <= 0) return;
+    const nextBoundary = msLeft >= 60_000 ? msLeft - 60_000 + 1 : msLeft;
+    ticker = setTimeout(tickExpiry, Math.min(nextBoundary, 30_000));
   }
 
   /**
@@ -196,10 +196,9 @@
     return out;
   }
   const totalBytes = $derived(manifest ? manifest.files.reduce((n, f) => n + f.size, 0) : 0);
-  const secLeft = $derived(expiresAt > 0 ? expiresAt - now : 0);
-  // A link that lapses while the tab is open. Gated to the "ready" state in the
-  // template so it can't interrupt an in-flight download.
-  const expired = $derived(expiresAt > 0 && secLeft <= 0);
+  const secLeft = $derived(Math.ceil(msLeft / 1000));
+  // Only replace a pending action. Keep in-flight transfers, results and terminal errors intact.
+  const expired = $derived(expiresAt > 0 && msLeft <= 0);
   const deadline = $derived(new Date(expiresAt * 1000).toLocaleString(lang()));
 
   // 内存提示已经显示，等用户决定继续还是换个浏览器。
@@ -236,6 +235,11 @@
   async function startDownload(force: boolean) {
     if (!manifest || !key) return;
     if (downloadInFlight) return; // 见 downloadInFlight：第二下当场丢掉
+    // A suspended tab can deliver a click before its timer catches up.
+    if (expiresAt > 0 && Date.now() >= expiresAt * 1000) {
+      msLeft = 0;
+      return;
+    }
     // warnsAboutMemory 而不是手写的同一条件：文件夹清单现在会走 ZIP 分支，峰值约
     // 2× 批次总量，而 memoryPeakBytes 正是按 pickSaveTarget 的分支逐字算这个的。
     // 手写版对扁平批次结果完全一样，只有文件夹会（正确地）更早提示。
@@ -402,6 +406,8 @@
   <h1 id="dl-title" class="sr-only">{t.download.title}</h1>
   {#if pageState === "loading"}
     <p>{t.download.loading}</p>
+  {:else if expired && (pageState === "ready" || (pageState === "error" && canRetry))}
+    <p class="error">{t.download.expiredAt(deadline)}</p>
   {:else if pageState === "error"}
     <p class="error">
       {#if errKey === "invalidLink"}{t.download.invalidLink}
@@ -424,8 +430,6 @@
     {#if canRetry}
       <button class="btn btn-primary" onclick={retry}>{t.download.retry}</button>
     {/if}
-  {:else if pageState === "ready" && expired}
-    <p class="error">{t.download.expiredAt(deadline)}</p>
   {:else}
     <div class="head">
       <h2>{t.download.files}</h2>
@@ -441,7 +445,7 @@
 
     {#if secLeft > 0}
       <p class="expiry" class:soon={secLeft < 3600}>
-        ⏳ {secLeft < 60 ? t.download.expiresSoon : t.download.expiresIn(formatRemaining(secLeft, t.download.durUnits))}
+        ⏳ {msLeft < 60_000 ? t.download.expiresSoon : t.download.expiresIn(formatRemaining(secLeft, t.download.durUnits))}
       </p>
     {/if}
 
