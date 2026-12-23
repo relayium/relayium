@@ -45,6 +45,8 @@
 // record says so, and only `reconcile.ts`'s exact manifest-digest proof can
 // resolve it. Nothing here guesses from a filename, a size or a timestamp.
 
+import { sharePolicy, type SharePolicy } from "./policy.js";
+
 import type { StoredRuntime } from "../runtime-contract.js";
 import { AuthorityRevoked, Fence } from "./authority.js";
 import { FrameScheduleError, UploadFrameSchedule, type UploadPlan } from "./plan.js";
@@ -96,7 +98,7 @@ export class UploadFailure extends Error {
 
 export type UploadOutcome =
   /** Finalized. `objectId` is the server's, and the only thing a link may use. */
-  | { readonly status: "published"; readonly objectId: string; readonly expiresAt: number; readonly cleanupPending?: boolean }
+  | ({ readonly status: "published"; readonly objectId: string; readonly expiresAt: number; readonly cleanupPending?: boolean } & SharePolicy)
   /**
    * The outcome could not be determined. An object MAY exist. The key is
    * retained and the journal record stays `ambiguous`.
@@ -186,6 +188,7 @@ export class UploadEngine {
     private readonly fence: Fence,
     private readonly hooks: EngineHooks,
     maxFrameBytes: number,
+    private readonly requestedBurn: boolean,
   ) {
     this.buffer = new Uint8Array(chunkSize + maxFrameBytes);
     this.signal = AbortSignal.any([this.aborter.signal, fence.signal]);
@@ -229,6 +232,7 @@ export class UploadEngine {
       input.fence,
       input.hooks ?? {},
       maxFrameBytes,
+      input.retention.burnAfterRead,
     );
     await input.hooks?.onSession?.(receipt.uploadId);
     return engine;
@@ -242,6 +246,7 @@ export class UploadEngine {
    * Callers must verify the complete persisted ciphertext before reaching this
    * method. This never opens a second session or regenerates a nonce. */
   static resume(input: {
+    readonly requestedBurn?: boolean;
     readonly uploadId: string;
     readonly chunkSize: number;
     readonly received: number;
@@ -259,7 +264,7 @@ export class UploadEngine {
     }
     input.fence.assert();
     const engine = new UploadEngine(input.uploadId, input.chunkSize, input.plan, input.transport, input.fence,
-      input.hooks ?? {}, input.runtime.constants.storeChunkSize + input.runtime.constants.frameOverhead);
+      input.hooks ?? {}, input.runtime.constants.storeChunkSize + input.runtime.constants.frameOverhead, input.requestedBurn ?? false);
     engine.chunkStart = input.received;
     engine.committed = input.received;
     engine.skipFromNextFrame = engine.schedule.seek(input.received);
@@ -489,6 +494,7 @@ export class UploadEngine {
             status: "published",
             objectId: receipt.id,
             expiresAt: receipt.expiresAt,
+            ...sharePolicy(receipt, this.requestedBurn),
           });
         }
         // 409. If this was our very FIRST attempt, something else claimed the

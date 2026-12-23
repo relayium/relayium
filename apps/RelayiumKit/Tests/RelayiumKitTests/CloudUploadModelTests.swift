@@ -111,10 +111,47 @@ final class CloudUploadModelTests: XCTestCase {
     func testDoneCarriesAFragmentLink() async {
         let m = makeModel()
         await m.applyOutcome(UploadOutcome(id: "abc", expiresAt: 99, keyB64url: "KEY"))
-        guard case .done(let link, let exp, let warning) = m.state else { return XCTFail("got \(m.state)") }
+        guard case .done(let link, let exp, let warning, _) = m.state else { return XCTFail("got \(m.state)") }
         XCTAssertEqual(link, "https://relayium.com/d/abc#k=KEY")
         XCTAssertEqual(exp, 99)
         XCTAssertNil(warning)
+    }
+
+    func testSharePolicyFollowsTheCompletedObject() async throws {
+        let model = makeModel()
+        let body = Data(#"{"id":"abc","expiresAt":9000,"recovered":true,"maxDownloads":1,"ttlSeconds":3600}"#.utf8)
+        guard case let .completed(result, true) = finalizeAnswer(status: 200, body: body, retryAfter: nil) else {
+            return XCTFail("expected recovered receipt")
+        }
+        await model.applyOutcome(.init(id: result.id, expiresAt: result.expiresAt, keyB64url: "KEY", policy: result.policy))
+        model.burnAfterRead = false
+        model.ttl = 86400
+        guard case let .done(_, expiresAt, _, policy) = model.state else { return XCTFail("missing result") }
+        XCTAssertEqual(expiresAt, 9000)
+        XCTAssertEqual(policy, ShareUploadPolicy(maxDownloads: 1, ttlSeconds: 3600))
+        XCTAssertTrue(UploadPresentation.downloadLimit(policy, language: .zh).contains("回下载校验"))
+        XCTAssertTrue(UploadPresentation.downloadLimit(.init(maxDownloads: 0), language: .en).contains("Unlimited"))
+        XCTAssertTrue(UploadPresentation.downloadLimit(.init(maxDownloads: 3), language: .zh).contains("最多下载 3 次"))
+    }
+
+    func testReceiptUsesOnlyRepresentableDeadlinesAndPortableLimits() {
+        let policy = ShareUploadPolicy(maxDownloads: 1, ttlSeconds: 3600)
+        for seconds: Int64 in [-1, 0, 253_402_300_800, .max] {
+            XCTAssertNil(UploadPresentation.expiry(seconds, policy: policy))
+        }
+        XCTAssertNotNil(UploadPresentation.expiry(1_900_000_000, policy: policy))
+        let oversized = ShareUploadPolicy(maxDownloads: 9_007_199_254_740_992, ttlSeconds: .max)
+        XCTAssertNil(oversized.maxDownloads)
+        XCTAssertNil(oversized.ttlSeconds)
+    }
+
+    func testOldAndMalformedPolicyCannotImplyUnlimitedOrLoseTheLink() throws {
+        for extra in ["", ",\"maxDownloads\":-1", ",\"maxDownloads\":\"0\"", ",\"maxDownloads\":0.5"] {
+            let body = Data(("{\"id\":\"abc\",\"expiresAt\":9000" + extra + "}").utf8)
+            let result = try JSONDecoder().decode(UploadResult.self, from: body)
+            XCTAssertNil(result.policy.maxDownloads)
+            XCTAssertTrue(UploadPresentation.downloadLimit(result.policy, language: .en).contains("not reported"))
+        }
     }
 
     func testFileDetailsSurviveUntilTheCompletedLinkAndClearWithTheSelection() async {
@@ -149,7 +186,7 @@ final class CloudUploadModelTests: XCTestCase {
     func testAKeyStoreFailureStillShowsTheLinkAndSaysSo() async {
         let m = makeModel(keyStore: FailingUploadKeyStore())
         await m.applyOutcome(UploadOutcome(id: "abc", expiresAt: 99, keyB64url: "KEY"))
-        guard case .done(let link, _, let warning) = m.state else {
+        guard case .done(let link, _, let warning, _) = m.state else {
             return XCTFail("a successful upload was reported as \(m.state)")
         }
         XCTAssertEqual(link, "https://relayium.com/d/abc#k=KEY")
@@ -165,7 +202,7 @@ final class CloudUploadModelTests: XCTestCase {
     func testAFailedKeySaveIsDescribedAsAKeySaveAndNotAsASignInProblem() async {
         let m = makeModel(keyStore: FailingUploadKeyStore())
         await m.applyOutcome(UploadOutcome(id: "abc", expiresAt: 99, keyB64url: "KEY"))
-        guard case .done(_, _, let warning) = m.state else { return XCTFail("got \(m.state)") }
+        guard case .done(_, _, let warning, _) = m.state else { return XCTFail("got \(m.state)") }
         let text = UploadPresentation.keyNotice(warning: warning).text
         assertSaysNothingAboutSigningIn(text, "the failed-key-save warning")
         XCTAssertTrue(text.lowercased().contains("save"), "it does not say the save failed: \(text)")
@@ -185,7 +222,7 @@ final class CloudUploadModelTests: XCTestCase {
         for e in [StoredLinkKeyError.invalidKey, .invalidIdentifier] {
             let m = makeModel(keyStore: RefusingUploadKeyStore(error: e))
             await m.applyOutcome(UploadOutcome(id: "abc", expiresAt: 99, keyB64url: "KEY"))
-            guard case .done(let link, _, let warning) = m.state else {
+            guard case .done(let link, _, let warning, _) = m.state else {
                 return XCTFail("a successful upload was reported as \(m.state) for \(e)")
             }
             XCTAssertEqual(link, "https://relayium.com/d/abc#k=KEY",
@@ -306,7 +343,7 @@ final class CloudUploadModelTests: XCTestCase {
     func testOnlyTheFailedSaveTellsTheUserToCopyTheLinkNow() async {
         let m = makeModel(keyStore: FailingUploadKeyStore())
         await m.applyOutcome(UploadOutcome(id: "abc", expiresAt: 99, keyB64url: "KEY"))
-        guard case .done(_, _, let warning) = m.state else { return XCTFail("got \(m.state)") }
+        guard case .done(_, _, let warning, _) = m.state else { return XCTFail("got \(m.state)") }
         let notice = UploadPresentation.keyNotice(warning: warning)
         XCTAssertTrue(notice.isWarning)
         XCTAssertTrue(notice.text.contains("only available copy"), notice.text)

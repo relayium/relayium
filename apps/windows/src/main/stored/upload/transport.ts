@@ -35,6 +35,8 @@
 //   * **No completion verifier and no `POST /api/files/{id}/complete`.** Those
 //     belong to a pair-room object; a share has nothing for a receiver to end.
 
+import { sharePolicy, type SharePolicy } from "./policy.js";
+
 /** Bounded JSON answers. Every one of these documents is a handful of fields. */
 export const MAX_JSON_BYTES = 512 * 1024;
 
@@ -105,7 +107,7 @@ export type AppendReceipt =
 
 export type FinalizeReceipt =
   /** The one and only 200. `id` is a NEW server-chosen object id. */
-  | { readonly outcome: "finalized"; readonly id: string; readonly expiresAt: number }
+  | ({ readonly outcome: "finalized"; readonly id: string; readonly expiresAt: number } & SharePolicy)
   /**
    * 409 "already finalized".
    *
@@ -169,7 +171,7 @@ export interface UploadRetention {
 }
 
 export type FinalizeRecoveryReceipt =
-  | { readonly outcome: "finalized"; readonly id: string; readonly expiresAt: number }
+  | ({ readonly outcome: "finalized"; readonly id: string; readonly expiresAt: number } & SharePolicy)
   | { readonly outcome: "running" }
   | { readonly outcome: "terminal"; readonly reason: "failed" | "expired" | "removed" }
   | { readonly outcome: "unconfirmed" };
@@ -453,7 +455,7 @@ export class UploadTransport implements UploadByteTransport {
   async finalize(uploadId: string, signal?: AbortSignal): Promise<FinalizeReceipt> {
     const response = await this.send(
       this.url(`/api/uploads/${this.checkedId(uploadId)}/finalize`),
-      { method: "POST", headers: this.headers() },
+      { method: "POST", headers: this.headers({ "x-relayium-upload-policy": "1" }) },
       withDeadline(this.requestTimeoutMs, signal),
       signal,
     );
@@ -472,7 +474,7 @@ export class UploadTransport implements UploadByteTransport {
     if (typeof id !== "string" || !OBJECT_ID.test(id) || expiresAt === null) {
       throw new UploadTransportError("malformed");
     }
-    return { outcome: "finalized", id, expiresAt };
+    return { outcome: "finalized", id, expiresAt, ...sharePolicy(parsed) };
   }
 
   /** The server's durable session-to-object binding is the only recovery
@@ -480,7 +482,7 @@ export class UploadTransport implements UploadByteTransport {
    * upload is inferred from a 409, 404 or a missing list entry. */
   async finalizeRecoverable(uploadId: string, signal?: AbortSignal): Promise<FinalizeRecoveryReceipt> {
     const response = await this.send(this.url(`/api/uploads/${this.checkedId(uploadId)}/finalize`), {
-      method: "POST", headers: this.headers({ "content-type": "application/json" }),
+      method: "POST", headers: this.headers({ "content-type": "application/json", "x-relayium-upload-policy": "1" }),
       body: JSON.stringify({ recoverFinalized: true }),
     }, withDeadline(this.requestTimeoutMs, signal), signal);
     if (!response.ok && response.status !== 409) {
@@ -503,7 +505,7 @@ export class UploadTransport implements UploadByteTransport {
     const id = parsed["id"];
     const expiresAt = integer(parsed["expiresAt"]);
     if (typeof id !== "string" || !OBJECT_ID.test(id) || expiresAt === null) throw new UploadTransportError("malformed");
-    return { outcome: "finalized", id, expiresAt };
+    return { outcome: "finalized", id, expiresAt, ...sharePolicy(parsed) };
   }
 
   /** The account's shares. Task-purpose objects are excluded server-side, so

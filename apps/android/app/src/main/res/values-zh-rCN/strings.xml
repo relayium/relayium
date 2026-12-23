@@ -292,8 +292,12 @@
     <string name="cloud_ready_title">可以分享了</string>
     <string name="cloud_ready_note">拿到这条链接的人都能打开这些文件：密钥就在链接里。我们无法读取文件，也无法为你找回这条链接。</string>
     <string name="cloud_ready_expires">%1$s 过期</string>
-    <string name="cloud_ready_burn">首次下载后即删除。</string>
-    <string name="cloud_ready_keep">离开此页面前请先复制——本机不会保存密钥。</string>
+    <string name="cloud_ready_duration">有效期 %1$d 小时 · %2$s</string>
+    <string name="cloud_ready_unlimited">阅后即焚已关闭 · 下载次数不限</string>
+    <string name="cloud_ready_burn">阅后即焚已开启 · 仅限下载 1 次。回下载校验会用掉这次机会。</string>
+    <string name="cloud_ready_limited">阅后即焚已关闭 · 最多下载 %1$d 次</string>
+    <string name="cloud_ready_unknown">服务端未提供阅后即焚状态和下载上限。回下载校验可能用掉最后一次机会。</string>
+    <string name="cloud_ready_keep">离开前请复制完整链接，只发给指定的接收人。</string>
     <string name="cloud_copy">复制链接</string>
     <string name="cloud_copied">链接已复制</string>
     <string name="cloud_share">分享</string>

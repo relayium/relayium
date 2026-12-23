@@ -154,7 +154,7 @@ final class MacShareRecoveryTests: XCTestCase {
         let original = root.appendingPathComponent("source.bin")
         try Data([1]).write(to: original)
         first.pick([original]); first.start(token: "test"); await first.task?.value
-        guard case .done(_, _, let warning) = first.state else { return XCTFail("server completed") }
+        guard case .done(_, _, let warning, _) = first.state else { return XCTFail("server completed") }
         XCTAssertNotNil(warning)
         let salvage = try XCTUnwrap(store().finalizedSharesAwaitingSalvage().first)
         let savedPending = try await pendingKeys.key(for: salvage.jobId)
@@ -509,7 +509,7 @@ final class MacShareRecoveryTests: XCTestCase {
         XCTAssertEqual(events, transport.events)
         guard case .interrupted = second.state else { return XCTFail("restart must offer recovery") }
         second.resume(token: "private-test"); await second.task?.value
-        guard case .done(let link, _, _) = second.state else { return XCTFail("must recover link") }
+        guard case .done(let link, _, _, _) = second.state else { return XCTFail("must recover link") }
         XCTAssertTrue(link.contains("object-1#k="))
         XCTAssertEqual(transport.objects, 1)
         XCTAssertEqual(transport.events.filter { $0 == "init" }.count, 1)

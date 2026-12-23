@@ -350,8 +350,12 @@
     <string name="cloud_ready_title">Ready to share</string>
     <string name="cloud_ready_note">Anyone with this link can open the files: it contains the key. We cannot read them and cannot recover this link for you.</string>
     <string name="cloud_ready_expires">Expires %1$s</string>
-    <string name="cloud_ready_burn">Deleted after the first download.</string>
-    <string name="cloud_ready_keep">Copy it before leaving this screen — this device does not store the key.</string>
+    <string name="cloud_ready_duration">Valid for %1$d h · %2$s</string>
+    <string name="cloud_ready_unlimited">Burn after reading is off · Unlimited downloads</string>
+    <string name="cloud_ready_burn">Burn after reading is on · 1 download only. A verification download uses it up.</string>
+    <string name="cloud_ready_limited">Burn after reading is off · Download limit of %1$d</string>
+    <string name="cloud_ready_unknown">Burn after reading and the download limit were not reported. A verification download may use the last available download.</string>
+    <string name="cloud_ready_keep">Copy the full link before leaving this screen. Share it only with the intended recipients.</string>
     <string name="cloud_copy">Copy link</string>
     <string name="cloud_copied">Link copied</string>
     <string name="cloud_share">Share</string>

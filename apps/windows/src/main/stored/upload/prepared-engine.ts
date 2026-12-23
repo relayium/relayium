@@ -1,5 +1,7 @@
 // Preparation and upload are distinct phases. The renderer supplies the exact
 // production ciphertext once; only a complete, verified spool may reach HTTP.
+import { sharePolicy } from "./policy.js";
+
 import { AuthorityRevoked, Fence } from "./authority.js";
 import { UploadEngine, UploadFailure, type CipherFrame, type EngineHooks, type UploadOutcome, type UploadFailureCode } from "./engine.js";
 import { FrameScheduleError, UploadFrameSchedule, frameLengthAt, planUpload, type UploadPlan } from "./plan.js";
@@ -156,14 +158,16 @@ export class PreparedUploadEngine {
     await store.verify(this.plan, fence.signal);
     fence.assert();
     if (this.plan.phase === "published" && this.plan.objectId) {
-      return { status: "published", objectId: this.plan.objectId, expiresAt: this.plan.expiresAt };
+      return { status: "published", objectId: this.plan.objectId, expiresAt: this.plan.expiresAt,
+        ...sharePolicy(this.plan, this.plan.retention.burnAfterRead) };
     }
     if (this.plan.phase === "finalizing") {
       // No new init/status/PATCH after a possibly committed finalize.
       const result = await this.finalize(fence.signal);
       if (result.outcome !== "finalized") return { status: "ambiguous", code: "server-refused" };
-      this.plan = await store.update(this.plan, { phase: "published", objectId: result.id, expiresAt: result.expiresAt });
-      return { status: "published", objectId: result.id, expiresAt: result.expiresAt };
+      const receipt = { objectId: result.id, expiresAt: result.expiresAt, ...sharePolicy(result, this.plan.retention.burnAfterRead) };
+      this.plan = await store.update(this.plan, { phase: "published", ...receipt });
+      return { status: "published", ...receipt };
     }
     let received = 0;
     this.context.onStage?.("uploading");
@@ -194,7 +198,7 @@ export class PreparedUploadEngine {
       status: (...args) => transport.status(...args), finalize: (_id, signal) => this.finalize(signal ?? fence.signal),
     };
     this.network = UploadEngine.resume({ uploadId: this.plan.uploadId!, chunkSize: this.plan.chunkSize!,
-      received, runtime, plan: this.geometry, transport: finalizer, fence, hooks: hooks ?? {} });
+      received, runtime, requestedBurn: this.plan.retention.burnAfterRead, plan: this.geometry, transport: finalizer, fence, hooks: hooks ?? {} });
     // O(files + remaining frames), never an allocation proportional to file
     // size. Reconstruct frame positions from the SAME geometry as the engine.
     let fileOffset = 0; let firstSeq = 1;
@@ -213,7 +217,7 @@ export class PreparedUploadEngine {
     }
     const result = await this.network.end();
     if (result.status === "published") {
-      this.plan = await store.update(this.plan, { phase: "published", objectId: result.objectId, expiresAt: result.expiresAt });
+      this.plan = await store.update(this.plan, { phase: "published", objectId: result.objectId, expiresAt: result.expiresAt, ...sharePolicy(result) });
       return result;
     }
     return result.status === "failed" || result.status === "cancelled"

@@ -35,7 +35,24 @@ import {
   type UploadStats,
 } from "./transfer-control";
 
-export interface UploadResult {
+interface UploadPolicy {
+  maxDownloads?: number;
+  ttlSeconds?: number;
+}
+
+// Optional response fields must never invalidate a successful upload. In
+// particular an absent or malformed count is not the unlimited value zero.
+function uploadPolicy(value: { maxDownloads?: unknown; ttlSeconds?: unknown }): UploadPolicy {
+  const { maxDownloads, ttlSeconds } = value;
+  return {
+    ...(typeof maxDownloads === "number" && Number.isSafeInteger(maxDownloads) && maxDownloads >= 0 ? { maxDownloads } : {}),
+    ...(typeof ttlSeconds === "number" && Number.isSafeInteger(ttlSeconds) && ttlSeconds > 0 ? { ttlSeconds } : {}),
+  };
+}
+
+type Confirmation = { id: unknown; expiresAt: number } & UploadPolicy;
+
+export interface UploadResult extends UploadPolicy {
   id: string;
   expiresAt: number;
   key: string; // base64url, belongs in the URL fragment only
@@ -433,9 +450,10 @@ export async function uploadFile(
 
   // XHR, not fetch: upload.onprogress gives real byte-level upload progress that
   // fetch cannot surface. The body is the same assembled ciphertext Blob.
-  const { id, expiresAt } = await postWithProgress(
+  const receipt = await postWithProgress(
     "/api/files" + uploadQuery(opts),
     new Blob(parts),
+    !opts.purpose || opts.purpose === "share",
     signal,
     (loaded, tot) => onProgress?.({ phase: "uploading", sent: loaded, total: tot }),
   );
@@ -443,7 +461,7 @@ export async function uploadFile(
   // it is the *only* answer, and uploadFileResumable falls back to it. Checked
   // before an UploadResult exists, so no caller — direct or fallback — can be
   // handed one carrying an id this client would refuse to act on.
-  return { id: checkedStoredObjectId(id), expiresAt, key: encodeKey(sk.raw) };
+  return { ...receipt, id: checkedStoredObjectId(receipt.id), key: encodeKey(sk.raw) };
 }
 
 /** 允许回落到单发路径的最大密文体积。
@@ -572,8 +590,8 @@ async function chunkedUpload(
   let saved = recovery?.previous;
   const sk = saved ? { raw: decodeKey(saved.key), key: await importStoreKey(decodeKey(saved.key)) } : await generateStoreKey();
   if (saved?.finishing) {
-    const fin = await finalizeRecovering(checkedStoredObjectId(saved.uploadId), signal);
-    return { id: checkedStoredObjectId(fin.id), expiresAt: fin.expiresAt, key: saved.key };
+    const fin = await finalizeRecovering(checkedStoredObjectId(saved.uploadId), true, signal);
+    return { ...uploadPolicy(fin), id: checkedStoredObjectId(fin.id), expiresAt: fin.expiresAt, key: saved.key };
   }
   // See `uploadFile`: a caller-sealed document replaces the shared manifest
   // rather than being merged into it.
@@ -607,6 +625,7 @@ async function chunkedUpload(
   // the server's is used: a pair room keeps 1 MiB, an ordinary upload 8 MiB.
   const sliceMax = legacySliceMax(init.chunkSize);
   const pairRoom = isPairRoom(opts);
+  const share = (opts.purpose ?? "share") === "share";
   if (recovery && !saved && signal && !isPairRoom(opts)) {
     saved = { owner: recovery.owner, file: "relayium-" + crypto.randomUUID(), key: encodeKey(sk.raw),
       uploadId, size: cipherSize, plaintext: files.reduce((n, f) => n + f.size, 0),
@@ -617,8 +636,8 @@ async function chunkedUpload(
   }
   const start = recovery?.previous ? await uploadOffset(uploadId, signal) : 0;
   if (saved && start > saved.sent) throw new UploadError(0);
-  const usePipeline = !recovery && init.uploadPipeline === UPLOAD_PIPELINE_V1 && !pairRoom &&
-    (opts.purpose ?? "share") === "share" && typeof XMLHttpRequest !== "undefined" && currentSpeedPref().mode === "fast";
+  const usePipeline = !recovery && init.uploadPipeline === UPLOAD_PIPELINE_V1 && share &&
+    typeof XMLHttpRequest !== "undefined" && currentSpeedPref().mode === "fast";
 
   // 打包缓冲：贪婪填到 >= 本次切片大小就发。容量留出一整帧的余量，因为最后一帧可能
   // 跨过切片的界 —— 上传块边界不需要对齐帧边界，服务端看到的只是不透明
@@ -913,7 +932,7 @@ async function chunkedUpload(
   // lost answer comes back as the SAME object rather than as a 409 this client
   // could only guess at. The key that encrypted that object is still `sk`, in
   // this function's memory, so a recovered id is as usable as a first one.
-  let fin: { id: unknown; expiresAt: number };
+  let fin: Confirmation;
   if (isPairRoom(opts)) {
     const verifier = JSON.stringify({ completionVerifier: encodeKey(await completionVerifier(sk.raw)) });
     stage.finalizing = true;
@@ -921,12 +940,12 @@ async function chunkedUpload(
   } else {
     stage.finalizing = true;
     if (saved) checkpoint(saved, cipherSize, true);
-    fin = await finalizeRecovering(uploadId, signal);
+    fin = await finalizeRecovering(uploadId, share, signal);
   }
   // A second server-chosen id, and not necessarily the one init issued: this is
   // the one the key gets filed under and the /d/<id> the user is handed.
   // Checked before an UploadResult exists.
-  return { id: checkedStoredObjectId(fin.id), expiresAt: fin.expiresAt, key: encodeKey(sk.raw) };
+  return { ...(share ? uploadPolicy(fin) : {}), id: checkedStoredObjectId(fin.id), expiresAt: fin.expiresAt, key: encodeKey(sk.raw) };
 }
 
 /** Requests of one finalize that may reach the server without a usable answer —
@@ -956,11 +975,11 @@ function finalizeRetryAfterMs(res: Response): number {
  *  An id that IS present is returned whatever it holds, for the caller's
  *  checkedStoredObjectId to judge: a server naming an id this client refuses is
  *  a trust-boundary failure, refused once, not an answer to ask for again. */
-function finalizedObject(body: unknown): { id: unknown; expiresAt: number } | null {
+function finalizedObject(body: unknown): Confirmation | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
-  const b = body as { id?: unknown; expiresAt?: unknown };
+  const b = body as Partial<Confirmation>;
   if (b.id === undefined || typeof b.expiresAt !== "number" || !Number.isFinite(b.expiresAt)) return null;
-  return { id: b.id, expiresAt: b.expiresAt };
+  return { id: b.id, expiresAt: b.expiresAt, ...uploadPolicy(b) };
 }
 
 /** Finalize a share or Device Inbox upload with `{"recoverFinalized":true}`.
@@ -982,7 +1001,7 @@ function finalizedObject(body: unknown): { id: unknown; expiresAt: number } | nu
  *
  *  It never uploads anything and never gives up into a guess: the only ids it
  *  returns are ones the server named for this upload. */
-async function finalizeRecovering(uploadId: string, signal?: AbortSignal): Promise<{ id: unknown; expiresAt: number }> {
+async function finalizeRecovering(uploadId: string, share: boolean, signal?: AbortSignal): Promise<Confirmation> {
   const url = `/api/uploads/${uploadId}/finalize`;
   const body = JSON.stringify({ recoverFinalized: true });
   const abort = () => new DOMException("aborted", "AbortError");
@@ -1005,7 +1024,7 @@ async function finalizeRecovering(uploadId: string, signal?: AbortSignal): Promi
         method: "POST",
         credentials: "include",
         signal,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(share ? { "X-Relayium-Upload-Policy": "1" } : {}) },
         body,
       });
     } catch {
@@ -1409,13 +1428,15 @@ function abortableSleep(ms: number, signal?: AbortSignal, networkRetry = false):
 function postWithProgress(
   url: string,
   body: Blob,
+  share: boolean,
   signal: AbortSignal | undefined,
   onUpload: (loaded: number, total: number) => void,
-): Promise<{ id: string; expiresAt: number }> {
+): Promise<Confirmation> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(new DOMException("aborted", "AbortError")); return; }
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
+    if (share) xhr.setRequestHeader("X-Relayium-Upload-Policy", "1");
     xhr.withCredentials = true;
     const onAbort = () => xhr.abort();
     signal?.addEventListener("abort", onAbort, { once: true });
@@ -1427,8 +1448,8 @@ function postWithProgress(
       cleanup();
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
-          const r = JSON.parse(xhr.responseText) as { id: string; expiresAt: number };
-          resolve({ id: r.id, expiresAt: r.expiresAt });
+          const r = JSON.parse(xhr.responseText) as Confirmation;
+          resolve({ id: r.id, expiresAt: r.expiresAt, ...(share ? uploadPolicy(r) : {}) });
         } catch {
           reject(new UploadError(xhr.status)); // 2xx but unparseable body
         }

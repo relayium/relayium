@@ -45,7 +45,7 @@ public enum UploadState: Equatable {
     /// key — and the warning is what turns a silent future "this file's key is
     /// not on this device" into something the user could act on now, by copying
     /// it.
-    case done(link: String, expiresAt: Int64, keyWarning: String?)
+    case done(link: String, expiresAt: Int64, keyWarning: String?, policy: ShareUploadPolicy = .init())
     case failed(String)
 }
 
@@ -316,6 +316,8 @@ public final class CloudUploadModel: ObservableObject {
             recoverPendingJob(for: accountId)
             return
         }
+        let burn = burnAfterRead
+        let ttl = self.ttl
         // Without durable recovery this is the original path,
         // unchanged: one live uploader, one in-memory key, no staged copy.
         guard let pending, let accountId, !accountId.isEmpty else {
@@ -331,14 +333,14 @@ public final class CloudUploadModel: ObservableObject {
                     let sources = try stageCloudFiles(files)
                     let outcome = try await self.uploader.upload(
                         sources: sources,
-                        burnAfterRead: self.burnAfterRead,
-                        ttl: self.ttl,
+                        burnAfterRead: burn,
+                        ttl: ttl,
                         token: token,
                         onActivity: Self.activityForwarder(to: self, g: g),
                         onProgress: { sent, total in
                             Task { @MainActor in self.report(sent: sent, total: total, g: g) }
                         })
-                    await self.finish(outcome, g: g)
+                    await self.finish(outcome, g: g, requestedBurn: burn)
                 } catch is CancellationError {
                     await MainActor.run { self.restore(g: g) }
                 } catch {
@@ -354,8 +356,6 @@ public final class CloudUploadModel: ObservableObject {
         // session nothing on this device could feed.
         state = .preparing
         uploadActivity = nil
-        let burn = burnAfterRead
-        let ttl = self.ttl
         let source = sourceDraftId
         task = Task { [weak self] in
             guard let self else { return }
@@ -596,7 +596,7 @@ public final class CloudUploadModel: ObservableObject {
             }
             return nil
         }
-        await finish(outcome, g: presentationGeneration ?? g)
+        await finish(outcome, g: presentationGeneration ?? g, requestedBurn: plan.burnAfterRead)
         if pending.store.durableShares {
             // Prove the final key is readable and equal before removing its
             // pending copy. A locked Keychain keeps the finalized salvage job.
@@ -1151,7 +1151,7 @@ public final class CloudUploadModel: ObservableObject {
     /// filed under it and no link can be built from it, so the generation rule
     /// applies plainly — a superseded result stays silent, a current one fails
     /// with the sentence the app already has for an id it will not act on.
-    func finish(_ o: UploadOutcome, g: Int) async {
+    func finish(_ o: UploadOutcome, g: Int, requestedBurn: Bool = false) async {
         let id: String
         do {
             id = try StoredObjectID.checked(o.id)
@@ -1178,8 +1178,12 @@ public final class CloudUploadModel: ObservableObject {
                              [ErrorCopy.storedLinkKeyMessage(for: error, operation: .save)])
         }
         guard g == generation else { return }
+        // Older servers omit policy. Preserve an explicit single-use warning
+        // without consulting settings that may have changed during the upload.
+        let policy = ShareUploadPolicy(maxDownloads: o.policy.maxDownloads ?? (requestedBurn ? 1 : nil),
+                                       ttlSeconds: o.policy.ttlSeconds)
         state = .done(link: buildDownloadLink(origin: origin, id: id, keyB64url: o.keyB64url),
-                      expiresAt: o.expiresAt, keyWarning: warning)
+                      expiresAt: o.expiresAt, keyWarning: warning, policy: policy)
     }
 
     func restore(g: Int) {

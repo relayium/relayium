@@ -48,7 +48,16 @@ class StoredUploadPlan(
 }
 
 /** What the server created. */
-data class StoredUploadResult(val id: String, val expiresAt: Long)
+data class StoredUploadResult(
+    val id: String,
+    val expiresAt: Long,
+    val maxDownloads: Long? = null,
+    val ttlSeconds: Long? = null,
+)
+
+private fun Json.Obj.shareResult(id: String, expiresAt: Long) = StoredUploadResult(
+    id, expiresAt, whole("maxDownloads"), whole("ttlSeconds")?.takeIf { it > 0 },
+)
 
 /**
  * What an uploaded object IS, which decides who may ever read it.
@@ -270,6 +279,7 @@ class CloudClient(
             .build()
         val request = Request.Builder()
             .url(url)
+            .header("X-Relayium-Upload-Policy", "1")
             .header("Accept", "application/json")
             .header("User-Agent", userAgent)
             .header("Authorization", "Bearer $token")
@@ -299,7 +309,7 @@ class CloudClient(
             ?: throw CloudException(CloudFailure(CloudFailure.Kind.MALFORMED))
         val expiresAt = parsed.whole("expiresAt")
             ?: throw CloudException(CloudFailure(CloudFailure.Kind.MALFORMED))
-        StoredUploadResult(id, expiresAt)
+        parsed.shareResult(id, expiresAt)
     }
 
     // ── resumable upload ────────────────────────────────────────────────────
@@ -525,6 +535,7 @@ class CloudClient(
                 ?: throw CloudException(CloudFailure(CloudFailure.Kind.MALFORMED))
             val request = Request.Builder()
                 .url(base.newBuilder().addPathSegments("api/uploads/$safe/finalize").build())
+                .header("X-Relayium-Upload-Policy", "1")
                 .header("Accept", "application/json")
                 .header("User-Agent", userAgent)
                 .header("Authorization", "Bearer $token")
@@ -543,7 +554,7 @@ class CloudClient(
                 ?: throw CloudException(CloudFailure(CloudFailure.Kind.MALFORMED))
             val expiresAt = parsed.whole("expiresAt")
                 ?: throw CloudException(CloudFailure(CloudFailure.Kind.MALFORMED))
-            StoredUploadResult(id, expiresAt)
+            parsed.shareResult(id, expiresAt)
         }
 
     /**

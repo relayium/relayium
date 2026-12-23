@@ -1539,6 +1539,11 @@ export interface Messages {
     ttl7d: string;
     ttl14d: string;
     linkReady: string;
+    retentionHours: (hours: number) => string;
+    unlimitedDownloads: string;
+    limitedDownloads: (count: number) => string;
+    singleDownload: string;
+    limitUnknown: string;
     expiresOn: (when: string) => string; // echoes the link's expiry back to the sender
     copy: string;
     copied: string;

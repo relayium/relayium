@@ -50,6 +50,7 @@ function installServer(opts: ServerOpts = {}) {
     committed: [] as Uint8Array[],
     received: 0,
     finalizeCalls: 0,
+    policyHeaders: [] as (string | null)[],
     finalizeBodies: [] as (string | null)[],
     objects: [] as { id: string; expiresAt: number }[],
     debits: 0,
@@ -72,7 +73,7 @@ function installServer(opts: ServerOpts = {}) {
       return json({ error: "already_finalized", outcome: opts.outcome }, 409);
     }
     const o = state.objects[0];
-    return json({ id: o.id, expiresAt: o.expiresAt, recovered: true });
+    return json({ id: o.id, expiresAt: o.expiresAt, recovered: true, maxDownloads: 1, ttlSeconds: 1800 });
   };
   vi.stubGlobal(
     "fetch",
@@ -91,6 +92,7 @@ function installServer(opts: ServerOpts = {}) {
       if (method === "GET" && url === "/api/uploads/u1") return json({ received: state.received });
       if (method === "POST" && url === "/api/uploads/u1/finalize") {
         state.finalizeCalls++;
+        state.policyHeaders.push(new Headers(init?.headers).get("X-Relayium-Upload-Policy"));
         state.finalizeBodies.push(typeof init?.body === "string" ? init.body : null);
         const optIn = typeof init?.body === "string" && JSON.parse(init.body).recoverFinalized === true;
         const n = net.shift() ?? "deliver";
@@ -146,6 +148,7 @@ function installServer(opts: ServerOpts = {}) {
     onerror: (() => void) | null = null;
     onabort: (() => void) | null = null;
     open() {}
+    setRequestHeader() {}
     send() {
       state.singleShots++;
       state.objects.push({ id: "obj00000000000000000000000000002", expiresAt: 1_800_000_000 });
@@ -216,6 +219,8 @@ describe("finalize recovery (F-Web)", () => {
     expect(out.expiresAt).toBe(s.objects[0].expiresAt);
     expect([s.objects.length, s.debits, s.singleShots, s.finalizeCalls]).toEqual([1, 1, 0, 2]);
     expect(s.finalizeBodies.every((b) => b === '{"recoverFinalized":true}')).toBe(true);
+    expect(s.policyHeaders).toEqual(["1", "1"]);
+    expect(out).toMatchObject({ maxDownloads: 1, ttlSeconds: 1800 });
     // The recovered id names ciphertext this upload's own key opens.
     expect(await decrypts(s.committed, out.key)).toEqual(PLAIN);
   });
@@ -230,6 +235,10 @@ describe("finalize recovery (F-Web)", () => {
         sealedManifest: new Uint8Array([123, 125]),
       }),
     )) as Awaited<ReturnType<typeof uploadFileResumable>>;
+    expect(s.policyHeaders).toEqual([null, null]);
+    // Even a server that sends share fields unconditionally cannot attach them to an Inbox result.
+    expect(out).not.toHaveProperty("maxDownloads");
+    expect(out).not.toHaveProperty("ttlSeconds");
     expect(out.id).toBe(s.objects[0].id);
     expect([s.objects.length, s.debits, s.singleShots]).toEqual([1, 1, 0]);
   });

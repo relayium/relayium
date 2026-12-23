@@ -227,6 +227,11 @@
 "upload.linkReady" = "链接已就绪";
 "upload.sendAnother" = "再发一份";
 "upload.expiresAfter" = "有效期";
+"upload.unlimited" = "阅后即焚已关闭 · 下载次数不限";
+"upload.singleDownload" = "阅后即焚已开启 · 仅限下载 1 次。回下载校验会用掉这次机会。";
+"upload.limited" = "阅后即焚已关闭 · 最多下载 %@ 次";
+"upload.limitUnknown" = "服务端未提供阅后即焚状态和下载上限。回下载校验可能用掉最后一次机会。";
+"upload.retentionHours" = "有效期 %@ 小时";
 "upload.burnAfterRead" = "首次下载后即删除";
 "upload.keepOpen" = "建议保持 Relayium 打开。上传可在后台短暂继续，系统允许时可延长。若暂停，请重新打开应用继续上传。";
 "upload.macKeepOpen" = "上传期间请保持 Relayium 打开。如果应用退出，重新打开后可选择“继续上传”恢复已保存的上传；应用关闭期间不会继续上传。";

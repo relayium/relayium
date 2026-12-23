@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 import RelayiumAppKit
+import RelayiumKit
 
 /// Choose files, folders, photos or videos; encrypt them here; upload the
 /// ciphertext to this account; hand the link to the share sheet.
@@ -294,8 +295,8 @@ struct SendView: View {
             restarting
         case let .interrupted(files, bytes, message):
             interrupted(files: files, bytes: bytes, message: message)
-        case let .done(link, expiresAt, keyWarning):
-            linkReady(link: link, expiresAt: expiresAt, keyWarning: keyWarning)
+        case let .done(link, expiresAt, keyWarning, policy):
+            linkReady(link: link, expiresAt: expiresAt, keyWarning: keyWarning, policy: policy)
         case let .failed(message):
             failure(message)
         }
@@ -545,10 +546,20 @@ struct SendView: View {
 
     /// Finished: one statement about the key, the link itself, and the
     /// platform's own hand-off.
-    private func linkReady(link: String, expiresAt: Int64, keyWarning: String?) -> some View {
+    private func linkReady(link: String, expiresAt: Int64, keyWarning: String?, policy: ShareUploadPolicy) -> some View {
         VStack(alignment: .leading, spacing: Metrics.inner) {
             Text(L10n.t(.uploadLinkReady)).font(.headline)
             PendingFileList(sessionFiles: upload.sessionFiles)
+            if let expiry = UploadPresentation.expiry(expiresAt, policy: policy) {
+                Text(expiry)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.supportingLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(UploadPresentation.downloadLimit(policy))
+                .font(.footnote)
+                .fontWeight(policy.maxDownloads == 1 || policy.maxDownloads == nil ? .semibold : .regular)
+                .fixedSize(horizontal: false, vertical: true)
             // Exactly one statement, decided in `UploadPresentation` where it is
             // tested: after a successful save the key really is on this device
             // and the Account tab can hand this link back, so "this link is the
@@ -590,12 +601,6 @@ struct SendView: View {
             }
             .borderedAction()
             .controlSize(.large)
-            Text(L10n.t(.commonExpires, [
-                L10n.date(Date(timeIntervalSince1970: TimeInterval(expiresAt)),
-                          dateStyle: .medium, timeStyle: .short),
-            ]))
-                .font(.footnote)
-                .foregroundStyle(Palette.supportingLabel)
             // Same reason as Discard above: after a sent shared draft there is
             // no selection to go back to, and after an ordinary send there is.
             // The send model owns which.

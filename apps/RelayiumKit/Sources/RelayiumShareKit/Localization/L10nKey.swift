@@ -847,6 +847,11 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case storedSendCliDocs = "storedSend.cliDocs"
     case uploadExpiresAfter = "upload.expiresAfter"
     case uploadBurnAfterRead = "upload.burnAfterRead"
+    case uploadUnlimited = "upload.unlimited"
+    case uploadSingleDownload = "upload.singleDownload"
+    case uploadLimited = "upload.limited"
+    case uploadLimitUnknown = "upload.limitUnknown"
+    case uploadRetentionHours = "upload.retentionHours"
     /// The foreground-only truth, rendered while an upload is in flight.
     ///
     /// R3-G changed what this has to say. There is still no background

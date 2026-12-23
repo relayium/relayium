@@ -898,7 +898,7 @@ final class SharedDraftAdoptionTests: XCTestCase {
         // The upload SUCCEEDED. A cleanup that could not finish is not a failed
         // transfer, and turning it into one would be this app refusing to send
         // files it has already sent.
-        guard case let .done(link, _, _) = upload.state else {
+        guard case let .done(link, _, _, _) = upload.state else {
             return XCTFail("a cleanup failure became an upload failure: \(upload.state)")
         }
         XCTAssertFalse(link.isEmpty)

@@ -24,6 +24,24 @@ public struct UploadKeyNotice: Equatable {
 }
 
 public enum UploadPresentation {
+    public static func downloadLimit(_ policy: ShareUploadPolicy, language: AppLanguage? = nil) -> String {
+        switch policy.maxDownloads {
+        case 0: return L10n.t(.uploadUnlimited, language: language)
+        case 1: return L10n.t(.uploadSingleDownload, language: language)
+        case let count?: return L10n.t(.uploadLimited, [String(count)], language: language)
+        case nil: return L10n.t(.uploadLimitUnknown, language: language)
+        }
+    }
+
+    public static func expiry(_ expiresAt: Int64, policy: ShareUploadPolicy) -> String? {
+        guard (1...253_402_300_799).contains(expiresAt) else { return nil }
+        let date = L10n.date(Date(timeIntervalSince1970: TimeInterval(expiresAt)),
+                             dateStyle: .medium, timeStyle: .short)
+        let expiry = L10n.t(.commonExpires, [date])
+        guard let ttl = policy.ttlSeconds, ttl.isMultiple(of: 3600) else { return expiry }
+        return L10n.t(.uploadRetentionHours, [String(ttl / 3600)]) + " · " + expiry
+    }
+
     /// Said when the key is safely on this device. It is the reassuring case and
     /// it is also the privacy claim: the key never reached Relayium, which is
     /// what makes the stored ciphertext unreadable to it.

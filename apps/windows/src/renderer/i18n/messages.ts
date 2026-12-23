@@ -818,6 +818,11 @@ export const en = {
   conversationDiagnostics: "Transfer diagnostics · counts only",
   conversationDiagnosticsEmpty: "No transfer diagnostics on this PC yet.",
 
+  sendRetentionHours: "Valid for {hours} h",
+  sendUnlimited: "Burn after reading is off · Unlimited downloads",
+  sendLimited: "Burn after reading is off · Up to {count} downloads",
+  sendSingle: "Burn after reading is on · 1 download only. A verification download uses it up.",
+  sendLimitUnknown: "Burn after reading and the download limit were not reported. A verification download may use the last available download.",
   sendPublished: "Ready to share.",
   sendLinkLabel: "Link",
   sendCopy: "Copy link",
@@ -1431,6 +1436,11 @@ export const zh: Record<MessageKey, string> = {
   conversationDiagnostics: "传输诊断 · 仅含数量",
   conversationDiagnosticsEmpty: "这台电脑上还没有传输诊断记录。",
 
+  sendRetentionHours: "有效期 {hours} 小时",
+  sendUnlimited: "阅后即焚已关闭 · 下载次数不限",
+  sendLimited: "阅后即焚已关闭 · 最多下载 {count} 次",
+  sendSingle: "阅后即焚已开启 · 仅限下载 1 次。回下载校验会用掉这次机会。",
+  sendLimitUnknown: "服务端未提供阅后即焚状态和下载上限。回下载校验可能用掉最后一次机会。",
   sendPublished: "可以分享了。",
   sendLinkLabel: "链接",
   sendCopy: "复制链接",

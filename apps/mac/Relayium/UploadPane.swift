@@ -1,6 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import RelayiumAppKit
+import RelayiumKit
 
 /// Stored send: encrypt here, upload the ciphertext, hand back a link whose
 /// fragment carries the key.
@@ -148,8 +149,8 @@ struct UploadPane: View {
             uploadingCard(sent: sent, total: total)
         case let .interrupted(files, bytes, message):
             interruptedCard(files: files, bytes: bytes, message: message)
-        case let .done(link, expiresAt, keyWarning):
-            linkReadyCard(link: link, expiresAt: expiresAt, keyWarning: keyWarning)
+        case let .done(link, expiresAt, keyWarning, policy):
+            linkReadyCard(link: link, expiresAt: expiresAt, keyWarning: keyWarning, policy: policy)
         case let .failed(message):
             failureCard(message)
         }
@@ -339,9 +340,18 @@ struct UploadPane: View {
 
     // MARK: - terminal
 
-    private func linkReadyCard(link: String, expiresAt: Int64, keyWarning: String?) -> some View {
+    private func linkReadyCard(link: String, expiresAt: Int64, keyWarning: String?, policy: ShareUploadPolicy) -> some View {
         SectionCard(title: L10n.t(.uploadLinkReady)) {
             PendingFileList(sessionFiles: model.sessionFiles)
+            if let expiry = UploadPresentation.expiry(expiresAt, policy: policy) {
+                Text(expiry)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(UploadPresentation.downloadLimit(policy))
+                .font(.subheadline)
+                .fontWeight(policy.maxDownloads == 1 || policy.maxDownloads == nil ? .semibold : .regular)
+                .fixedSize(horizontal: false, vertical: true)
             // Exactly one statement about the key, decided in
             // UploadPresentation where it is tested. Which one is not
             // cosmetic: after a successful save the key really is on this
@@ -373,11 +383,6 @@ struct UploadPane: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
             }
-            Text(L10n.t(.commonExpires, [
-                L10n.date(Date(timeIntervalSince1970: TimeInterval(expiresAt)),
-                          dateStyle: .medium, timeStyle: .short),
-            ]))
-                .font(.subheadline).foregroundStyle(Palette.textTertiary)
             cliCommand(link: link)
             waitingFilesNote
             Button(L10n.t(.uploadSendAnother)) {

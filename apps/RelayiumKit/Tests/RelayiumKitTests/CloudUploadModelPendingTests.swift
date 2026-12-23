@@ -362,7 +362,7 @@ final class CloudUploadModelPendingTests: XCTestCase {
         reopened.resume(token: "t")
         await reopened.task?.value
 
-        guard case let .done(link, _, keyWarning) = reopened.state else {
+        guard case let .done(link, _, keyWarning, _) = reopened.state else {
             return XCTFail("expected a finished upload, got \(reopened.state)")
         }
         XCTAssertNil(keyWarning)
@@ -448,7 +448,7 @@ final class CloudUploadModelPendingTests: XCTestCase {
         await transport.gate.release()
         await running?.value
 
-        guard case let .done(link, _, _) = model.state else {
+        guard case let .done(link, _, _, _) = model.state else {
             return XCTFail("a server-completed upload was left as interrupted: \(model.state)")
         }
         XCTAssertTrue(link.contains("stored-1"))

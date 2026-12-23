@@ -1,5 +1,7 @@
 // Complete ciphertext is durable BEFORE any upload session is opened. Names,
 // manifest and session identity live only in an authenticated protected plan.
+import { sharePolicy, type SharePolicy } from "./policy.js";
+
 import { createHash, randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, realpath, rename, rm, rmdir } from "node:fs/promises";
@@ -18,7 +20,7 @@ const HEX = /^[a-f0-9]{64}$/;
 const UPLOAD_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 export type RecoveryPhase = "preparing" | "ready" | "uploading" | "finalizing" | "published";
-export interface RecoveryPlan {
+export interface RecoveryPlan extends SharePolicy {
   readonly v: 1;
   readonly jobId: string;
   readonly accountId: string;
@@ -65,7 +67,9 @@ function checked(raw: unknown, accountId: string, origin: string, jobId: string)
     || (["finalizing", "published"].includes(p.phase) && p.uploadId === null)
     || (p.objectId !== null && (typeof p.objectId !== "string" || !UPLOAD_ID.test(p.objectId)))
     || (p.phase === "published" && p.objectId === null)) throw new RecoveryStoreError("corrupt");
-  return p;
+  // Ignore malformed optional fields on older or interrupted records.
+  const { maxDownloads, ttlSeconds, ...plan } = p;
+  return { ...plan, ...sharePolicy({ maxDownloads, ttlSeconds }) };
 }
 
 export class RecoveryStore {
@@ -283,7 +287,7 @@ export class RecoveryStore {
 
   /** The desktop's single-instance owner serializes writes; revision checking
    * also refuses a stale UI snapshot after another action replaced its plan. */
-  async update(plan: RecoveryPlan, delta: Partial<Pick<RecoveryPlan, "phase" | "uploadId" | "chunkSize" | "objectId" | "expiresAt">>): Promise<RecoveryPlan> {
+  async update(plan: RecoveryPlan, delta: Partial<Pick<RecoveryPlan, "phase" | "uploadId" | "chunkSize" | "objectId" | "expiresAt" | keyof SharePolicy>>): Promise<RecoveryPlan> {
     if (this.changing.has(plan.jobId)) throw new RecoveryStoreError("conflict");
     this.changing.add(plan.jobId);
     try {

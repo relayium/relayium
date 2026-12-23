@@ -82,7 +82,7 @@ final class MacSharedDraftAdoptionTests: XCTestCase {
         let store = SelectionStore()
         paneAdds([try file("sent.txt")], into: store, model: model)
         await model.applyOutcome(UploadOutcome(id: "abc", expiresAt: 99, keyB64url: "KEY"))
-        guard case let .done(link, _, _) = model.state else { return XCTFail("no result") }
+        guard case let .done(link, _, _, _) = model.state else { return XCTFail("no result") }
 
         let coordinator = AppFileOpenCoordinator(navigation: AppNavigationModel(selection: .storedSend))
         let draft = try file("draft.txt")
@@ -90,7 +90,7 @@ final class MacSharedDraftAdoptionTests: XCTestCase {
         XCTAssertFalse(model.acceptsOpenedFiles, "a finished link accepted opened files")
         XCTAssertFalse(paneAdopts(coordinator, into: store, model: model),
                        "the pane adopted a batch over a finished link")
-        guard case .done(link, _, _) = model.state else {
+        guard case .done(link, _, _, _) = model.state else {
             return XCTFail("the finished link was replaced by an arriving draft: \(model.state)")
         }
         XCTAssertEqual(coordinator.staged?.urls, [draft], "the waiting batch was dropped")

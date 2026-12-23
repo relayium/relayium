@@ -105,6 +105,32 @@ final class UploadPurposeTests: XCTestCase {
                        "an incoherent purpose/retention pair still reached the network")
     }
 
+    func testOnlyShareFinalizersRequestAndKeepTheEffectivePolicy() async throws {
+        StubURLProtocol.reset()
+        let http = transport()
+        let share = http.requestingSharePolicy()
+        let header = "X-Relayium-Upload-Policy"
+        let session = "UPLOAD0000000001"
+        StubURLProtocol.stub = .init(status: 200, body: Data(
+            #"{"id":"STORED0123456789","expiresAt":99,"maxDownloads":0,"ttlSeconds":3600,"recovered":true}"#.utf8))
+
+        let result = try await share.finalizeUpload(uploadId: session, token: "t")
+        XCTAssertEqual(StubURLProtocol.lastRequest?.value(forHTTPHeaderField: header), "1")
+        XCTAssertEqual(result.policy, ShareUploadPolicy(maxDownloads: 0, ttlSeconds: 3600))
+        let answer = try await share.finalizeUploadRecovering(uploadId: session, token: "t")
+        XCTAssertEqual(StubURLProtocol.lastRequest?.value(forHTTPHeaderField: header), "1")
+        XCTAssertEqual(answer, .completed(result, recovered: true))
+
+        // An inbox task can still finalize through the original transport.
+        let expected = UploadResult(id: result.id, expiresAt: result.expiresAt)
+        let plain = try await http.finalizeUpload(uploadId: session, token: "t")
+        XCTAssertNil(StubURLProtocol.lastRequest?.value(forHTTPHeaderField: header))
+        XCTAssertEqual(plain, expected)
+        let recovered = try await http.finalizeUploadRecovering(uploadId: session, token: "t")
+        XCTAssertNil(StubURLProtocol.lastRequest?.value(forHTTPHeaderField: header))
+        XCTAssertEqual(recovered, .completed(expected, recovered: true))
+    }
+
     // MARK: - both uploader paths
 
     /// A recording fake that answers a `404` offset once, which is exactly what

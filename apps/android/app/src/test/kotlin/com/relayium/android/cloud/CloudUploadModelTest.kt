@@ -17,6 +17,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -118,6 +119,7 @@ class CloudUploadModelTest {
             // expiry is the server's own answer rather than the requested TTL.
             assertTrue(ready.link.startsWith("$origin/d/abc123#k="))
             assertEquals(1_700_000_000L, ready.expiresAt)
+            assertNull(ready.maxDownloads)
             assertEquals(2, ready.files)
 
             // The link really opens the object: its key decrypts the manifest
@@ -128,6 +130,28 @@ class CloudUploadModelTest {
                 ((body[2].toInt() and 0xff) shl 8) or (body[3].toInt() and 0xff)
             val manifest = decryptManifestRaw(key, body.copyOfRange(4, 4 + length))
             assertEquals(listOf("hello.txt", "b.txt"), manifest.files.map { it.name })
+        }
+    }
+
+    @Test
+    fun completedShareShowsTheConfirmedLimitsAfterTheSelectionChanges() {
+        RecordingHttpServer { _, out ->
+            val reply = """{"id":"abc123","expiresAt":1700000000,"maxDownloads":1,"ttlSeconds":3600}"""
+            RecordingHttpServer.respond(out, body = reply.toByteArray())
+        }.use { server ->
+            val account = account(scope, owner)
+            signIn(account)
+            val model = model(server, account)
+            model.select(selection, model.beginSelection())
+            await({ model.state.value }) { it is CloudUploadModel.State.Selected }
+            model.upload()
+            val ready = await({ model.state.value }) { it is CloudUploadModel.State.Ready } as CloudUploadModel.State.Ready
+            model.chooseRetention(CloudRetention.WEEK)
+            model.chooseBurnAfterRead(false)
+            assertEquals("1", server.received.single().header("X-Relayium-Upload-Policy"))
+            assertEquals(3600L, ready.ttlSeconds)
+            assertEquals(1L, ready.maxDownloads)
+            assertTrue(ready.burnAfterRead)
         }
     }
 
@@ -161,6 +185,7 @@ class CloudUploadModelTest {
             await({ model.state.value }) { it is CloudUploadModel.State.Selected }
             model.upload()
             await({ model.state.value }) { it is CloudUploadModel.State.Ready }
+            assertEquals(1L, (model.state.value as CloudUploadModel.State.Ready).maxDownloads)
             assertEquals("burnAfterRead=1&ttl=1209600", server.received.single().query)
         }
     }
@@ -527,7 +552,7 @@ class CloudUploadModelTest {
         assertFalse(accepts(CloudUploadModel.State.Interrupted(1, 1, resumable = true, failure = null)))
         assertFalse(accepts(CloudUploadModel.State.Uncertain(1, 1)))
         assertFalse(accepts(CloudUploadModel.State.Completing(1, 1)))
-        assertFalse(accepts(CloudUploadModel.State.Ready("https://relayium.com/d/a#k=b", 1, false, 1)))
+        assertFalse(accepts(CloudUploadModel.State.Ready("https://relayium.com/d/a#k=b", 1, 0L, 1)))
     }
 
     @Test

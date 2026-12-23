@@ -36,6 +36,8 @@
 // outcome is unknown, which is recoverable. The reverse order would leave
 // ciphertext on a server with no key anywhere, which is not.
 
+import { sharePolicy } from "./policy.js";
+
 import { randomUUID } from "node:crypto";
 
 import { SecretStore } from "../../secrets.js";
@@ -689,7 +691,7 @@ export class StoredUploadService {
     const record = await this.journal.get(jobId);
     if (record === null) return { status: "cancelled" };
     if (record.state === "published" && record.objectId !== null) {
-      return { status: "published", objectId: record.objectId, expiresAt: record.expiresAt };
+      return { status: "published", objectId: record.objectId, expiresAt: record.expiresAt, ...sharePolicy(record, record.burnAfterRead) };
     }
     if (record.state === "ambiguous") {
       return { status: "ambiguous", code: asFailureCode(record.note) };
@@ -931,6 +933,7 @@ export class StoredUploadService {
           state: "published",
           objectId: outcome.objectId,
           expiresAt: outcome.expiresAt,
+          ...sharePolicy(outcome),
           note: null,
         });
         {

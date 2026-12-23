@@ -5,7 +5,10 @@ public struct UploadOutcome: Equatable {
     public let expiresAt: Int64
     public let keyB64url: String
 
-    public init(id: String, expiresAt: Int64, keyB64url: String) {
+    public let policy: ShareUploadPolicy
+
+    public init(id: String, expiresAt: Int64, keyB64url: String, policy: ShareUploadPolicy = .init()) {
+        self.policy = policy
         self.id = id
         self.expiresAt = expiresAt
         self.keyB64url = keyB64url
@@ -201,14 +204,15 @@ public final class CloudUploader {
 
         try Task.checkCancellation()
         trace.enter(.finalizing)
-        let r = try await transport.finalizeUpload(uploadId: uploadId, token: token)
+        let finalizer = purpose == .share ? transport.requestingSharePolicy() : transport
+        let r = try await finalizer.finalizeUpload(uploadId: uploadId, token: token)
         // A second server-chosen id, and not necessarily the one init issued:
         // this is the one that becomes the keychain account name the key is
         // filed under and the `/d/<id>` the user is handed. Checked before an
         // `UploadOutcome` exists, so no caller can be given an outcome carrying
         // an id this app would refuse to act on.
         return UploadOutcome(id: try StoredObjectID.checked(r.id),
-                             expiresAt: r.expiresAt, keyB64url: encodeStoreKey(raw))
+                             expiresAt: r.expiresAt, keyB64url: encodeStoreKey(raw), policy: r.policy)
     }
 
     /// Continue — or restart — the upload of an already-staged job.
@@ -324,9 +328,10 @@ public final class CloudUploader {
 
         try Task.checkCancellation()
         trace.enter(.finalizing)
-        let r = try await transport.finalizeUpload(uploadId: live.id, token: token)
+        let finalizer = purpose == .share ? transport.requestingSharePolicy() : transport
+        let r = try await finalizer.finalizeUpload(uploadId: live.id, token: token)
         return UploadOutcome(id: try StoredObjectID.checked(r.id),
-                             expiresAt: r.expiresAt, keyB64url: encodeStoreKey(key))
+                             expiresAt: r.expiresAt, keyB64url: encodeStoreKey(key), policy: r.policy)
     }
 
     /// The send loop, shared by a first attempt and a resume.
@@ -661,6 +666,15 @@ public struct RecoveredUpload: Equatable, Sendable {
     /// Central answered from its record of an EARLIER finalize: nothing was
     /// completed or counted by this attempt.
     public let recovered: Bool
+    public let policy: ShareUploadPolicy
+
+    init(id: String, expiresAt: Int64, uploadId: String, recovered: Bool, policy: ShareUploadPolicy = .init()) {
+        self.id = id
+        self.expiresAt = expiresAt
+        self.uploadId = uploadId
+        self.recovered = recovered
+        self.policy = policy
+    }
 }
 
 /// Why a recoverable upload stopped without an object.
@@ -787,7 +801,7 @@ extension CloudUploader {
 
         func finalize(_ id: String, sent: Bool) async throws -> RecoveredUpload {
             trace.enter(.finalizing)
-            return try await finalizeRecovering(id, sent: sent, policy: policy, token: token,
+            return try await finalizeRecovering(id, sent: sent, purpose: .deviceTask, policy: policy, token: token,
                                          beforeEachRequest: {
                 do { try onFinalizing(id) } catch {
                     throw DeliveryUploadError.finalizeStateNotRecorded
@@ -877,7 +891,7 @@ extension CloudUploader {
     /// The bounded, opted-in finalize. `sent` is true when a finalize of this
     /// session may already have been sent (by this or an earlier attempt), which
     /// makes every refusal an answer about THIS request only.
-    private func finalizeRecovering(_ uploadId: String, sent initiallySent: Bool,
+    private func finalizeRecovering(_ uploadId: String, sent initiallySent: Bool, purpose: UploadPurpose,
                                     policy: FinalizeRecoveryPolicy, token: String,
                                     beforeEachRequest: () throws -> Void) async throws -> RecoveredUpload {
         var sent = initiallySent
@@ -893,7 +907,8 @@ extension CloudUploader {
             try Task.checkCancellation()
             let answer: FinalizeAnswer
             do {
-                answer = try await transport.finalizeUploadRecovering(uploadId: uploadId, token: token)
+                let finalizer = purpose == .share ? transport.requestingSharePolicy() : transport
+                answer = try await finalizer.finalizeUploadRecovering(uploadId: uploadId, token: token)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -938,7 +953,7 @@ extension CloudUploader {
                     continue
                 }
                 return RecoveredUpload(id: id, expiresAt: result.expiresAt,
-                                       uploadId: uploadId, recovered: recovered)
+                                       uploadId: uploadId, recovered: recovered, policy: result.policy)
             case .notCompleted(let outcome):
                 throw DeliveryUploadError.notCompleted(outcome)
             case .running(let hint):
@@ -1023,7 +1038,7 @@ extension CloudUploader {
             // `UploadOutcome` may not escape either path unchecked.
             return UploadOutcome(id: try StoredObjectID.checked(s.result.id),
                                  expiresAt: s.result.expiresAt,
-                                 keyB64url: s.keyB64url)
+                                 keyB64url: s.keyB64url, policy: s.result.policy)
         }
     }
 }
@@ -1448,11 +1463,11 @@ extension CloudUploader {
             try Task.checkCancellation()
             trace.enter(.finalizing)
             let result = try await finalizeRecovering(id, sent: session?.provenance != nil && session?.provenance != .trustedUploading,
-                policy: FinalizeRecoveryPolicy(), token: token, beforeEachRequest: {
+                purpose: .share, policy: FinalizeRecoveryPolicy(), token: token, beforeEachRequest: {
                     do { try onFinalizing(id) }
                     catch { throw DeliveryUploadError.finalizeStateNotRecorded }
                 })
-            return UploadOutcome(id: result.id, expiresAt: result.expiresAt, keyB64url: encodeStoreKey(key))
+            return UploadOutcome(id: result.id, expiresAt: result.expiresAt, keyB64url: encodeStoreKey(key), policy: result.policy)
         }
     }
 }

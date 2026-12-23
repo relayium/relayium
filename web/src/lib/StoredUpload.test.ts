@@ -105,6 +105,48 @@ describe("StoredUpload 大文件提醒", () => {
 });
 
 describe("StoredUpload 上传成功后的终端取回入口", () => {
+  it.each([
+    [0, "Unlimited downloads", "Burn after reading is off"],
+    [1, "1 download", "verification download"],
+    [3, "3 downloads", "Burn after reading is off"],
+    [undefined, "not reported", "verification download"],
+  ])("shows the finished share's policy (%s) independently of the next form", async (maxDownloads, count, hint) => {
+    uploadFileResumable.mockResolvedValue({ id: "abc", key: "zzz", expiresAt: 1_900_000_000, maxDownloads, ttlSeconds: 3600 });
+    await mountUpload();
+    await pick([1024]);
+    const summary = () => target.querySelector(".receipt")?.textContent ?? "";
+    expect(summary()).toContain(count);
+    expect(summary()).toContain(hint);
+    expect(summary()).toContain("1 hour");
+    expect(summary()).toContain("expires on");
+    const before = summary();
+    target.querySelector<HTMLInputElement>(".opt input[type=checkbox]")!.click();
+    flushSync();
+    expect(summary()).toBe(before);
+  });
+
+  it.each([0, -1, 1.5, "1900000000", 253_402_300_800, Number.MAX_SAFE_INTEGER])(
+    "keeps the copyable link and warning without an invalid deadline (%s)",
+    async (expiresAt) => {
+      uploadFileResumable.mockResolvedValue({ id: "abc", key: "zzz", expiresAt, maxDownloads: 1, ttlSeconds: 3600 });
+      await mountUpload();
+      await pick([1024]);
+      const summary = target.querySelector(".receipt")?.textContent;
+      expect(summary).toContain("verification download");
+      expect(summary).not.toContain("expires on");
+      expect(target.querySelector<HTMLInputElement>(".row input[readonly]")?.value).toContain("/d/abc");
+    },
+  );
+
+  it("keeps the single-use warning on older servers when burn was requested", async () => {
+    uploadFileResumable.mockResolvedValue({ id: "abc", key: "zzz", expiresAt: 1_900_000_000 });
+    await mountUpload();
+    target.querySelector<HTMLInputElement>(".opt input[type=checkbox]")!.click();
+    flushSync();
+    await pick([1024]);
+    expect(target.querySelector(".receipt")?.textContent).toContain("1 download only");
+  });
+
   it("同时展示已安装 CLI 和无需持久安装两条路", async () => {
     await mountUpload();
     await pick([1024]);

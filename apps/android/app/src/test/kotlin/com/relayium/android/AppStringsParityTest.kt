@@ -59,6 +59,16 @@ class AppStringsParityTest {
         Regex("%\\d+\\$[sd]").findAll(value).map { it.value }.sorted().toList()
 
     @Test
+    fun `the share reminder makes no claim that saving the link always fails`() {
+        val en = strings("src/main/res/values")
+        val zh = strings("src/main/res/values-zh-rCN")
+        assertTrue("does not store" !in en.getValue("cloud_ready_keep"))
+        assertTrue("不会保存" !in zh.getValue("cloud_ready_keep"))
+        assertTrue("could not be saved" in en.getValue("cloud_link_key_not_saved"))
+        assertTrue("未能保存" in zh.getValue("cloud_link_key_not_saved"))
+    }
+
+    @Test
     fun `every key exists in both maintained languages`() {
         val en = strings("src/main/res/values")
         val zh = strings("src/main/res/values-zh-rCN")

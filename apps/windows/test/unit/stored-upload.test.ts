@@ -142,6 +142,7 @@ interface ServerOptions {
   readonly aheadBy?: number;
   /** Finalize: create the object but drop the response. */
   readonly loseFinalize?: boolean;
+  readonly burnMetadata?: boolean;
   /** Finalize: answer 409 on the FIRST attempt (someone else claimed it). */
   readonly finalizeTaken?: boolean;
   /** Called at init, so a test can assert what is already on disk. */
@@ -364,7 +365,7 @@ class FakeServer {
         return {
           encManifest: object.encManifest,
           size: object.size,
-          burnAfterRead: false,
+          burnAfterRead: this.options.burnMetadata ?? false,
           expiresAt: object.expiresAt,
         };
       },
@@ -1164,8 +1165,19 @@ describe("a finalize whose answer is lost", () => {
     expect(resolved.result).toBe("resolved");
     if (resolved.result !== "resolved") return;
     expect(resolved.record.objectId).toBe(real?.id);
+    expect(resolved.record.maxDownloads).toBeUndefined();
     // And now a link is available, from the proven id.
     expect(await svc.linkFor(started.jobId, ACCOUNT, ORIGIN)).toContain(`/d/${String(real?.id)}#k=`);
+  });
+
+  it("uses the proven object's one-use warning after a lost finalize response", async () => {
+    const server = new FakeServer({ loseFinalize: true, burnMetadata: true });
+    const { svc } = await service(server);
+    const { started } = await upload(svc, [{ path: "a.txt", data: bytes("abc") }]);
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+    const resolved = await svc.reconcile(started.jobId, ACCOUNT, { origin: ORIGIN, bearer: "token-1" });
+    expect(resolved).toMatchObject({ result: "resolved", record: { maxDownloads: 1 } });
   });
 
   it("reports no-match without claiming the object is absent", async () => {

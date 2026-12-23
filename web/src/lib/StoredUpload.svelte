@@ -80,6 +80,8 @@
   let finishing = $state(false);
   let link = $state("");
   let expiresAt = $state(0); // unix seconds of the generated link, 0 until ready
+  let maxDownloads = $state<number>();
+  let ttlHours = $state<number>();
   let err = $state("");
   const linkCopy = copyFeedback();
   let dest = $state("."); // download destination for the `relayium down` command builder
@@ -227,7 +229,13 @@
         : await uploadFileResumable(files, opts, progressTick, controller.signal);
       if (controller.signal.aborted || session().user?.id !== owner) return;
       link = buildDownloadLink(location.origin, out.id, out.key);
-      expiresAt = out.expiresAt;
+      // Match the download page's range for a four-digit UTC year.
+      expiresAt = Number.isSafeInteger(out.expiresAt) && out.expiresAt > 0 && out.expiresAt <= 253_402_300_799
+        ? out.expiresAt : 0;
+      // Only the immutable upload request can supply the one-shot warning
+      // on older servers. Never promote a missing count to unlimited.
+      maxDownloads = out.maxDownloads ?? (opts.burnAfterRead ? 1 : undefined);
+      ttlHours = out.ttlSeconds && out.ttlSeconds % 3600 === 0 ? out.ttlSeconds / 3600 : undefined;
       savedKey = !!owner && saveShareKey(owner, out.id, out.key, out.expiresAt, rememberKey);
       if (recover) {
         const saved = pendingShare(owner!);
@@ -323,15 +331,23 @@
 
   {#if link}
     <p class="ready">{t.stored.linkReady}</p>
+    <div class="receipt" role="status">
+      {#if expiresAt > 0}
+        <p>{#if ttlHours}{t.stored.retentionHours(ttlHours) + " · "}{/if}{t.stored.expiresOn(new Date(expiresAt * 1000).toLocaleString(lang()))}</p>
+      {/if}
+      <p class:caution={maxDownloads === 1 || maxDownloads === undefined}>
+        {#if maxDownloads === undefined}{t.stored.limitUnknown}
+        {:else if maxDownloads === 1}{t.stored.singleDownload}
+        {:else if maxDownloads === 0}{t.stored.unlimitedDownloads}
+        {:else}{t.stored.limitedDownloads(maxDownloads)}{/if}
+      </p>
+    </div>
     <p class="notbackup">{savedKey ? t.stored.keySaved : t.stored.saveLink}</p>
     <div class="row">
       <input readonly value={link} />
       <button class="btn btn-ghost" onclick={copy}>{linkCopy.value ? t.stored.copied : t.stored.copy}</button>
       {#if canShare()}<button class="btn btn-ghost" onclick={() => share({ title: "Relayium", url: link })}>{t.share}</button>{/if}
     </div>
-    {#if expiresAt > 0}
-      <p class="expiry">{t.stored.expiresOn(new Date(expiresAt * 1000).toLocaleString(lang()))}</p>
-    {/if}
     {#if qrDataUrl}<img class="qr" src={qrDataUrl} alt="QR" width="192" height="192" />{/if}
 
     <div class="cli">
@@ -448,7 +464,9 @@
   .phase { margin: var(--space-2) 0 0; font-size: var(--fs-xs); color: var(--text); }
   .cancel { align-self: flex-start; margin-top: var(--space-3); }
   .ready { color: var(--text-h); font-size: var(--fs-sm); margin: var(--space-3) 0 var(--space-2); }
-  .expiry { color: var(--text); font-size: var(--fs-xs); margin: var(--space-3) 0 0; }
+  .receipt { color: var(--text); font-size: var(--fs-sm); line-height: 1.5; }
+  .receipt p { margin: 0; }
+  .receipt .caution { color: var(--text-h); font-weight: 600; }
   .row { display: flex; gap: var(--space-2); }
   .row input {
     flex: 1; min-width: 0; font: inherit; font-size: var(--fs-xs); padding: var(--space-2) var(--space-3);

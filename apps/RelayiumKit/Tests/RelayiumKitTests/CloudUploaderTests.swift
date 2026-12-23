@@ -102,6 +102,7 @@ final class CloudUploaderTests: XCTestCase {
     /// encoder would have produced for the same files and key.
     func testCommittedStreamIsTheWholeCiphertext() async throws {
         let t = StubTransport()
+        t.finalizeResult = UploadResult(id: "fid", expiresAt: 4242, maxDownloads: 0, ttlSeconds: 3600)
         let u = CloudUploader(transport: t)
         let sizes = [STORE_CHUNK_SIZE * 2 + 7, 100]
         let out = try await u.upload(sources: sources(sizes), burnAfterRead: false,
@@ -109,6 +110,7 @@ final class CloudUploaderTests: XCTestCase {
         XCTAssertEqual(t.committed.count, cipherSizeFor(sizes))
         XCTAssertEqual(out.id, "fid")
         XCTAssertEqual(out.expiresAt, 4242)
+        XCTAssertEqual(out.policy, ShareUploadPolicy(maxDownloads: 0, ttlSeconds: 3600))
         XCTAssertFalse(out.keyB64url.isEmpty)
     }
 

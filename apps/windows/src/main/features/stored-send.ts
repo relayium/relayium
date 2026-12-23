@@ -30,6 +30,7 @@
 // composing one would hand the user a URL that opens nothing. The page is
 // offered a re-check instead.
 
+import { sharePolicy } from "../stored/upload/policy.js";
 import {
   MAX_ACTIVE_JOBS,
   StoredUploadService,
@@ -777,6 +778,7 @@ export class StoredSendService {
           status: "published",
           objectId: outcome.record.objectId,
           expiresAt: outcome.record.expiresAt,
+          ...sharePolicy(outcome.record, outcome.record.burnAfterRead),
         } as const;
       }
       // ## `no-match` is NOT proof of absence, and is not reported as one
@@ -820,6 +822,7 @@ function describeOutcome(outcome: UploadOutcome): StoredSendOutcome {
   switch (outcome.status) {
     case "published":
       return { status: "published", objectId: outcome.objectId, expiresAt: outcome.expiresAt,
+        ...sharePolicy(outcome),
         ...(outcome.cleanupPending ? { cleanupPending: true } : {}) };
     case "ambiguous":
       return { status: "ambiguous", code: outcome.code };
@@ -839,7 +842,7 @@ function describeRecord(record: UploadRecord): StoredSendHistoryEntry {
     state: record.state,
     fileCount: record.fileCount,
     totalBytes: record.totalBytes,
-    burnAfterRead: record.burnAfterRead,
+    burnAfterRead: record.maxDownloads === undefined ? record.burnAfterRead : record.maxDownloads === 1,
     expiresAt: record.expiresAt,
     createdAt: record.createdAt,
     // A closed code this process wrote, or nothing. Never a message and never

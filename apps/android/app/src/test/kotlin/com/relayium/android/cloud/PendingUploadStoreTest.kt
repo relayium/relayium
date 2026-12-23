@@ -125,7 +125,7 @@ class PendingUploadStoreTest {
         val store = store()
         var plan = stage(store)
         plan = store.markFinalizeAttempted(plan)
-        plan = store.markFinalized(plan, "obj00000000000000000000000000000", 1_800_000_000)
+        plan = store.markFinalized(plan, "obj00000000000000000000000000000", 1_800_000_000, 0L, 3600L)
 
         // The next launch: the object exists on the server and its key exists
         // only here, so sweeping it would strand paid storage forever.
@@ -133,6 +133,8 @@ class PendingUploadStoreTest {
         val recovered = PendingUploadStore(root, box, barriers).pending(account)
         assertNotNull(recovered)
         assertEquals("obj00000000000000000000000000000", recovered!!.finalizedStoredId)
+        assertEquals(0L, recovered.finalizedMaxDownloads)
+        assertEquals(3600L, recovered.finalizedTtlSeconds)
         assertArrayEquals(key, PendingUploadStore(root, box, barriers).key(recovered))
 
         // Once filed, it is leftovers.

@@ -515,6 +515,13 @@ private fun retentionLabel(retention: CloudRetention): Int = when (retention) {
     CloudRetention.TWO_WEEKS -> R.string.cloud_retention_two_weeks
 }
 
+// A one-hour link needs a local time as well as a calendar date.
+internal fun receiptDeadline(epochSeconds: Long): String? {
+    if (epochSeconds !in 1L..253_402_300_799L) return null
+    return java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+        .format(java.util.Date(epochSeconds * 1000L))
+}
+
 @Composable
 private fun ReadyLink(state: CloudUploadModel.State.Ready, viewModel: TransferViewModel) {
     val clipboard = LocalClipboardManager.current
@@ -527,17 +534,24 @@ private fun ReadyLink(state: CloudUploadModel.State.Ready, viewModel: TransferVi
         Text(state.link, style = MaterialTheme.typography.bodySmall)
     }
     Text(stringResource(R.string.cloud_ready_note), style = MaterialTheme.typography.bodySmall)
-    if (state.burnAfterRead) {
-        Text(stringResource(R.string.cloud_ready_burn), style = MaterialTheme.typography.bodySmall)
-    }
-    if (state.expiresAt > 0) {
+    receiptDeadline(state.expiresAt)?.let { deadline ->
+        val expiry = stringResource(R.string.cloud_ready_expires, deadline)
+        val ttl = state.ttlSeconds
         Text(
-            stringResource(R.string.cloud_ready_expires, formatDate(state.expiresAt)),
+            if (ttl != null && ttl % 3600L == 0L) stringResource(R.string.cloud_ready_duration, ttl / 3600, expiry)
+            else expiry,
             style = MaterialTheme.typography.bodySmall,
         )
     }
-    // The honest statement of what this build does NOT do: the key is not
-    // persisted, so a process death loses this link and nothing can recover it.
+    Text(
+        when (val count = state.maxDownloads) {
+            null -> stringResource(R.string.cloud_ready_unknown)
+            0L -> stringResource(R.string.cloud_ready_unlimited)
+            1L -> stringResource(R.string.cloud_ready_burn)
+            else -> stringResource(R.string.cloud_ready_limited, count)
+        },
+        style = MaterialTheme.typography.bodyMedium,
+    )
     Text(stringResource(R.string.cloud_ready_keep), style = MaterialTheme.typography.bodySmall)
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

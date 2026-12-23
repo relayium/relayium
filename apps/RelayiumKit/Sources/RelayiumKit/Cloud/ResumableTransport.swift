@@ -52,6 +52,9 @@ func tooManyRequestsError(retryAfter: String?, body: String) -> CloudError {
 /// The four calls of the resumable upload protocol, behind a protocol so the
 /// chunk loop can be tested without a server.
 public protocol ResumableTransport {
+    /// Select the response shape only at finalize. The same transport may
+    /// serve a Device Inbox upload concurrently.
+    func requestingSharePolicy() -> ResumableTransport
     /// `purpose` is a REQUIREMENT rather than a defaulted argument, and
     /// deliberately so: Swift forbids default values in a protocol requirement,
     /// but even if it did not, a conformer that silently inherited `share`
@@ -88,6 +91,8 @@ public protocol ResumableTransport {
 }
 
 extension ResumableTransport {
+    public func requestingSharePolicy() -> ResumableTransport { self }
+
     public func finalizeUploadRecovering(uploadId: String, token: String) async throws -> FinalizeAnswer {
         throw CloudError.server(status: 0)
     }
@@ -124,9 +129,18 @@ public enum FinalizeAnswer: Equatable {
 func finalizeAnswer(status: Int, body: Data, retryAfter: String?) -> FinalizeAnswer? {
     switch status {
     case 200:
-        struct Body: Decodable { let id: String; let expiresAt: Int64; let recovered: Bool? }
+        struct Body: Decodable {
+            let result: UploadResult
+            let recovered: Bool
+            enum CodingKeys: CodingKey { case recovered }
+            init(from decoder: Decoder) throws {
+                result = try UploadResult(from: decoder)
+                let values = try decoder.container(keyedBy: CodingKeys.self)
+                recovered = try values.decodeIfPresent(Bool.self, forKey: .recovered) ?? false
+            }
+        }
         guard let b = try? JSONDecoder().decode(Body.self, from: body) else { return nil }
-        return .completed(UploadResult(id: b.id, expiresAt: b.expiresAt), recovered: b.recovered ?? false)
+        return .completed(b.result, recovered: b.recovered)
     case 409:
         struct Body: Decodable { let error: String?; let outcome: String? }
         guard let b = try? JSONDecoder().decode(Body.self, from: body),
@@ -166,6 +180,14 @@ public struct PipelinedUploadSession: Sendable {
 }
 
 public struct HTTPResumableTransport: PipelinedResumableTransport {
+    private var reportSharePolicy = false
+
+    public func requestingSharePolicy() -> ResumableTransport {
+        var copy = self
+        copy.reportSharePolicy = true
+        return copy
+    }
+
     let baseURL: URL
     let session: URLSession
 
@@ -278,8 +300,14 @@ public struct HTTPResumableTransport: PipelinedResumableTransport {
         return b.received
     }
 
+    // Drop unsolicited share limits on an Inbox response, including a replay.
+    private func scopedResult(_ result: UploadResult) -> UploadResult {
+        reportSharePolicy ? result : UploadResult(id: result.id, expiresAt: result.expiresAt)
+    }
+
     public func finalizeUpload(uploadId: String, token: String) async throws -> UploadResult {
         var req = URLRequest(url: baseURL.appendingPathComponent("api/uploads/\(uploadId)/finalize"))
+        if reportSharePolicy { req.setValue("1", forHTTPHeaderField: "X-Relayium-Upload-Policy") }
         req.httpMethod = "POST"
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, http) = try await send(req)
@@ -287,11 +315,12 @@ public struct HTTPResumableTransport: PipelinedResumableTransport {
         guard let r = try? JSONDecoder().decode(UploadResult.self, from: data) else {
             throw CloudError.decoding
         }
-        return r
+        return scopedResult(r)
     }
 
     public func finalizeUploadRecovering(uploadId: String, token: String) async throws -> FinalizeAnswer {
         var req = URLRequest(url: baseURL.appendingPathComponent("api/uploads/\(uploadId)/finalize"))
+        if reportSharePolicy { req.setValue("1", forHTTPHeaderField: "X-Relayium-Upload-Policy") }
         req.httpMethod = "POST"
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -302,6 +331,9 @@ public struct HTTPResumableTransport: PipelinedResumableTransport {
             guard let answer = finalizeAnswer(status: http.statusCode, body: data,
                                               retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
             else { throw CloudError.decoding }
+            if case let .completed(result, recovered) = answer {
+                return .completed(scopedResult(result), recovered: recovered)
+            }
             return answer
         default:
             throw statusError(http, data)

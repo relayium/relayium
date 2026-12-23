@@ -33,6 +33,8 @@
 // is applied to NEW admission instead: past the cap a new upload is refused
 // rather than an old unknown being dropped.
 
+import { sharePolicy, type SharePolicy } from "./policy.js";
+
 import { randomBytes } from "node:crypto";
 import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
@@ -55,7 +57,7 @@ export const MAX_JOURNAL_BYTES = 4 * 1024 * 1024;
  */
 export type { UploadState };
 
-export interface UploadRecord {
+export interface UploadRecord extends SharePolicy {
   readonly jobId: string;
   readonly accountId: string;
   readonly state: UploadState;
@@ -160,6 +162,7 @@ function checkedRecord(raw: unknown): UploadRecord {
     cipherBytes: numbers["cipherBytes"] ?? 0,
     burnAfterRead: raw["burnAfterRead"],
     expiresAt: numbers["expiresAt"] ?? 0,
+    ...sharePolicy(raw),
     createdAt: numbers["createdAt"] ?? 0,
     note: typeof note === "string" ? note : null,
   };
@@ -337,7 +340,7 @@ export class UploadJournal {
   /** Move a record forward. The whole document is rewritten atomically. */
   update(
     jobId: string,
-    patch: Partial<Pick<UploadRecord, "state" | "uploadId" | "objectId" | "expiresAt" | "note">>,
+    patch: Partial<Pick<UploadRecord, "state" | "uploadId" | "objectId" | "expiresAt" | "note" | keyof SharePolicy>>,
   ): Promise<UploadRecord> {
     return this.serialize(async () => {
       const records = await this.load();

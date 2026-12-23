@@ -54,7 +54,8 @@ class Server {
       if (options?.body !== '{"recoverFinalized":true}') throw new Error("missing durable finalize opt-in");
       this.finalized = true;
       if (this.dropFinalize) throw new TypeError("synthetic response loss");
-      return json(200, { id: "object-1", expiresAt: 1800000000, recovered: true });
+      if (new Headers(options.headers).get("x-relayium-upload-policy") !== "1") throw new Error("missing limits request");
+      return json(200, { id: "object-1", expiresAt: 1800000000, recovered: true, maxDownloads: 1, ttlSeconds: 3600 });
     }
     return json(404, {});
   }) as typeof fetch;
@@ -110,10 +111,10 @@ describe("prepare completely before upload, then recover original ciphertext", (
     await feed();
     expect(server.methods).toEqual([]);
     expect((await store.read(ACCOUNT, ORIGIN, JOB)).phase).toBe("preparing");
-    expect((await engine.end()).status).toBe("published");
+    expect(await engine.end()).toMatchObject({ status: "published", maxDownloads: 1, ttlSeconds: 3600 });
     expect(server.body).toEqual(Buffer.concat(frames.map((f) => Buffer.from(f))));
     expect(server.initCount).toBe(1);
-    expect((await store.read(ACCOUNT, ORIGIN, JOB)).phase).toBe("published");
+    expect(await store.read(ACCOUNT, ORIGIN, JOB)).toMatchObject({ phase: "published", maxDownloads: 1, ttlSeconds: 3600 });
   });
 
   it("reopens an interrupted job and resumes the same session with the same ciphertext", async () => {
@@ -122,7 +123,7 @@ describe("prepare completely before upload, then recover original ciphertext", (
     expect((await engine.end()).status).toBe("interrupted");
     server.failPatch = false;
     const restarted = await PreparedUploadEngine.recover(context(new RecoveryStore(root, secrets)), ACCOUNT, ORIGIN, JOB);
-    expect((await restarted.end()).status).toBe("published");
+    expect(await restarted.end()).toMatchObject({ status: "published", maxDownloads: 1, ttlSeconds: 3600 });
     expect(server.initCount).toBe(1);
     expect(server.body).toEqual(Buffer.concat(frames.map((f) => Buffer.from(f))));
   });
@@ -134,7 +135,7 @@ describe("prepare completely before upload, then recover original ciphertext", (
     const prior = server.methods.length;
     server.dropFinalize = false;
     const restarted = await PreparedUploadEngine.recover(context(), ACCOUNT, ORIGIN, JOB);
-    expect((await restarted.end()).status).toBe("published");
+    expect(await restarted.end()).toMatchObject({ status: "published", maxDownloads: 1, ttlSeconds: 3600 });
     expect(server.methods.slice(prior)).toEqual(["POST /api/uploads/session-1/finalize"]);
     expect(server.initCount).toBe(1);
   });

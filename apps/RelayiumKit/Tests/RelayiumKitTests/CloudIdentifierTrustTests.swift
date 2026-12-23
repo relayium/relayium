@@ -341,7 +341,7 @@ final class CloudUploadModelIdentifierTrustTests: XCTestCase {
         let m = makeModel()
         let id = "0f9a1b2c3d4e5f60718293a4b5c6d7e8"
         await m.applyOutcome(UploadOutcome(id: id, expiresAt: 99, keyB64url: "KEY"))
-        guard case .done(let link, let exp, let warning) = m.state else {
+        guard case .done(let link, let exp, let warning, _) = m.state else {
             return XCTFail("a legitimate id was reported as \(m.state)")
         }
         XCTAssertEqual(link, "https://relayium.com/d/\(id)#k=KEY")

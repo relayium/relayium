@@ -104,6 +104,8 @@ export async function reconcileUpload(input: {
       state: "published",
       objectId: row.id,
       expiresAt: meta.expiresAt,
+      // Metadata exposes burn but cannot prove that downloads are unlimited.
+      ...(meta.burnAfterRead ? { maxDownloads: 1 } : {}),
       note: "reconciled",
     });
     return { result: "resolved", record: updated };

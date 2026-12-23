@@ -56,7 +56,7 @@ final class MacShareRecoveryProcessTests: XCTestCase {
             model.resume(token: "private-fixture-cookie-bound")
         }
         await model.task?.value
-        guard case let .done(link, _, warning) = model.state else { return XCTFail("worker did not complete: \(model.state)") }
+        guard case let .done(link, _, warning, _) = model.state else { return XCTFail("worker did not complete: \(model.state)") }
         XCTAssertNil(warning)
         let parts = link.components(separatedBy: "#k=")
         XCTAssertEqual(parts.count, 2)

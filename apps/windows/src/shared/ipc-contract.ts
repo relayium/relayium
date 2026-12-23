@@ -1573,7 +1573,8 @@ export type { AccountExternalTarget, AccountMutationOutcome, AccountSectionName,
  * told the truth and offered a re-check.
  */
 export type StoredSendOutcome =
-  | { readonly status: "published"; readonly objectId: string; readonly expiresAt: number; readonly cleanupPending?: boolean }
+  | { readonly status: "published"; readonly objectId: string; readonly expiresAt: number;
+      readonly maxDownloads?: number; readonly ttlSeconds?: number; readonly cleanupPending?: boolean }
   | { readonly status: "ambiguous"; readonly code: string }
   | { readonly status: "interrupted"; readonly code: string }
   | { readonly status: "failed"; readonly code: string }

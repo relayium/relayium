@@ -74,6 +74,21 @@ class CloudClientTest {
         }
     }
 
+    @Test
+    fun finalizedSharesKeepZeroDistinctFromUnknown() {
+        for ((value, expected) in listOf("0" to 0L, "3" to 3L, "-1" to null, "0.1" to null, "\"0\"" to null, "null" to null)) {
+            RecordingHttpServer { _, out ->
+                val reply = """{"id":"abc123","expiresAt":99,"maxDownloads":$value,"ttlSeconds":86400}"""
+                RecordingHttpServer.respond(out, body = reply.toByteArray())
+            }.use { server ->
+                val result = runBlocking { client(server.origin).finalizeUpload("abc123", "test") }
+                assertEquals("1", server.received.single().header("X-Relayium-Upload-Policy"))
+                assertEquals(expected, result.maxDownloads)
+                assertEquals(86400L, result.ttlSeconds)
+            }
+        }
+    }
+
     // ── upload ──────────────────────────────────────────────────────────────
 
     @Test

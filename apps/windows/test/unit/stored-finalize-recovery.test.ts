@@ -2,6 +2,21 @@ import { describe, expect, it } from "vitest";
 import { UploadTransport } from "../../src/main/stored/upload/transport.js";
 
 describe("server-bound upload finalization recovery", () => {
+  it.each([0, 1, 4, null, -1, 0.1, "0", Number.MAX_SAFE_INTEGER + 1])("keeps safe limits only (%s)", async (maxDownloads) => {
+    const headers: Headers[] = [];
+    const transport = new UploadTransport("https://relayium.com", "synthetic-bearer", {
+      fetchImpl: (async (_url, init) => {
+        headers.push(new Headers(init?.headers));
+        return Response.json({ id: "object-1", expiresAt: 42, maxDownloads, ttlSeconds: 3600, extra: "ignored" });
+      }) as typeof fetch,
+    });
+    for (const receipt of [await transport.finalize("session-1"), await transport.finalizeRecoverable("session-1")]) {
+      expect(receipt).toEqual({ outcome: "finalized", id: "object-1", expiresAt: 42, ttlSeconds: 3600,
+        ...([0, 1, 4].includes(maxDownloads as number) ? { maxDownloads } : {}) });
+    }
+    expect(headers.map((h) => h.get("x-relayium-upload-policy"))).toEqual(["1", "1"]);
+  });
+
   it("uses exactly the opt-in request and only accepts the named server object", async () => {
     const seen: RequestInit[] = [];
     const transport = new UploadTransport("https://relayium.com", "synthetic-bearer", {

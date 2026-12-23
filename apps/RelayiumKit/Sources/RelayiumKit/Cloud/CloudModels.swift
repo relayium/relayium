@@ -1,8 +1,43 @@
 import Foundation
 
+/// Effective limits on a completed public share. Zero means unlimited.
+public struct ShareUploadPolicy: Equatable, Sendable {
+    public let maxDownloads: Int64?
+    public let ttlSeconds: Int64?
+
+    public init(maxDownloads: Int64? = nil, ttlSeconds: Int64? = nil) {
+        // Use the same integer range as the Web, Windows and Android clients.
+        let safeInteger: Int64 = 9_007_199_254_740_991
+        self.maxDownloads = maxDownloads.flatMap { (0...safeInteger).contains($0) ? $0 : nil }
+        self.ttlSeconds = ttlSeconds.flatMap { (1...safeInteger).contains($0) ? $0 : nil }
+    }
+}
+
 public struct UploadResult: Codable, Equatable {
     public let id: String
     public let expiresAt: Int64
+    private let maxDownloads: Int64?
+    private let ttlSeconds: Int64?
+
+    public var policy: ShareUploadPolicy {
+        ShareUploadPolicy(maxDownloads: maxDownloads, ttlSeconds: ttlSeconds)
+    }
+
+    init(id: String, expiresAt: Int64, maxDownloads: Int64? = nil, ttlSeconds: Int64? = nil) {
+        self.id = id
+        self.expiresAt = expiresAt
+        self.maxDownloads = maxDownloads
+        self.ttlSeconds = ttlSeconds
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        // Optional presentation fields must not invalidate an existing link.
+        self.init(id: try values.decode(String.self, forKey: .id),
+                  expiresAt: try values.decode(Int64.self, forKey: .expiresAt),
+                  maxDownloads: try? values.decode(Int64.self, forKey: .maxDownloads),
+                  ttlSeconds: try? values.decode(Int64.self, forKey: .ttlSeconds))
+    }
 }
 
 public struct StoredFileMeta: Codable, Equatable {

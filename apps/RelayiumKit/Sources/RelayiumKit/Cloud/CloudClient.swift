@@ -16,6 +16,7 @@ public struct CloudClient {
         req.httpMethod = "POST"
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        req.setValue("1", forHTTPHeaderField: "X-Relayium-Upload-Policy")
         req.httpBody = Data(try encodeUploadBody(key: key, manifest: manifest, files: files))
 
         let (data, http) = try await send(req)

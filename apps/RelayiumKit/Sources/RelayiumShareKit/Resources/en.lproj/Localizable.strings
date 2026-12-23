@@ -228,6 +228,11 @@
 "upload.linkReady" = "Link ready";
 "upload.sendAnother" = "Send another";
 "upload.expiresAfter" = "Expires after";
+"upload.unlimited" = "Burn after reading is off · Unlimited downloads";
+"upload.singleDownload" = "Burn after reading is on · 1 download only. A verification download uses it up.";
+"upload.limited" = "Burn after reading is off · Up to %@ downloads";
+"upload.limitUnknown" = "Burn after reading and the download limit were not reported. A verification download may use the last available download.";
+"upload.retentionHours" = "Valid for %@ h";
 "upload.burnAfterRead" = "Delete after first download";
 "upload.keepOpen" = "Keep Relayium open. An upload can continue briefly in the background, or longer when iOS allows. If it pauses, reopen Relayium to resume.";
 "upload.macKeepOpen" = "Keep Relayium open while uploading. If the app quits, reopen it and choose Resume to continue the saved upload. Uploading does not continue while the app is closed.";

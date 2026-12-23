@@ -503,6 +503,21 @@
   {#if send.outcome}
     {#if send.outcome.status === "published"}
       <p data-test="send-published">{t("sendPublished")}</p>
+      {@const expiresAt = send.outcome.expiresAt}
+      {@const count = send.outcome.maxDownloads}
+      {@const ttlSeconds = send.outcome.ttlSeconds}
+      <div role="status" data-test="send-policy">
+        {#if Number.isSafeInteger(expiresAt) && expiresAt > 0 && expiresAt <= 253_402_300_799}
+          <p class="dim small">
+            {#if ttlSeconds && ttlSeconds % 3600 === 0}{t("sendRetentionHours", { hours: ttlSeconds / 3600 })} · {/if}
+            {t("sendHistoryExpires", { when: new Date(expiresAt * 1000).toLocaleString() })}
+          </p>
+        {/if}
+        {#if count === undefined}<strong>{t("sendLimitUnknown")}</strong>
+        {:else if count === 1}<strong>{t("sendSingle")}</strong>
+        {:else if count === 0}{t("sendUnlimited")}
+        {:else}{t("sendLimited", { count })}{/if}
+      </div>
       {#if send.outcome.cleanupPending}<p role="status" data-test="send-cleanup-pending">{t("sendRecoveryCleanup")}</p>{/if}
       {#if send.link}
         <div class="row">

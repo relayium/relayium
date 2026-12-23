@@ -208,9 +208,12 @@ class CloudUploadModel(
         data class Ready(
             val link: String,
             val expiresAt: Long,
-            val burnAfterRead: Boolean,
+            val maxDownloads: Long?,
             val files: Int,
+            val ttlSeconds: Long? = null,
         ) : State {
+            val burnAfterRead: Boolean get() = maxDownloads == 1L
+
             /** The link carries the KEY in its fragment. It is shown and shared
              *  by explicit user action; it does not belong in a log line or a
              *  test failure. */
@@ -508,7 +511,8 @@ class CloudUploadModel(
                 _state.value = State.Ready(
                     link = buildDownloadLink(origin, result.id, encodeStoreKey(key)),
                     expiresAt = result.expiresAt,
-                    burnAfterRead = burn,
+                    maxDownloads = result.maxDownloads ?: if (burn) 1L else null,
+                    ttlSeconds = result.ttlSeconds,
                     files = selected.files.size,
                 )
             } finally {
@@ -643,7 +647,8 @@ class CloudUploadModel(
         try {
             // The object already exists and only its key still has to be filed.
             plan.finalizedStoredId?.let { id ->
-                publish(store, plan, key, id, plan.finalizedExpiresAt, authority, mine)
+                publish(store, plan, key, StoredUploadResult(id, plan.finalizedExpiresAt,
+                    plan.finalizedMaxDownloads, plan.finalizedTtlSeconds), authority, mine)
                 return
             }
 
@@ -881,7 +886,7 @@ class CloudUploadModel(
             if (unknown) uncertain(plan, mine) else interrupted(store, plan, e.failure, authority, mine)
             return
         }
-        publish(store, plan, key, result.id, result.expiresAt, authority, mine)
+        publish(store, plan, key, result, authority, mine)
     }
 
     /**
@@ -895,11 +900,11 @@ class CloudUploadModel(
         store: PendingUploadStore,
         staged: PendingUploadPlan,
         key: ByteArray,
-        storedId: String,
-        expiresAt: Long,
+        result: StoredUploadResult,
         authority: AccountSession.Authority,
         mine: Int,
     ) {
+        val (storedId, expiresAt) = result
         // Everything durable below happens whether or not this job still owns
         // the screen. It is about an object the server already holds: a
         // superseded coroutine must still record it, file its key and release
@@ -912,7 +917,7 @@ class CloudUploadModel(
         var recorded = true
         if (plan.finalizedStoredId == null) {
             val marked = withContext(NonCancellable + io) {
-                runCatching { store.markFinalized(plan, storedId, expiresAt) }.getOrNull()
+                runCatching { store.markFinalized(plan, storedId, expiresAt, result.maxDownloads, result.ttlSeconds) }.getOrNull()
             }
             if (marked == null) recorded = false else plan = marked
         }
@@ -947,7 +952,8 @@ class CloudUploadModel(
             _state.value = State.Ready(
                 link = buildDownloadLink(origin, storedId, encodeStoreKey(key)),
                 expiresAt = expiresAt,
-                burnAfterRead = plan.burnAfterRead,
+                maxDownloads = result.maxDownloads ?: if (plan.burnAfterRead) 1L else null,
+                ttlSeconds = result.ttlSeconds,
                 files = plan.files.size,
             )
         }

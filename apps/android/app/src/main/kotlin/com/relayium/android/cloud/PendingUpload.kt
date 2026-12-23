@@ -62,6 +62,8 @@ data class PendingUploadPlan(
     val finalizeAttempted: Boolean = false,
     val finalizedStoredId: String? = null,
     val finalizedExpiresAt: Long = 0,
+    val finalizedMaxDownloads: Long? = null,
+    val finalizedTtlSeconds: Long? = null,
     /**
      * Whether this object's key has been durably filed under the account's
      * stored-link keys.
@@ -493,12 +495,18 @@ class PendingUploadStore(
         update(plan) { it.copy(finalizeAttempted = true) }
 
     /** Record the object the server created, BEFORE any cleanup runs. */
-    fun markFinalized(plan: PendingUploadPlan, storedId: String, expiresAt: Long): PendingUploadPlan {
+    fun markFinalized(
+        plan: PendingUploadPlan, storedId: String, expiresAt: Long,
+        maxDownloads: Long? = null, ttlSeconds: Long? = null,
+    ): PendingUploadPlan {
         val id = StoredObjectId.accepted(storedId) ?: throw PendingUploadException(
             PendingUploadException.Reason.UNUSABLE_SELECTION,
             "the server named the finished object with an id this app will not use",
         )
-        return update(plan) { it.copy(finalizedStoredId = id, finalizedExpiresAt = expiresAt) }
+        return update(plan) {
+            it.copy(finalizedStoredId = id, finalizedExpiresAt = expiresAt,
+                finalizedMaxDownloads = maxDownloads, finalizedTtlSeconds = ttlSeconds)
+        }
     }
 
     /**
@@ -683,6 +691,8 @@ class PendingUploadStore(
         entries["finalizeAttempted"] = Json.of(plan.finalizeAttempted)
         plan.finalizedStoredId?.let { entries["finalizedStoredId"] = Json.of(it) }
         entries["finalizedExpiresAt"] = Json.of(plan.finalizedExpiresAt)
+        plan.finalizedMaxDownloads?.let { entries["finalizedMaxDownloads"] = Json.of(it) }
+        plan.finalizedTtlSeconds?.let { entries["finalizedTtlSeconds"] = Json.of(it) }
         entries["linkKeyCommitted"] = Json.of(plan.linkKeyCommitted)
         entries["retired"] = Json.of(plan.retired)
         return Json.stringify(Json.Obj(entries))
@@ -725,6 +735,8 @@ class PendingUploadStore(
             finalizeAttempted = (obj["finalizeAttempted"] as? Json.Bool)?.value ?: return null,
             finalizedStoredId = obj["finalizedStoredId"]?.let { (it as? Json.Str)?.value ?: return null },
             finalizedExpiresAt = obj.whole("finalizedExpiresAt") ?: return null,
+            finalizedMaxDownloads = obj.whole("finalizedMaxDownloads"),
+            finalizedTtlSeconds = obj.whole("finalizedTtlSeconds")?.takeIf { it > 0 },
             linkKeyCommitted = (obj["linkKeyCommitted"] as? Json.Bool)?.value ?: return null,
             retired = (obj["retired"] as? Json.Bool)?.value ?: return null,
         )

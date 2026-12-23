@@ -63,7 +63,7 @@ function exposeGc(): (() => void) | undefined {
 // open() args, and settles onload/onerror on a microtask from the given config.
 interface XHRConfig { status: number; response: string; network: boolean }
 function installFakeXHR(cfg: XHRConfig) {
-  const captured = { body: null as Blob | null, url: "", method: "", withCredentials: false };
+  const captured = { body: null as Blob | null, url: "", method: "", withCredentials: false, headers: new Headers() };
   class FakeXHR {
     withCredentials = false;
     status = 0;
@@ -72,6 +72,7 @@ function installFakeXHR(cfg: XHRConfig) {
     onload: (() => void) | null = null;
     onerror: (() => void) | null = null;
     onabort: (() => void) | null = null;
+    setRequestHeader(k: string, v: string) { captured.headers.set(k, v); }
     open(method: string, url: string) { captured.method = method; captured.url = url; }
     send(body: Blob) {
       captured.body = body;
@@ -110,6 +111,15 @@ describe("parseDownloadKey", () => {
 });
 
 describe("uploadFile", () => {
+  it.each([0, 1, 3, -1, 0.5, "0", null, Number.MAX_SAFE_INTEGER + 1])("only accepts a safe download limit (%s)", async (maxDownloads) => {
+    const response = JSON.stringify({ id: "file42", expiresAt: 999, ttlSeconds: 3600, maxDownloads });
+    const cap = installFakeXHR({ status: 200, response, network: false });
+    const out = await uploadFile([new File(["a"], "test.txt")], { burnAfterRead: false, ttl: 86400 });
+    expect(cap.headers.get("X-Relayium-Upload-Policy")).toBe("1");
+    expect(out.maxDownloads).toBe([0, 1, 3].includes(maxDownloads as number) ? maxDownloads : undefined);
+    expect(out.ttlSeconds).toBe(3600);
+  });
+
   it("POSTs to /api/files with query + credentials and returns id/expiresAt/key", async () => {
     const cap = installFakeXHR({ status: 200, response: JSON.stringify({ id: "file42", expiresAt: 999 }), network: false });
     const file = new File([new Uint8Array([1, 2, 3])], "secret.txt");
