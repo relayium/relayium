@@ -69,7 +69,16 @@ export function checkLocal(tag, read = local) {
 // Never include response text, a fetch exception or a temporary signed CDN
 // URL in an error. Only fixed endpoints and validated asset names are used.
 async function request(get, url, method = "GET") {
-  return get(url, {method, redirect: "manual", signal: AbortSignal.timeout(15000)});
+  const options = {method, redirect: "manual", signal: AbortSignal.timeout(15000)};
+  try {
+    return await get(url, options);
+  } catch (err) {
+    // Only a dropped probe without an HTTP response. Never retry a failed
+    // status, validation, or TLS check. The same signal bounds both attempts.
+    if (method !== "HEAD" || err?.cause?.code !== "UND_ERR_SOCKET" || options.signal.aborted) throw err;
+    console.warn("The HEAD connection closed during the download check. Retrying once within the original timeout.");
+    return get(url, options);
+  }
 }
 
 async function text(get, url) {

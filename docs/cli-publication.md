@@ -18,7 +18,10 @@ npm run check:cli-release -- v0.29.1 --live
 - `--assets` also checks GitHub's public stable version and follows the
   installer's latest-download aliases for all six CLI archives, checksums
   and signature. It checks the versioned targets, CDN and reported lengths
-  with HEAD requests. Use the signed installer separately for signature,
+  with HEAD requests. If the socket closes before a HEAD response, the
+  script reports the interruption and retries once within the original
+  15-second timeout. HTTP errors and mismatches fail immediately.
+  Use the signed installer separately for signature,
   checksum and executable version verification.
 - `--live` adds the public release history and cloud guide in both maintained
   languages, plus the public installer and `llms.txt`. Each stage reports

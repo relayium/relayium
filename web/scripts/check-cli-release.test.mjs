@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { checkLocal, checkAssets, checkSite } from "./check-cli-release.mjs";
 import { RELEASES } from "./pages/content/releases.mjs";
 
@@ -81,6 +81,38 @@ describe("CLI publication audit", () => {
   it("checks all six installers, the checksum list and its signature", async () => {
     await expect(checkAssets(tag, publicRelease())).resolves.toBe(8);
   });
+  it.each(["once", "persistent", "other error", "HTTP error", "GET"])(
+    "keeps the original deadline and only retries a dropped HEAD once (%s)", async fault => {
+      const normal = publicRelease();
+      const calls = [];
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const check = checkAssets(tag, async (url, options) => {
+          const target = fault === "GET" ? options.method === "GET" : String(url) === base + "/latest/download/checksums.txt";
+          if (target) {
+            calls.push(options);
+            if (fault === "HTTP error") return new Response(null, { status: 503 });
+            if (fault !== "once" || calls.length === 1) {
+              throw new TypeError("private URL", { cause: { code: fault === "other error" ? "CERT_ERROR" : "UND_ERR_SOCKET" } });
+            }
+          }
+          return normal(url, options);
+        });
+        if (fault === "once") await expect(check).resolves.toBe(8);
+        else await expect(check).rejects.toThrow();
+        const retried = fault === "once" || fault === "persistent";
+        expect(calls).toHaveLength(retried ? 2 : 1);
+        expect(warn).toHaveBeenCalledTimes(retried ? 1 : 0);
+        if (retried) {
+          expect(calls[1].signal).toBe(calls[0].signal);
+          expect(calls[1]).toMatchObject({ method: "HEAD", redirect: "manual" });
+          expect(warn).toHaveBeenCalledWith("The HEAD connection closed during the download check. Retrying once within the original timeout.");
+        }
+      } finally {
+        warn.mockRestore();
+      }
+    },
+  );
   it.each(["wrong tag", "preview", "no signature", "old installer", "foreign host", "wrong size"])(
     "refuses %s", async fault => {
       await expect(checkAssets(tag, publicRelease(fault))).rejects.toThrow(/release mismatch|asset|installer|size mismatch/);
