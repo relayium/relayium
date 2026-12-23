@@ -521,6 +521,11 @@ func ParseClaim(s string) (server, id, keyB64Url string, err error) {
 	}
 
 	if u, uerr := url.Parse(head); uerr == nil && u.Scheme != "" && u.Host != "" {
+		// A share never contains URL credentials. Reject them before reducing
+		// the URL to its origin, where the misleading host prefix would be lost.
+		if u.User != nil {
+			return "", "", "", errors.New("cloud: download links must not contain user information")
+		}
 		id, ok := strings.CutPrefix(u.Path, "/d/")
 		if !ok || id == "" {
 			return "", "", "", errors.New("cloud: not a download link: expected https://<host>/d/<id>#k=<key>")

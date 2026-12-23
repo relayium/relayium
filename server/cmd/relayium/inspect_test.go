@@ -116,3 +116,27 @@ func TestInspectRejectsBadInputPrivately(t *testing.T) {
 		}
 	}
 }
+
+func TestStoredLinkRejectsUserInfoBeforeRequest(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	key := storecrypto.EncodeKey(make([]byte, 32))
+	for _, user := range []string{"sender.invalid", "sender.invalid:private"} {
+		link := strings.Replace(srv.URL, "://", "://"+user+"@", 1) + "/d/share#k=" + key
+		for _, args := range [][]string{{"inspect", link, "--json"}, {"down", link, t.TempDir()}} {
+			var o, e bytes.Buffer
+			rc := Run(args, &o, &e)
+			output := o.String() + e.String()
+			if rc != 2 || calls.Load() != 0 || strings.Contains(output, key) || strings.Contains(output, user) {
+				t.Fatalf("%s: expected a private input error before any metadata request", args[0])
+			}
+			if args[0] == "inspect" && (!strings.Contains(o.String(), `"error":"invalid_input"`) || e.Len() != 0) {
+				t.Fatal("inspect should report an invalid link as JSON")
+			}
+		}
+	}
+}
