@@ -1062,35 +1062,12 @@ final class LocalSessionUITests: XCTestCase {
         let offeredBytes = try XCTUnwrap(driven?["size"] as? Int,
                                          "the counterpart did not report the size it offered")
 
-        // **Everything about this batch is asked of the transfer list itself.**
-        //
-        // The assertions this replaces were `app.descendants(matching: .any)
-        // .containing(…)`, which is answered by every ANCESTOR of a match up to
-        // and including the application element: it can say that a string is
-        // somewhere on screen, never that it is on the row being accepted. That
-        // matters twice here. "Saved" is the committed batch's state, but this
-        // screen also permanently carries "Files you accept are saved to
-        // Relayium's folder in the Files app.", so a whole-app match for the
-        // word proves nothing about a transfer; and a file name found anywhere
-        // would have been satisfied by a conversation bubble quoting it.
-        //
-        // `linkA11yTransfers` is the list's own accessibility container, the
-        // same address the Nearby cell uses, and the hint above is outside it.
-        let transfers = app.otherElements["Files on this connection"]
-        XCTAssertTrue(transfers.waitForExistence(timeout: 60), """
-            the peer's batch never reached this app as a transfer at all.
-            \(app.debugDescription)
-            """)
-
-        // **Identity BEFORE consent.** Accept releases a write to this user's
-        // disk; a row that says only "1 file" is not something a person can
-        // agree to. Addressed by the file row's own identifier rather than by a
-        // text match, because the row is one combined accessibility element and
-        // a leaf query would depend on which element type SwiftUI happened to
-        // synthesise for it.
-        let offered = transfers.descendants(matching: .any)["pendingFile.0"]
+        // The pending offer is mounted above the conversation, outside
+        // transfer history. Match the file row by its own identifier so a
+        // message quoting the filename cannot satisfy the identity check.
+        let offered = app.descendants(matching: .any)["pendingFile.0"]
         XCTAssertTrue(offered.waitForExistence(timeout: 60), """
-            the offered batch is unnamed: the transfer list shows a count and no \
+            the offered batch is unnamed: the offer shows a count and no \
             file identity, so there is nothing to accept or refuse on.
             \(app.debugDescription)
             """)
@@ -1134,6 +1111,11 @@ final class LocalSessionUITests: XCTestCase {
         // would be matching the weaker of the two. The row is one combined
         // element ("1 file, 57 B, Saved"), so this matches the element itself
         // inside the list rather than any ancestor that contains it.
+        let transfers = app.otherElements["Files on this connection"]
+        XCTAssertTrue(transfers.waitForExistence(timeout: 60), """
+            the accepted batch never entered transfer history.
+            \(app.debugDescription)
+            """)
         let committed = transfers.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "Saved")).firstMatch
         XCTAssertTrue(committed.waitForExistence(timeout: 120), """
