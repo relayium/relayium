@@ -42,29 +42,15 @@ describe("public repository status", () => {
     assert.ok(macosRow.includes(`${appStore.version} on the Mac App Store`));
     assert.ok(macosRow.includes(appStore.url));
 
-    // iOS left the Delivery-status table on 2026-08-28. The row used to say
-    // "Internal development and TestFlight", which is a development commitment,
-    // and there was nothing to deliver — so a status table that kept listing it
-    // as a platform Relayium delivers on was making a promise nobody had earned.
-    //
-    // Development resumed at 0.3.0 on 2026-09-01 and the row still does not come
-    // back: this table is what a reader can GET, and the answer is still nothing.
-    // The two facts move independently, which is why the prose below asserts the
-    // development state and the never-released state separately.
-    //
-    // Both halves are needed. Deleting the row alone would leave a reader who
-    // had heard of the iOS build with no answer at all, and this project's
-    // recurring documentation failure is exactly that shape: a claim removed
-    // rather than corrected. So the table must not carry an iOS row, AND the
-    // section must still state, in prose, what `apps/ios/` is.
+    // The combined mobile row covers the public iOS listing. Keep the
+    // development version separate from the version users can install.
     assert.equal(statusRows.iOS, undefined, "iOS is back in the delivery-status table");
     const delivery = readme.split("## Delivery status")[1]?.split("\n## ")[0] ?? "";
     assert.match(delivery, /`apps\/ios\/`[^.]*\*\*resumed\*\*/, "the delivery section no longer explains what apps/ios is");
-    assert.match(delivery, /never been publicly released/i);
-    assert.match(delivery, /no App Store listing/i);
-    // …and the platforms that have no app must still be told what to use.
+    assert.match(delivery, /The App Store offers iOS 0\.6\.1\./);
+    assert.doesNotMatch(delivery, /no App Store listing|never been publicly released/i);
     const browserRow = statusRows["iPhone, iPad, Linux"] ?? "";
-    assert.ok(browserRow.includes("web app"), "the no-native-app platforms lost their row");
+    assert.ok(browserRow.includes("web app"), "the combined row lost its web option");
     // Android moved OUT of that row into one of its own when the APK was
     // published; it must have a row, and that row must carry the preview's
     // real limits rather than reading as a full client.
@@ -85,7 +71,7 @@ describe("public repository status", () => {
     // folder to pick and none to reconnect, so copy borrowed from the Mac
     // receiver would send a reader looking for a control that does not exist.
     assert.doesNotMatch(androidRow, /receive folder|folder you (?:pick|chose|choose)|choose a folder/i, "the row claims a user-chosen receive folder Android has no such thing");
-    assert.match(browserRow, /no public native app is offered for these platforms/i);
+    assert.match(browserRow, /iOS App Store listing covers iPhone and iPad/i);
     assert.doesNotMatch(browserRow, /Windows/i);
     const windowsRow = statusRows.Windows ?? "";
     assert.match(windowsRow, /unsigned x64 desktop preview/i, "Windows needs its own truthful preview row");
@@ -99,7 +85,7 @@ describe("public repository status", () => {
     // for both of them, and that sentence went false the day the first one
     // shipped. Now each is asserted for what it actually is: macOS names the
     // immutable tag a reader can fetch and names the independently versioned
-    // App Store channel, while iOS stays explicitly non-public.
+    // Mac App Store channel.
     // Markdown wraps these sentences, so match across the line breaks.
     //
     // The tag has to be the CURRENT one. A bare `toContain("macos-v1.0")` passed
@@ -114,11 +100,8 @@ describe("public repository status", () => {
     assert.ok(readme.includes(`macos-v${macos.version}`));
     assert.deepEqual(new Set([...readme.matchAll(/macos-v[0-9][0-9.]*/g)].map((m) => m[0])), new Set([`macos-v${macos.version}`]));
     assert.doesNotMatch(readme, /realtime and nearby transfer[^.]*still to be built/);
-    // No iOS product promise anywhere in the README, in either tense. The
-    // repository is building an iOS app again and still ships none, so the
-    // sentence to keep out is the one that reads as a product rather than the
-    // one that reports development state.
-    assert.doesNotMatch(readme, /\bthe iOS app (?:is|will be|runs|now)\b/i, "the README still promises an iOS app");
+    assert.doesNotMatch(readme, /no public native app is offered for these platforms/i);
+    assert.match(delivery, /Version 0\.6\.2 is a release candidate\./);
     assert.ok(!readme.includes("status-M0%20MVP"));
     assert.ok(!readme.includes("This repository is **M0**"));
     assert.ok(!readme.includes("This is an early MVP"));
