@@ -721,7 +721,7 @@
 "inbox.entryDeleteRunningBody" = "This does not stop the transfer. It keeps going and only stops being shown here — to end the transfer itself, use the stop control above this list.";
 "inbox.conversationDelete" = "Delete History on This Mac…";
 "inbox.conversationDeleteTitle" = "Delete %@ items from this Mac?";
-"inbox.conversationDeleteBody" = "Everything shown here is removed from this Mac. %@ keeps its copy, files already saved to your receive folder are not deleted, and anything that arrives after this stays.";
+"inbox.conversationDeleteBody" = "Only the history on this Mac will be deleted. %@ keeps its copy. Files in your receive folder and anything that arrives after this will stay.";
 "inbox.deleteConfirmAction" = "Delete";
 "inbox.entryMenu" = "Actions";
 "inbox.askHeading" = "Waiting for your answer";
@@ -1263,6 +1263,6 @@
 "inbox.sendFilesNow" = "Send Files";
 "inbox.draftSaveFailed" = "Couldn’t save this draft on this Mac. Keep a copy before leaving.";
 "inbox.draftFilesUnavailable" = "The original selection changed or is unavailable. Select the files again.";
-"inbox.timelineNewer" = "Show newer messages";
+"inbox.timelineNewer" = "New activity";
 "inbox.timelineLatest" = "Jump to latest";
 "inbox.searchMore" = "Show more results";

@@ -197,8 +197,8 @@ final class InboxSurfaceGuardTests: XCTestCase {
         // a page that sorted, grouped or filtered the timeline itself would be
         // a second ordering rule no `swift test` reaches.
         for owned in ["inbox.conversations.first", "inbox.deleteTimelineEntry(",
-                      "inbox.deleteConversation(", "inbox.markConversationRead(",
-                      "InboxTimelinePresentation.direction(", "conversation.entryIDs"] {
+                      "requestDeletion(conversation)", "inbox.markConversationRead(",
+                      "InboxTimelinePresentation.direction("] {
             XCTAssertTrue(detail.contains(owned),
                           "the device page re-derives what InboxController owns: \(owned)")
         }
@@ -909,17 +909,19 @@ final class InboxSurfaceGuardTests: XCTestCase {
     func testLocalDeletionIsConfirmedVisibleAndNeverReachesTheDelivery() throws {
         let page = try macSource("DeviceInbox/DeviceConversationPage.swift")
 
+        let surface = try macSource("DeviceInbox/DeviceInboxSurface.swift")
+        let combined = page + surface
         // Every deletion goes through a confirmation. A `Button` wired straight
         // to the controller would be an irreversible action with no dialog.
         for direct in ["Button(L10n.t(.inboxEntryDelete), role: .destructive) {\n            inbox.",
                        "} { inbox.deleteTimelineEntry", "} { inbox.deleteConversation"] {
-            XCTAssertFalse(page.contains(direct),
+            XCTAssertFalse(combined.contains(direct),
                            "a deletion fires without a confirmation: \(direct)")
         }
-        XCTAssertEqual(occurrences(of: ".confirmationDialog(", in: page), 2,
+        XCTAssertEqual(occurrences(of: ".confirmationDialog(", in: combined), 2,
                        "the item and conversation deletions are not both confirmed")
-        XCTAssertEqual(occurrences(of: "inbox.deleteTimelineEntry(", in: page), 1)
-        XCTAssertEqual(occurrences(of: "inbox.deleteConversation(", in: page), 1)
+        XCTAssertEqual(occurrences(of: "inbox.deleteTimelineEntry(", in: combined), 1)
+        XCTAssertEqual(occurrences(of: "inbox.deleteConversation(", in: combined), 1)
         XCTAssertTrue(page.contains("role: .destructive"),
                       "the confirmation's action is not marked destructive")
 
@@ -935,18 +937,28 @@ final class InboxSurfaceGuardTests: XCTestCase {
         // **The peer is passed at every call site**, so a stale or mis-plumbed
         // snapshot cannot tombstone another conversation's rows for good.
         XCTAssertTrue(page.contains("inbox.deleteTimelineEntry(entry.id, peerDeviceID: peerID)"))
-        XCTAssertTrue(page.contains("inbox.deleteConversation(peerDeviceID: peerID, "
-                                    + "observedEntryIDs: observed)"))
+        XCTAssertTrue(surface.contains("inbox.deleteConversation(peerDeviceID: request.peerID,"))
+        XCTAssertTrue(surface.contains("observedEntryIDs: request.observed)"))
+        XCTAssertTrue(surface.contains("peerID: conversation.peerDeviceID"))
+        XCTAssertTrue(surface.contains("request.account == inbox.activeAccountID"))
+        XCTAssertTrue(surface.contains("request.revision == deliveries.focusRevision"))
+        XCTAssertTrue(surface.contains("conversationDeleteBody(peerName: request.name)"))
+        XCTAssertTrue(surface.contains("presenting: pendingDeletion) { request in"))
+        XCTAssertTrue(surface.contains("requestDeletion(conversation)"))
+        XCTAssertTrue(surface.contains(".contextMenu {"))
+        XCTAssertTrue(surface.contains("inbox-peer-delete"))
+        XCTAssertTrue(page.contains("requestDeletion(conversation)"))
+        XCTAssertTrue(page.contains("inbox-conversation-delete"))
         // The snapshot is taken when the button is pressed, not read again on
         // confirm — a delivery committed while the dialog is up was never on
         // screen and must survive.
-        XCTAssertTrue(page.contains("deletingConversation = conversation.entryIDs"),
+        XCTAssertTrue(surface.contains("observed: conversation.entryIDs"),
                       "the conversation delete does not confirm against an observed snapshot")
         // The send model's card filter is not reactive to the controller, so a
         // deletion has to re-publish it — otherwise a deleted send keeps a card
         // in the section above, and a STOPPED one has no state change coming
         // that would ever clear it.
-        XCTAssertEqual(occurrences(of: "deliveries.refreshOutstanding()", in: page), 2,
+        XCTAssertEqual(occurrences(of: "deliveries.refreshOutstanding()", in: combined), 2,
                        "a deletion leaves the send model still describing the job")
 
         // **It is not a recall, and it does not grow a second way to stop one.**
@@ -1555,7 +1567,7 @@ final class InboxSurfaceGuardTests: XCTestCase {
         let page = try macSource("DeviceInbox/DeviceConversationPage.swift")
         XCTAssertTrue(page.contains("InboxCheckControl(inbox: inbox, showsStatus: true)"))
         XCTAssertTrue(page.contains("progress.sourceDeviceID == peerID"), "another peer's file leaked into this conversation")
-        XCTAssertTrue(page.contains("InboxReceiveProgressView(progress: progress)"))
+        XCTAssertTrue(page.contains("InboxReceiveProgressView(progress: progress, compact: true)"))
         XCTAssertTrue(surface.contains("InboxReceiveProgressView(progress: progress)"))
         XCTAssertTrue(page.contains("deliveries.activity(for: entry)"), "timeline still flattens live states to waiting")
         XCTAssertTrue(page.contains("liveState: timelineState(entry)"), "VoiceOver describes a stale state")

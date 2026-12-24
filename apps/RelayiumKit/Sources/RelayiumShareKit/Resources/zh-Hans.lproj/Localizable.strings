@@ -707,7 +707,7 @@
 "inbox.entryDeleteRunningBody" = "这不会停止本次传输。传输会继续，只是不再显示在这里——要真正终止传输，请使用列表上方的停止控件。";
 "inbox.conversationDelete" = "删除这台 Mac 上的记录…";
 "inbox.conversationDeleteTitle" = "从这台 Mac 删除 %@ 条记录？";
-"inbox.conversationDeleteBody" = "这里显示的全部记录都会从这台 Mac 删除。%@ 上的副本会保留，已经保存到你接收文件夹里的文件不会被删除，此后新到达的内容也会保留。";
+"inbox.conversationDeleteBody" = "将从这台 Mac 删除与“%@”的会话记录。对方设备上的副本、接收文件夹中的文件和此后新到达的内容都会保留。";
 "inbox.deleteConfirmAction" = "删除";
 "inbox.entryMenu" = "操作";
 "inbox.askHeading" = "正在等待你的答复";
@@ -1239,6 +1239,6 @@
 "inbox.sendFilesNow" = "发送文件";
 "inbox.draftSaveFailed" = "无法在本机保存草稿，请在离开前另存一份。";
 "inbox.draftFilesUnavailable" = "原文件有变动或无法访问，请重新选择。";
-"inbox.timelineNewer" = "显示更新的消息";
+"inbox.timelineNewer" = "有新消息";
 "inbox.timelineLatest" = "回到最新消息";
 "inbox.searchMore" = "显示更多结果";

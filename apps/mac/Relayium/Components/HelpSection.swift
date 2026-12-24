@@ -51,14 +51,15 @@ import SwiftUI
 /// on the row they are about to open anyway. So the numbered path starts at one
 /// inside, in one piece, instead of being split across the fold.
 ///
-/// Every destination, the Device Inbox included, is a stack of `SectionCard`s
-/// in the scaffold's scroll view, so there is one shape and it ends each of them.
+/// This ends each overview. The Device Inbox conversation also presents it
+/// expanded from the toolbar, keeping the last message next to the composer.
 struct HelpCard: View {
     let surface: MacSurface
+    var initiallyExpanded = false
 
     var body: some View {
         if let topic = HelpPresentation.topic(for: surface) {
-            HelpBlock(topic: topic)
+            HelpBlock(topic: topic, initiallyExpanded: initiallyExpanded)
                 // Not a `SectionCard`: help is still the quietest thing on the
                 // screen, and giving it the same chrome as the controls says the
                 // opposite. What changed is that its one control now looks like
@@ -71,6 +72,11 @@ struct HelpCard: View {
 /// One button, and everything behind it.
 private struct HelpBlock: View {
     let topic: HelpTopic
+
+    init(topic: HelpTopic, initiallyExpanded: Bool) {
+        self.topic = topic
+        _expanded = State(initialValue: initiallyExpanded)
+    }
 
     /// Collapsed by default, and per screen rather than per app: a reader who
     /// opened the Device Inbox's help has said nothing about wanting the LAN
