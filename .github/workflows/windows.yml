@@ -46,6 +46,7 @@ on:
       - web/e2e/**
       - server/**
       - web/package.json
+      - web/mac-app-store-release.json
       - web/package-lock.json
       # The TypeScript and Svelte configuration is a real transitive input, not
       # a formality: the bundler resolves the nearest tsconfig for each file it
