@@ -163,7 +163,7 @@ public struct InboxTimelineList<Row: View>: View {
         GeometryReader { bounds in
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 0) {
+                    TimelineStack(spacing: 0) {
                         ForEach(page.reversed()) { entry in
                             row(entry, days.contains(entry.id))
                                 .background {
@@ -334,6 +334,10 @@ public struct InboxTimelineList<Row: View>: View {
     }
 }
 #if os(iOS)
+// Measure the loaded rows before anchoring. On iOS 26 lazy estimates can
+// leave the last attachment entirely below the composer on first open.
+private typealias TimelineStack = VStack
+
 private enum TimelineBottom { case marker }
 
 private struct TimelineStart: ViewModifier {
@@ -346,5 +350,7 @@ private struct TimelineStart: ViewModifier {
         }
     }
 }
+#else
+private typealias TimelineStack = LazyVStack
 #endif
 #endif
