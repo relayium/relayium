@@ -9,6 +9,56 @@ final class InboxTimelineWindowTests: XCTestCase {
                   messageID: String(n), byteCount: 1)
     }
 
+    func testConversationOpensAtLatestOrAroundTheHitAndGrowsInEitherDirection() throws {
+        let entries = (0..<10_000).reversed().map(entry)
+        let initial = InboxTimelineWindow.open(entries, focusID: nil)
+        let displayed = initial.visible(in: entries).reversed()
+        XCTAssertEqual(displayed.first?.id, "r:9970")
+        XCTAssertEqual(displayed.last?.id, "r:9999")
+        XCTAssertEqual(initial, InboxTimelineWindow.open(entries, focusID: "r:gone"))
+        for id in ["r:0", "r:9", "r:10", "r:5000", "r:9970", "r:9999"] {
+            let window = InboxTimelineWindow.open(entries, focusID: id)
+            let slice = window.visible(in: entries)
+            XCTAssertTrue(slice.contains { $0.id == id })
+            XCTAssertLessThanOrEqual(slice.count, 60)
+            let newer = window.newer(in: entries).visible(in: entries)
+            XCTAssertEqual(newer.endIndex, slice.endIndex)
+            XCTAssertEqual(newer.startIndex, max(0, slice.startIndex - 30))
+            if let older = window.next(in: entries)?.visible(in: entries) {
+                XCTAssertEqual(older.startIndex, slice.startIndex)
+                XCTAssertEqual(older.endIndex, min(entries.count, slice.endIndex + 30))
+            } else {
+                XCTAssertEqual(slice.endIndex, entries.count)
+            }
+        }
+    }
+
+    func testReadingDistinguishesNewActivityFromStateChangesAndDeletion() {
+        var navigation = InboxTimelineNavigation()
+        let top = InboxTimelineWindow.Cursor(entry(20))
+        navigation.updateNewest(top)
+        XCTAssertEqual(navigation.position, .latest)
+        navigation.position = .history
+        var updated = entry(20)
+        updated.readAt = Date()
+        navigation.updateNewest(.init(updated))
+        navigation.updateNewest(.init(entry(19)))
+        XCTAssertEqual(navigation.position, .history)
+        navigation.updateNewest(top)
+        XCTAssertEqual(navigation.position, .newActivity)
+        navigation.updateNewest(.init(entry(21)))
+        XCTAssertEqual(navigation.position, .newActivity)
+    }
+
+    func testPrependingOlderRowsKeepsThePartiallyVisibleLineInPlace() {
+        for rowHeight: CGFloat in [70, 224, 402] {
+            let frame = CGRect(x: 0, y: -38, width: 400, height: rowHeight)
+            let anchor = InboxTimelineAnchor(id: "r:29", frame: frame, height: 289)
+            XCTAssertEqual(anchor.y * (289 - rowHeight), frame.minY, accuracy: 0.01)
+            XCTAssertTrue(InboxTimelineAnchor(id: "r:29", frame: frame, height: rowHeight).y.isFinite)
+        }
+    }
+
     func testAllPagesInOrderIncludingPartialLastPage() {
         for count in [0, 1, 29, 30, 31, 60, 61, 1_000, 10_000] {
             let entries = (0..<count).reversed().map(entry)

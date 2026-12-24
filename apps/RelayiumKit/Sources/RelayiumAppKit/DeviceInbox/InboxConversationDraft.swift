@@ -148,6 +148,50 @@ public final class InboxConversationDraft: ObservableObject {
         }
     }
 
+    /// Pasted bitmaps are the only draft sources owned by the app.
+    /// Use a separate directory for each account and recipient.
+    private var pasteDirectory: URL { record.deletingPathExtension().appendingPathExtension("images") }
+
+    public func paste(files: [URL] = [], images: [Data] = []) throws {
+        guard !retired, !snapshot.account.isEmpty, !unreadable, !needsReselection,
+              files.allSatisfy({ $0.isFileURL }), !files.isEmpty || !images.isEmpty else {
+            throw CocoaError(.fileReadNoPermission)
+        }
+        var created: [URL] = []
+        do {
+            if !images.isEmpty {
+                try InboxJournalStore.ensureDirectory(directory)
+                try InboxJournalStore.ensureDirectory(pasteDirectory)
+                for bytes in images {
+                    guard !bytes.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+                    let name = "Screenshot-" + UUID().uuidString.prefix(8) + ".png"
+                    let url = pasteDirectory.appendingPathComponent(String(name))
+                    try InboxJournalStore.writeSecretFile(at: url, data: bytes, in: pasteDirectory)
+                    created.append(url)
+                }
+            }
+            // A broken item in a paste must not turn a valid draft into an error.
+            _ = try expandSelection(selection.roots + files + created)
+            selection.add(files + created)
+        } catch {
+            for url in created { _ = unlink(url.path) }
+            throw error
+        }
+    }
+
+    private func removeUnusedImages() {
+        guard !saveFailed, !dirty, !unreadable, !needsReselection,
+              let attributes = try? FileManager.default.attributesOfItem(atPath: pasteDirectory.path),
+              attributes[.type] as? FileAttributeType == .typeDirectory,
+              let items = try? FileManager.default.contentsOfDirectory(at: pasteDirectory,
+                  includingPropertiesForKeys: nil) else { return }
+        let retained = Set(selection.roots.map { $0.lastPathComponent })
+        for url in items where url.lastPathComponent.hasPrefix("Screenshot-")
+            && url.pathExtension == "png" && !retained.contains(url.lastPathComponent) {
+            _ = unlink(url.path)
+        }
+    }
+
     private func filesChanged() {
         guard !retired else { return }
         needsReselection = false
@@ -184,6 +228,7 @@ public final class InboxConversationDraft: ObservableObject {
             }
             dirty = false
             saveFailed = fileSaveFailed
+            removeUnusedImages()
         } catch { saveFailed = true }
     }
 

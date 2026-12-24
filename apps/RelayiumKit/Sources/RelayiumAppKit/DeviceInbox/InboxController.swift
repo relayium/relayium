@@ -1054,13 +1054,14 @@ public final class InboxController: ObservableObject {
         }
     }
 
-    public func markConversationRead(_ peerDeviceID: String) {
+    public func markConversationRead(_ peerDeviceID: String, observedEntryIDs: Set<String>? = nil) {
         guard let generation, let store = runtime.conversationStore(generation.account),
               let conversation = conversations.first(where: { $0.peerDeviceID == peerDeviceID })
         else { return }
         do {
-            try store.markRead(peerDeviceID: peerDeviceID,
-                               observedEntryIDs: conversation.entryIDs, at: Date())
+            let ids = observedEntryIDs ?? conversation.entryIDs
+            guard conversation.entries.contains(where: { $0.isUnread && ids.contains($0.id) }) else { return }
+            try store.markRead(peerDeviceID: peerDeviceID, observedEntryIDs: ids, at: Date())
             refreshConversations()
         } catch { conversationStoreIssue = true }
     }
@@ -1259,6 +1260,20 @@ public final class InboxController: ObservableObject {
     public func reveal(_ conversation: InboxConversation) {
         runtime.reveal(conversation.receivedFileURLs)
     }
+
+    #if os(macOS)
+    public func localFiles(_ entry: InboxTimelineEntry, index: Int?, account: String?) -> InboxLocalFiles? {
+        guard let generation, let account, generation.account.value == account,
+              let live = InboxReceivedFileScope.current(accountID: activeAccountID,
+                  conversations: conversations, deletedTimelineIDs: deletedTimelineIDs,
+                  peerDeviceID: entry.peerDeviceID, entryID: entry.id),
+              live.accountID == account, live.entry.files == entry.files,
+              let access = runtime.folder.openForReading(account: generation.account) else { return nil }
+        return InboxLocalFiles(live.entry, index: index, access: access)
+    }
+
+    public func reveal(_ selection: InboxLocalFiles) { runtime.reveal(selection.urls) }
+    #endif
 
     public func isRemoved(_ peerDeviceID: String) -> Bool {
         deviceDirectoryLoaded

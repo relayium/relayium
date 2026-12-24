@@ -230,6 +230,9 @@ public final class InboxSendModel: ObservableObject {
     private var accountId: String?
 
     #if os(macOS)
+    @Published public private(set) var library = InboxLibrary(account: nil)
+    @Published public private(set) var searchRevision = 0
+
     /// A Finder drop can finish after A → B → A. The same draft is still
     /// correct for A, but the view that accepted that drop has gone away.
     public private(set) var focusRevision = 0
@@ -308,6 +311,9 @@ public final class InboxSendModel: ObservableObject {
         accountGeneration += 1
         if changed { isolateFromPreviousAccount() }
         accountId = context.userId
+        #if os(macOS)
+        if changed { library = InboxLibrary(account: context.userId) }
+        #endif
         guard context.userId != nil else { return }
         // An OFFER, made from disk and touching no network. Nothing is resumed,
         // retried or removed until the user asks for it.
@@ -530,6 +536,10 @@ public final class InboxSendModel: ObservableObject {
     /// in place and is not an error. Nothing observes a transition, so nothing
     /// is missed when there is not one.
     public func focusPeer(_ id: String?, entryID: String? = nil) {
+        #if os(macOS)
+        // A second search can choose the same hit after a manual scroll.
+        if entryID != nil { searchRevision &+= 1 }
+        #endif
         focusedEntryID = id == nil ? nil : entryID
         refusal = nil
         focusedPeerID = id

@@ -22,6 +22,9 @@ struct UploadPane: View {
     /// navigation model rather than through a callback because this pane is
     /// rendered by exactly one destination.
     @EnvironmentObject private var navigation: AppNavigationModel
+    @EnvironmentObject private var actions: InboxActions
+    @EnvironmentObject private var deliveries: InboxSendModel
+    @EnvironmentObject private var inbox: InboxController
     /// The rendered gate decides the card; the live session decides whether a
     /// click may spend a bearer. Those can differ for one SwiftUI delivery turn.
     @EnvironmentObject private var session: AccountSession
@@ -193,6 +196,20 @@ struct UploadPane: View {
                 }
             }
             PendingFileList(files: visibleSelectedFiles)
+            if !visibleSelectedFiles.isEmpty, let account = inbox.activeAccountID,
+               deliveries.library.account == account {
+                let offered = visibleSelectedFiles
+                Button {
+                    guard inbox.activeAccountID == account, deliveries.library.account == account,
+                          offered == visibleSelectedFiles, model.acceptsOpenedFiles else { return }
+                    actions.present(.send(target: nil, files: offered, source: nil), using: deliveries)
+                    navigation.select(.deviceInbox)
+                } label: {
+                    Label(L10n.t(.inboxQuick), systemImage: "laptopcomputer.and.iphone")
+                }
+                .buttonStyle(.referenceSecondary)
+                .accessibilityIdentifier("inbox-send-shared-files")
+            }
             if let message = selection.error {
                 InlineMessage(.failure, message)
             }

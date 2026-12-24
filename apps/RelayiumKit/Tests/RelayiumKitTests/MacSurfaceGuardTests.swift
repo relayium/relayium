@@ -1791,9 +1791,9 @@ final class MacSurfaceGuardTests: XCTestCase {
         }
     }
 
-    /// Device Inbox supplies its own viewports. Help ends the overview
-    /// and the scrollable history, leaving both composers in reach.
-    func testTheDeviceInboxHelpIsItsLastGroupInEveryBranch() throws {
+    /// Help ends the overview. The conversation opens the same help from
+    /// the fixed toolbar, leaving only messages in the history viewport.
+    func testTheDeviceInboxKeepsHelpAndControlsOutsideTheMessageStream() throws {
         let surface = try source(named: "DeviceInbox/DeviceInboxSurface.swift")
         let scaffold = try source(named: "Components/DestinationScaffold.swift")
         let detail = try source(named: "DeviceInbox/DeviceConversationPage.swift")
@@ -1807,9 +1807,16 @@ final class MacSurfaceGuardTests: XCTestCase {
         XCTAssertTrue(surface.contains("ConversationSidebar("))
         XCTAssertTrue(surface.contains("InboxConversationPeer.list("))
         XCTAssertTrue(surface.contains("TextField(L10n.t(.inboxFindDevice)"))
-        XCTAssertTrue(detail.contains("timelineSection\n                        HelpCard(surface: .deviceInbox)"))
+        XCTAssertTrue(detail.contains(".popover(isPresented: $showHelp)"))
+        XCTAssertTrue(detail.contains("HelpCard(surface: .deviceInbox, initiallyExpanded: true)"))
+        XCTAssertTrue(detail.contains("headerSection\n                .layoutPriority(1)\n            Divider()\n            timelineSection"))
         XCTAssertTrue(detail.contains("}\n            Divider()\n            composeSection"))
-        XCTAssertTrue(detail.contains("ScrollViewReader { proxy in\n                ScrollView {"))
+        XCTAssertTrue(detail.contains("InboxTimelineList(entries: conversation.entries"))
+        XCTAssertTrue(detail.contains("navigation.jumpToLatest()"))
+        let header = try XCTUnwrap(detail.components(separatedBy: "private var headerSection:").last?
+            .components(separatedBy: "private var historyControls:").first)
+        XCTAssertTrue(header.contains("InboxCheckControl(inbox: inbox, showsStatus: true)"))
+        XCTAssertTrue(header.contains("historyControls"))
         for file in ["DeviceInbox/DeviceInboxSurface.swift",
                      "DeviceInbox/DeviceConversationPage.swift",
                      "DeviceInbox/DeviceSendSection.swift",
