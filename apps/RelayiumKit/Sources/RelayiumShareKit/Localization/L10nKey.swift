@@ -1958,6 +1958,8 @@ public enum L10nKey: String, CaseIterable, Sendable {
     /// product prints one.
     case inboxMessagesHeading = "inbox.messagesHeading"
     case inboxSearchHistory = "inbox.searchHistory"
+    case inboxTimelineNewer = "inbox.timelineNewer"
+    case inboxTimelineLatest = "inbox.timelineLatest"
     case inboxSearchMore = "inbox.searchMore"
     case inboxSearchEmpty = "inbox.searchEmpty"
     case inboxConversationsHeading = "inbox.conversationsHeading"

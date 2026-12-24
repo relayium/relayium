@@ -1257,4 +1257,6 @@
 
 "inbox.searchHistory" = "Search devices, messages or filenames";
 "inbox.searchEmpty" = "No matching records";
+"inbox.timelineNewer" = "Show newer messages";
+"inbox.timelineLatest" = "Jump to latest";
 "inbox.searchMore" = "Show more results";

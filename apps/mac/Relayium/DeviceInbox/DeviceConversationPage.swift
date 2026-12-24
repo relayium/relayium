@@ -568,6 +568,13 @@ struct DeviceConversationPage: View {
 
     // MARK: - the history, both directions
 
+    // A raw search ID on the container would also match scrollTo(entry.id)
+    // and center the entire stack instead of the selected message.
+    private struct TimelineIdentity: Hashable {
+        let account: String?
+        let focus: String?
+    }
+
     /// One deterministic list, newest first, with direction written on every row.
     ///
     /// The order is the store's — an immutable local event time with the local id
@@ -578,24 +585,30 @@ struct DeviceConversationPage: View {
         SectionCard(title: L10n.t(.inboxTimelineHeading),
                     titleIdentifier: "inbox-timeline",
                     rows: true) {
-            CardRows {
-                if let conversation, !conversation.entries.isEmpty {
-                    CardRowList(conversation.entries) { entry in
-                        entryRow(entry).background(entry.id == searchEntry ? Color.accentColor.opacity(0.14) : Color.clear).id(entry.id)
+            if let conversation, !conversation.entries.isEmpty {
+                InboxTimelineList(entries: conversation.entries, focusID: searchEntry) { entry in
+                    VStack(spacing: 0) {
+                        if entry.id != conversation.entries.first?.id { CardRowRule() }
+                        TimelineRow(entry: entry, peerName: peerName, liveState: timelineState(entry),
+                                    inbox: inbox, copiedEntryID: $copiedEntryID,
+                                    expandedEntries: $expandedEntries, deletingEntry: $deletingEntry)
+                            .equatable()
+                            .background(entry.id == searchEntry ? Color.accentColor.opacity(0.14) : Color.clear)
                     }
-                } else {
-                    CardBlockRow {
-                        Text(L10n.t(.inboxTimelineEmpty))
-                            .font(.callout)
-                            .foregroundStyle(Palette.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("inbox-timeline-empty")
-                    }
+                }
+                .id(TimelineIdentity(account: inbox.activeAccountID, focus: searchEntry))
+            } else {
+                CardBlockRow {
+                    Text(L10n.t(.inboxTimelineEmpty))
+                        .font(.callout)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("inbox-timeline-empty")
                 }
             }
         } accessory: {
             HStack(spacing: Metrics.tight) {
-                if let conversation, !conversation.receivedFileURLs.isEmpty {
+                if let conversation, conversation.hasReceivedFiles {
                     Button(L10n.t(.inboxRevealFolder)) { inbox.reveal(conversation) }
                         .buttonStyle(.referenceSecondary)
                         .accessibilityIdentifier("inbox-conversation-reveal")
@@ -660,147 +673,11 @@ struct DeviceConversationPage: View {
         } message: { _ in
             Text(InboxTimelinePresentation.conversationDeleteBody(peerName: peerName))
         }
-        .onAppear { inbox.markConversationRead(peerID) }
-    }
-
-    /// One row: direction in words, the content, what is known about it, when,
-    /// and the command menu.
-    @ViewBuilder
-    private func entryRow(_ entry: InboxTimelineEntry) -> some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                // **Direction as a sentence, with the symbol as decoration.**
-                // Alignment and tint are how a chat app says this and neither
-                // survives VoiceOver or a monochrome screen, so the words carry
-                // it and the glyph is hidden.
-                HStack(spacing: 4) {
-                    Image(systemName: InboxTimelinePresentation.directionSymbol(of: entry))
-                        .foregroundStyle(Palette.actionLabel)
-                        .accessibilityHidden(true)
-                    Text(InboxTimelinePresentation.direction(of: entry, peerName: peerName))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.textSecondary)
-                        .accessibilityIdentifier("inbox-entry-direction")
-                }
-                entryBody(entry)
-                if let state = timelineState(entry) {
-                    HStack(spacing: 4) {
-                        if let symbol = InboxTimelinePresentation.stateSymbol(of: entry) {
-                            Image(systemName: symbol).accessibilityHidden(true)
-                        }
-                        Text(state)
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.textSecondary)
-                            .accessibilityIdentifier("inbox-entry-state")
-                    }
-                }
-                Text(InboxTimelinePresentation.at(entry))
-                    .font(.subheadline).foregroundStyle(Palette.textTertiary)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(InboxTimelinePresentation.accessibilityLabel(
-                of: entry, peerName: peerName, liveState: timelineState(entry)))
-            Spacer()
-            if entry.kind == .message, let message = messageBody(entry) {
-                messageCopyButton(entry, message: message, identifier: "inbox-entry-copy-top")
-            }
-            // **A visible command, not only a context menu.** A right-click is
-            // not discoverable and is not reachable from the keyboard; the
-            // context menu below duplicates this one for the people who expect
-            // it there.
-            Menu {
-                deleteButton(entry)
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .accessibilityLabel(InboxTimelinePresentation.menuLabel(of: entry,
-                                                                    peerName: peerName))
-            .accessibilityIdentifier("inbox-entry-menu")
-        }
-        .padding(.vertical, Metrics.rowVertical)
-        .padding(.horizontal, Metrics.rowHorizontal)
-        .frame(maxWidth: .infinity, minHeight: Metrics.rowMinHeight, alignment: .leading)
-        .contextMenu { deleteButton(entry) }
-    }
-
-    /// Never deletes on its own. It raises the confirmation, which is the one
-    /// place any of this can actually happen.
-    private func deleteButton(_ entry: InboxTimelineEntry) -> some View {
-        Button(L10n.t(.inboxEntryDelete), role: .destructive) {
-            deletingEntry = entry
-        }
-        .accessibilityIdentifier("inbox-entry-delete")
-    }
-
-    @ViewBuilder
-    private func entryBody(_ entry: InboxTimelineEntry) -> some View {
-        if entry.kind == .message, let message = messageBody(entry) {
-            let preview = InboxMessagePresentation.collapsedPreview(message.text)
-            let expanded = expandedEntries.contains(entry.id)
-            if preview != nil && expanded {
-                messageDisclosureButton(entry, expanded: true, placement: "top")
-            }
-            Text(expanded ? message.text : preview ?? message.text)
-                .foregroundStyle(Palette.text)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("inbox-entry-message-body")
-            HStack {
-                if preview != nil {
-                    messageDisclosureButton(entry, expanded: expanded, placement: "bottom")
-                }
-                if preview == nil || expanded {
-                    messageCopyButton(entry, message: message, identifier: "inbox-entry-copy")
-                }
-            }
-        } else if entry.kind == .files {
-            Text(InboxTimelinePresentation.fileNames(of: entry))
-                .foregroundStyle(Palette.text)
-                .textSelection(.enabled)
-        } else if entry.direction == .sent {
-            // A body this Mac no longer holds — the process died between the
-            // durable plan and the body being written, and the staged copy went
-            // with the plan. Said out loud rather than drawn as an empty row.
-            InlineMessage(.warning, L10n.t(.inboxSentMessageMissing))
-                .accessibilityIdentifier("inbox-sent-message-missing")
-        } else {
-            InlineMessage(.failure, L10n.t(.inboxConversationMessageMissing))
-                .accessibilityIdentifier("inbox-conversation-message-missing")
-        }
-    }
-
-    private func messageDisclosureButton(_ entry: InboxTimelineEntry, expanded: Bool,
-                                         placement: String) -> some View {
-        Button(L10n.t(expanded ? .inboxMessageCollapse : .inboxMessageExpand)) {
-            if expanded {
-                expandedEntries.remove(entry.id)
-            } else {
-                expandedEntries.insert(entry.id)
+        .onAppear {
+            if conversation?.entries.contains(where: \.isUnread) == true {
+                inbox.markConversationRead(peerID)
             }
         }
-        .buttonStyle(.referenceSecondary)
-        .accessibilityIdentifier("inbox-entry-text-disclosure-\(placement)")
-    }
-
-    private func messageCopyButton(_ entry: InboxTimelineEntry, message: InboxMessage,
-                                   identifier: String) -> some View {
-        Button(L10n.t(copiedEntryID == entry.id ? .commonCopied : .commonCopy)) {
-            copyReceivedMessage(message.text)
-            copiedEntryID = entry.id
-        }
-        .buttonStyle(.referenceSecondary)
-        .accessibilityLabel(InboxMessagePresentation.copyActionLabel(
-            copied: copiedEntryID == entry.id))
-        .accessibilityIdentifier(identifier)
-    }
-
-    /// The protected body behind one row, read from the store its direction owns.
-    /// The two namespaces are separate directories on purpose: task ids and job
-    /// ids are minted by different systems and nothing makes them disjoint.
-    private func messageBody(_ entry: InboxTimelineEntry) -> InboxMessage? {
-        entry.direction == .received ? inbox.message(for: entry) : inbox.sentMessage(for: entry)
     }
 
     /// The live delivery behind an outgoing row, if this session is running one.
@@ -889,5 +766,161 @@ struct DeviceConversationPage: View {
             .font(.subheadline)
             .foregroundStyle(Palette.textTertiary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A row only depends on its own snapshot, live delivery state and the page's
+/// bindings. Observing the whole controller here would re-read protected files
+/// on every progress tick. The parent scopes these bindings to one account/peer.
+private struct TimelineRow: View, Equatable {
+    let entry: InboxTimelineEntry
+    let peerName: String
+    let liveState: String?
+    let inbox: InboxController
+    @Binding var copiedEntryID: String?
+    @Binding var expandedEntries: Set<String>
+    @Binding var deletingEntry: InboxTimelineEntry?
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.entry == rhs.entry && lhs.peerName == rhs.peerName
+            && lhs.liveState == rhs.liveState && lhs.inbox === rhs.inbox
+    }
+
+    var body: some View {
+        let message = entry.kind == .message ? messageBody(entry) : nil
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                // **Direction as a sentence, with the symbol as decoration.**
+                // Alignment and tint are how a chat app says this and neither
+                // survives VoiceOver or a monochrome screen, so the words carry
+                // it and the glyph is hidden.
+                HStack(spacing: 4) {
+                    Image(systemName: InboxTimelinePresentation.directionSymbol(of: entry))
+                        .foregroundStyle(Palette.actionLabel)
+                        .accessibilityHidden(true)
+                    Text(InboxTimelinePresentation.direction(of: entry, peerName: peerName))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.textSecondary)
+                        .accessibilityIdentifier("inbox-entry-direction")
+                }
+                entryBody(entry, message: message)
+                if let state = liveState {
+                    HStack(spacing: 4) {
+                        if let symbol = InboxTimelinePresentation.stateSymbol(of: entry) {
+                            Image(systemName: symbol).accessibilityHidden(true)
+                        }
+                        Text(state)
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.textSecondary)
+                            .accessibilityIdentifier("inbox-entry-state")
+                    }
+                }
+                Text(InboxTimelinePresentation.at(entry))
+                    .font(.subheadline).foregroundStyle(Palette.textTertiary)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(InboxTimelinePresentation.accessibilityLabel(
+                of: entry, peerName: peerName, liveState: liveState))
+            Spacer()
+            if let message {
+                messageCopyButton(entry, message: message, identifier: "inbox-entry-copy-top")
+            }
+            // **A visible command, not only a context menu.** A right-click is
+            // not discoverable and is not reachable from the keyboard; the
+            // context menu below duplicates this one for the people who expect
+            // it there.
+            Menu {
+                deleteButton(entry)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .accessibilityLabel(InboxTimelinePresentation.menuLabel(of: entry,
+                                                                    peerName: peerName))
+            .accessibilityIdentifier("inbox-entry-menu")
+        }
+        .padding(.vertical, Metrics.rowVertical)
+        .padding(.horizontal, Metrics.rowHorizontal)
+        .frame(maxWidth: .infinity, minHeight: Metrics.rowMinHeight, alignment: .leading)
+        .contextMenu { deleteButton(entry) }
+    }
+
+    /// Never deletes on its own. It raises the confirmation, which is the one
+    /// place any of this can actually happen.
+    private func deleteButton(_ entry: InboxTimelineEntry) -> some View {
+        Button(L10n.t(.inboxEntryDelete), role: .destructive) {
+            deletingEntry = entry
+        }
+        .accessibilityIdentifier("inbox-entry-delete")
+    }
+
+    @ViewBuilder
+    private func entryBody(_ entry: InboxTimelineEntry, message: InboxMessage?) -> some View {
+        if let message {
+            let preview = InboxMessagePresentation.collapsedPreview(message.text)
+            let expanded = expandedEntries.contains(entry.id)
+            if preview != nil && expanded {
+                messageDisclosureButton(entry, expanded: true, placement: "top")
+            }
+            Text(expanded ? message.text : preview ?? message.text)
+                .foregroundStyle(Palette.text)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("inbox-entry-message-body")
+            HStack {
+                if preview != nil {
+                    messageDisclosureButton(entry, expanded: expanded, placement: "bottom")
+                }
+                if preview == nil || expanded {
+                    messageCopyButton(entry, message: message, identifier: "inbox-entry-copy")
+                }
+            }
+        } else if entry.kind == .files {
+            Text(InboxTimelinePresentation.fileNames(of: entry))
+                .foregroundStyle(Palette.text)
+                .textSelection(.enabled)
+        } else if entry.direction == .sent {
+            // A body this Mac no longer holds — the process died between the
+            // durable plan and the body being written, and the staged copy went
+            // with the plan. Said out loud rather than drawn as an empty row.
+            InlineMessage(.warning, L10n.t(.inboxSentMessageMissing))
+                .accessibilityIdentifier("inbox-sent-message-missing")
+        } else {
+            InlineMessage(.failure, L10n.t(.inboxConversationMessageMissing))
+                .accessibilityIdentifier("inbox-conversation-message-missing")
+        }
+    }
+
+    private func messageDisclosureButton(_ entry: InboxTimelineEntry, expanded: Bool,
+                                         placement: String) -> some View {
+        Button(L10n.t(expanded ? .inboxMessageCollapse : .inboxMessageExpand)) {
+            if expanded {
+                expandedEntries.remove(entry.id)
+            } else {
+                expandedEntries.insert(entry.id)
+            }
+        }
+        .buttonStyle(.referenceSecondary)
+        .accessibilityIdentifier("inbox-entry-text-disclosure-\(placement)")
+    }
+
+    private func messageCopyButton(_ entry: InboxTimelineEntry, message: InboxMessage,
+                                   identifier: String) -> some View {
+        Button(L10n.t(copiedEntryID == entry.id ? .commonCopied : .commonCopy)) {
+            copyReceivedMessage(message.text)
+            copiedEntryID = entry.id
+        }
+        .buttonStyle(.referenceSecondary)
+        .accessibilityLabel(InboxMessagePresentation.copyActionLabel(
+            copied: copiedEntryID == entry.id))
+        .accessibilityIdentifier(identifier)
+    }
+
+    /// The protected body behind one row, read from the store its direction owns.
+    /// The two namespaces are separate directories on purpose: task ids and job
+    /// ids are minted by different systems and nothing makes them disjoint.
+    private func messageBody(_ entry: InboxTimelineEntry) -> InboxMessage? {
+        entry.direction == .received ? inbox.message(for: entry) : inbox.sentMessage(for: entry)
     }
 }

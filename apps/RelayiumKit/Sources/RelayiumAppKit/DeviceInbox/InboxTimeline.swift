@@ -279,12 +279,15 @@ public struct InboxConversation: Equatable, Sendable, Identifiable {
     public let peerDeviceID: String
     public let peerNameSnapshot: String
     public let entries: [InboxTimelineEntry]
+    /// Finder eligibility is fixed for this snapshot. Only resolve URLs on demand.
+    public let hasReceivedFiles: Bool
 
     public init(peerDeviceID: String, peerNameSnapshot: String,
                 entries: [InboxTimelineEntry]) {
         self.peerDeviceID = peerDeviceID
         self.peerNameSnapshot = peerNameSnapshot
         self.entries = entries
+        hasReceivedFiles = entries.contains { $0.direction == .received && !$0.files.isEmpty }
     }
 
     public var id: String { peerDeviceID }
