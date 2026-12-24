@@ -180,8 +180,8 @@ func RemoteHasRelayium(e xfer.Endpoint, o Opts) (bool, error) {
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		// ssh itself exits 255 on connection/auth failure; distinguish that
-		// from the remote shell's exit 1 for a missing `relayium` binary.
-		if ee.ExitCode() != 1 {
+		// from command -v returning 1 (bash) or 127 (dash) on a miss.
+		if code := ee.ExitCode(); code != 1 && code != 127 {
 			host := e.Host
 			if e.User != "" {
 				host = e.User + "@" + e.Host
