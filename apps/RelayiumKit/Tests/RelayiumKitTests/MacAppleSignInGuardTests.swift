@@ -280,12 +280,12 @@ final class MacAppleSignInGuardTests: XCTestCase {
 
     // MARK: - version
 
-    /// Candidate 1.5.8 (58) retains the accepted App Store review safeguards.
+    /// Candidate 1.5.9 (59) retains the accepted App Store review safeguards.
     /// Each public distribution channel keeps its separately issued identity.
-    func testTheCandidateIsVersionOnePointFivePointSix() throws {
+    func testTheCandidateIsVersionOnePointFivePointNine() throws {
         let project = projectText
-        XCTAssertTrue(project.contains("MARKETING_VERSION = 1.5.8;"))
-        XCTAssertFalse(project.contains("MARKETING_VERSION = 1.4.10;"),
+        XCTAssertTrue(project.contains("MARKETING_VERSION = 1.5.9;"))
+        XCTAssertFalse(project.contains("MARKETING_VERSION = 1.5.8;"),
                        "a target was left on the previous version")
         // **The App Store review fixes must not come back.** The app is named
         // `Relayium`, never "… for Mac", and the login item is never registered

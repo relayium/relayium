@@ -53,9 +53,9 @@ final class BundleVersionTests: XCTestCase {
 
     /// macOS: two products, each with its Share extension.
     func testTheMacAppAndItsExtensionShipOneVersion() throws {
-        // Both macOS channels carry the release updates in 1.5.8 (58).
-        try assertOneVersion("mac", key: "MARKETING_VERSION", expected: "1.5.8", occurrences: 10)
-        try assertOneVersion("mac", key: "CURRENT_PROJECT_VERSION", expected: "58", occurrences: 10)
+        // Both macOS channels carry the release updates in 1.5.9 (59).
+        try assertOneVersion("mac", key: "MARKETING_VERSION", expected: "1.5.9", occurrences: 10)
+        try assertOneVersion("mac", key: "CURRENT_PROJECT_VERSION", expected: "59", occurrences: 10)
     }
 
     /// macOS: both shipped products and both Share extensions are Apple Silicon
