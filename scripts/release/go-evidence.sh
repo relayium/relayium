@@ -179,6 +179,7 @@ web/src/lib/cli-page-data.ts
 web/src/lib/i18n/en.ts
 web/src/lib/i18n/zh.ts
 web/scripts/pages/content/spa-pages.mjs
+web/mac-app-store-release.json
 web/public/guides
 web/public/how-to
 web/public/compare
