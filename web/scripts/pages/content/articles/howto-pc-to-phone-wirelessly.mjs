@@ -99,10 +99,10 @@ const en = {
     },
     browserCrossNetworkSection.en,
     {
-      heading: "Install it like an app (optional PWA)",
+      heading: "A home screen shortcut or the iPhone app?",
       body: [
-        "Relayium is a website, so there is genuinely nothing to install. But if you send files often, you can add it to your home screen or desktop as a Progressive Web App: it then opens in its own window and launches like a native app, while still being just the web page under the hood.",
-        "On the phone, use your browser's \"Add to Home Screen\" option; on the computer, use the install icon in the address bar. It stays free either way — Relayium is open source under the AGPL-3.0 license at github.com/relayium/relayium, and works on Windows, macOS, Linux, Android and iOS.",
+        "For regular browser transfers, add the web app (PWA) to your home screen. To receive files from your own account through Device Inbox, install Relayium from the App Store on iPhone or iPad and enable Receiving.",
+        "For the browser shortcut, choose Add to Home Screen on the phone or use the install icon in the desktop browser’s address bar. The shortcut opens the web app.",
       ],
     },
     {
@@ -128,6 +128,10 @@ const en = {
   faq: {
     heading: "Frequently asked questions",
     items: [
+      {
+        q: "Where did the file go on my iPhone or iPad?",
+        a: "For a browser transfer, check your browser’s downloads. If you received it in the Relayium app through Device Inbox, open Files → Browse → On My iPhone or On My iPad → Relayium → Received.",
+      },
       {
         q: "Does this work with Mac and Android, not just Windows and iPhone?",
         a: "Yes. Relayium runs in the browser on Windows, macOS, Linux, Android and iOS, so any combination works — Windows to Android, Mac to iPhone, Linux to a phone, and back the other way. There is nothing to install on either device.",
@@ -243,10 +247,10 @@ const zh = {
     },
     browserCrossNetworkSection.zh,
     {
-      heading: "像 App 一样安装（可选的 PWA）",
+      heading: "添加网页快捷方式，还是安装 iPhone 应用？",
       body: [
-        "Relayium 就是一个网站，所以确实没有什么要安装的。但如果你经常传文件，可以把它添加到主屏幕或桌面，作为渐进式网页应用（PWA）：它会在独立窗口中打开，像原生应用一样启动，而底层依然只是那张网页。",
-        "在手机上用浏览器的「添加到主屏幕」；在电脑上用地址栏里的安装图标。无论哪种方式它都保持免费——Relayium 采用 AGPL-3.0 许可开源，代码在 github.com/relayium/relayium，支持 Windows、macOS、Linux、Android 和 iOS。",
+        "经常用浏览器互传，可以把网页应用（PWA）添加到主屏幕。想用设备收件箱接收自己账号发来的文件，请在 iPhone 或 iPad 上从 App Store 下载 Relayium，登录后开启接收。",
+        "要创建网页快捷方式，请在手机浏览器中选择「添加到主屏幕」，或点电脑浏览器地址栏里的安装图标。快捷方式会打开网页版。",
       ],
     },
     {
@@ -272,6 +276,10 @@ const zh = {
   faq: {
     heading: "常见问题",
     items: [
+      {
+        q: "iPhone 或 iPad 收到的文件在哪？",
+        a: "网页互传请查看浏览器下载记录。通过 Relayium 应用的设备收件箱接收时，打开「文件」→「浏览」→「我的 iPhone」或「我的 iPad」→ Relayium → Received。",
+      },
       {
         q: "Mac 和 Android 也行吗，不只是 Windows 和 iPhone？",
         a: "行。Relayium 在 Windows、macOS、Linux、Android 和 iOS 的浏览器里都能运行，所以任意组合都可以——Windows 传 Android、Mac 传 iPhone、Linux 传手机，反过来也一样。两端都无需安装任何东西。",
