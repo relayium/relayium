@@ -32,7 +32,7 @@
 // of this page.
 //
 // The macOS app sits outside that list on purpose: it is released publicly under
-// its own tag namespace (currently `macos-v1.5.9`, a Developer ID-signed and
+// its own tag namespace (currently `macos-v1.5.10`, a Developer ID-signed and
 // Apple-notarized DMG attached to that GitHub Release) and, on an independent
 // version line, on the Mac App Store. See releases.test.mjs, which also keeps
 // the `v*` list from being failed by the `macos-v*` tag it must not contain.
@@ -188,7 +188,7 @@ const en = {
   updatedLabel: "Last updated",
   otherDocLabel: "Privacy Policy",
   lead: [
-    "The versions below cover the CLI and relayium-node. The web app is deployed separately. Download macOS 1.5.9 from GitHub or get Relayium for Mac, iPhone and iPad from the App Store.",
+    "The versions below cover the CLI and relayium-node. The web app is deployed separately. Download macOS 1.5.10 from GitHub or get Relayium for Mac, iPhone and iPad from the App Store.",
     "A new version is now tagged by hand from the main branch, and only after the checks on that exact commit have passed. A version's complete notes — every commit it contains — are one click away on GitHub.",
   ],
   sections: [
@@ -199,7 +199,7 @@ const en = {
       ],
       bullets: [
         "The web app has no version number. Verified commits are selected for production independently of the version tags below, so what you use in a browser does not correspond to any row here and is usually ahead of the newest one.",
-        `The macOS app is released under its own tag, macos-v1.5.9: a Developer ID-signed, Apple-notarized direct download from GitHub. The separately versioned Mac App Store release is currently ${APP_STORE.version}. No version below ships that app.`,
+        `The macOS app is released under its own tag, macos-v1.5.10: a Developer ID-signed, Apple-notarized direct download from GitHub. The separately versioned Mac App Store release is currently ${APP_STORE.version}. No version below ships that app.`,
         "The iOS and iPadOS app is updated through the App Store. Its version number is independent of both Mac releases.",
         ...(WINDOWS_AVAILABLE ? [`Windows x64 preview ${WINDOWS.version} is an unsigned installer. Get updates manually from the Apps page.`] : []),
         "A node does not follow this list by itself: it asks the server it belongs to which version to run, so a new version changes nothing until someone starts a rollout. The command-line tool updates with relayium update.",
@@ -243,7 +243,7 @@ const zh = {
   updatedLabel: "最后更新",
   otherDocLabel: "隐私政策",
   lead: [
-    "下方版本记录适用于命令行工具和 relayium-node。网页版独立更新。macOS 1.5.9 可从 GitHub 下载，Mac、iPhone 和 iPad 也可从 App Store 安装 Relayium。",
+    "下方版本记录适用于命令行工具和 relayium-node。网页版独立更新。macOS 1.5.10 可从 GitHub 下载，Mac、iPhone 和 iPad 也可从 App Store 安装 Relayium。",
     "现在，新版本由维护者从 main 分支手动打标签，而且只在该提交的检查全部通过之后才打。某个版本的完整说明——它包含的每一条提交——在 GitHub 上一点即达。",
   ],
   sections: [
@@ -254,7 +254,7 @@ const zh = {
       ],
       bullets: [
         "网页版没有版本号。上线的是经过验证后被选定投产的提交，与下面的版本标签相互独立，所以你在浏览器里用到的并不对应这里的任何一行，通常也比最新的一行更新。",
-        `macOS 应用用自己的标签 macos-v1.5.9 单独发布：这是一份经过 Developer ID 签名、通过 Apple 公证、直接从 GitHub 下载的安装包。独立维护版本号的 Mac App Store 版本当前为 ${APP_STORE.version}。下面任何一个版本都不包含这个应用。`,
+        `macOS 应用用自己的标签 macos-v1.5.10 单独发布：这是一份经过 Developer ID 签名、通过 Apple 公证、直接从 GitHub 下载的安装包。独立维护版本号的 Mac App Store 版本当前为 ${APP_STORE.version}。下面任何一个版本都不包含这个应用。`,
         "iOS 与 iPadOS 应用通过 App Store 更新，版本号与 Mac 的两个发布渠道分别维护。",
         ...(WINDOWS_AVAILABLE ? [`Windows x64 预览版 ${WINDOWS.version} 的安装程序未签名。请从下载页手动获取更新。`] : []),
         "节点不会自己跟着这个列表走：它会向所属的服务器询问该运行哪个版本，所以在有人发起灰度更新之前，新版本什么也不会改变。命令行工具用 relayium update 更新。",
