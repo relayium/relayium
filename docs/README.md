@@ -1,13 +1,13 @@
 # Documentation map
 
-Reviewed against source on 2026-10-20. Documentation, source implementation,
-installable releases and a live deployment are separate kinds of evidence.
+Documentation, source code, installable releases and a live deployment are separate kinds of evidence.
 A dated design, an unchecked task list or a passing test is not a release claim.
 
 ## Current starting points
 
 | Question | Read |
 | --- | --- |
+| Device Inbox setup and platform comparison | [English](device-inbox-guide.md) · [简体中文](device-inbox-guide.zh-CN.md) |
 | Product and public availability | [README](../README.md), [native apps](../apps/README.md) |
 | Wire contracts | [protocol index](protocol/README.md) |
 | Testing / actual execution boundaries | [TESTING](TESTING.md), [CI platform boundary](CI-PLATFORM-BOUNDARY.md) |
@@ -17,10 +17,11 @@ A dated design, an unchecked task list or a passing test is not a release claim.
 | Channel submission history | [macOS](macos-app-store-submission.md), [iOS](ios-app-store-submission.md), [Android](android-development.md) |
 | Security reporting / supported fixes | [SECURITY](../SECURITY.md) |
 
-Public channel check on 2026-10-20: CLI `v0.27.2`, Mac direct `1.4.10`, Android
-preview `0.3.2`; Apple's public Mac listing reports `1.4.7`. The latest recorded
-iOS internal TestFlight is `0.5.2 (13)` (2026-10-18), not a public release or a
-new live-provider read. Source version labels do not promote a channel.
+For public downloads see [Apps](https://relayium.com/apps) and
+[release history](https://relayium.com/releases). The
+[App Store](https://apps.apple.com/app/id6801142976) offers Relayium for
+iPhone, iPad and Mac. The iOS and macOS versions advance independently.
+See the [native client notes](../apps/README.md) for candidate builds.
 
 ## Historical material and plans
 
@@ -31,6 +32,5 @@ commands without current-source validation. The `*-review-*`, `*-report.md`
 and `optimization-requirements-2026-07.md` reports likewise carry dated
 findings/corrections, not a fresh audit or a new task activation.
 
-Windows documents describe development sources/candidates; they are not public
-Windows application availability. The two maintained languages are English and
+Windows has an unsigned x64 desktop preview. Automatic updates are disabled. The two maintained languages are English and
 Simplified Chinese; localization archives are not active translations.

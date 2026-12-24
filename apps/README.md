@@ -18,7 +18,8 @@ download URL are recorded in [`web/native-releases.json`](../web/native-releases
 The separately
 versioned Mac App Store channel is public at [1.4.10](https://apps.apple.com/app/id6801142976), released
 by Apple on 2026-10-21. Its version and publication date are recorded separately
-from the direct release in `web/mac-app-store-release.json`. Android **0.3.9 (18)** is the signed direct APK preview (`android-v0.3.9`), built from `d4dea9b2d`. iOS **0.6.2 (21)** is the next release candidate. On both clients, Device Inbox history search initially shows 20 matches and can reveal the remaining results in batches.
+from the direct release in `web/mac-app-store-release.json`. Android **0.3.9 (18)** is the signed direct APK preview (`android-v0.3.9`), built from `d4dea9b2d`. [Relayium for iPhone and iPad][ios-app] is public.
+The iOS 0.6.2 line is a release candidate. See the [Device Inbox guide](../docs/device-inbox-guide.md) for platform differences.
 Earlier **0.5.3 (14)** introduced faster foreground Inbox checks and Copy above
 and below received text. The website and Sparkle feed have their own deployment and public verification;
 the public URLs determine the version currently offered.
@@ -45,8 +46,7 @@ the public URLs determine the version currently offered.
   as `<team>.<group>`, so `AppGroup.identifier` resolves per platform. It ships
   inside the released 1.5.9 app. The system Share menu is verified to list it; a
   real Finder share has not yet been driven by hand.
-- `ios/` — iOS SwiftUI app (`com.relayium.mac`), same local package. **In
-  development at 0.6.2.** The bundle id is macOS's on purpose:
+- `ios/` — iOS SwiftUI app (`com.relayium.mac`), same local package. **Available on the App Store** for iOS 16 and iPadOS 16 or later. The bundle id is macOS's on purpose:
   iOS and macOS are two platforms of ONE universal-purchase App Store record
   (Apple ID `6801142976`), and Apple requires every platform in such a record to
   carry the same Bundle ID. That is also what puts an iOS build in front of the
@@ -60,8 +60,8 @@ the public URLs determine the version currently offered.
   devices with no code at all, receives Device Inbox deliveries into app-private
   account-scoped storage with a durable history, sends and opens zero-knowledge
   `#k=` stored links, and carries a real account surface. There is an
-  `ACTION_SEND` share target and a QR entry point. Foreground only: no
-  foreground service, no background delivery, no resident session. English +
+  `ACTION_SEND` share target and a QR entry point. Inbox receiving requires the app to be open.
+  Stored-link uploads can continue with a foreground notification when switching apps. English +
   Simplified Chinese. It checks for updates when the user asks it to,
   reading a small metadata document over HTTPS and handing the download to the
   system browser — it never downloads or installs anything itself and holds no
@@ -2324,3 +2324,5 @@ with complete SHA-256 verification passed. This is not a WAN speedup measurement
 The optimization is included in the internal macOS and iOS TestFlight builds
 listed above. It takes effect after installing a build that contains source
 `189c037f2`. Windows 0.0.4 ships the separate native password-login change.
+
+[ios-app]: https://apps.apple.com/app/id6801142976

@@ -72,7 +72,8 @@ app's core transfer capabilities but are released independently, so a version on
 one channel may include changes the other does not have yet. An Android public preview is published as a
 direct APK. Windows has an unsigned x64 desktop preview with in-app email/password
 login, available from [Apps](https://relayium.com/apps). Automatic updating is not
-enabled. There is no public iOS app; Windows and Linux can also install the CLI.
+enabled. Download Relayium for [iPhone and iPad on the App Store][ios-app].
+Windows and Linux also support the CLI.
 
 > 👉 **Try it now: [relayium.com](https://relayium.com/)** — use two devices on
 > the same LAN without an account, or sign in to create a cross-network pairing
@@ -104,7 +105,7 @@ is **how seriously we take end-to-end encryption**:
 - ✅ **Per-file SHA-256 integrity check** on the receiving end.
 - 💬 **Ephemeral encrypted text** — send a link, a command, or a block of multiline code to a device that's online right now, over a connection of its own that is end-to-end encrypted, with the same optional SAS comparison as a transfer. Relayium never stores message bodies or server-side history; either endpoint can retain received text. At most 65,536 UTF-8 bytes per message, delivered exactly as typed; anything larger is a file.
 - 🌐 **English and 简体中文** — the two maintained product languages, auto-detected and switchable; any other language resolves to English. Seven earlier locales (日本語, 한국어, Deutsch, Français, العربية, Español, Português) stay reachable as archived tutorial pages rather than as product languages.
-- 📥 **Device Inbox / My Devices** — send a file from any browser to a folder on a machine *you* own: a Mac, a PC, a NAS, or a server running the CLI. The file is encrypted in the browser and its content key is sealed to that device's own X25519 public key, so the server can open neither. The task waits in a queue while the device is offline; the device dials out, claims it, decrypts, verifies, and writes. It is only ever reported **saved** once that device says the bytes are on disk — ciphertext reaching Relayium is deliberately a different state. A public download link authenticates nothing and can never make a device write to disk. See [relayium.com/device-inbox](https://relayium.com/device-inbox) and [`docs/protocol/relayium-device-inbox-v1.md`](docs/protocol/relayium-device-inbox-v1.md).
+- 📥 **Device Inbox / My Devices** — sign in to send a file to another device on your account. Enable receiving in the app or configure the CLI receiver. [Setup and platform guide](docs/device-inbox-guide.md) · [中文指南](docs/device-inbox-guide.zh-CN.md)
 - ⚡ **Browser-first** — just open a URL; installing the CLI is optional. Realtime files and text on the same LAN need **no account**; creating a cross-network file or text pairing code requires sign-in, while anyone joining with that code needs no account. Creating stored download links and using Device Inbox also require sign-in.
 - 💳 **A free tier, not a free service** — direct paths are unmetered and always free: same-LAN browser transfers, and the CLI's direct modes (`push`/`sync` over daemon-direct and `serve`/daemon-direct, plus — in CLI v0.26.0 and earlier, and with an older CLI peer, where they are direct-only — pairing-code `send`/`receive` and `text`). In the published CLI (v0.29.3), a pairing-code session (`send`/`receive`, `text`, `pair`) that the server issues a TURN relay sends every byte through it, and those relayed bytes count toward the monthly traffic allowance of the account that minted the code when the relay that carries them reports them as billable usage — the relay nodes Relayium operates do, while Relayium's coturn TURN servers can also contribute accepted usage when configured for billable accounting, subject to authentication, attribution and accounting acceptance — their legacy usage ingest is disabled, and their optional accounting ingest is off by default and, if configured in shadow mode, records measurements without writing to the billing ledger, usage periods or any allowance. Being relayed is therefore not by itself being billed, and accepted billable usage does count; a session that goes peer to peer is unmetered. `relayium up` is deliberately not one of them: it stores an encrypted copy in Relayium's hosted storage, exactly like a stored download link created in the browser. What is metered is what costs real money to run — **relay bandwidth** that a relay reports as billable usage (cross-network browser sessions and, in the published CLI (v0.29.3), CLI pairing sessions), and **temporary encrypted hosted storage**. They are bounded by four separate limits, not one: a **monthly traffic allowance** that counts hosted uploads, hosted downloads and billable relayed bytes together; a **storage cap** on how much ciphertext you keep live at once, which is occupancy rather than a monthly total; a **retention window**; and a rolling **daily upload quota**. Every account, Free included, gets an allowance of each, and the paid tiers (Plus, Pro, Max) raise them. Current figures are at [relayium.com/pricing](https://relayium.com/pricing) rather than in this file, because an operator can edit a plan. Running your own relay/storage node takes the node-local paths out of metering: bytes relayed through your own node, and uploads that land on it, are neither metered nor charged against the daily quota, although files on your node still count toward the storage cap. A download from your own node is free only when the server operator has turned direct downloads on (relayium.com has not), the node is set up to serve them, and the client opts into fetching straight from it; every other download — including every browser download — goes through the central proxy, so Relayium really carries those bytes and still meters them.
 - 🪶 **Self-hostable footprint** — one static SPA + a single Go server binary, with optional CLI and node binaries.
@@ -444,20 +445,22 @@ pairing code requires sign-in; joining with that code does not.
 | **Web** | [Live at relayium.com](https://relayium.com/) | LAN and cross-network file/text transfer, encrypted stored links, accounts, and usage controls. |
 | **CLI and nodes** | [Published on GitHub](https://github.com/relayium/relayium/releases) | Pairing-code transfer, encrypted links, direct transfer, folder sync, self-hosting, and relay/storage nodes. |
 | **macOS** | [1.5.9 direct download](https://github.com/relayium/relayium/releases/tag/macos-v1.5.9) and [1.4.10 on the Mac App Store](https://apps.apple.com/app/id6801142976) | The independently versioned channels share the core transfer capabilities, are released on their own schedules, and use Developer ID/Sparkle and Mac App Store/StoreKit delivery respectively. |
-| **Android** | Direct-APK public preview, from its own `android-v*` GitHub Release | Five screens — Transfer, Nearby, Inbox, Cloud, Account: pairing transfers either direction, nearby devices with no code, Device Inbox receiving with durable history, encrypted stored links, and an account. Foreground only — no background delivery and no resident session. Received files live in app-private storage; exporting elsewhere is explicit. No Google Play listing and no Play Services. |
+| **Android** | Direct-APK public preview, from its own `android-v*` GitHub Release | Five screens — Transfer, Nearby, Inbox, Cloud, Account: pairing transfers either direction, nearby devices with no code, Device Inbox receiving with durable history, encrypted stored links, and an account. Inbox receives while the app is open. Stored-link uploads can continue with a foreground notification. Received files live in app-private storage; exporting elsewhere is explicit. No Google Play listing and no Play Services. |
 | **Windows** | Unsigned x64 desktop preview, web app or CLI | Download the preview from the Apps page. It may have bugs; automatic updating is not enabled. |
-| **iPhone, iPad, Linux** | The web app, plus the CLI on Linux | The iOS App Store listing covers iPhone and iPad. Linux also supports the CLI. |
+| **iPhone and iPad** | [App Store][ios-app] or web | The app requires iOS 16 or iPadOS 16 or later. Use Device Inbox for your own devices. Open Files → On My iPhone or On My iPad → Relayium → Received for saved files. |
+| **Linux** | Web or [CLI](https://relayium.com/cli) | Use the browser for one-time transfers and the CLI for a persistent Device Inbox receiver. |
 
 Relayium currently maintains English and Simplified Chinese; the seven earlier
 locales are archived translations, not product languages. Detailed native
 implementation notes, release evidence, acceptance procedures, and future work
 live in [`docs/`](docs/) rather than on this project overview.
 
-**On iOS:** `apps/ios/` exists in this repository and its development has
-**resumed**, at version `0.6.2`. The App Store offers iOS 0.6.1. Version 0.6.2 is a release candidate.
+**On iOS:** The public app supports iPhone and iPad. See the
+[platform guide](docs/device-inbox-guide.md) for setup and the
+[native client notes](apps/README.md) for candidate builds.
 
 **On Android:** `apps/android/` is a native Kotlin/Compose client, at version
-`0.3.6` (versionCode 15), offered as a **public preview** distributed as a direct
+`0.3.9` (versionCode 18), offered as a **public preview** distributed as a direct
 APK — no Google Play listing and no Google Play Services dependency of any kind.
 It has five destinations — Transfer, Nearby, Inbox, Cloud and Account. The Transfer and Nearby session messages each have a Copy button:
 
@@ -483,11 +486,11 @@ It has five destinations — Transfer, Nearby, Inbox, Cloud and Account. The Tra
   password reset, and browser-approved sign-in for accounts that have no
   password.
 
-There is also an `ACTION_SEND` share target and a QR entry point. Everything is
-**foreground only**: there is no foreground service, no background delivery and
-no resident session. For large encrypted uploads the spool and plan are on
-disk, so the next launch can *offer* to continue one; nothing continues on its
-own, and this is not background delivery. Received files and messages live in app-private,
+There is also an `ACTION_SEND` share target and a QR entry point.
+Device Inbox receives while the app is open. You can enable alerts for new
+arrivals. A stored-link upload can continue with a foreground notification
+when you switch apps. After interruption, reopen Relayium to resume a large
+upload. Received files and messages live in app-private,
 account-scoped storage rather than a folder the user picks, because Android
 gives an unattended writer no safe way to commit into a SAF tree; saving a copy
 out is a separate explicit action, and clearing the app's data or uninstalling
@@ -568,11 +571,17 @@ or by `relayium up`, are encrypted before upload, so the server stores ciphertex
 Yes. A per-transfer X25519 key exchange derives an AES-256-GCM key; keys exist only on the sender and
 receiver. With advanced verification on, a 6-digit SAS code shown on both screens lets you detect a man-in-the-middle on the signalling endpoints; it is separate from the 6-digit pairing code, and the encryption itself does not depend on anyone comparing it.
 
+**Do I need the iPhone or iPad app?**
+
+For a one-time transfer, open Relayium in both browsers. To receive through
+Device Inbox, install the [App Store app][ios-app],
+sign in to the same account and enable Receiving. If you switch apps, receiving
+may continue briefly. Reopen Relayium to catch up.
+
 **Can I send files between different operating systems — say a Windows PC and an iPhone?**
 Yes. Relayium runs in the browser, so it's fully cross-platform: Windows ↔ iPhone, Android ↔ Mac,
-Linux ↔ anything. Unlike AirDrop it isn't limited to Apple devices, and nobody needs to install
-anything — the optional native apps are the macOS one and the Android public preview, plus the CLI
-on macOS, Linux and Windows.
+and Linux ↔ other devices. You can also [get the apps](https://relayium.com/apps) for
+iPhone, iPad and Mac, the Android and Windows previews, or the CLI for macOS, Linux and Windows.
 
 **What's the file-size limit?**
 Realtime transfer has no server-imposed limit. In Chrome/Edge files stream straight to disk (size bound only by free space).
@@ -635,7 +644,7 @@ the full index; in short:
 | Part | License | What that means for you |
 | --- | --- | --- |
 | [`server/`](server) (signaling server, relay node, CLI) and [`web/`](web) (the app you use at relayium.com) | [AGPL-3.0](server/LICENSE) | You can run, study, modify, and redistribute it freely — including self-hosting it for yourself or your org. The one extra condition versus a permissive license: if you modify it and run your modified version as a network service for *other* people, you must publish your changes' source under the same license. This is what stops someone taking the whole stack (SEO content included) and standing up a competing hosted service without giving back. |
-| [`apps/`](apps) (RelayiumKit, the macOS app, and the iOS and Android source in development) | [Apache-2.0](apps/LICENSE) | A fully permissive license — use it, embed it, ship modified versions closed-source if you like, no obligation to publish changes. It's Apache-2.0 rather than AGPL specifically so these clients can be distributed through the Apple App Store, whose terms conflict with GPL-family "no further restrictions" clauses. |
+| [`apps/`](apps) (RelayiumKit and the macOS, iOS, Android and Windows clients) | [Apache-2.0](apps/LICENSE) | A fully permissive license — use it, embed it, ship modified versions closed-source if you like, no obligation to publish changes. It's Apache-2.0 rather than AGPL specifically so these clients can be distributed through the Apple App Store, whose terms conflict with GPL-family "no further restrictions" clauses. |
 | [`docs/`](docs) (including the wire protocol spec in `docs/protocol/`) | [CC BY 4.0](docs/LICENSE) | Implement the protocol however you like, in any codebase, under any license — just credit Relayium as the source of the spec. Same terms for the rest of the docs (design notes, testing procedures). |
 
 **If you already have a copy of Relayium from before this relicensing** (any commit prior to the one that
@@ -644,3 +653,5 @@ already granted. It only applies to versions published from here on.
 
 Contributions are accepted under the [DCO](DCO) (sign off your commits with `git commit -s`) — see
 [CONTRIBUTING.md](CONTRIBUTING.md#license).
+
+[ios-app]: https://apps.apple.com/app/id6801142976

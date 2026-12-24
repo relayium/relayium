@@ -6,7 +6,7 @@
 import { browserCrossNetworkSection } from "../realtime-facts.mjs";
 
 const en = {
-  updated: "2026-11-28",
+  updated: "2026-12-24",
   quickStart: "Open transfer page",
   title: "How to transfer files from Android to iPhone (no cable)",
   description:
@@ -108,7 +108,7 @@ const en = {
         "Relayium isn't the only option, and it's worth knowing the honest trade-offs of the alternatives:",
       ],
       bullets: [
-        "Google's Quick Share and third-party apps like SHAREit move files quickly, but they need an install on both phones and Quick Share doesn't reach iPhones.",
+        "For your own devices, install Relayium from the App Store on your iPhone and the preview APK on Android. Sign in to the same account and enable Device Inbox on the receiving phone. See relayium.com/apps for downloads.",
         "A cloud drive (Google Drive, iCloud, Dropbox) works when the other person is offline, but you upload and then download the same file twice, it counts against your quota, and the provider holds a copy.",
         "Chat apps and email are everywhere, but they usually re-compress photos, cap attachment sizes, and are not end-to-end encrypted for file sharing.",
         "A USB cable is reliable but needs the right adapter between USB-C and Lightning, plus a computer in the middle for many file types.",
@@ -127,7 +127,7 @@ const en = {
     items: [
       {
         q: "Do I need to install an app on either phone?",
-        a: "No. Relayium runs entirely in the browser on both Android and iPhone. Open relayium.com on each device and you're ready — no download either way. On the same network a realtime transfer needs no account; pairing across networks just asks the sender to sign in. You can optionally add it to your home screen as a PWA, but that's just a shortcut.",
+        a: "No. For this transfer, open relayium.com on both phones. You can send on the same network without an account. To receive through Device Inbox on your iPhone, install Relayium from the App Store and sign in.",
       },
       {
         q: "Do both phones have to be on the same Wi-Fi?",
@@ -147,7 +147,7 @@ const en = {
 };
 
 const zh = {
-  updated: "2026-11-28",
+  updated: "2026-12-24",
   quickStart: "打开传输页",
   title: "如何把文件从安卓传到 iPhone（无需数据线）",
   description:
@@ -249,7 +249,7 @@ const zh = {
         "Relayium 并不是唯一选择，了解各替代方案的取舍也很有必要：",
       ],
       bullets: [
-        "谷歌的快速分享（Quick Share）以及 SHAREit 这类第三方 App 传得很快，但两台手机都要安装，而且快速分享无法覆盖 iPhone。",
+        "给自己的手机传文件时，可在 iPhone 上从 App Store 下载 Relayium，在安卓上安装预览版 APK。两台手机登录同一账号，在接收端开启设备收件箱。下载入口见 relayium.com/apps。",
         "网盘（Google Drive、iCloud、Dropbox）在对方不在线时也能用，但同一个文件要上传再下载两次，会占用你的配额，且服务商手里留有一份副本。",
         "聊天软件和邮件随处可用，但它们通常会重新压缩照片、限制附件大小，且文件分享并非端到端加密。",
         "USB 数据线很可靠，但需要 USB-C 与 Lightning 之间合适的转接头，很多文件类型还得靠中间一台电脑。",
@@ -268,7 +268,7 @@ const zh = {
     items: [
       {
         q: "两台手机都要装 App 吗？",
-        a: "不用。Relayium 在安卓和 iPhone 上都完全运行于浏览器里。在每台设备上打开 relayium.com 就绪了——无论哪种方式都无需下载。同一网络下实时传输无需账号；跨网络配对只需发送方登录一下。你也可以把它作为 PWA 添加到主屏幕，但那只是个快捷方式。",
+        a: "不用。两台手机用浏览器打开 relayium.com，同一网络下无需登录就可以实时互传。想用设备收件箱在 iPhone 上收文件，可以从 App Store 下载 Relayium 并登录。",
       },
       {
         q: "两台手机必须在同一 Wi-Fi 上吗？",

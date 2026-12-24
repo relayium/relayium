@@ -30,6 +30,27 @@ function strings(v, out = []) {
   return out;
 }
 
+describe("public iOS availability across the repository and web guides", () => {
+  it.each(["../README.md", "../apps/README.md", "../docs/README.md",
+    "../docs/device-inbox-guide.md", "../docs/device-inbox-guide.zh-CN.md", "public/llms.txt"])(
+    "%s links to the public iPhone and iPad listing", async (file) => {
+      const text = await readFile(resolve(WEB_ROOT, file), "utf8");
+      expect(text).toContain("https://apps.apple.com/app/id6801142976");
+      expect(text).toMatch(/iPhone.{0,15}iPad/);
+      expect(text).not.toMatch(/no public (?:Relayium )?iOS app|iOS development is paused|optional native apps are the macOS one|暂无公开客户端/i);
+    });
+
+  it.each(["howto-android-to-iphone", "howto-pc-to-phone-wirelessly"])(
+    "%s distinguishes the browser from the App Store receiver in both languages", async (article) => {
+      const text = await readFile(resolve(WEB_ROOT, "scripts/pages/content/articles", article + ".mjs"), "utf8");
+      for (const lang of MAINTAINED_LANGS) {
+        const copy = text.split("const " + lang + " = {")[1].split("const ")[0];
+        expect(copy).toContain("App Store");
+        expect(copy).toContain(lang === "en" ? "Device Inbox" : "设备收件箱");
+      }
+    });
+});
+
 describe("the generated /apps prose obeys the same claim rules as the SPA", () => {
   it.each(MAINTAINED_LANGS)("%s says none of the forbidden things", (lang) => {
     // Walked as VALUES, not as source text: apps.mjs's own comments name the
