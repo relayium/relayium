@@ -109,7 +109,7 @@ public struct InboxTimelineNavigation: Equatable {
     public enum Position { case latest, history, newActivity }
     public internal(set) var position: Position = .latest
     fileprivate var revision = 0
-    private var newest: InboxTimelineWindow.Cursor?
+    fileprivate var newest: InboxTimelineWindow.Cursor?
 
     mutating func updateNewest(_ value: InboxTimelineWindow.Cursor?) {
         if let newest, let value, newest < value, position == .history {
@@ -139,6 +139,7 @@ public struct InboxTimelineList<Row: View>: View {
     @State private var jump = 0
     @State private var aligningLatest: String?
     @State private var aligningFocus: String?
+    @State private var previousBottom: CGFloat?
     @State private var measuredViewport: CGSize?
 
     public init(entries: [InboxTimelineEntry], focusID: String?,
@@ -210,13 +211,16 @@ public struct InboxTimelineList<Row: View>: View {
                 .onChange(of: newest) { latest in
                     // The macOS 13 overload can capture the previous snapshot.
                     navigation.updateNewest(latest)
-                    aligningLatest = nil
+                    aligningLatest = navigation.position == .latest ? latest?.id : nil
                     if navigation.position == .latest { scrollToLatest(latest?.id, proxy) }
                 }
                 .onPreferenceChange(TimelineFrames.self) { layout in
                     let frames = layout.rows
                     let height = layout.viewport.height
                     guard window == current, anchor == nil, !frames.isEmpty, height > 0 else { return }
+                    // Preferences can arrive before onChange updates the cursor.
+                    // A new last row below the old viewport is not a scroll away.
+                    if navigation.position == .latest, navigation.newest != newest { return }
                     // Adding attachments changes the composer and the viewport
                     // together. Compare positions with the height measured in
                     // the same layout pass, never a captured GeometryProxy.
@@ -224,9 +228,24 @@ public struct InboxTimelineList<Row: View>: View {
                         measuredViewport = layout.viewport
                         if navigation.position == .latest, let id = entries.first?.id,
                            (frames[id]?.maxY ?? .infinity) > height + 3 {
+                            // The resized viewport can report the old row offset
+                            // once more before scrolling takes effect. Consume it
+                            // like the intermediate layout after a jump.
+                            previousBottom = frames[id]?.maxY
                             scrollToLatest(id, proxy)
                             return
                         }
+                    }
+                    if let previousBottom {
+                        // Multiple passes can differ by a fraction of a point.
+                        // A real scroll away must still enter history immediately.
+                        if navigation.position == .latest, let id = entries.first?.id,
+                           let bottom = frames[id]?.maxY, bottom > height + 3,
+                           abs(bottom - previousBottom) <= 3 {
+                            scrollToLatest(id, proxy)
+                            return
+                        }
+                        self.previousBottom = nil
                     }
                     // A replaced lazy stack may publish its first screen before
                     // scrollTo has materialized a distant search hit. Expanding
