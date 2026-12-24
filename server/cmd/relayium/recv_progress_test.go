@@ -80,7 +80,7 @@ func TestLegacyPullCommandReportsProgress(t *testing.T) {
 	stubSSHDial(t, conn)
 
 	var out, errb bytes.Buffer
-	if rc := legacyPull([]string{"example.com:/srv/tree", dst}, &out, &errb); rc != 0 {
+	if rc := runPull([]string{"example.com:/srv/tree", dst}, &out, &errb); rc != 0 {
 		t.Fatalf("`pull` rc=%d: %s", rc, errb.String())
 	}
 	if serr := <-errc; serr != nil {
@@ -107,7 +107,7 @@ func TestReceiveCommandFailureLeavesOnlyTheError(t *testing.T) {
 			stubCrossnetReceive(t, local)
 			run := Run
 			if cmd == "legacy-pull" {
-				run = func(args []string, out, errout io.Writer) int { return legacyPull(args[1:], out, errout) }
+				run = func(args []string, out, errout io.Writer) int { return runPull(args[1:], out, errout) }
 				args = []string{"pull", "example.com:/srv/tree", t.TempDir()}
 				stubSSHDial(t, local)
 			}

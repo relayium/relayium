@@ -11,9 +11,9 @@ import (
 	"time"
 )
 
-// Exercise the installed-binary boundary, including former remote helpers.
+// Exercise invalid targets at the installed-binary boundary.
 // Missing input paths must never be read, and sync --watch must return promptly.
-func TestSSHTransfersDisabled(t *testing.T) {
+func TestSSHInvalidTargets(t *testing.T) {
 	bin := buildCLIExe(t)
 	cfg := t.TempDir()
 	// A private ssh executable records any attempted launch. Even a regression
@@ -38,38 +38,31 @@ func TestSSHTransfersDisabled(t *testing.T) {
 	env := append(os.Environ(), "HOME="+cfg, "XDG_CONFIG_HOME="+cfg,
 		"PATH="+trap, standinLogEnv+"="+attempts, standinRelayiumEnv+"=")
 	cases := [][]string{
-		{"push", source, "user@host:dir"},
-		{"sync", source, "host:dir"},
-		{"push", "-", "host:file"},
-		{"push", "-i", "missing-key", "missing-source", "host:dir"},
-		{"push", "-p", "2222", "missing-source", "relayium://127.0.0.1:1"},
-		{"push", "--", "missing-source", "host:dir"},
-		{"sync", "missing-source", "host:dir", "--watch", "--delete"},
-		{"sync", "-i", "missing-key", "missing-source", "relayium://127.0.0.1:1"},
-		{"pull", "host:file", "-"},
-		{"pull", "host:dir", filepath.Join(cfg, "not-created")},
-		{"__recv", "--", filepath.Join(cfg, "not-created")},
-		{"__recv", "--stream-file", "--", filepath.Join(cfg, "not-created")},
-		{"__send", "missing-source"},
+		{"sync", "--two-way", "--interval", "0s", source, "host:/data"}, {"sync", "--two-way", "--interval", "3s", source, "host:/data"},
+		{"push", source, "me@-bad:dir"}, {"push", "-", "user@host name:file"},
+		{"push", "-p", "65536", source, "host:dir"}, {"pull", "host:foo", "other:dir"},
+		{"sync", "-i", "key", source, "relayium://host"}, {"sync", "--watch", source, "-bad:dir"},
+		{"pull", "relayium://host", "-"}, {"push", "-", "-bad:file"},
+		{"sync", "--two-way", source, "host:relative"}, {"sync", "--two-way", "--delete", source, "host:/data"},
 	}
 	for _, args := range cases {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			out, errout, code := runBounded(t, 5*time.Second, bin, args, "", env)
-			if code != 2 || out != "" || !strings.Contains(errout, "SSH transfers are currently disabled") {
+			if code != 2 || out != "" || errout == "" {
 				t.Fatalf("exit=%d stdout=%q stderr=%q", code, out, errout)
 			}
 		})
 	}
 	if _, err := os.Stat(attempts); !os.IsNotExist(err) {
-		t.Fatalf("retired command launched SSH: %v", err)
+		t.Fatalf("invalid command launched SSH: %v", err)
 	}
 	entries, err := os.ReadDir(cfg)
 	if err != nil || len(entries) != 0 {
-		t.Fatalf("retired commands wrote state: %v %v", entries, err)
+		t.Fatalf("invalid commands wrote state: %v %v", entries, err)
 	}
 }
 
-func TestSSHRetirementDoesNotConsumeStdin(t *testing.T) {
+func TestSSHInvalidTargetPreservesStdin(t *testing.T) {
 	pr, pw, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +81,7 @@ func TestSSHRetirementDoesNotConsumeStdin(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errout bytes.Buffer
-	if code := Run([]string{"push", "-", "host:file"}, &out, &errout); code != 2 {
+	if code := Run([]string{"push", "-", "-bad:file"}, &out, &errout); code != 2 {
 		t.Fatalf("exit=%d", code)
 	}
 	data := make([]byte, 9)

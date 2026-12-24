@@ -5,6 +5,7 @@
 package sshx
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -26,9 +27,9 @@ type Opts struct {
 
 // BuildArgs assembles the argv passed to `ssh` (excluding the leading "ssh").
 func BuildArgs(e xfer.Endpoint, remoteCmd string, o Opts) []string {
-	var args []string
+	args := []string{"-T", "-a", "-x", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oClearAllForwardings=yes", "-oConnectTimeout=15", "-oServerAliveInterval=15", "-oServerAliveCountMax=3"}
 	if o.IdentityFile != "" {
-		args = append(args, "-i", o.IdentityFile)
+		args = append(args, "-oIdentitiesOnly=yes", "-i", o.IdentityFile)
 	}
 	if o.Port != 0 {
 		args = append(args, "-p", strconv.Itoa(o.Port))
@@ -168,7 +169,9 @@ func start(cmd *exec.Cmd) (*Session, error) {
 
 // RemoteHasRelayium reports whether `relayium` is on the remote's PATH.
 func RemoteHasRelayium(e xfer.Endpoint, o Opts) (bool, error) {
-	cmd := exec.Command("ssh", BuildArgs(e, "command -v relayium", o)...)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ssh", BuildArgs(e, "command -v relayium", o)...)
 	cmd.Stderr = os.Stderr
 	err := cmd.Run()
 	if err == nil {
@@ -178,7 +181,7 @@ func RemoteHasRelayium(e xfer.Endpoint, o Opts) (bool, error) {
 	if errors.As(err, &ee) {
 		// ssh itself exits 255 on connection/auth failure; distinguish that
 		// from the remote shell's exit 1 for a missing `relayium` binary.
-		if ee.ExitCode() == 255 {
+		if ee.ExitCode() != 1 {
 			host := e.Host
 			if e.User != "" {
 				host = e.User + "@" + e.Host

@@ -566,6 +566,9 @@ func validateManifestLimit(destDir string, m Manifest, limit int) error {
 			return fmt.Errorf("invalid manifest size at index %d", i)
 		}
 		total += f.Size
+		if privateSyncPath(f.Path) {
+			return fmt.Errorf("refusing private two-way state at index %d", i)
+		}
 		p, err := safeJoin(destDir, f.Path)
 		if err != nil {
 			return err
@@ -684,6 +687,9 @@ func deleteScopeFor(m Manifest) (deleteScope, error) {
 // — an unrelated sibling tree, a root the manifest does not name, destDir itself
 // — is out of scope and untouched. Returns files removed.
 func deleteExtras(destDir string, m Manifest) (int, error) {
+	if privateSyncPath(destDir) {
+		return 0, errors.New("refusing deletion inside private sync history")
+	}
 	sc, err := deleteScopeFor(m)
 	if err != nil {
 		return 0, err
@@ -701,6 +707,9 @@ func deleteExtras(destDir string, m Manifest) (int, error) {
 		err = filepath.WalkDir(rootDir, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
+			}
+			if strings.EqualFold(d.Name(), ".relayium-sync") {
+				return errors.New("refusing deletion under a paired directory")
 			}
 			if d.IsDir() || !d.Type().IsRegular() {
 				return nil

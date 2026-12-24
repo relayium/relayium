@@ -140,7 +140,7 @@ func TestLegacyPullCommandRefusesARemoteThatAsksToReplace(t *testing.T) {
 	stubSSHDial(t, conn)
 
 	var out, errb bytes.Buffer
-	if rc := legacyPull([]string{"example.com:/srv/data", dst}, &out, &errb); rc == 0 {
+	if rc := runPull([]string{"example.com:/srv/data", dst}, &out, &errb); rc == 0 {
 		t.Fatalf("`pull` accepted a replacement requested by the remote host (stderr %q)", errb.String())
 	}
 	<-errc
@@ -159,7 +159,7 @@ func TestLegacyPullCommandStillAcceptsAnOrdinaryRemoteSend(t *testing.T) {
 	stubSSHDial(t, conn)
 
 	var out, errb bytes.Buffer
-	if rc := legacyPull([]string{"example.com:/srv/data", dst}, &out, &errb); rc != 0 {
+	if rc := runPull([]string{"example.com:/srv/data", dst}, &out, &errb); rc != 0 {
 		t.Fatalf("`pull` rc=%d: %s", rc, errb.String())
 	}
 	if serr := <-errc; serr != nil {

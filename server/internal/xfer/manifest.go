@@ -5,6 +5,7 @@ import (
 	"io"
 	"io/fs"
 	"path/filepath"
+	"strings"
 )
 
 // WarnIfEmpty notes to w when the manifest has no files. A push of a symlink
@@ -36,6 +37,9 @@ func BuildFilteredManifest(roots []string, excludes Excludes) (Manifest, []strin
 		if err != nil {
 			return Manifest{}, nil, Excluded{}, err
 		}
+		if privateSyncPath(absRoot) {
+			return Manifest{}, nil, Excluded{}, fmt.Errorf("refusing to transfer private .relayium-sync state")
+		}
 		parent := filepath.Dir(absRoot)
 		err = filepath.WalkDir(absRoot, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
@@ -59,6 +63,9 @@ func BuildFilteredManifest(roots []string, excludes Excludes) (Manifest, []strin
 					}
 					return nil
 				}
+			}
+			if strings.EqualFold(d.Name(), ".relayium-sync") {
+				return fmt.Errorf("private .relayium-sync state inside %q: use two-way sync or explicitly exclude that directory", root)
 			}
 			if d.IsDir() || !d.Type().IsRegular() {
 				return nil
@@ -85,4 +92,15 @@ func BuildFilteredManifest(roots []string, excludes Excludes) (Manifest, []strin
 		}
 	}
 	return m, srcs, excluded, nil
+}
+
+// A two-way root keeps prior versions here. Ordinary transfers must neither
+// publish that private history nor replace it with peer-supplied state.
+func privateSyncPath(name string) bool {
+	for part := range strings.SplitSeq(filepath.ToSlash(name), "/") {
+		if strings.EqualFold(part, ".relayium-sync") {
+			return true
+		}
+	}
+	return false
 }
