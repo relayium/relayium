@@ -163,7 +163,7 @@ final class DeviceInboxShellUITests: XCTestCase {
     /// invisible in a test that only checks the control exists.
     ///
     /// The answers are set through the control the product actually draws.
-    /// `.pickerStyle(.inline)` outside a `List` resolves to a wheel on iOS, so
+    /// The consent picker uses a wheel, so
     /// the options are the wheel's values rather than separate elements; an
     /// earlier version of this test looked for them as labels and passed by
     /// matching the status card's own "Off" instead. Driving the wheel asserts
@@ -329,4 +329,109 @@ final class DeviceInboxShellUITests: XCTestCase {
         XCTAssertFalse(app.buttons["stored-receive-done"].exists,
                        "the stored-link sheet outlived its dismissal")
     }
+    func testHistoryOnPhoneAndTablet() throws {
+        app.launchArguments += ["--relayium-ui-testing-signed-in", "--relayium-ui-testing-inbox-history"]
+        app.launch()
+        let layout = waitForShell(app)
+        open(Shell.deviceInbox, in: app)
+        let row = app.buttons["inbox-conversation.dev_other"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        let files = app.staticTexts["Notebook.txt"].firstMatch
+        XCTAssertTrue(files.waitForExistence(timeout: 10))
+        if layout == .regular { XCTAssertTrue(row.isHittable) }
+        XCTAssertTrue(app.buttons["inbox-choose-files"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["inbox-paste"].firstMatch.exists)
+        let menu = app.buttons["inbox-tools"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        menu.tap()
+        app.buttons["inbox-files"].firstMatch.tap()
+        let hit = app.buttons["inbox-browser-hit"].firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 8))
+        XCTAssertTrue(hit.label.contains("Notebook.txt"))
+        hit.tap()
+        let find = app.buttons["inbox-find"].firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 5))
+        find.tap()
+        let query = app.searchFields.firstMatch
+        XCTAssertTrue(query.waitForExistence(timeout: 6))
+        query.tap()
+        query.typeText("Notebook 12")
+        XCTAssertTrue(hit.waitForExistence(timeout: 8))
+        hit.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "Notebook 12"))
+            .firstMatch.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["inbox-latest"].firstMatch.waitForExistence(timeout: 6))
+        app.buttons["inbox-latest"].firstMatch.tap()
+        XCTAssertTrue(files.waitForExistence(timeout: 8))
+    }
+
+    func testSwipeFavoriteAndReviewForwardingWithoutSending() throws {
+        try launchCompact(["--relayium-ui-testing-signed-in", "--relayium-ui-testing-inbox-history"])
+        open(Shell.deviceInbox, in: app)
+        let row = app.buttons["inbox-conversation.dev_other"]
+        XCTAssertTrue(row.waitForExistence(timeout: 12))
+        row.swipeLeft(velocity: .slow)
+        // Native swipe actions expose their titles through UIKit.
+        let pin = app.buttons.matching(NSPredicate(format: "label IN %@",
+            ["Pin Conversation", "Unpin Conversation"])).firstMatch
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        let wasPinned = pin.label == "Unpin Conversation"
+        pin.tap()
+        row.swipeLeft(velocity: .slow)
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        XCTAssertEqual(pin.label, wasPinned ? "Pin Conversation" : "Unpin Conversation")
+        pin.tap()
+        row.tap()
+        let file = app.staticTexts["Notebook.txt"].firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 8))
+        file.press(forDuration: 1.0)
+        let star = app.buttons["inbox-entry-star"].firstMatch
+        XCTAssertTrue(star.waitForExistence(timeout: 6))
+        if star.label == "Remove from Favorites" {
+            star.tap()
+            file.press(forDuration: 1.0)
+        }
+        star.tap()
+        app.buttons["inbox-tools"].firstMatch.tap()
+        app.buttons["inbox-stars"].firstMatch.tap()
+        let hit = app.buttons["inbox-browser-hit"].firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 6))
+        XCTAssertTrue(hit.label.contains("Notebook.txt"))
+        hit.tap()
+        file.press(forDuration: 1.0)
+        app.buttons["inbox-entry-forward"].firstMatch.tap()
+        let target = app.buttons["inbox-forward-target"].firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["inbox-forward-confirm"].exists)
+        target.tap()
+        let send = app.buttons["inbox-forward-confirm"].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 4))
+        XCTAssertTrue(send.isEnabled)
+        XCTAssertTrue(send.label.contains("Studio tablet"))
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(file.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["inbox-delivery-status"].exists)
+    }
+
+    func testPreviewAReceivedImageFromTheTimeline() throws {
+        try launchCompact(["--relayium-ui-testing-signed-in", "--relayium-ui-testing-inbox-history",
+                           "--relayium-ui-testing-inbox-image"])
+        open(Shell.deviceInbox, in: app)
+        let row = app.buttons["inbox-conversation.dev_other"]
+        XCTAssertTrue(row.waitForExistence(timeout: 12))
+        row.tap()
+        let thumbnail = app.buttons["inbox-thumbnail"].firstMatch
+        XCTAssertTrue(thumbnail.waitForExistence(timeout: 10))
+        let previewAction = app.buttons["inbox-received-open"].firstMatch
+        XCTAssertTrue(previewAction.waitForExistence(timeout: 5))
+        XCTAssertTrue(previewAction.isHittable, "the latest file should fit above the composer")
+        thumbnail.tap()
+        // The system hosts preview controls out of process. The container
+        // remains visible to the app even when those controls are hidden.
+        let preview = app.descendants(matching: .any)["QLPreviewControllerView"].firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 8))
+        XCTAssertTrue(preview.frame.intersects(app.frame))
+    }
+
 }

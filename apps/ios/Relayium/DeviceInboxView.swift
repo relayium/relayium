@@ -41,6 +41,10 @@ struct DeviceInboxView: View {
     @ObservedObject var deliveries: InboxSendModel
     /// Selects the Account destination. A closure rather than a session read, so
     /// the shell above stays ignorant of the account.
+    @ObservedObject var library: InboxLibrary
+    @Environment(\.horizontalSizeClass) private var width
+    @State private var favorites = false
+    @State private var showingInbox = false
     let onOpenAccount: () -> Void
 
     @EnvironmentObject private var session: AccountSession
@@ -68,32 +72,72 @@ struct DeviceInboxView: View {
     @State private var showsSettings = false
 
     var body: some View {
-        NavigationStack(path: conversationPath) {
-            DestinationPage {
-                content
-                // A20: last on the page and collapsed — see `IOSHelpCard`.
-                IOSHelpCard(surface: .deviceInbox)
-            }
-            .navigationTitle(L10n.t(.inboxTitle))
-            .navigationDestination(for: String.self) { peerID in
-                DeviceConversationView(peerID: peerID, searchEntry: searchEntry, inbox: inbox,
-                                       deliveries: deliveries,
-                                       onOpenAccount: onOpenAccount)
+        Group {
+            if width == .regular, case .surface = DeviceInboxEntry.entry(gate: gate, isSignedIn: inbox.isSignedIn) {
+                HStack(spacing: 0) {
+                    NavigationStack { devices }.frame(minWidth: 212, idealWidth: 275, maxWidth: 295)
+                    Divider()
+                    NavigationStack {
+                        if let peer = deliveries.focusedPeerID {
+                            conversation(peer)
+                        } else {
+                            Label(L10n.t(.inboxChooseTarget), systemImage: "bubble.left.and.bubble.right") // nonlocalized: SF Symbol name
+                                .foregroundStyle(Palette.supportingLabel)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .contain)
+            } else {
+                NavigationStack(path: conversationPath) {
+                    devices.navigationDestination(for: String.self) { conversation($0) }
+                }
             }
         }
-        // The account's device list, read when this destination appears and by
-        // the refresh control inside it. Never on a timer: this is a directory,
-        // not a presence feed.
-        //
-        // Opening the consent control rides on the same appearance event, and
-        // only ever opens it: a return visit to a configured inbox leaves it
-        // exactly as the user left it.
-        .onAppear { setInboxVisible(scenePhase == .active) }
-        .onDisappear { setInboxVisible(false) }
-        .onChange(of: scenePhase) { phase in setInboxVisible(phase == .active) }
+        .sheet(isPresented: $favorites) {
+            ConversationBrowser(mode: .favorites, peerID: nil, library: library,
+                                inbox: inbox, deliveries: deliveries)
+        }
+        .onChange(of: inbox.activeAccountID) { _ in favorites = false }
+        .onAppear { showingInbox = true; setInboxVisible(scenePhase == .active) }
+        .onDisappear { showingInbox = false; setInboxVisible(false) }
+        .onChange(of: scenePhase) { phase in
+            if showingInbox { setInboxVisible(phase == .active) }
+        }
         .task {
             refreshTargets()
             openSettingsIfUnconfigured()
+        }
+    }
+
+    private func conversation(_ peer: String) -> some View {
+        DeviceConversationView(peerID: peer, searchEntry: searchEntry, inbox: inbox,
+                               deliveries: deliveries, library: library, isVisible: showingInbox && scenePhase == .active && !favorites,
+                               onOpenAccount: onOpenAccount)
+            .id([inbox.activeAccountID ?? "", peer])
+    }
+
+    private var devices: some View {
+        ScrollViewReader { proxy in
+            List {
+                content
+                IOSHelpCard(surface: .deviceInbox)
+            }
+            .listStyle(.insetGrouped)
+            .buttonStyle(.borderless)
+            .navigationTitle(L10n.t(.inboxTitle))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if library.account != nil && library.account == inbox.activeAccountID {
+                    Button { favorites = true } label: {
+                        Label(L10n.t(.inboxFavorites), systemImage: "star") // nonlocalized: SF Symbol name
+                    }.accessibilityIdentifier("inbox-favorites")
+                    Button {
+                        withAnimation { proxy.scrollTo("receiving-settings", anchor: .top) }
+                    } label: {
+                        Label(L10n.t(.inboxPolicyHeading), systemImage: "gearshape") // nonlocalized: SF Symbol name
+                    }.accessibilityIdentifier("inbox-receiving-settings")
+                }
+            }
         }
     }
 
@@ -129,32 +173,12 @@ struct DeviceInboxView: View {
     private var content: some View {
         switch DeviceInboxEntry.entry(gate: gate, isSignedIn: inbox.isSignedIn) {
         case .surface:
-            // **The order is the frequency of the question, and pending work
-            // outranks everything.**
-            //
-            // It used to be status → policy → asking → deliveries →
-            // conversations: a consent control that a configured person changes
-            // approximately never sat ABOVE the questions central is holding
-            // for an answer, above what is arriving right now, and above every
-            // device they might send to. On a phone that is not a preference, it
-            // is a scroll.
-            //
-            //  1. `askSection` — nothing is downloaded and nothing is written
-            //     until these are answered, and they expire. It renders only
-            //     when something is actually waiting, so first place costs
-            //     nothing in the ordinary case and is the whole screen in the
-            //     one that matters.
-            //  2. `statusSection` — can this device receive right now, the
-            //     recovery when it cannot, and the foreground-only limit that
-            //     is true in every state.
-            //  3. what is moving, then who it moves between.
-            //  4. `settingsSection` — the one consent, last, and closed once it
-            //     has been given.
+            // Put pending questions and recovery first. Receiving settings stay available from the toolbar.
             askSection
             statusSection
-            DeviceDeliveryList(deliveries: deliveries, onOpenAccount: onOpenAccount)
             conversationsSection
-            settingsSection
+            DeviceDeliveryList(deliveries: deliveries, onOpenAccount: onOpenAccount)
+            settingsSection.id("receiving-settings")
         case .statusOnly:
             statusSection
             openAccountCard(title: L10n.t(.inboxSignedOut),
@@ -184,28 +208,14 @@ struct DeviceInboxView: View {
     // MARK: - status, and the one limitation that defines this platform
 
     private var statusSection: some View {
-        // **The status head: the macOS 1.4.0 hero, on a phone.** One question —
-        // can this device receive right now — answered in the title, with the
-        // controls that change the answer directly under it, and the facts a
-        // person needs before walking away from the device in the open below.
-        //
-        // Only the mechanism folds. `inboxIOSExplain` is how this works and is
-        // read once, behind the hero's ⓘ; the foreground-only limit, the folder
-        // promise and any store failure are what a person needs before walking
-        // away from the device, so none of them is behind a tap.
-        StatusHero(symbol: "tray.and.arrow.down", // nonlocalized: SF Symbol name
-                   title: IOSInboxCopy.status(for: inbox.state),
-                   titleIdentifier: "inbox-status",
-                   explanation: L10n.t(.inboxIOSExplain),
-                   isActive: isReceiving) {
-            // The route, stated as a shape rather than as a claim about any
-            // one delivery — and ending at THIS device, not at a Mac.
-            PathRail(stops: PathRailPresentation.iosDeviceInbox())
-
-            // Present only where there is something to do. `IOSInboxCopy`
-            // guarantees this can never be Choose Folder — the control this
-            // platform cannot draw — which is the whole reason it overrides the
-            // shared rule rather than reusing it.
+        // The status and manual check stay compact. Details live alongside the receiving policy.
+        VStack(alignment: .leading, spacing: Metrics.tight) {
+            HStack {
+                Image(systemName: "tray.and.arrow.down").accessibilityHidden(true) // nonlocalized: SF Symbol name
+                Text(IOSInboxCopy.status(for: inbox.state))
+                    .accessibilityIdentifier("inbox-status")
+            }
+            .font(.subheadline.bold()).foregroundStyle(isReceiving ? Color.accentColor : Color.primary)
             if let recovery = IOSInboxCopy.recovery(for: inbox.state) {
                 Button { perform(recovery) } label: {
                     Text(IOSInboxCopy.label(for: recovery)).frame(maxWidth: .infinity)
@@ -216,25 +226,10 @@ struct DeviceInboxView: View {
             }
 
             checkNow
-            TransferAlertSettings()
-
-            // **The sentence that makes this screen honest on a phone**, and it
-            // is rendered in every state rather than only when something has
-            // gone wrong: "Ready to receive" is true and still incomplete, and
-            // the missing half is what a user needs before they walk away from
-            // the device expecting a file to arrive.
-            InlineMessage(.info, L10n.t(.inboxIOSForegroundOnly))
-                .accessibilityIdentifier("inbox-foreground-only")
-
-            // Where the bytes go, named as the Files-app route the user can
-            // actually walk — the same route a stored-link receive names, built
-            // from the same two constants.
-            Text(IOSInboxCopy.folderExplanation())
-                .font(.footnote)
-                .foregroundStyle(Palette.supportingLabel)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("inbox-folder")
-
+            if !showsSettings {
+                Text(L10n.t(.inboxIOSForegroundOnly)).font(.caption).foregroundStyle(Palette.supportingLabel)
+                    .accessibilityIdentifier("inbox-foreground-only")
+            }
             if inbox.conversationStoreIssue {
                 InlineMessage(.warning, L10n.t(.inboxConversationStoreIssue))
             }
@@ -350,7 +345,7 @@ struct DeviceInboxView: View {
                             Text(InboxPolicyPresentation.label(for: policy)).tag(policy)
                         }
                     }
-                    .pickerStyle(.inline)
+                    .pickerStyle(.wheel)
                     .labelsHidden()
                     .accessibilityIdentifier("inbox-policy")
 
@@ -358,6 +353,22 @@ struct DeviceInboxView: View {
                         .font(.footnote)
                         .foregroundStyle(Palette.supportingLabel)
                         .fixedSize(horizontal: false, vertical: true)
+                    Text(L10n.t(.inboxIOSExplain)).font(.footnote).foregroundStyle(Palette.supportingLabel)
+                    PathRail(stops: PathRailPresentation.iosDeviceInbox())
+                    TransferAlertSettings()
+
+                    InlineMessage(.info, L10n.t(.inboxIOSForegroundOnly))
+                        .accessibilityIdentifier("inbox-foreground-only")
+
+                    // Where the bytes go, named as the Files-app route the user can
+                    // actually walk — the same route a stored-link receive names, built
+                    // from the same two constants.
+                    Text(IOSInboxCopy.folderExplanation())
+                        .font(.footnote)
+                        .foregroundStyle(Palette.supportingLabel)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("inbox-folder")
+
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, Metrics.hairline)
@@ -475,7 +486,7 @@ struct DeviceInboxView: View {
     /// Whether the page it opens may SEND is `selectedCandidate`'s answer, taken
     /// there and not here.
     private var conversationsSection: some View {
-        SectionCard(L10n.t(.inboxConversationsHeading)) {
+        Section(L10n.t(.inboxConversationsHeading)) {
             // **Stacked, not side by side.** This paragraph is 160 characters in
             // English and 47 unspaced characters in Chinese; beside a control
             // with a zero-minimum spacer its first line ends flush against the
@@ -538,6 +549,11 @@ struct DeviceInboxView: View {
             }.id(inbox.activeAccountID)
             ForEach(rows, id: \.peerID) { row in
                 deviceRow(row)
+                    .listRowBackground(deliveries.focusedPeerID == row.peerID
+                        ? Color.accentColor.opacity(0.12) : Color(uiColor: .secondarySystemGroupedBackground))
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) { rowActions(row) }
+                    .buttonStyle(.automatic)
+                    .contextMenu { rowActions(row) }
             }
         }
     }
@@ -582,7 +598,30 @@ struct DeviceInboxView: View {
                                     conversation: nil,
                                     candidate: candidate))
         }
-        return merged
+        let pinned = Set(merged.map(\.peerID).filter { library.pinned($0) })
+        return merged.filter { pinned.contains($0.peerID) } + merged.filter { !pinned.contains($0.peerID) }
+    }
+
+    @ViewBuilder
+    private func rowActions(_ row: DeviceRow) -> some View {
+        let pinned = library.pinned(row.peerID)
+        let unread = (row.conversation?.unreadCount ?? 0) > 0 || library.reminder(row.peerID)
+        Button {
+            guard library === deliveries.library, library.account == inbox.activeAccountID else { return }
+            library.togglePin(row.peerID)
+        } label: {
+            Label(L10n.t(pinned ? .inboxUnpin : .inboxPin), systemImage: pinned ? "pin.slash" : "pin") // nonlocalized: SF Symbol names
+        }.tint(Palette.warningLabel).accessibilityIdentifier("inbox-pin")
+        if let conversation = row.conversation {
+            Button {
+                guard library === deliveries.library, library.account == inbox.activeAccountID else { return }
+                if unread { inbox.markConversationRead(row.peerID, observedEntryIDs: conversation.entryIDs) }
+                library.remind(row.peerID, !unread)
+            } label: {
+                Label(L10n.t(unread ? .inboxRead : .inboxUnread),
+                      systemImage: unread ? "envelope.open" : "envelope.badge") // nonlocalized: SF Symbol names
+            }.tint(.blue).accessibilityIdentifier("inbox-toggle-unread")
+        }
     }
 
     private func deviceRow(_ row: DeviceRow) -> some View {
@@ -619,6 +658,12 @@ struct DeviceInboxView: View {
                     }
                 }
                 Spacer(minLength: 0)
+                if library.pinned(row.peerID) {
+                    Image(systemName: "pin.fill").foregroundStyle(Palette.warningLabel) // nonlocalized: SF Symbol name
+                }
+                if unread > 0 || library.reminder(row.peerID) {
+                    Circle().fill(Color.accentColor).frame(width: 9, height: 9)
+                }
                 Image(systemName: "chevron.forward") // nonlocalized: SF Symbol name
                     .font(.footnote)
                     // secondary-role: chevron — a disclosure indicator, not prose. Non-text.
@@ -634,6 +679,11 @@ struct DeviceInboxView: View {
         // VoiceOver reads it as part of the row it belongs to.
         .accessibilityElement(children: .combine)
         .accessibilityLabel(L10n.t(.inboxIOSOpenConversation, [L10n.token(row.name)]))
+        .accessibilityValue([
+            unread > 0 ? L10n.t(.inboxConversationUnread, [L10n.number(unread)]) : nil,
+            library.reminder(row.peerID) ? L10n.t(.inboxUnreadLine) : nil,
+            library.pinned(row.peerID) ? L10n.t(.inboxUnpin) : nil
+        ].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("inbox-conversation.\(row.peerID)")
     }

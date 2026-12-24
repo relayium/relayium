@@ -64,9 +64,7 @@ public final class InboxSendModel: ObservableObject {
     @Published public private(set) var focusedEntryID: String?
     @Published public private(set) var focusedPeerID: String? {
         didSet {
-            #if os(macOS)
             if oldValue != focusedPeerID { focusRevision &+= 1 }
-            #endif
         }
     }
     /// Every send this account still has outstanding, newest first.
@@ -229,13 +227,13 @@ public final class InboxSendModel: ObservableObject {
     /// nothing renders an account id and nothing should redraw because one moved.
     private var accountId: String?
 
-    #if os(macOS)
     @Published public private(set) var library = InboxLibrary(account: nil)
     @Published public private(set) var searchRevision = 0
 
     /// A Finder drop can finish after A → B → A. The same draft is still
     /// correct for A, but the view that accepted that drop has gone away.
     public private(set) var focusRevision = 0
+    #if os(macOS)
     private var compositions: [String: InboxConversationDraft] = [:]
 
     public func composition(for peerID: String) -> InboxConversationDraft {
@@ -311,9 +309,7 @@ public final class InboxSendModel: ObservableObject {
         accountGeneration += 1
         if changed { isolateFromPreviousAccount() }
         accountId = context.userId
-        #if os(macOS)
         if changed { library = InboxLibrary(account: context.userId) }
-        #endif
         guard context.userId != nil else { return }
         // An OFFER, made from disk and touching no network. Nothing is resumed,
         // retried or removed until the user asks for it.
@@ -536,10 +532,8 @@ public final class InboxSendModel: ObservableObject {
     /// in place and is not an error. Nothing observes a transition, so nothing
     /// is missed when there is not one.
     public func focusPeer(_ id: String?, entryID: String? = nil) {
-        #if os(macOS)
         // A second search can choose the same hit after a manual scroll.
         if entryID != nil { searchRevision &+= 1 }
-        #endif
         focusedEntryID = id == nil ? nil : entryID
         refusal = nil
         focusedPeerID = id
@@ -695,7 +689,7 @@ public final class InboxSendModel: ObservableObject {
     /// idempotency key is minted once here, before the plan is written, so it
     /// exists on disk before a create could ever be attempted.
     public func send(files: [SelectedFile], sourceDraftId: String?, token: String,
-                     onStaged: (@MainActor () -> Void)? = nil) {
+                     forwardingTo destination: String? = nil, onStaged: (@MainActor () -> Void)? = nil) {
         refusal = nil
         actionError = nil
         guard let accountId, !accountId.isEmpty, !token.isEmpty else {
@@ -703,8 +697,8 @@ public final class InboxSendModel: ObservableObject {
             return
         }
         guard !files.isEmpty else { refusal = .noSelection; return }
-        guard let targetID = selectedTargetID,
-              let candidate = candidates.first(where: { $0.id == targetID }) else {
+        guard let targetID = destination ?? selectedTargetID,
+              let candidate = candidates.first(where: { $0.id == targetID && $0.isSendable }) else {
             refusal = .noTargetChosen
             return
         }
@@ -828,7 +822,7 @@ public final class InboxSendModel: ObservableObject {
     /// for one. A mixed manifest is refused by the codec, so mixing could only
     /// ever produce a delivery no receiver accepts.
     public func sendText(_ message: String, token: String,
-                         onStaged: (@MainActor () -> Void)? = nil) {
+                         forwardingTo destination: String? = nil, onStaged: (@MainActor () -> Void)? = nil) {
         refusal = nil
         actionError = nil
         guard let accountId, !accountId.isEmpty, !token.isEmpty else {
@@ -841,8 +835,8 @@ public final class InboxSendModel: ObservableObject {
         let bytes = Array(message.utf8)
         guard bytes.count >= InboxManifest.minTextBytes else { refusal = .messageEmpty; return }
         guard bytes.count <= InboxManifest.maxTextBytes else { refusal = .messageTooLong; return }
-        guard let targetID = selectedTargetID,
-              let candidate = candidates.first(where: { $0.id == targetID }) else {
+        guard let targetID = destination ?? selectedTargetID,
+              let candidate = candidates.first(where: { $0.id == targetID && $0.isSendable }) else {
             refusal = .noTargetChosen
             return
         }

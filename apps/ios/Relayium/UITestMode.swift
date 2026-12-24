@@ -1029,12 +1029,32 @@ final class UITestAccountTransport: URLProtocol {
         // entry cannot show that Revoke is per-row, and "Revoke" alone is the
         // same word on every row — which is right to look at and useless to
         // hear. `AccountDevice` decodes the server's PascalCase keys.
+        let inbox: String
+        if UITestInbox.showsHistory {
+            // A public fixture only. The offline transport never accepts a real upload.
+            let caps = (InboxProtocol.capabilities + [InboxCapability.textV1])
+                .map { "\"\($0)\"" }.joined(separator: ",")
+            inbox = """
+                ,"Inbox":{"Presence":"online","LastHeartbeatAt":10,"PresenceExpiresAt":100,
+                "HeartbeatIntervalSeconds":30,"ProtocolVersion":3,"Capabilities":[\(caps)],
+                "ReceiveCapability":"\(InboxCapability.receiveV3)","AutoAccept":"auto",
+                "ReceiveDirReady":true,"Revoked":false,"CanReceive":true,"RegisteredAt":10,
+                "Key":{"ID":"KEY0123456789abcd","Algorithm":"\(InboxProtocol.keyAlgorithm)",
+                "PublicKey":"\(InboxKeyMaterial.encode([UInt8](repeating: 7, count: 32)))",
+                "Generation":1,"CreatedAt":10,"SupersededAt":0,"RevokedAt":0}}
+                """
+        } else { inbox = "" }
+        let tablet = "Studio tablet" // nonlocalized: offline fixture label
+        let other = UITestInbox.showsHistory ? """
+            ,{"ID":"dev_tablet","Name":"\(tablet)","CreatedAt":1740000000,
+            "LastSeenAt":1754000000,"Kind":"app","Current":false\(inbox)}
+            """ : ""
         offer("/api/devices", """
             {"devices":[
             {"ID":"dev_this","Name":"\(thisDeviceName)","CreatedAt":1750000000,
             "LastSeenAt":1754600000,"Kind":"app","Current":true},
             {"ID":"dev_other","Name":"\(otherDeviceName)","CreatedAt":1740000000,
-            "LastSeenAt":1754000000,"Kind":"cli","Current":false}]}
+            "LastSeenAt":1754000000,"Kind":"cli","Current":false\(inbox)}\(other)]}
             """, as: DeviceListResponse.self)
         // One row, in the state a fresh launch is genuinely in: the key for an
         // object uploaded from somewhere else was never on this device, so the

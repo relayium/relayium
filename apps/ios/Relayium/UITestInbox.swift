@@ -41,6 +41,8 @@ enum UITestInbox {
     static let checkArgument = "--relayium-ui-testing-inbox-check"
     static let askArgument = "--relayium-ui-testing-inbox-ask"
 
+    private static let laptop = "Kitchen laptop" // nonlocalized: offline fixture label
+    static let showsHistory = ProcessInfo.processInfo.arguments.contains("--relayium-ui-testing-inbox-history")
     static let showsCheck = ProcessInfo.processInfo.arguments.contains(checkArgument)
     static let showsAsk = ProcessInfo.processInfo.arguments.contains(askArgument)
 
@@ -63,7 +65,7 @@ enum UITestInbox {
     /// The mode's own controller, or nil when this launch is not an inbox one.
     @MainActor
     static func makeController(capabilities: [String]) -> InboxController? {
-        guard UITestMode.isActive, UITestMode.isSignedIn, showsCheck || showsAsk,
+        guard UITestMode.isActive, UITestMode.isSignedIn, showsCheck || showsAsk || showsHistory,
               let account = try? InboxAccountID(accountID),
               let journalRoot = supportDirectory("uitest-inbox-journal"),
               // Kept apart from the journal root for the reason the product keeps
@@ -89,6 +91,35 @@ enum UITestInbox {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             return root
         }
+        if showsHistory {
+            do {
+                let now = Date()
+                for index in 0..<64 {
+                    let id = "conversation\(index)"
+                    let text = "Notebook \(index)"
+                    let date = now.addingTimeInterval(index < 32 ? Double(index) - 86480 : Double(index) - 70)
+                    try messages.commit(id: id, text: text, receivedAt: date)
+                    _ = try conversations.record(.received(taskID: id, peerDeviceID: "dev_other",
+                        peerNameSnapshot: laptop, kind: .message, at: date, messageID: id,
+                        byteCount: Int64(text.utf8.count)))
+                }
+                let picture = ProcessInfo.processInfo.arguments.contains("--relayium-ui-testing-inbox-image")
+                let file = try receiveDirectory().appendingPathComponent(picture ? "Sample.png" : "Notebook.txt")
+                let bytes: Data
+                if picture {
+                    guard let icon = Bundle.main.url(forResource: "AppIcon60x60@2x", withExtension: "png") else {
+                        return nil
+                    }
+                    bytes = try Data(contentsOf: icon)
+                } else {
+                    bytes = Data("Notes".utf8)
+                }
+                try bytes.write(to: file)
+                _ = try conversations.record(.received(taskID: "conversationFile", peerDeviceID: "dev_other",
+                    peerNameSnapshot: laptop, kind: .files, at: now,
+                    files: [.init(url: file)], byteCount: Int64(bytes.count)))
+            } catch { return nil }
+        }
         let store = ContainerInboxFolderStore(base: InMemoryInboxFolderStore())
         let folder = InboxReceiveFolder(
             store: store, bookmarking: ContainerInboxFolderBookmarking(directory: receiveDirectory))
@@ -109,6 +140,9 @@ enum UITestInbox {
             notifier: nil,
             messageStore: { _ in messages },
             conversationStore: { _ in conversations },
+            deviceDirectory: { _ in
+                showsHistory ? [InboxDeviceRow(id: "dev_other", name: laptop, kind: "mac")] : []
+            },
             // The production sleeper keeps the main actor free. Maintenance is
             // stretched, while real fast probes still cannot advance the script.
             sleeper: InboxTaskSleeper(),

@@ -57,6 +57,9 @@ public final class InboxComposerModel: ObservableObject {
     /// what re-aims it, and it discards rather than re-addressing.
     @Published public private(set) var peerID: String?
 
+    // Keep provider copies alive across navigation and asynchronous staging.
+    public private(set) var sourceLifetime: AnyObject?
+    public private(set) var selectionRevision = 0
     private let access: SecurityScopedAccess
     private let store: SelectionStore
     /// The ready account this batch belongs to, or nil. Not `@Published`:
@@ -129,12 +132,14 @@ public final class InboxComposerModel: ObservableObject {
 
     /// Adopt a picker result. The security scope starts here and expansion runs
     /// inside it, exactly as the stored-send flow does it.
-    public func chooseFiles(_ result: Result<[URL], Error>) {
+    public func chooseFiles(_ result: Result<[URL], Error>, retaining source: AnyObject? = nil) {
         // A picker callback can arrive after sign-out: the session-driven clear
         // ran synchronously, so accepting it would put a hidden batch back into
         // a signed-out model.
         guard !enforcesReadyAccount || accountUserId != nil else { return }
         selectionError = nil
+        selectionRevision &+= 1
+        sourceLifetime = nil
         switch result {
         case .failure(let error):
             clearFiles()
@@ -147,6 +152,7 @@ public final class InboxComposerModel: ObservableObject {
             let roots = access.replace(with: urls)
             store.replace(with: roots)
             if let expanded = store.selection, !expanded.files.isEmpty {
+                sourceLifetime = source
                 files = expanded.files
                 return
             }
@@ -160,6 +166,9 @@ public final class InboxComposerModel: ObservableObject {
     /// Drop the batch and release its scope, keeping the device this composer is
     /// aimed at.
     public func clearFiles() {
+        selectionRevision &+= 1
+        sourceLifetime = nil
+        selectionError = nil
         access.clear()
         store.clear()
         files = []

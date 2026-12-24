@@ -667,11 +667,11 @@
 "inbox.conversationStoreIssue" = "部分旧版设备收件箱历史无法载入。已接收的文件和消息没有被删除。";
 "inbox.conversationUnread" = "%@ 条未读";
 "inbox.timelineHeading" = "这台 Mac 上的记录";
-"inbox.timelineEmpty" = "这台 Mac 还没有和这台设备互相收发过内容。";
+"inbox.timelineEmpty" = "还没有文件或消息。";
 "inbox.timelineReceivedFrom" = "来自 %@";
 "inbox.timelineSentTo" = "发往 %@";
 "inbox.composeHeading" = "发送到这台设备";
-"inbox.composeUnavailable" = "这台 Mac 无法向该设备发送内容，因此这里只显示它的历史记录。";
+"inbox.composeUnavailable" = "暂时无法发送，仍可查看会话记录。";
 "inbox.sentMessageMissing" = "这台 Mac 已不再保存这条消息的正文。";
 "inbox.messageExpand" = "展开文本";
 "inbox.messageCollapse" = "收起文本";
@@ -695,19 +695,19 @@
 "inbox.iosFailedIdentity" = "这台设备的登录已不再被接受。请重新登录以继续接收。";
 "inbox.iosConversationsEmpty" = "还没有内容发到这台设备。可以从登录同一账户的其他设备发送，或在下面打开一台设备并向它发送。";
 "inbox.iosOpenConversation" = "打开与 %@ 的会话";
-"inbox.sentStateStaged" = "已在这台 Mac 上准备好，尚未发出";
-"inbox.sentStateSending" = "正在从这台 Mac 发送";
+"inbox.sentStateStaged" = "已在本机上准备好，尚未发出";
+"inbox.sentStateSending" = "正在从本机发送";
 "inbox.sentStateCreated" = "等待对方设备接收";
 "inbox.sentStateSaved" = "已保存到对方设备";
 "inbox.sentStateStopped" = "已停止，未送达";
 "inbox.sentStateUnknown" = "这台 Mac 无法确认是否送达";
 "inbox.entryDelete" = "从这台 Mac 删除…";
-"inbox.entryDeleteTitle" = "从这台 Mac 删除这一条？";
-"inbox.entryDeleteBody" = "只会从这台 Mac 的记录中删除。%@ 上的副本会保留，已经保存到你接收文件夹里的文件也不会被删除。";
+"inbox.entryDeleteTitle" = "从本机删除这一条？";
+"inbox.entryDeleteBody" = "只会从本机的记录中删除。%@ 上的副本会保留，已经保存到你接收文件夹里的文件也不会被删除。";
 "inbox.entryDeleteRunningBody" = "这不会停止本次传输。传输会继续，只是不再显示在这里——要真正终止传输，请使用列表上方的停止控件。";
 "inbox.conversationDelete" = "删除这台 Mac 上的记录…";
-"inbox.conversationDeleteTitle" = "从这台 Mac 删除 %@ 条记录？";
-"inbox.conversationDeleteBody" = "将从这台 Mac 删除与“%@”的会话记录。对方设备上的副本、接收文件夹中的文件和此后新到达的内容都会保留。";
+"inbox.conversationDeleteTitle" = "从本机删除 %@ 条记录？";
+"inbox.conversationDeleteBody" = "将从本机删除与“%@”的会话记录。对方设备上的副本、接收文件夹中的文件和此后新到达的内容都会保留。";
 "inbox.deleteConfirmAction" = "删除";
 "inbox.entryMenu" = "操作";
 "inbox.askHeading" = "正在等待你的答复";
@@ -1035,7 +1035,7 @@
    只有一句表示送达：send.stateSaved。 */
 "send.chooseHow" = "要怎么发送？";
 "send.deviceHeading" = "发送到你的设备";
-"send.deviceExplain" = "在本机加密，直接保存到登录同一账户并已开启接收的 Mac 或电脑上。不会生成链接，其他人无法打开。";
+"send.deviceExplain" = "加密发送给同一账号下已开启接收的设备。";
 "send.linkHeading" = "生成链接";
 "send.linkExplain" = "生成一个可以打开这些文件的链接。你把链接给谁，谁就能在任何设备上打开它们。";
 "send.deviceChooseTarget" = "选择发送到哪台设备";
@@ -1160,7 +1160,7 @@
 "verify.toggleShort" = "核对验证码";
 "verify.toggleDetail" = "开始传输前，两台设备会显示相同的六位数字";
 "verify.encryptionLabel" = "加密";
-"verify.encryptionValue" = "密钥只留在本机 · 中继只能看到密文";
+"verify.encryptionValue" = "密钥只留在本机· 中继只能看到密文";
 "pairing.copyCode" = "复制配对码";
 "pairing.newCodeShort" = "新配对码";
 "pairing.passItOn" = "把它告诉对方，对方在任何网络都能连接。双方只需同时在线。";
@@ -1283,3 +1283,5 @@
 "inbox.unsentFile" = "本机仅保留文件名和大小，请重新选择原文件后再发送。";
 "inbox.savedHere" = "已收藏到这台 Mac";
 "inbox.finderHint" = "发给自己的设备时，在 Relayium 的文件列表下方点“发送到设备…”。";
+"inbox.iosEntryDelete" = "从本机删除…";
+"inbox.iosConversationDelete" = "删除本机会话记录…";

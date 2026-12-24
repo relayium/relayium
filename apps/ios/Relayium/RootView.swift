@@ -314,8 +314,10 @@ struct RootView: View {
     /// `.balanced` rather than `.prominentDetail`: the destinations here are
     /// full working surfaces rather than a reading pane over a list, so the
     /// sidebar is not something to push out of the way.
+    @State private var columns = NavigationSplitViewVisibility.all
+
     private var splitShell: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             List(selection: sidebarSelection) {
                 ForEach(IOSSurface.browseable, id: \.self) { surface in
                     sidebarRow(surface)
@@ -333,6 +335,9 @@ struct RootView: View {
                 .accessibilityIdentifier("destination-\(shell.placement.background.rawValue)")
         }
         .navigationSplitViewStyle(.balanced)
+        .onChange(of: shell.placement.background) { surface in
+            columns = surface == .deviceInbox ? .detailOnly : .automatic
+        }
     }
 
     /// A name, its symbol, and its selection. Nothing else.
@@ -425,7 +430,7 @@ struct RootView: View {
             SendView(upload: upload, selection: send,
                      onOpenAccount: { navigation.select(.account) })
         case .deviceInbox:
-            DeviceInboxView(inbox: inbox, deliveries: deliveries,
+            DeviceInboxView(inbox: inbox, deliveries: deliveries, library: deliveries.library,
                             onOpenAccount: { navigation.select(.account) })
         case .account:
             AccountTab(onOpenStoredLink: { deepLinkRouting.deliverStoredLink($0) })

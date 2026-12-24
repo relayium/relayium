@@ -258,6 +258,53 @@ final class InboxSendModelTests: XCTestCase {
         XCTAssertNil(model.selectedTargetID, "a blocked row must not become the selection")
     }
 
+    func testForwardUsesOnlyTheConfirmedRecipientWithoutStealingConversationFocus() async throws {
+        let (model, _) = await signedIn()
+        model.focusPeer("history", entryID: "old")
+        let revision = model.focusRevision
+        sender.createOutcomes = [.success(InboxTaskCreation(task: task(idempotencyKey: "recorded"), created: true))]
+        sender.taskResults = [.success(task(state: .saved, idempotencyKey: "recorded"))]
+        model.sendText("hello", token: "bearer", forwardingTo: deviceID, onStaged: {})
+        await waitUntil("forwarded") { model.items.first?.activity.isSavedOnTarget == true }
+        XCTAssertEqual(model.items.first?.targetDeviceID, deviceID)
+        XCTAssertEqual(model.focusedPeerID, "history")
+        XCTAssertEqual(model.focusedEntryID, "old")
+        XCTAssertEqual(model.focusRevision, revision)
+        XCTAssertEqual(sender.creates.count, 1)
+    }
+
+    func testForwardRefusesAStaleDestinationWithoutFallingBackToTheOpenConversation() async throws {
+        sender.deviceRows = [row(), row(id: "filesOnly", presentsText: false), currentRow()]
+        let (model, _) = await signedIn()
+        model.focusPeer(deviceID)
+        model.sendText("hello", token: "bearer", forwardingTo: "filesOnly", onStaged: {})
+        XCTAssertEqual(model.refusal, .textUnsupported)
+        model.send(files: try selection(), sourceDraftId: nil, token: "bearer", forwardingTo: "removed")
+        XCTAssertEqual(model.refusal, .noTargetChosen)
+        XCTAssertEqual(model.selectedTargetID, deviceID)
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertTrue(transport.purposes.isEmpty)
+    }
+
+    func testPasteFilesAreBoundToThePeerAndTheProviderLifetimeEndsOnClear() throws {
+        let composer = InboxComposerModel(enforcesReadyAccount: false)
+        composer.stage(for: deviceID)
+        weak var provider: NSObject?
+        do {
+            let source = NSObject()
+            provider = source
+            composer.chooseFiles(.success(try selection().map(\.url)), retaining: source)
+        }
+        let revision = composer.selectionRevision
+        XCTAssertNotNil(provider)
+        XCTAssertNotNil(composer.batch(for: deviceID))
+        XCTAssertNil(composer.batch(for: "another"))
+        composer.stage(for: "another")
+        XCTAssertTrue(composer.files.isEmpty)
+        XCTAssertNil(provider)
+        XCTAssertNotEqual(revision, composer.selectionRevision)
+    }
+
     // MARK: - one send, all the way to a task
 
     /// The happy path, and the four claims it is allowed to make in order.

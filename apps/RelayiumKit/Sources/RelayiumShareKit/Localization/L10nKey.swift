@@ -2138,6 +2138,8 @@ public enum L10nKey: String, CaseIterable, Sendable {
     // person needs — the other device keeps its copy, and files already in the
     // receive folder are not touched.
 
+    case inboxIOSEntryDelete = "inbox.iosEntryDelete"
+    case inboxIOSConversationDelete = "inbox.iosConversationDelete"
     case inboxEntryDelete = "inbox.entryDelete"
     case inboxEntryDeleteTitle = "inbox.entryDeleteTitle"
     /// %@ — the other device.

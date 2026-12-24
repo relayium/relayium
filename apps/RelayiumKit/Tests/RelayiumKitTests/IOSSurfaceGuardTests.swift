@@ -4391,7 +4391,7 @@ final class IOSSurfaceGuardTests: XCTestCase {
         XCTAssertEqual(readers, [scannerName, "DeviceInboxView.swift", "RelayiumApp.swift"].sorted(),
                        "the scene phase is read in \(readers)")
         let inbox = try XCTUnwrap(all.first { $0.name == "DeviceInboxView.swift" })
-        XCTAssertTrue(inbox.text.contains("phase in setInboxVisible(phase == .active)"))
+        XCTAssertTrue(inbox.text.contains("if showingInbox { setInboxVisible(phase == .active) }"))
         XCTAssertTrue(inbox.text.contains("inbox.setInboxVisible(visible)"))
         XCTAssertTrue(inbox.text.contains("deliveries.setInboxVisible(visible)"))
         XCTAssertFalse(inbox.text.contains("inbox.foreground("),
