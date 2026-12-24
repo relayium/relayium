@@ -294,12 +294,9 @@ func TestHelpStatesTheTransportGuaranteesTruthfully(t *testing.T) {
 		}
 	}
 	pull := help("pull", "-h")
-	if !strings.Contains(pull, "currently disabled") {
-		t.Error("pull help must state retirement")
-	}
-	for _, text := range []string{push, sync} {
-		if strings.Contains(text, "[user@]") || strings.Contains(text, "tar -x") {
-			t.Error("help advertises retired SSH transfer")
+	for _, text := range []string{push, sync, pull} {
+		if !strings.Contains(text, "[user@]") || !strings.Contains(text, "known_hosts") || strings.Contains(text, "currently disabled") {
+			t.Error("missing SSH access requirements")
 		}
 	}
 }
@@ -310,7 +307,7 @@ func TestHelpStatesTheTransportGuaranteesTruthfully(t *testing.T) {
 func TestHelpStatesAccountAndOnlineConstraints(t *testing.T) {
 	want := map[string][]string{
 		"push":      {"no Relayium account"},
-		"pull":      {"currently disabled"},
+		"pull":      {"no Relayium account"},
 		"sync":      {"no Relayium account"},
 		"pair":      {"relayium login", "online at the same time", "needs no account"},
 		"send":      {"relayium login", "online at the same time"},

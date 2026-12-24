@@ -1,7 +1,7 @@
 package main
 
 // Dormant SSH pull engine tests retained for a future reviewed reopening.
-// Public CLI retirement is covered by TestSSHTransfersDisabled.
+// Exercise the active SSH pull implementation.
 
 import (
 	"bytes"
@@ -112,7 +112,7 @@ func runBoundedPull(t *testing.T, stdout io.Writer, args ...string) (rc int, std
 	t.Helper()
 	var errb bytes.Buffer
 	done := make(chan int, 1)
-	go func() { done <- legacyPull(args, stdout, &errb) }()
+	go func() { done <- runPull(args, stdout, &errb) }()
 	select {
 	case rc := <-done:
 		return rc, errb.String()

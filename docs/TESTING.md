@@ -2642,13 +2642,23 @@ file and one message in each direction, and cancel one incoming batch — the
 folder must not silently keep partial files. `docs/android-development.md`
 carries the build, scope and CI shape.
 
-### SSH retirement (2026-09-24)
+### SSH candidate and directory reconciliation
 
-Current source disables CLI SSH transfers. The former real-sshd acceptance cases
-are preserved in Git at `d0c414087`; they are no longer current functionality.
-`TestSSHTransfersDisabled` builds the actual CLI and checks push, stdin push,
-pull, sync/watch and remote-helper rejection before filesystem/network work;
-`TestSSHRetirementDoesNotConsumeStdin` proves input bytes remain unread.
-Linux and Windows Go CI require both named tests to pass. Shared stream/receiver
-engine and daemon-direct acceptance remain active. See
-[retirement and reopening](CLI-SSH-RETIREMENT.md) before restoring SSH support.
+The published v0.29.2 CLI has SSH disabled. For source builds, see
+[the SSH behavior and recovery notes](CLI-SSH-RETIREMENT.md).
+Run from server/ with a Go toolchain matching go.mod:
+
+```sh
+go test -race ./internal/sshx ./internal/xfer ./internal/twoway
+go test -count=1 -run 'TestSSHInvalid|TestPeriodic|TestE2EPushStdinStandIn' ./cmd/relayium
+RELAYIUM_E2E_SSH=1 go test -count=1 -v -timeout 8m -run 'OverSSH|RefusesARealTerminal' -skip 'OldPeerOverSSH' ./cmd/relayium
+```
+
+The last test uses a private unprivileged loopback sshd, temporary keys
+and an isolated known_hosts file. No system SSH service is required.
+For old-peer cases build the v0.23.0 and v0.26.0 CLI tags separately, set
+RELAYIUM_E2E_OLD_RELAYIUM to the two absolute executable paths separated
+by a colon, and rerun the last command without the skip option.
+Check that the published v0.29.2 peer rejects two-way setup without creating
+state. The Windows ssh.exe stand-in checks dispatch and streaming separately
+from real SSH. Require a native Windows run before claiming Windows parity.

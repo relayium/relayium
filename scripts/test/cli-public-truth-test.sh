@@ -55,14 +55,17 @@ must_lack() { grep -Eqi -- "$2" "$1" && bad "$1 still contains: $2"; return 0; }
 
 must_have "$TMPROOT/push" 'relayium://host'
 must_have "$TMPROOT/push" 'no SSH'
-must_lack "$TMPROOT/push" 'user@|host:path|(^|[[:space:]])-i([[:space:]]|,)|(^|[[:space:]])-p([[:space:]]|,)'
 must_have "$TMPROOT/sync" 'relayium://host'
-must_have "$TMPROOT/sync" 'SSH destinations are disabled'
-must_lack "$TMPROOT/sync" 'user@|host:path|(^|[[:space:]])-i([[:space:]]|,)|(^|[[:space:]])-p([[:space:]]|,)'
-must_have "$TMPROOT/pull" 'unavailable'
-must_have "$TMPROOT/pull" 'SSH transfers are currently disabled'
-must_lack "$TMPROOT/top" 'relayium pull[[:space:]]+<'
+must_have "$TMPROOT/sync" '--two-way'
+must_have "$TMPROOT/sync" '--interval'
+for cmd in push pull sync; do
+  must_have "$TMPROOT/$cmd" 'known_hosts'
+  must_have "$TMPROOT/$cmd" 'user@'
+  must_lack "$TMPROOT/$cmd" 'SSH transfers are currently disabled'
+done
+must_have "$TMPROOT/top" 'relayium pull'
 
+# Public surfaces still describe the released CLI until the next release.
 PAGES="$TMPROOT/pages"
 (
   cd "$ROOT"
@@ -182,7 +185,7 @@ must_have "$CLI_ZH" '降级保护和最低版本下限'
 # that an OLDER relayium's pairing is direct-only, and that daemon-direct
 # push/sync never relays.
 must_have "$TMPROOT/send" 'relay allowance'
-must_have "$TMPROOT/pull" 'relayium pair\), or run relayium serve'
+must_have "$TMPROOT/pull" "Discard output on failure"
 PUBLIC_CLI="$TMPROOT/public-cli"
 {
   cat "$PAGES"

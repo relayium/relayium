@@ -14,9 +14,12 @@ import (
 	"github.com/relayium/relayium/internal/xfer"
 )
 
-const syncUsage = `relayium sync — one-way incremental folder mirror
+const syncUsage = `relayium sync — incremental folder mirror and two-way SSH sync
 
 usage:
+  relayium sync <src...> [user@]host:dir [--checksum] [--watch]
+  relayium sync --two-way <dir> [user@]host:/dir [--init | --interval 1h]
+                 [--preview] [--trash] [--checksum]
   relayium sync <src...> relayium://host[:port] [--checksum] [--watch]
                 [--delete [--strict-delete] | --exclude PATTERN ...]
   relayium sync --check [<src...>] relayium://host[:port]
@@ -29,7 +32,7 @@ A relayium:// destination is the direct server-to-server path: the receiver runs
 host only once its fingerprint ("relayium id") is authorized there.
 
 Large selections are automatically split into bounded batches. A multi-batch
-sync needs a receiver with large directory sync support and cannot use --delete.
+one-way sync needs a receiver with large directory sync support and cannot use --delete.
 Keep the receiver running without --once. If an ordinary sync is interrupted,
 it retries up to eight times within the current batch, rechecking completed
 files and reusing matching checkpoints. --delete disables reconnect within an attempt.
@@ -117,7 +120,8 @@ flags:
                    retrying, so it never sits there "synced" while blind to part
                    of the source.
 
-                   Ctrl-C or SIGTERM stops it: no further attempt is started,
+                   Ctrl-C or SIGTERM stops it. SSH aborts promptly. For a
+                   relayium:// peer, no further attempt is started,
                    and a transfer in flight gets 30 seconds to finish before it
                    is aborted. The receiver keeps only verified files at their
                    final paths. A second Ctrl-C ends it at
@@ -125,7 +129,20 @@ flags:
   --config-dir D   identity/trust directory for relayium:// destinations
                    (default ~/.config/relayium)
 
-The destination requires a Relayium listener. SSH destinations are disabled.
+SSH needs relayium on both ends, non-interactive authentication, strict
+known_hosts verification and a POSIX remote shell. Use -i FILE and -p PORT.
+SSH one-way sync writes under the named directory. The remote account grants
+delete permission for --delete. Automatic batch retries and persistent partial
+checkpoints above are specific to relayium://.
+
+--two-way reconciles two existing directory roots directly over one SSH session.
+Run --init once to pair and sync. Preview first with --init --preview.
+--interval repeats after each run (minimum 1m) in the foreground. Without it,
+run once. The two-way --preview compares both ends without installing files.
+Default: restore missing files. --trash moves unchanged counterparts of deletions
+to local history with a bulk guard. Concurrent edits stay on their respective
+sides and exit 3. Reconcile them manually. --checksum forces fresh hashing.
+Reserve .relayium-sync on both ends for private state and retained versions.
 `
 
 // runSync implements `relayium sync <src...> <dest> [--delete] [--watch]`: a
@@ -149,8 +166,22 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	dest := rest[len(rest)-1]
 	srcs := rest[:len(rest)-1]
 	// Refuse before watch can retry forever or touch the source filesystem.
-	if !strings.HasPrefix(dest, daemonScheme) || f.identity != "" || f.port != 0 {
-		return sshRetired(stderr)
+	if err := validateTarget(dest, f.identity, f.port, f.configDir); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	for _, src := range srcs {
+		if looksRemote(src) {
+			fmt.Fprintln(stderr, "sync requires local sources")
+			return 2
+		}
+	}
+	if f.twoWay {
+		return runTwoWay(srcs, dest, f, stderr)
+	}
+	if f.initPair || f.trash || f.interval != 0 {
+		fmt.Fprintln(stderr, "--init, --trash and --interval require --two-way")
+		return 2
 	}
 	if f.preview {
 		if f.check || f.watch || f.del || f.strictDelete || f.checksum {
@@ -201,16 +232,18 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 }
 
 type syncFlags struct {
-	identity     string
-	port         int
-	del          bool
-	watch        bool
-	checksum     bool
-	strictDelete bool
-	configDir    string
-	check        bool
-	preview      bool
-	excludes     xfer.Excludes
+	twoWay, initPair, trash bool
+	interval                time.Duration
+	identity                string
+	port                    int
+	del                     bool
+	watch                   bool
+	checksum                bool
+	strictDelete            bool
+	configDir               string
+	check                   bool
+	preview                 bool
+	excludes                xfer.Excludes
 }
 
 // syncFlagSet declares `sync`'s flags, binding them into f. The help pre-scan
@@ -218,6 +251,17 @@ type syncFlags struct {
 // new flag cannot silently change what `--flag -h` means.
 func syncFlagSet(f *syncFlags) *flag.FlagSet {
 	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
+	fs.BoolVar(&f.twoWay, "two-way", false, "reconcile a pair over SSH")
+	fs.BoolVar(&f.initPair, "init", false, "initialize a directory pair")
+	fs.BoolVar(&f.trash, "trash", false, "propagate safe deletions into history")
+	fs.Func("interval", "repeat two-way sync after each run", func(v string) error {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < time.Minute {
+			return errors.New("expected a duration of at least 1m")
+		}
+		f.interval = d
+		return nil
+	})
 	fs.StringVar(&f.identity, "i", "", "ssh identity file")
 	fs.IntVar(&f.port, "p", 0, "ssh port")
 	fs.BoolVar(&f.del, "delete", false, "delete files on the receiver that are gone from the source")
@@ -232,9 +276,11 @@ func syncFlagSet(f *syncFlags) *flag.FlagSet {
 }
 
 func previewSync(dest string, srcs []string, excludes xfer.Excludes, stdout, stderr io.Writer) int {
-	if _, err := parseDaemonURL(dest); err != nil {
-		fmt.Fprintln(stderr, termSafe(err.Error()))
-		return 2
+	if strings.HasPrefix(dest, daemonScheme) {
+		if _, err := parseDaemonURL(dest); err != nil {
+			fmt.Fprintln(stderr, termSafe(err.Error()))
+			return 2
+		}
 	}
 	manifest, _, excluded, err := xfer.BuildFilteredManifest(srcs, excludes)
 	if err != nil {
@@ -317,6 +363,18 @@ func syncOnce(ctx context.Context, drain time.Duration, dest string, srcs []stri
 	opts := xfer.SendOpts{Sync: true, Delete: f.del, ContentCheck: true,
 		RequireContentCheck: f.checksum || multiple, RequireDeleteReport: f.strictDelete,
 		ReceiverCheckProgress: receiverCheckProgress(stderr)}
+	if f.check && !strings.HasPrefix(dest, daemonScheme) {
+		rep, err := sshSync(ctx, dest, f, m, nil, opts, stderr)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		if rep.ContentCheckUnconfirmed {
+			fmt.Fprintln(stderr, "warning: content checking unconfirmed")
+		}
+		fmt.Fprintln(stderr, "SSH receiver check OK (no file data sent)")
+		return 0
+	}
 	if f.check {
 		return checkSync(ctx, dest, f.configDir, len(m.Files), opts, stderr)
 	}
@@ -326,7 +384,7 @@ func syncOnce(ctx context.Context, drain time.Duration, dest string, srcs []stri
 		if multiple {
 			fmt.Fprintf(stderr, "Sync batch %d/%d (%d files)\n", i+1, len(ends), end-start)
 		}
-		rep, err := sendSyncBatch(ctx, drain, i > 0, dest, f.configDir,
+		rep, err := sendSyncBatch(ctx, drain, i > 0, dest, f,
 			xfer.Manifest{Files: m.Files[start:end]}, paths[start:end], opts, stderr)
 		if multiple {
 			// A failed or interrupted wire transaction has no final receipt.
@@ -360,7 +418,7 @@ func syncOnce(ctx context.Context, drain time.Duration, dest string, srcs []stri
 	return reportSync(total, f, stderr)
 }
 
-func sendSyncBatch(ctx context.Context, drain time.Duration, continuing bool, dest, configDir string, m xfer.Manifest,
+func sendSyncBatch(ctx context.Context, drain time.Duration, continuing bool, dest string, f syncFlags, m xfer.Manifest,
 	paths []string, opts xfer.SendOpts, stderr io.Writer) (xfer.Report, error) {
 	// Hash before the data connection so a legacy receiver never waits for
 	// source I/O under its handshake idle deadline.
@@ -371,7 +429,10 @@ func sendSyncBatch(ctx context.Context, drain time.Duration, continuing bool, de
 	if err != nil {
 		return xfer.Report{}, err
 	}
-	return retrySyncBatch(ctx, drain, continuing, dest, configDir, cm, paths, opts, stderr)
+	if !strings.HasPrefix(dest, daemonScheme) {
+		return sshSync(ctx, dest, f, cm, paths, opts, stderr)
+	}
+	return retrySyncBatch(ctx, drain, continuing, dest, f.configDir, cm, paths, opts, stderr)
 }
 
 func checkSync(ctx context.Context, dest, configDir string, fileCount int, opts xfer.SendOpts, stderr io.Writer) int {

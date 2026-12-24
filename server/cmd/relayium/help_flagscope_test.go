@@ -19,21 +19,21 @@ import (
 // flagProbe is how a flag is written on a command line: the spelling, plus a
 // value token for the flags that take one.
 var flagProbe = map[string][]string{
+	"-i": {"-i", "key"}, "-p": {"-p", "1234"},
 	"--no-resume":  {"--no-resume"},
 	"--verify":     {"--verify"},
 	"--yes":        {"--yes"},
 	"--config-dir": {"--config-dir", "/nonexistent/config"},
 }
 
-// Retired SSH flags are covered by TestSSHTransfersDisabled; they are not
-// supported shared flags. pull returns the retirement notice without parsing.
+// Target-specific restrictions are applied after parsing.
 
 // flagParsingCommands is every command path that reaches a FlagSet. `version`
 // takes no flags at all and never parses, so the probe below cannot speak about
 // it; TestFlagFreeCommandsTakeNoSharedFlags covers it instead.
 func flagParsingCommands() [][]string {
 	paths := [][]string{
-		{"push"}, {"sync"}, {"send"}, {"receive"}, {"text"},
+		{"push"}, {"pull"}, {"sync"}, {"send"}, {"receive"}, {"text"},
 		{"serve"}, {"id"}, {"authorize"}, {"login"}, {"logout"},
 		{"up"}, {"inspect"}, {"down"}, {"update"}, {"whoami"}, {"pair"},
 	}

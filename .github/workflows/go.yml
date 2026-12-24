@@ -406,17 +406,30 @@ jobs:
           path: ${{ runner.temp }}/cli-matrix-linux.log
           if-no-files-found: ignore
           retention-days: 14
-      # SSH transport is retired. Verify the real binary rejects every former
-      # entrypoint, without source/config writes, and never consumes stdin.
-      - name: Retired SSH entrypoints (real CLI)
+      # Check that invalid SSH targets fail before any side effects on the
+      # source or destination, including stdin.
+      - name: Invalid SSH targets (real CLI)
         if: needs.evidence.outputs.reuse != 'true'
         working-directory: server
         shell: bash
         run: |
           set -euo pipefail
-          log="$RUNNER_TEMP/ssh-retirement.log"
-          go test -count=1 -v -timeout 3m -run '^TestSSH(TransfersDisabled|RetirementDoesNotConsumeStdin)$' ./cmd/relayium | tee "$log"
-          for t in TestSSHTransfersDisabled TestSSHRetirementDoesNotConsumeStdin; do
+          log="$RUNNER_TEMP/ssh-validation.log"
+          go test -count=1 -v -timeout 3m -run '^TestSSH(InvalidTargets|InvalidTargetPreservesStdin)$' ./cmd/relayium | tee "$log"
+          for t in TestSSHInvalidTargets TestSSHInvalidTargetPreservesStdin; do
+            grep -q "^--- PASS: $t " "$log" || { echo "::error::$t did not PASS" >&2; exit 1; }
+          done
+      - name: SSH transfers and directory reconciliation (private loopback)
+        if: needs.evidence.outputs.reuse != 'true'
+        working-directory: server
+        shell: bash
+        env:
+          RELAYIUM_E2E_SSH: '1'
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/ssh-loopback.log"
+          go test -count=1 -v -timeout 8m -run 'OverSSH|RefusesARealTerminal' -skip 'OldPeerOverSSH' ./cmd/relayium | tee "$log"
+          for t in TestE2ESyncOverSSH TestE2ETwoWayIncompatibleOverSSH TestE2EPushOverSSHRefusesUnknownHostKey TestE2ENativePushOverSSH TestE2EPullToStdoutOverSSH TestE2EPushStdinOverSSH; do
             grep -q "^--- PASS: $t " "$log" || { echo "::error::$t did not PASS" >&2; exit 1; }
           done
       - name: CLI binary and public truth agree
@@ -504,8 +517,8 @@ jobs:
   #
   # Phase 2b extended this job to `./cmd/relayium` (the `push -` CLI, the
   # real `__pump-stdin` dispatch, the `__recv --stream-file` receiver as a
-  # process via a test-only receiver-engine role). SSH CLI entrypoints are
-  # now disabled; this job proves rejection with the actual built binary. A Windows-red compile of that package's TESTS means a new
+  # process via a test-only receiver-engine role). SSH validation
+  # proves rejection of invalid targets with the actual built binary. A Windows-red compile of that package's TESTS means a new
   # server-only test file (one that imports `account`/`internal/storage`,
   # which use syscall.Statfs, or a helper from such a file) needs
   # `//go:build !windows` with a reason — never a Windows `storage`
@@ -611,7 +624,7 @@ jobs:
       # listener test needs privately built old binaries
       # (RELAYIUM_E2E_OLD_RELAYIUM), which this job does not build. Any other
       # SKIP fails the job.
-      - name: Windows runtime tests (SSH retirement, stream receiver, serve listener)
+      - name: Windows runtime tests (SSH validation, stream receiver, serve listener)
         if: needs.evidence.outputs.reuse != 'true'
         working-directory: server
         shell: bash
@@ -619,10 +632,10 @@ jobs:
           set -euo pipefail
           log="$RUNNER_TEMP/cli-windows-push-stdin.log"
           go test -count=1 -v -timeout 10m \
-            -run '^(TestPushStdin|TestRecvStreamFile|TestSSH|TestStandinPosixWords|TestE2EPushStdinDaemon|TestE2EServeOnceStream)' \
+            -run '^(TestPushStdin|TestRecvStreamFile|TestSSH|TestStandinPosixWords|TestE2EPushStdinStandIn|TestE2EPushStdinDaemon|TestE2EServeOnceStream)' \
             ./cmd/relayium | tee "$log"
           may_skip=" TestRecvStreamFileHelperSignalRemovesStaging TestE2EPushStdinDaemonOldReleases "
-          for t in TestSSHTransfersDisabled TestSSHRetirementDoesNotConsumeStdin TestPushStdinShapeRefusalsTouchNothing TestPushStdinRefusesATerminal TestRecvStreamFileArgv \
+          for t in TestSSHInvalidTargets TestSSHInvalidTargetPreservesStdin TestE2EPushStdinStandIn TestPushStdinShapeRefusalsTouchNothing TestPushStdinRefusesATerminal TestRecvStreamFileArgv \
             TestRecvStreamFileHelperInstalls TestRecvStreamFileHelperRefusesBeforeAccept \
             TestRecvStreamFileHelperIdleWatchdog TestRecvStreamFileHelperSignalRemovesStaging \
             TestRecvStreamFileHelperLostReceiptIsReportedOnStderr TestStandinPosixWordsUndoShellQuote \

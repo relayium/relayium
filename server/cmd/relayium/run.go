@@ -18,7 +18,11 @@ import (
 
 const usage = `relayium — file and text transfer
 
-SSH transfers (including relayium pull) are currently disabled.
+SSH direct (requires a known host key and relayium on the peer):
+  relayium push <src...> [user@]host:dir
+  relayium pull [user@]host:path <dir|->
+  relayium sync <src...> [user@]host:dir
+  relayium sync --two-way <dir> [user@]host:/dir [--init | --interval 1h]
 
 server to server, direct (no relay, no Relayium account):
   relayium serve [--dir D] [--bind ADDR] [--port N] [--once] [--allow-delete]
@@ -77,17 +81,21 @@ usage:
 
 flags (after the subcommand; "→" lists every command the flag applies to):
   --no-resume     turn off resuming partial files. Resume is a "sync" feature:
-                  it is real on a serve listener receiving a sync, and this flag
-                  is accepted but does nothing on push, which refuses a
-                  collision before a partial file could ever be continued.
-                  → push, serve
+                  it is real on a serve listener receiving a sync. Both ordinary
+                  push and pull always refuse a collision before a partial file could ever be continued.
+                  → push, pull, serve
+  -i FILE         SSH identity file
+                  → push, pull, sync
+  -p PORT         SSH port
+                  → push, pull, sync
   --verify        stop to compare the SAS before sending/opening
                   → pair, send, receive, text
   --yes           never prompt for SAS confirmation (this is already the
                   default; it is kept for scripts)
                   → text
   --config-dir D  credential/identity/state directory (default ~/.config/relayium)
-                  → push, sync, serve, id, authorize, login, logout, whoami, up,
+                  Accepted by the shared parser, rejected for SSH targets.
+                  → push, pull, sync, serve, id, authorize, login, logout, whoami, up,
                     pair, send, text, inbox <any subcommand>
 
 Every other flag belongs to one command; see that command's own help, e.g.
@@ -181,8 +189,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runUpdate(args[1:], stdout, stderr)
 	case "version", "--version", "-version":
 		return runVersion(args[1:], stdout, stderr)
-	case "__recv", "__send":
-		return sshRetired(stderr)
+	case "__twoway":
+		return runTwoWayHelper(args[1:], stderr)
+	case "__recv":
+		return runRecv(args[1:], stdout, stderr)
+	case "__send":
+		return runSend(args[1:], stdout, stderr)
 	case "__link": // hidden developer entry (A08d); not in usage or help
 		return runLinkDev(args[1:], stdout, stderr)
 	case stdinpump.HelperArg:
@@ -213,6 +225,10 @@ type sshFlags struct {
 const pushUsage = `relayium push — copy files to another machine
 
 usage:
+  relayium push <src...> [user@]host:dir          SSH with relayium on both ends
+  relayium push - [user@]host:file                stdin into one new file over SSH
+  SSH uses -i FILE and -p PORT, BatchMode and strict known_hosts checks.
+  No tar fallback. SSH requires non-interactive access and a POSIX remote shell.
   relayium push <src...> relayium://host[:port]   direct to a listening peer (no SSH, no account)
   relayium push - relayium://host[:port]/path     stdin into one new file under a listener's --dir
 
@@ -280,12 +296,19 @@ No push overwrites a file that is already on the receiver; use "relayium sync"
 for the explicit replace/mirror operation.
 `
 
-const pullUsage = `relayium pull — unavailable
+const pullUsage = `relayium pull — receive over SSH
 
-SSH transfers are currently disabled, including pull and SSH destinations for
-push/sync. Use a live pairing session (relayium pair), or run relayium serve on
-the receiving device and relayium push/sync relayium://host on the sending device.
-For stored download links use relayium down.
+usage:
+  relayium pull [user@]host:path <local-dir|->
+  -i FILE    SSH identity
+  -p PORT    SSH port
+  --no-resume  accepted for compatibility. Pull refuses existing files.
+  --config-dir D  reserved for daemon transfers, rejected for SSH.
+
+Both ends need relayium and network access, no Relayium account.
+SSH uses BatchMode and strict known_hosts checks. Use a POSIX remote shell.
+A dash writes one file to non-terminal stdout. Bytes may be emitted before
+verification. Discard output on failure. Directories require a local directory.
 `
 
 // What this side can honestly say about a zero-dependency push. The remote ran
@@ -328,10 +351,17 @@ func runPush(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	destArg := rest[len(rest)-1]
-	if !strings.HasPrefix(destArg, daemonScheme) || f.identity != "" || f.port != 0 {
-		return sshRetired(stderr)
+	if err := validateTarget(destArg, f.identity, f.port, f.configDir); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
 	}
 	srcArgs := rest[:len(rest)-1]
+	for _, s := range srcArgs {
+		if looksRemote(s) {
+			fmt.Fprintln(stderr, "push needs local sources")
+			return 2
+		}
+	}
 	// A lone "-" is stdin, and then it is the only source. This is decided
 	// before any manifest, probe or dial: a local file named "-" is "./-".
 	for _, s := range srcArgs {
@@ -344,7 +374,7 @@ func runPush(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	// A relayium:// target is a daemon-direct push (server-to-server, no SSH);
-	// other targets were rejected above; the legacy SSH body is dormant.
+	// SSH uses a native remote helper and never attempts a tar fallback.
 	if strings.HasPrefix(destArg, daemonScheme) {
 		return pushDaemon(destArg, srcArgs, f.configDir, f.noResume, stdout, stderr)
 	}
@@ -370,67 +400,39 @@ func runPush(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if has {
-		// A "--" terminator stops the remote runRecv's flag parser, so a dest
-		// path literally starting with "-" isn't misread as an unknown flag.
-		remoteCmd := "relayium __recv -- " + sshx.ShellQuote(dest.Path)
-		if f.noResume {
-			remoteCmd = "relayium __recv --no-resume -- " + sshx.ShellQuote(dest.Path)
-		}
-		sess, err := sshx.Dial(dest, remoteCmd, opts)
-		if err != nil {
-			fmt.Fprintln(stderr, err)
-			return 1
-		}
-		prog := newSendProgress(stderr)
-		rep, err := xfer.Send(sess, m, srcs, xfer.SendOpts{Progress: prog.report})
-		prog.finish()
-		cerr := sess.Close()
-		if err != nil {
-			fmt.Fprintln(stderr, err)
-			return 1
-		}
-		if cerr != nil {
-			fmt.Fprintln(stderr, cerr)
-			return 1
-		}
-		return reportExit(rep, stderr)
+	if !has {
+		fmt.Fprintln(stderr, "push requires relayium installed on the SSH receiver")
+		return 1
 	}
 
-	// Zero-dependency mode: pipe a tar stream into the remote's own
-	// `tar -x -k`. Keep-existing is the receiver's only protection here, and
-	// nothing on this side can see which members it skipped, so say what this
-	// mode is instead of implying the guarantees the native path gives.
-	sess, err := sshx.Dial(dest, sshx.RemoteUntarCmd(dest.Path), opts)
+	// A "--" terminator stops the remote runRecv's flag parser, so a dest
+	// path literally starting with "-" isn't misread as an unknown flag.
+	remoteCmd := "relayium __recv -- " + sshx.ShellQuote(dest.Path)
+	if f.noResume {
+		remoteCmd = "relayium __recv --no-resume -- " + sshx.ShellQuote(dest.Path)
+	}
+	sess, err := sshx.Dial(dest, remoteCmd, opts)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if err := sshx.WriteTarStream(sess, m, srcs); err != nil {
-		sess.Close()
+	defer monitorSSH(sess)()
+	prog := newSendProgress(stderr)
+	rep, err := xfer.Send(sess, m, srcs, xfer.SendOpts{Progress: prog.report})
+	prog.finish()
+	if err != nil {
+		_ = sess.Abort()
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if err := sess.Close(); err != nil {
-		fmt.Fprintln(stderr, err)
-		fmt.Fprintln(stderr, zeroDepPushFailureNote)
+	if cerr := closeBounded(sess, pushStdinCloseGrace); cerr != nil {
+		fmt.Fprintln(stderr, cerr)
 		return 1
 	}
-	fmt.Fprintf(stdout, "sent %d file(s) (zero-dependency mode)\n", len(m.Files))
-	fmt.Fprintln(stderr, zeroDepPushNote)
-	return 0
+	return reportExit(rep, stderr)
 }
 
 func runPull(args []string, stdout, stderr io.Writer) int {
-	if wantsHelpFS(stdFlagSet(&sshFlags{}), args) {
-		fmt.Fprint(stdout, pullUsage)
-		return 0
-	}
-	return sshRetired(stderr)
-}
-
-// legacyPull is dormant implementation, retained for a future reviewed reopening.
-func legacyPull(args []string, stdout, stderr io.Writer) int {
 	if wantsHelpFS(stdFlagSet(&sshFlags{}), args) {
 		fmt.Fprint(stdout, pullUsage)
 		return 0
@@ -444,6 +446,17 @@ func legacyPull(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "pull needs <host:src> <dest>")
 		return 2
 	}
+	if strings.HasPrefix(rest[0], daemonScheme) {
+		fmt.Fprintln(stderr, "pull requires an SSH source")
+		return 2
+	}
+	if err := validateTarget(rest[0], f.identity, f.port, f.configDir); err != nil {
+		if rest[1] == "-" {
+			fmt.Fprint(stderr, "pull to stdout requires exactly one file: ")
+		}
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
 	src, err := xfer.ParseEndpoint(rest[0])
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -454,6 +467,10 @@ func legacyPull(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	destDir := rest[1]
+	if destDir != "-" && looksRemote(destDir) {
+		fmt.Fprintln(stderr, "pull needs a local destination")
+		return 2
+	}
 	opts := sshx.Opts{IdentityFile: f.identity, Port: f.port}
 	if destDir == "-" {
 		// A lone "-" is stdout. A local directory literally named "-" is
@@ -466,6 +483,7 @@ func legacyPull(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	defer monitorSSH(sess)()
 	rep, err := peerReceive(sess, destDir, f.noResume, stderr)
 	if err != nil {
 		// This side stopped reading. A sender before v0.24.0 ignores a refusal
@@ -475,7 +493,7 @@ func legacyPull(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if cerr := sess.Close(); cerr != nil {
+	if cerr := finishSSH(sess); cerr != nil {
 		fmt.Fprintln(stderr, cerr)
 		return 1
 	}
@@ -545,6 +563,7 @@ func pullToStdout(src xfer.Endpoint, opts sshx.Opts, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	defer monitorSSH(sess)()
 	prog := newRecvProgress(stderr)
 	_, err = xfer.ReceiveToWriter(sess, stdout, xfer.StdoutOpts{Progress: prog.report})
 	prog.finish()
@@ -566,7 +585,7 @@ func pullToStdout(src xfer.Endpoint, opts sshx.Opts, stdout, stderr io.Writer) i
 		}
 		return 1
 	}
-	if err := sess.Close(); err != nil {
+	if err := finishSSH(sess); err != nil {
 		fmt.Fprintf(stderr, "pull: the output is complete and verified, but ssh then reported: %v\n", err)
 		return 1
 	}
@@ -640,10 +659,4 @@ func reportExit(rep xfer.Report, stderr io.Writer) int {
 		return 1
 	}
 	return 0
-}
-
-// There is deliberately no runtime switch to restore the retired SSH transport.
-func sshRetired(stderr io.Writer) int {
-	fmt.Fprintln(stderr, "SSH transfers are currently disabled. Use relayium pair, or relayium serve with push/sync to relayium://host.")
-	return 2
 }
