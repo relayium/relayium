@@ -2680,7 +2680,7 @@ manifestRejects(
   "declares no NSPrivacyCollectedDataTypes",
 );
 
-// ── the What to Test contract for the 0.6.2 (22) internal round ──────────────
+// ── the What to Test contract for the 0.6.2 (23) internal round ──────────────
 //
 // The validator holds the What to Test text to Apple's limits, to the pinned
 // account and two-device disclosures, to one version and to no background or
@@ -2707,7 +2707,7 @@ manifestRejects(
 // and durable-only progress; the 12 and 11 regression checks remain.
 //
 //   internal-only     the text says this round is internal testing only;
-//   identity          it names 0.6.2 (22) and calls the previous build (21);
+//   identity          it names 0.6.2 (23) and calls the previous build (22);
 //   c03-pending       it says sandbox purchase/cancellation verification is
 //                     still pending;
 //   no-purchase       it tells testers not to purchase and not to restore;
@@ -2754,13 +2754,13 @@ const NOTES_CONTRACT = {
     storekit: /StoreKit/i,
     whole: [
       ["internal-only", /\binternal (?:testing|testers?) only\b/i],
-      ["identity", /\b0\.6\.2 \(22\)/],
+      ["identity", /\b0\.6\.2 \(23\)/],
       ["parallel", /overlap at most two parts/],
       ["body-order", /next body starts after the prior body is sent, before confirmation/],
       ["stored", /Only confirmed bytes count as stored/],
       // Anchored to "previous build": (11) is also named by the carried-forward
       // checks, so a bare "(11)" would survive deleting the comparison.
-      ["identity", /\bprevious build \(21\)/],
+      ["identity", /\bprevious build \(22\)/],
       ["no-purchase", /\b(?:do not|don't|never)\b[^.]*\b(?:purchase|buy)\b/i],
       ["no-purchase", /\b(?:do not|don't|never|nor)\b[^.]*\brestor(?:e|ing) purchases?\b/i],
       ["wan-truth", /\bdifferent network\b/i],
@@ -2801,11 +2801,11 @@ const NOTES_CONTRACT = {
     storekit: /StoreKit/i,
     whole: [
       ["internal-only", /仅(?:供|限)内部测试/],
-      ["identity", /0\.6\.2 \(22\)/],
+      ["identity", /0\.6\.2 \(23\)/],
       ["parallel", /最多并行两段/],
       ["body-order", /前一段正文发完后，可在等待确认时开始下一段/],
       ["stored", /只有服务器确认的字节计入已存储/],
-      ["identity", /上一构建 \(21\)/],
+      ["identity", /上一构建 \(22\)/],
       ["no-purchase", /(?:请勿|不要|勿)[^。]*购买/],
       ["no-purchase", /(?:请勿|不要|勿)[^。]*恢复购买/],
       ["wan-truth", /不同的网络/],
@@ -3017,15 +3017,15 @@ contractRejects(
   "internal-only",
 );
 contractRejects(
-  "the previous build no longer named as (21)",
+  "the previous build no longer named as (22)",
   "en-US",
-  (t) => replaceOnce(t, "compared with the previous build (21)", "compared with the previous build"),
+  (t) => replaceOnce(t, "compared with the previous build (22)", "compared with the previous build"),
   "identity",
 );
 contractRejects(
-  "the Chinese previous build no longer named as (21)",
+  "the Chinese previous build no longer named as (22)",
   "zh-Hans",
-  (t) => replaceOnce(t, "对比上一构建 (21)，", ""),
+  (t) => replaceOnce(t, "对比上一构建 (22)，", ""),
   "identity",
 );
 
@@ -3166,7 +3166,7 @@ for (const locale of ["en-US", "zh-Hans"]) {
 rejects(
   "the English What to Test naming the previous build by its version",
   (p) => {
-    p.testFlight.whatToTest["en-US"] = p.testFlight.whatToTest["en-US"].replace("the previous build (21)", "the previous build 0.5.0 (11)");
+    p.testFlight.whatToTest["en-US"] = p.testFlight.whatToTest["en-US"].replace("the previous build (22)", "the previous build 0.5.0 (11)");
   },
   "testFlight.whatToTest.en-US: names version '0.5.0'",
 );

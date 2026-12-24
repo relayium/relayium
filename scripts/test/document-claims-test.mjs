@@ -305,22 +305,18 @@ const WHY = {
   evidence: "the readiness manifest must name the artifact it actually observed (signed Debug) "
     + "and keep the caveat that a signed Release build was never exercised that way",
   iosRow: "use the combined iPhone and iPad row for the public App Store listing",
-  browsersRow: "the platforms with no public native client must still be told what to use; Android "
-    + "and Windows have independent preview rows",
+  browsersRow: "iPhone and iPad have both an App Store option and a web option",
   windowsRow: "Windows has a separate unsigned x64 preview with in-app password login and no automatic "
     + "updating; its browser and CLI options stay available",
   androidRow: "Android has a row of its own that names the direct-APK channel and the limits "
     + "that are still real, and must not resurrect the 0.1.1-era denials",
   roadmap: "the root README is concise and points detailed future work at docs/ instead of "
     + "growing a second long-form roadmap",
-  iosOffer: "any iOS download offer anywhere in the README points at something that does not "
-    + "exist; the no-app sentence must survive, Android must be stated as what it DOES ship, and "
-    + "only the denial forms of the Android sentence are banned so the truth stays writable",
+  iosOffer: "the public iOS listing and Android APK must be accurate without internal invitations",
 };
 
 const IOS_STATUS_SENTENCE = "The App Store offers iOS 0.6.1.";
-const ROOT_IOS_STATE = "`apps/ios/` exists in this repository and its development has "
-  + "**resumed**, at version `0.6.2`";
+const ROOT_IOS_STATE = "The source in `apps/ios/` is at version `0.6.2`";
 
 const ban = (doc, shape, needle, why) => ({ kind: "ban", doc, shape, needle, why });
 const need = (doc, shape, needle, why) => ({ kind: "require", doc, shape, needle, why });
@@ -393,18 +389,18 @@ const NEEDLE_CLAIMS = [
   // (the row-presence halves are procedural and live in section 4).
   need(README, "deliveryFlat", ROOT_IOS_STATE, WHY.iosRow),
   need(README, "deliveryFlat", "The App Store offers iOS 0.6.1.", WHY.iosRow),
-  need(README, "deliveryLower", "ios app store listing", WHY.iosRow),
-  need(README, "row:iPhone, iPad, Linux", "web app", WHY.browsersRow),
-  need(README, "row:iPhone, iPad, Linux", "ios app store listing", WHY.browsersRow),
-  ban(README, "row:iPhone, iPad, Linux", "android", WHY.browsersRow),
-  ban(README, "row:iPhone, iPad, Linux", "windows", WHY.browsersRow),
+  need(README, "deliveryLower", "[app store][ios-app]", WHY.iosRow),
+  need(README, "row:iPhone and iPad", "or web", WHY.browsersRow),
+  need(README, "row:iPhone and iPad", "[app store][ios-app]", WHY.browsersRow),
+  ban(README, "row:iPhone and iPad", "android", WHY.browsersRow),
+  ban(README, "row:iPhone and iPad", "windows", WHY.browsersRow),
   need(README, "row:Windows", "unsigned x64 desktop preview", WHY.windowsRow),
   need(README, "row:Windows", "web app or cli", WHY.windowsRow),
   need(README, "row:Windows", "automatic updating is not enabled", WHY.windowsRow),
   need(README, "flatLower", "in-app email/password login", WHY.windowsRow),
   need(README, "row:Android", "apk", WHY.androidRow),
   need(README, "row:Android", "no google play listing", WHY.androidRow),
-  need(README, "row:Android", "foreground only", WHY.androidRow),
+  need(README, "row:Android", "inbox receives while the app is open", WHY.androidRow),
   ...["no device inbox", "no nearby discovery", "no account features"]
     .map((stale) => ban(README, "row:Android", stale, WHY.androidRow)),
 
@@ -412,10 +408,10 @@ const NEEDLE_CLAIMS = [
   need(README, "raw", "[`docs/`](docs/)", WHY.roadmap),
   ban(README, "raw", "- **Next:", WHY.roadmap),
 
-  // Was `testTheReadmeOffersNoIOSDownload`.
-  ...["download the ios app", "get it on the app store", "testflight.apple.com"]
-    .map((offer) => ban(README, "flatLower", offer, WHY.iosOffer)),
-  need(README, "flatLower", "there is no public ios app", WHY.iosOffer),
+  ban(README, "flatLower", "testflight.apple.com", WHY.iosOffer),
+  ban(README, "flatLower", "there is no public ios app", WHY.iosOffer),
+  need(README, "raw", "[ios-app]: https://apps.apple.com/app/id6801142976", WHY.iosOffer),
+  need(README, "row:Linux", "web or [cli]", WHY.browsersRow),
   need(README, "flatLower", "an android public preview is published as a direct apk", WHY.iosOffer),
   ...["no relayium app for android", "relayium app for ios, android or windows",
     "publishes no android app"].map((denial) => ban(README, "flatLower", denial, WHY.iosOffer)),
@@ -575,7 +571,7 @@ function evaluate(world) {
   for (const path of [README, APPS]) {
     const flat = haystack(doc(path), "flat");
     const url = store?.url ?? null;
-    claim(`store-link|${path}`, isString(url) && url !== "" && contains(flat, url),
+    claim(`store-link|${path}`, isString(url) && url !== "" && contains(flat, `](${url})`),
       `${path}: must link the public Mac App Store product (${url}) — ${linkWhy}`);
     const spans = isString(url) && url !== ""
       ? flat.split(`](${url})`).slice(0, -1).map((before) => before.split("[").at(-1) ?? "")
@@ -624,9 +620,9 @@ function evaluate(world) {
   // -- was `testTheReadmeDoesNotListIOSAsADeliveryPlatform`, row-presence half
   claim("row-absent|iOS", haystack(doc(README), "row:iOS") === null,
     `${README}: iOS is back in the delivery-status table — ${WHY.iosRow}`);
-  claim("row-present|iPhone, iPad, Linux",
-    haystack(doc(README), "row:iPhone, iPad, Linux") !== null,
-    `${README}: the no-native-app platforms lost their delivery-status row — ${WHY.browsersRow}`);
+  claim("row-present|iPhone and iPad",
+    haystack(doc(README), "row:iPhone and iPad") !== null,
+    `${README}: the iPhone and iPad lost their delivery-status row — ${WHY.browsersRow}`);
   claim("row-present|Windows", haystack(doc(README), "row:Windows") !== null,
     `${README}: Windows has no independent preview row — ${WHY.windowsRow}`);
   claim("row-present|Android", haystack(doc(README), "row:Android") !== null,
@@ -833,10 +829,10 @@ const MUTATIONS = [
   { name: "iOS returns to the delivery-status table",
     world: () => sub(README, "\n| **Android** |", "\n| **iOS** | Internal TestFlight | In development. |\n| **Android** |"),
     expect: ["row-absent|iOS"] },
-  { name: "the iPhone, iPad and Linux row is deleted",
-    world: () => sub(README, "| **iPhone, iPad, Linux** |", "| **Other platforms** |"),
-    expect: ["row-present|iPhone, iPad, Linux", `require|${README}|row:iPhone, iPad, Linux|web app`,
-      `ban|${README}|row:iPhone, iPad, Linux|android`] },
+  { name: "the iPhone and iPad row is deleted",
+    world: () => sub(README, "| **iPhone and iPad** |", "| **Other platforms** |"),
+    expect: ["row-present|iPhone and iPad", `require|${README}|row:iPhone and iPad|or web`,
+      `ban|${README}|row:iPhone and iPad|android`] },
   { name: "the Windows preview row is deleted",
     world: () => sub(README, "| **Windows** |", "| **Other desktop** |"),
     expect: ["row-present|Windows", `require|${README}|row:Windows|unsigned x64 desktop preview`,
@@ -846,7 +842,7 @@ const MUTATIONS = [
     expect: ["row-present|Android", `require|${README}|row:Android|apk`, `ban|${README}|row:Android|no device inbox`] },
   { name: "the Delivery status heading is renamed, so the section reads as empty",
     world: () => sub(README, "## Delivery status", "## Where things stand"),
-    expect: [`require|${README}|deliveryFlat|${ROOT_IOS_STATE}`, `require|${README}|deliveryLower|ios app store listing`] },
+    expect: [`require|${README}|deliveryFlat|${ROOT_IOS_STATE}`, `require|${README}|deliveryLower|[app store][ios-app]`] },
 
   // -- the predicted figure
   { name: "a projected number is published in the root README",

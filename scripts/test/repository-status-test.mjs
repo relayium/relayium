@@ -46,11 +46,11 @@ describe("public repository status", () => {
     // development version separate from the version users can install.
     assert.equal(statusRows.iOS, undefined, "iOS is back in the delivery-status table");
     const delivery = readme.split("## Delivery status")[1]?.split("\n## ")[0] ?? "";
-    assert.match(delivery, /`apps\/ios\/`[^.]*\*\*resumed\*\*/, "the delivery section no longer explains what apps/ios is");
+    assert.match(delivery, /`apps\/ios\/` is at version `0\.6\.2`/, "the delivery section no longer explains what apps/ios is");
     assert.match(delivery, /The App Store offers iOS 0\.6\.1\./);
     assert.doesNotMatch(delivery, /no App Store listing|never been publicly released/i);
-    const browserRow = statusRows["iPhone, iPad, Linux"] ?? "";
-    assert.ok(browserRow.includes("web app"), "the combined row lost its web option");
+    const browserRow = statusRows["iPhone and iPad"] ?? "";
+    assert.ok(browserRow.includes("or web"), "the combined row lost its web option");
     // Android moved OUT of that row into one of its own when the APK was
     // published; it must have a row, and that row must carry the preview's
     // real limits rather than reading as a full client.
@@ -65,13 +65,13 @@ describe("public repository status", () => {
     assert.ok(androidRow.includes("APK"), "Android has no delivery-status row");
     assert.match(androidRow, /no Google Play/i);
     assert.doesNotMatch(androidRow, /no Device Inbox|not a Device Inbox receiver/i, "the row still denies the Device Inbox 0.2.0 ships");
-    assert.match(androidRow, /foreground only/i, "the row does not state the foreground-only limit");
+    assert.match(androidRow, /Inbox receives while the app is open/i, "the row does not state the foreground-only limit");
     // And it must not describe macOS's receive-folder model. Android commits
     // into app-private, account-scoped storage (InboxContainer.kt): there is no
     // folder to pick and none to reconnect, so copy borrowed from the Mac
     // receiver would send a reader looking for a control that does not exist.
     assert.doesNotMatch(androidRow, /receive folder|folder you (?:pick|chose|choose)|choose a folder/i, "the row claims a user-chosen receive folder Android has no such thing");
-    assert.match(browserRow, /iOS App Store listing covers iPhone and iPad/i);
+    assert.match(browserRow, /\[App Store\]\[ios-app\]/i);
     assert.doesNotMatch(browserRow, /Windows/i);
     const windowsRow = statusRows.Windows ?? "";
     assert.match(windowsRow, /unsigned x64 desktop preview/i, "Windows needs its own truthful preview row");

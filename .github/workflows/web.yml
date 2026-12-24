@@ -48,6 +48,12 @@ on:
       # requires the SSH backup guide to quote.
       - 'server/**'
       - 'docs/billing-transparency.md'
+      # apps-generated-twin checks the public platform and inbox guides.
+      - 'README.md'
+      - 'apps/README.md'
+      - 'docs/README.md'
+      - 'docs/device-inbox-guide.md'
+      - 'docs/device-inbox-guide.zh-CN.md'
       # The wrapper `mixed-link-e2e` runs the Share Target suite through, and
       # the helper the `scope` job runs to decide which jobs a change needs.
       - 'scripts/ci/share-target-e2e.sh'

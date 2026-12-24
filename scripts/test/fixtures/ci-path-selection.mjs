@@ -182,8 +182,8 @@ export const PATH_MATRIX = [
     + "macOS pairing runner through the same glob in the pairing filter. Both are gone"],
   ["scripts/test/cli-public-truth-test.sh", ["go.yml"],
     "the Go lane runs this candidate-binary/public-truth gate, so its own edit must select that lane"],
-  ["README.md", ["go.yml"],
-    "the candidate-binary/public-truth gate reads the README's maintained CLI claims"],
+  ["README.md", ["go.yml", "web.yml"],
+    "the candidate-binary/public-truth gate reads the README's CLI claims and Vitest checks its platform guidance"],
   ["web/public/llms.txt", ["android-interop.yml", "go.yml", "native-web-pairing.yml", "web.yml"],
     "the Go candidate-truth gate reads this crawler source; the Web and browser-backed interop lanes retain their existing web/public coverage"],
   ["scripts/list-go-fuzz-targets.sh", ["go.yml"],
@@ -242,10 +242,11 @@ export const PATH_MATRIX = [
     + "always-on `repo-hygiene.yml` already fails when the contract points at a document that is "
     + "gone, which is the only claim this file carries. Deliberately NOT in the lane's filter, "
     + "for the same reason `docs/DEVICE-INBOX-ADMISSION-CONTRACT.md` is not in contracts.yml's"],
-  ["apps/README.md", [],
-    "documentation under apps/: not an input to any native build and not an input to the "
-    + "pairing acceptance either, so NO path-filtered workflow starts. `apps/**` in the pairing "
-    + "filter matched it only because it was coarse"],
+  ["apps/README.md", ["web.yml"],
+    "the public platform guide test reads the apps overview"],
+  ["docs/device-inbox-guide.md", ["web.yml"], "the guide test checks English instructions"],
+  ["docs/device-inbox-guide.zh-CN.md", ["web.yml"], "the guide test checks Chinese instructions"],
+  ["docs/README.md", ["web.yml"], "the guide test reads the documentation index"],
   ["apps/android/app/src/main/kotlin/Main.kt", ["android-interop.yml", "android.yml"],
     "the Android platform root, which now exists: exactly its own two lanes — the build/unit/"
     + "lint gate and the emulator interop acceptance — and no Apple or web runner. This row used "
