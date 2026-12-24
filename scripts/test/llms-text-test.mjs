@@ -278,13 +278,14 @@ describe("llms.txt file and ephemeral text product facts", () => {
     assert.ok(llms.includes("https://relayium.com/privacy"));
   });
 
-  it("names both macOS channels and no app for a platform that has none", () => {
+  it("names both macOS channels and the published mobile and Windows options", () => {
     assert.ok(llms.includes("a native macOS menu-bar app"));
     assert.ok(llms.includes("https://apps.apple.com/app/id6801142976"));
     assert.ok(llms.includes("independently versioned"));
     assert.ok(llms.includes("their version numbers are not expected to match"));
-    // Windows now has an unsigned public preview; iOS remains non-public.
-    assert.ok(llms.includes("There is no public Relayium iOS app"));
+    assert.doesNotMatch(llms, /no public Relayium iOS app/i);
+    assert.match(llms, /iPhone and iPad: available on the App Store \(https:\/\/apps\.apple\.com\/app\/id6801142976\) for iOS 16 or iPadOS 16 or later/);
+    assert.match(llms, /Device Inbox receives while Relayium is open/i);
     assert.match(llms, /unsigned x64 desktop preview/i);
     assert.match(llms, /in-app email\/password login/i);
     assert.match(llms, /automatic updating is not enabled/i);
