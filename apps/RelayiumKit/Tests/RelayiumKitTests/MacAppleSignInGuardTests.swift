@@ -280,11 +280,11 @@ final class MacAppleSignInGuardTests: XCTestCase {
 
     // MARK: - version
 
-    /// Candidate 1.5.9 (59) retains the accepted App Store review safeguards.
+    /// Candidate 1.5.10 (60) retains the accepted App Store review safeguards.
     /// Each public distribution channel keeps its separately issued identity.
     func testTheCandidateIsVersionOnePointFivePointNine() throws {
         let project = projectText
-        XCTAssertTrue(project.contains("MARKETING_VERSION = 1.5.9;"))
+        XCTAssertTrue(project.contains("MARKETING_VERSION = 1.5.10;"))
         XCTAssertFalse(project.contains("MARKETING_VERSION = 1.5.8;"),
                        "a target was left on the previous version")
         // **The App Store review fixes must not come back.** The app is named
