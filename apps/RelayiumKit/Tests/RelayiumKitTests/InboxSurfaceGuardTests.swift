@@ -76,6 +76,35 @@ final class InboxSurfaceGuardTests: XCTestCase {
         return try names.map { ($0, try code(try macRoot.appendingPathComponent($0))) }
     }
 
+    func testMacShortcutsOnlyProposeTransfersAndReviewChecksCurrentAccountAndFiles() throws {
+        let actions = try macSource("DeviceInbox/InboxActions.swift")
+        let review = try macSource("DeviceInbox/InboxReview.swift")
+        let editor = try macSource("DeviceInbox/InboxPasteEditor.swift")
+        let page = try macSource("DeviceInbox/DeviceConversationPage.swift")
+        let menu = try macSource("MenuBarView.swift")
+        let shared = try macSource("UploadPane.swift")
+        for route in [actions, menu, shared] {
+            XCTAssertTrue(route.contains("actions.present(.send("))
+            XCTAssertFalse(route.contains("deliveries.send(") || route.contains("deliveries.sendText("))
+        }
+        XCTAssertTrue(actions.contains("admitFileDrop(items,"))
+        XCTAssertTrue(actions.contains("revision == deliveries.focusRevision"))
+        XCTAssertTrue(actions.contains("library === deliveries.library"))
+        XCTAssertTrue(actions.contains(".quickLookPreview($actions.previewURL)"))
+        XCTAssertFalse(actions.contains("NSWorkspace.shared.open("))
+        for gate in ["request.library", "deliveries.selectedTargetID == target.id",
+                     "snapshot?.stillMatches(batch)", "AccountGate.from(", "sourceDraftId: nil",
+                     "deliveries.focusRevision == request.revision", "inbox.localFiles(live,"] {
+            XCTAssertTrue(review.contains(gate), gate)
+        }
+        XCTAssertTrue(editor.contains("override func paste("))
+        XCTAssertTrue(editor.contains("super.paste(sender)"))
+        XCTAssertFalse(editor.contains("Timer.") || editor.contains("changeCount"))
+        XCTAssertTrue(page.contains("observedEntryIDs: observed"))
+        XCTAssertTrue(page.contains("observed == visibleIDs"))
+        XCTAssertTrue(page.contains("phase == .active"))
+    }
+
     private func occurrences(of needle: String, in text: String) -> Int {
         text.components(separatedBy: needle).count - 1
     }
@@ -929,7 +958,7 @@ final class InboxSurfaceGuardTests: XCTestCase {
         // discoverable and is not reachable from the keyboard.
         XCTAssertTrue(page.contains("Menu {") && page.contains("deleteButton(entry)"),
                       "the row has no visible command menu")
-        XCTAssertTrue(page.contains(".contextMenu { deleteButton(entry) }"),
+        XCTAssertTrue(page.contains(".contextMenu {\n            InboxRowActions(entry: entry, message: message)\n            deleteButton(entry)\n        }"),
                       "the context-menu shortcut is missing")
         XCTAssertTrue(page.contains("InboxTimelinePresentation.menuLabel("),
                       "a column of identical menus with no accessible names")

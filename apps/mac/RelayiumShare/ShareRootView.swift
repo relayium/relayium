@@ -135,6 +135,7 @@ struct ShareRootView: View {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 }
                 paragraph(L10n.t(.shareSavedBody))
+                paragraph(L10n.t(.inboxFinderHint))
                 paragraph(L10n.t(.shareStaysHere))
             }
             HStack {

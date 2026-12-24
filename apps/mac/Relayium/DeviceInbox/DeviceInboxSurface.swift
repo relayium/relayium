@@ -47,6 +47,7 @@ struct DeviceInboxSurface: View {
     /// with no link at all — and on macOS that choice is made by which
     /// destination you are on. See `DeviceSendSection`.
     @EnvironmentObject private var deliveries: InboxSendModel
+    @EnvironmentObject private var actions: InboxActions
     @EnvironmentObject private var loginItem: LoginItemPreference
     /// Read for exactly one thing: whether there is an account to sign in to, and
     /// what is standing in the way if there is not. The controller's own
@@ -121,6 +122,9 @@ struct DeviceInboxSurface: View {
                                   request.revision == deliveries.focusRevision else { return }
                             inbox.deleteConversation(peerDeviceID: request.peerID,
                                                      observedEntryIDs: request.observed)
+                            let remaining = inbox.conversations.first { $0.id == request.peerID }?.entryIDs ?? []
+                            deliveries.library.forget(request.observed.subtracting(remaining))
+                            if remaining.isEmpty { deliveries.library.remind(request.peerID, false) }
                             deliveries.refreshOutstanding()
                             pendingDeletion = nil
                         }
@@ -135,6 +139,12 @@ struct DeviceInboxSurface: View {
                         statusSection(offersControls: true)
                         notificationSection
                         if inbox.folder.url == nil { folderSection }
+                        Button {
+                            actions.present(.browse(.favorites, nil), using: deliveries)
+                        } label: {
+                            Label(L10n.t(.inboxFavorites), systemImage: "star")
+                        }
+                        .buttonStyle(.referenceSecondary)
                         InboxHistorySearch(inbox: inbox) { peer, record in
                             deliveries.focusPeer(peer, entryID: record)
                         }.id(inbox.activeAccountID)
@@ -155,6 +165,7 @@ struct DeviceInboxSurface: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .modifier(InboxPanelHost())
         .task {
             inbox.refreshFolder()
             inbox.refreshNotificationPermission()
@@ -1056,7 +1067,11 @@ private struct ConversationSidebar: View {
     let open: (String) -> Void
     let requestDeletion: (InboxConversation) -> Void
     @EnvironmentObject private var inbox: InboxController
+    @EnvironmentObject private var library: InboxLibrary
+    @EnvironmentObject private var deliveries: InboxSendModel
+    @EnvironmentObject private var actions: InboxActions
     @State private var query = ""
+    @State private var dropFailure = false
 
     private func name(_ peer: InboxConversationPeer) -> String {
         if let conversation = peer.conversation { return historyName(conversation) }
@@ -1064,11 +1079,17 @@ private struct ConversationSidebar: View {
     }
 
     var body: some View {
-        let matches = peers.filter { $0.matches(query, name: name($0)) }
+        let matches = library.ordered(peers).filter { $0.matches(query, name: name($0)) }
         VStack(alignment: .leading, spacing: 10) {
-            Text(L10n.t(.sendMyDevicesHeading))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Text(L10n.t(.sendMyDevicesHeading)).font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button {
+                    actions.present(.browse(.favorites, nil), using: deliveries)
+                } label: { Label(L10n.t(.inboxFavorites), systemImage: "star") }
+                    .buttonStyle(.borderless).labelStyle(.iconOnly).help(L10n.t(.inboxFavorites))
+                    .accessibilityIdentifier("inbox-favorites")
+            }
             HStack(spacing: 5) {
                 Image(systemName: "magnifyingglass").accessibilityHidden(true)
                 TextField(L10n.t(.inboxFindDevice), text: $query)
@@ -1094,10 +1115,37 @@ private struct ConversationSidebar: View {
                         ForEach(matches) { peer in
                             ConversationShortcut(peer: peer, name: name(peer), selected: peer.id == current) {
                                 query = ""
+                                library.remind(peer.id, false)
                                 if peer.id != current { open(peer.id) }
                             }
+                            .modifier(InboxPeerDrop(peer: peer, failure: $dropFailure))
                             .contextMenu {
+                                let pinned = library.pinned(peer.id)
+                                Button {
+                                    if library === deliveries.library { library.togglePin(peer.id) }
+                                } label: {
+                                    Label(L10n.t(pinned ? .inboxUnpin : .inboxPin),
+                                          systemImage: pinned ? "pin.slash" : "pin")
+                                }
                                 if let conversation = peer.conversation, !conversation.entries.isEmpty {
+                                    let unread = library.reminder(peer.id) || conversation.unreadCount > 0
+                                    Button(L10n.t(unread ? .inboxRead : .inboxUnread)) {
+                                        guard library === deliveries.library, library.account == inbox.activeAccountID else { return }
+                                        library.remind(peer.id, !unread)
+                                        if unread {
+                                            inbox.markConversationRead(peer.id, observedEntryIDs: conversation.entryIDs)
+                                        }
+                                    }
+                                    Button(L10n.t(.inboxFind)) {
+                                        if library === deliveries.library {
+                                            actions.present(.browse(.search, peer.id), using: deliveries)
+                                        }
+                                    }
+                                    Button(L10n.t(.inboxFiles)) {
+                                        if library === deliveries.library {
+                                            actions.present(.browse(.files, peer.id), using: deliveries)
+                                        }
+                                    }
                                     if conversation.hasReceivedFiles {
                                         Button(L10n.t(.inboxRevealFolder)) { [account = inbox.activeAccountID] in
                                             guard let account, account == inbox.activeAccountID else { return }
@@ -1119,6 +1167,9 @@ private struct ConversationSidebar: View {
                 .onChange(of: current) { id in proxy.scrollTo(id, anchor: .center) }
             }
         }
+        .alert(L10n.t(.dropRefusedUnreadable), isPresented: $dropFailure) {
+            Button(L10n.t(.commonDone)) {}
+        }
         .padding(.horizontal, 10)
         .padding(.top, 14)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -1132,6 +1183,7 @@ private struct ConversationShortcut: View {
     let selected: Bool
     let open: () -> Void
     @EnvironmentObject private var inbox: InboxController
+    @EnvironmentObject private var library: InboxLibrary
     @State private var hovering = false
     @State private var preview = ""
 
@@ -1154,6 +1206,11 @@ private struct ConversationShortcut: View {
                     .foregroundStyle(selected ? Palette.actionLabel : Palette.textSecondary)
                     .frame(width: 30, height: 30)
                     .background(selected ? Palette.cardBackground : Palette.chip, in: Circle())
+                    .overlay(alignment: .topTrailing) {
+                        if library.pinned(peer.id) {
+                            Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Palette.actionLabel)
+                        }
+                    }
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 4) {
@@ -1161,6 +1218,10 @@ private struct ConversationShortcut: View {
                             .lineLimit(1).minimumScaleFactor(0.85).truncationMode(.middle)
                             .foregroundStyle(Palette.text)
                         Spacer(minLength: 0)
+                        if unread == 0 && library.reminder(peer.id) {
+                            Circle().fill(Palette.actionLabel).frame(width: 8, height: 8)
+                                .accessibilityLabel(L10n.t(.inboxUnread))
+                        }
                         if unread > 0 {
                             Text(L10n.number(unread))
                                 .font(.caption2.bold()).foregroundStyle(Color.white)

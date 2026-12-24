@@ -417,6 +417,16 @@ public struct InboxReceiveFolder: Sendable {
     ///
     /// Returns the state AND, when usable, an access handle whose lifetime is the
     /// caller's permission to write. Dropping the handle releases the scope.
+    #if os(macOS)
+    /// Previewing or forwarding must not run the receiver's write probe.
+    func openForReading(account: InboxAccountID) -> InboxFolderAccess? {
+        guard let data = store.bookmarkData(account: account),
+              let resolved = try? bookmarking.resolve(data), !resolved.isStale,
+              bookmarking.startAccess(to: resolved.url) else { return nil }
+        return InboxFolderAccess(url: resolved.url, bookmarking: bookmarking, started: true)
+    }
+    #endif
+
     public func open(account: InboxAccountID) -> (state: InboxFolderState, access: InboxFolderAccess?) {
         guard let data = store.bookmarkData(account: account) else { return (.absent, nil) }
 

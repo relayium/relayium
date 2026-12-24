@@ -18,6 +18,11 @@ struct DeviceConversationPage: View {
     @ObservedObject private var composition: InboxConversationDraft
     @ObservedObject private var selection: SelectionStore
     @State private var navigation = InboxTimelineNavigation()
+    @EnvironmentObject private var library: InboxLibrary
+    @EnvironmentObject private var actions: InboxActions
+    @Environment(\.scenePhase) private var phase
+    @State private var visibleIDs = Set<String>()
+    @State private var unreadStart: String?
     @State private var showHelp = false
     @State private var resumeID: String?
     @State private var copiedEntryID: String?
@@ -99,6 +104,18 @@ struct DeviceConversationPage: View {
             }
         }
         .onAppear { _ = stagedFor.serving(FileDropContext(peerID)); departed = false }
+        .onAppear {
+            library.remind(peerID, false)
+            unreadStart = conversation?.entries.last(where: \.isUnread)?.id
+        }
+        .onChange(of: conversation?.entries.first?.id) { _ in
+            let entries = inbox.conversations.first { $0.id == peerID }?.entries
+            if navigation.position == .latest, phase == .active {
+                unreadStart = nil
+            } else {
+                unreadStart = entries?.last(where: \.isUnread)?.id
+            }
+        }
         .onDisappear {
             departed = true
             composition.flush()
@@ -130,7 +147,10 @@ struct DeviceConversationPage: View {
                 }
                 Spacer(minLength: 0)
                 if navigation.position != .latest, conversation?.entries.isEmpty == false {
-                    let label = L10n.t(navigation.position == .newActivity ? .inboxTimelineNewer : .inboxTimelineLatest)
+                    let count = conversation?.unreadCount ?? 0
+                    let label = navigation.position == .newActivity
+                        ? L10n.t(.inboxTimelineNewer) + (count > 0 ? " (\(L10n.number(count)))" : "")
+                        : L10n.t(.inboxTimelineLatest)
                     Button { navigation.jumpToLatest() } label: {
                         Label(label, systemImage: "arrow.down")
                     }
@@ -170,15 +190,36 @@ struct DeviceConversationPage: View {
 
     private var historyControls: some View {
         HStack(spacing: 6) {
-            if let conversation, conversation.hasReceivedFiles {
-                Button { if isCurrent { inbox.reveal(conversation) } } label: {
-                    Label(L10n.t(.inboxRevealFolder), systemImage: "folder")
-                }
-                .labelStyle(.iconOnly)
-                .help(L10n.t(.inboxRevealFolder))
-                .accessibilityIdentifier("inbox-conversation-reveal")
-            }
+            Button {
+                actions.present(.browse(.search, peerID), using: deliveries)
+            } label: { Label(L10n.t(.inboxFind), systemImage: "magnifyingglass") }
+                .labelStyle(.iconOnly).help(L10n.t(.inboxFind))
+                .keyboardShortcut("f", modifiers: .command)
+                .accessibilityIdentifier("inbox-find")
+            Button {
+                actions.present(.browse(.files, peerID), using: deliveries)
+            } label: { Label(L10n.t(.inboxFiles), systemImage: "doc.on.doc") }
+                .labelStyle(.iconOnly).help(L10n.t(.inboxFiles))
+                .accessibilityIdentifier("inbox-files")
             Menu {
+                if let conversation, conversation.hasReceivedFiles {
+                    Button { if isCurrent { inbox.reveal(conversation) } } label: {
+                        Label(L10n.t(.inboxRevealFolder), systemImage: "folder")
+                    }
+                    .accessibilityIdentifier("inbox-conversation-reveal")
+                }
+                if let unread = conversation?.entries.last(where: \.isUnread) {
+                    Button(L10n.t(.inboxFirstUnread)) {
+                        if isCurrent { deliveries.focusPeer(peerID, entryID: unread.id) }
+                    }
+                }
+                if target != nil {
+                    Button(L10n.t(.inboxPaste)) {
+                        if isCurrent, !editor.pasteAttachments(from: .general) {
+                            dropRefusal = L10n.t(.inboxPasteFailed)
+                        }
+                    }
+                }
                 Button { showHelp = true } label: {
                     Label(L10n.t(.helpHeading), systemImage: "questionmark.circle")
                 }
@@ -377,13 +418,21 @@ struct DeviceConversationPage: View {
         .accessibilityIdentifier("inbox-send-files-group")
     }
 
+    private var editor: InboxPasteEditor {
+        InboxPasteEditor(text: $composition.message, acceptsText: target?.canReceiveText == true,
+                         attach: { urls, images in
+            guard isCurrent, target != nil else { return }
+            try composition.paste(files: urls, images: images)
+            dropRefusal = nil
+        }, refused: { dropRefusal = L10n.t(.inboxPasteFailed) })
+    }
+
     private func messageSection(_ target: InboxSendCandidate) -> some View {
         let draftSize = InboxTextDraft(draft)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 10) {
                 ZStack(alignment: .topLeading) {
-                    TextEditor(text: $composition.message)
-                        .font(.body).scrollContentBackground(.hidden)
+                    editor
                         .frame(height: 34).padding(6)
                         .disabled(!target.canReceiveText)
                         .accessibilityLabel(L10n.t(.sendMessageLabel))
@@ -426,6 +475,12 @@ struct DeviceConversationPage: View {
     private struct TimelineIdentity: Hashable {
         let account: String?
         let focus: String?
+        let searchRevision: Int
+    }
+
+    private struct ReadWindow: Equatable {
+        let ids: Set<String>
+        let active: Bool
     }
 
     private var timelineSection: some View {
@@ -433,14 +488,20 @@ struct DeviceConversationPage: View {
             if let conversation, !conversation.entries.isEmpty {
                 InboxTimelineList(entries: conversation.entries, focusID: searchEntry ?? resumeID,
                                   navigation: $navigation,
-                                  reading: { if isCurrent { composition.readingID = $0 } }) { entry in
-                    TimelineRow(entry: entry, peerName: peerName, liveState: timelineState(entry),
-                                inbox: inbox, copiedEntryID: $copiedEntryID,
-                                expandedEntries: $expandedEntries, deletingEntry: $deletingEntry)
-                        .equatable()
-                        .background(entry.id == searchEntry ? Palette.action.opacity(0.12) : Color.clear)
+                                  reading: { if isCurrent { composition.readingID = $0 } },
+                                  visible: { if isCurrent && visibleIDs != $0 { visibleIDs = $0 } }) { entry, day in
+                    VStack(spacing: 0) {
+                        if day { TimelineSeparator(date: entry.at) }
+                        if entry.id == unreadStart { TimelineSeparator(date: nil) }
+                        TimelineRow(entry: entry, peerName: peerName, liveState: timelineState(entry),
+                                    inbox: inbox, copiedEntryID: $copiedEntryID,
+                                    expandedEntries: $expandedEntries, deletingEntry: $deletingEntry)
+                            .equatable()
+                    }
+                    .background(entry.id == searchEntry ? Palette.action.opacity(0.12) : Color.clear)
                 }
-                .id(TimelineIdentity(account: inbox.activeAccountID, focus: searchEntry))
+                .id(TimelineIdentity(account: inbox.activeAccountID, focus: searchEntry,
+                                     searchRevision: deliveries.searchRevision))
             } else {
                 Text(L10n.t(.inboxTimelineEmpty))
                     .font(.callout)
@@ -458,6 +519,9 @@ struct DeviceConversationPage: View {
             Button(L10n.t(.inboxDeleteConfirmAction), role: .destructive) {
                 guard isCurrent else { return }
                 inbox.deleteTimelineEntry(entry.id, peerDeviceID: peerID)
+                if !(conversation?.entries.contains { $0.id == entry.id } ?? false) {
+                    library.forget([entry.id])
+                }
                 // Re-publish the send model's cards against the new tombstone.
                 // Its filter is not reactive to the controller, so without this
                 // a deleted send's card would sit in the section above until the
@@ -482,10 +546,15 @@ struct DeviceConversationPage: View {
             Text(InboxTimelinePresentation.entryDeleteBody(
                 peerName: peerName, isRunning: runningItem(for: entry) != nil))
         }
-        .onAppear {
-            if conversation?.entries.contains(where: \.isUnread) == true {
-                inbox.markConversationRead(peerID)
-            }
+        .task(id: ReadWindow(ids: visibleIDs, active: phase == .active && actions.panel == nil &&
+                             actions.previewURL == nil && deletingEntry == nil && !showHelp)) {
+            guard phase == .active, actions.panel == nil, actions.previewURL == nil,
+                  deletingEntry == nil, !showHelp, !visibleIDs.isEmpty,
+                  conversation?.entries.contains(where: { $0.isUnread && visibleIDs.contains($0.id) }) == true else { return }
+            let observed = visibleIDs
+            do { try await Task.sleep(nanoseconds: 350_000_000) } catch { return }
+            guard isCurrent, observed == visibleIDs, !Task.isCancelled else { return }
+            inbox.markConversationRead(peerID, observedEntryIDs: observed)
         }
     }
 
@@ -548,10 +617,30 @@ private struct ConversationPickerStyle: ButtonStyle {
     }
 }
 
+private struct TimelineSeparator: View {
+    let date: Date?
+    private var title: String {
+        guard let date else { return L10n.t(.inboxUnreadLine) }
+        if Calendar.current.isDateInToday(date) { return L10n.t(.inboxToday) }
+        if Calendar.current.isDateInYesterday(date) { return L10n.t(.inboxYesterday) }
+        return L10n.date(date, dateStyle: .medium, timeStyle: .none)
+    }
+    var body: some View {
+        HStack {
+            Rectangle().frame(height: 1).opacity(0.2)
+            Text(title).font(.caption.weight(.medium)).fixedSize()
+            Rectangle().frame(height: 1).opacity(0.2)
+        }
+        .foregroundStyle(date == nil ? Palette.actionLabel : Palette.textSecondary)
+        .padding(.horizontal, 18).padding(.vertical, 6)
+    }
+}
+
 private struct TimelineRow: View, Equatable {
     let entry: InboxTimelineEntry
     let peerName: String
     let liveState: String?
+    @EnvironmentObject private var library: InboxLibrary
     let inbox: InboxController
     @Binding var copiedEntryID: String?
     @Binding var expandedEntries: Set<String>
@@ -584,7 +673,14 @@ private struct TimelineRow: View, Equatable {
                 if let message {
                     messageCopyButton(entry, message: message, identifier: "inbox-entry-copy-top")
                 }
-                Menu { deleteButton(entry) } label: {
+                if library.favorite(entry) {
+                    Image(systemName: "star.fill").foregroundStyle(Palette.actionLabel)
+                        .accessibilityLabel(L10n.t(.inboxSavedHere))
+                }
+                Menu {
+                    InboxRowActions(entry: entry, message: message)
+                    deleteButton(entry)
+                } label: {
                     Image(systemName: "ellipsis.circle")
                 }
                 .menuStyle(.borderlessButton)
@@ -614,7 +710,10 @@ private struct TimelineRow: View, Equatable {
         .padding(.horizontal, Metrics.rowHorizontal)
         .background(sent ? Palette.actionSurface : Palette.cardBackground,
                     in: RoundedRectangle(cornerRadius: 12))
-        .contextMenu { deleteButton(entry) }
+        .contextMenu {
+            InboxRowActions(entry: entry, message: message)
+            deleteButton(entry)
+        }
         .frame(maxWidth: .infinity, alignment: sent ? .trailing : .leading)
         .padding(.leading, sent ? 44 : 14)
         .padding(.trailing, sent ? 14 : 44)
@@ -652,10 +751,14 @@ private struct TimelineRow: View, Equatable {
                 }
             }
         } else if entry.kind == .files {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: "doc.fill")
-                    .foregroundStyle(Palette.actionLabel)
-                    .accessibilityHidden(true)
+            HStack(alignment: .center, spacing: 6) {
+                if entry.direction == .received {
+                    InboxThumbnail(entry: entry)
+                } else {
+                    Image(systemName: "doc.fill")
+                        .foregroundStyle(Palette.actionLabel)
+                        .accessibilityHidden(true)
+                }
                 Text(InboxTimelinePresentation.fileNames(of: entry))
                     .foregroundStyle(Palette.text)
                     .fixedSize(horizontal: false, vertical: true)

@@ -91,9 +91,16 @@ struct InboxTimelineAnchor: Equatable {
 }
 
 private struct TimelineFrames: PreferenceKey {
-    static let defaultValue: [String: CGRect] = [:]
-    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    struct Value: Equatable {
+        var viewport: CGSize
+        var rows: [String: CGRect]
+    }
+    static let defaultValue = Value(viewport: .zero, rows: [:])
+    static func reduce(value: inout Value, nextValue: () -> Value) {
+        let next = nextValue()
+        guard !next.rows.isEmpty else { return }
+        value.viewport = next.viewport
+        value.rows.merge(next.rows, uniquingKeysWith: { _, new in new })
     }
 }
 
@@ -124,21 +131,26 @@ public struct InboxTimelineList<Row: View>: View {
     private let entries: [InboxTimelineEntry]
     private let focusID: String?
     private let reading: (String?) -> Void
-    private let row: (InboxTimelineEntry) -> Row
+    private let visible: (Set<String>) -> Void
+    private let row: (InboxTimelineEntry, Bool) -> Row
     @State private var window: InboxTimelineWindow?
     @State private var anchor: InboxTimelineAnchor?
     @Binding private var navigation: InboxTimelineNavigation
     @State private var jump = 0
     @State private var aligningLatest: String?
+    @State private var aligningFocus: String?
+    @State private var measuredViewport: CGSize?
 
     public init(entries: [InboxTimelineEntry], focusID: String?,
                 navigation: Binding<InboxTimelineNavigation>,
                 reading: @escaping (String?) -> Void = { _ in },
-                @ViewBuilder row: @escaping (InboxTimelineEntry) -> Row) {
+                visible: @escaping (Set<String>) -> Void = { _ in },
+                @ViewBuilder row: @escaping (InboxTimelineEntry, Bool) -> Row) {
         self.entries = entries
         self.focusID = focusID
         self._navigation = navigation
         self.reading = reading
+        self.visible = visible
         self.row = row
     }
 
@@ -146,17 +158,19 @@ public struct InboxTimelineList<Row: View>: View {
         let current = window ?? InboxTimelineWindow.open(entries, focusID: focusID)
         let page = current.visible(in: entries)
         let newest = entries.first.map(InboxTimelineWindow.Cursor.init)
+        let days = Self.dayStarts(page, in: entries)
         GeometryReader { bounds in
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(page.reversed()) { entry in
-                            row(entry)
+                            row(entry, days.contains(entry.id))
                                 .background {
                                     GeometryReader { geo in
-                                        Color.clear.preference(key: TimelineFrames.self, value: [
-                                            entry.id: geo.frame(in: .named("inbox-history"))
-                                        ])
+                                        Color.clear.preference(key: TimelineFrames.self, value: .init(
+                                            viewport: bounds.size,
+                                            rows: [entry.id: geo.frame(in: .named("inbox-history"))]
+                                        ))
                                     }
                                 }
                                 .id(entry.id)
@@ -168,9 +182,11 @@ public struct InboxTimelineList<Row: View>: View {
                 .onAppear {
                     guard window == nil else { return }
                     window = current
+                    measuredViewport = bounds.size
                     navigation.updateNewest(newest)
                     if let focusID, page.contains(where: { $0.id == focusID }) {
                         navigation.position = .history
+                        aligningFocus = focusID
                         proxy.scrollTo(focusID, anchor: .top)
                     } else {
                         scrollToLatest(entries.first?.id, proxy)
@@ -183,36 +199,71 @@ public struct InboxTimelineList<Row: View>: View {
                 }
                 .onChange(of: navigation.revision) { _ in
                     // A deep search may not have the newest row mounted yet.
+                    aligningFocus = nil
+                    aligningLatest = entries.first?.id
                     window = InboxTimelineWindow(entries)
                     jump &+= 1
                 }
                 .onChange(of: jump) { _ in
-                    aligningLatest = entries.first?.id
                     scrollToLatest(entries.first?.id, proxy)
-                }
-                .onChange(of: bounds.size) { _ in
-                    if navigation.position == .latest { scrollToLatest(entries.first?.id, proxy) }
                 }
                 .onChange(of: newest) { latest in
                     // The macOS 13 overload can capture the previous snapshot.
                     navigation.updateNewest(latest)
+                    aligningLatest = nil
                     if navigation.position == .latest { scrollToLatest(latest?.id, proxy) }
                 }
-                .onPreferenceChange(TimelineFrames.self) { frames in
-                    guard window == current, anchor == nil, !frames.isEmpty else { return }
-                    // A jump across slices uses estimated heights. Correct once
-                    // when the actual last row has been laid out.
-                    if let id = aligningLatest, let frame = frames[id] {
-                        aligningLatest = nil
-                        if frame.maxY > bounds.size.height + 3 {
+                .onPreferenceChange(TimelineFrames.self) { layout in
+                    let frames = layout.rows
+                    let height = layout.viewport.height
+                    guard window == current, anchor == nil, !frames.isEmpty, height > 0 else { return }
+                    // Adding attachments changes the composer and the viewport
+                    // together. Compare positions with the height measured in
+                    // the same layout pass, never a captured GeometryProxy.
+                    if measuredViewport != layout.viewport {
+                        measuredViewport = layout.viewport
+                        if navigation.position == .latest, let id = entries.first?.id,
+                           (frames[id]?.maxY ?? .infinity) > height + 3 {
                             scrollToLatest(id, proxy)
                             return
                         }
                     }
-                    observe(frames, height: bounds.size.height, current: current, page: page)
+                    // A replaced lazy stack may publish its first screen before
+                    // scrollTo has materialized a distant search hit. Expanding
+                    // history here would anchor the first row instead of the hit.
+                    if let id = aligningFocus {
+                        if page.contains(where: { $0.id == id }),
+                           frames[id].map({ $0.maxY > 0 && $0.minY < height }) != true {
+                            proxy.scrollTo(id, anchor: .top)
+                            return
+                        }
+                        aligningFocus = nil
+                    }
+                    if let id = aligningLatest {
+                        // Discard measurements from the intermediate layout at
+                        // the old offset. It is not a user scroll or a read.
+                        guard let frame = frames[id] else { return }
+                        aligningLatest = nil
+                        if frame.maxY > height + 3 {
+                            scrollToLatest(id, proxy)
+                            return
+                        }
+                    }
+                    observe(frames, height: height, current: current, page: page)
                 }
             }
         }
+    }
+
+    /// Compare with the real preceding entry, including at a slice boundary.
+    static func dayStarts(_ page: ArraySlice<InboxTimelineEntry>, in entries: [InboxTimelineEntry],
+                          calendar: Calendar = .current) -> Set<String> {
+        var starts = Set<String>()
+        for index in page.indices where index + 1 == entries.count ||
+            !calendar.isDate(entries[index].at, inSameDayAs: entries[index + 1].at) {
+            starts.insert(entries[index].id)
+        }
+        return starts
     }
 
     private func scrollToLatest(_ latest: String?, _ proxy: ScrollViewProxy) {
@@ -234,6 +285,10 @@ public struct InboxTimelineList<Row: View>: View {
             navigation.position = .history
         }
         reading(atEnd ? nil : top.key)
+        visible(Set(frames.compactMap { id, frame in
+            let exposed = min(height, frame.maxY) - max(0, frame.minY)
+            return exposed >= min(44, frame.height * 0.6) && frame.height > 0 ? id : nil
+        }))
 
         if let frame = frames[first.id], frame.minY >= -80,
            let older = current.next(in: entries) {

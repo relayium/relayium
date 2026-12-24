@@ -243,6 +243,7 @@ struct RelayiumApp: App {
     /// view is watching. Its session observation is installed in `init` for the
     /// last of those — a sign-out can land while the window is closed, which on
     /// this app is an ordinary running state.
+    @StateObject private var inboxActions = InboxActions()
     @StateObject private var inboxSend: InboxSendModel
     /// Who the inbox is receiving for. Subscribed in `init` and never from a
     /// view, because a sign-out, an account switch or a session going
@@ -808,9 +809,8 @@ struct RelayiumApp: App {
                 // `InboxSurfaceGuardTests` counts these injections for exactly
                 // that reason.
                 .environmentObject(inbox)
-                // The send half, into the one window that renders it. The menu
-                // bar deliberately does not get it: nothing there sends, and a
-                // second injection point is how a second reader starts.
+                // The main window alone confirms transfers, including menu requests.
+                .environmentObject(inboxActions)
                 .environmentObject(inboxSend)
                 .environmentObject(loginItem)
                 // An environment VALUE, because the honest type is optional: the
@@ -1042,6 +1042,8 @@ struct RelayiumApp: App {
                     MenuBarVersionBlock(update: updates.startUpdate)
                 } else {
                     MenuBarView()
+                        .environmentObject(inboxActions)
+                        .environmentObject(inboxSend)
                         .environmentObject(session)
                         .environmentObject(nearbyReceive)
                         .environmentObject(lanDiscovery)

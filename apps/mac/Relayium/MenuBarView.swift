@@ -7,6 +7,8 @@ struct MenuBarView: View {
     @EnvironmentObject private var receive: NearbyReceiveModel
     @EnvironmentObject private var discovery: LanDiscoveryModel
     @EnvironmentObject private var inbox: InboxController
+    @EnvironmentObject private var deliveries: InboxSendModel
+    @EnvironmentObject private var actions: InboxActions
     /// Routing only, and for one item: the Device Inbox action below opens the
     /// main window ON its destination, which means selecting before the window is
     /// asked for. Nothing here renders a destination or reads which one is
@@ -98,6 +100,24 @@ struct MenuBarView: View {
         // Selected BEFORE the window is asked for, so it opens already showing
         // the Device Inbox instead of rendering wherever the user last was and
         // moving under them.
+        if case .ready = session.state, let account = inbox.activeAccountID,
+           deliveries.library.account == account {
+            Menu(L10n.t(.inboxQuick)) {
+                let library = deliveries.library
+                let peers = library.ordered(InboxConversationPeer.list(candidates: deliveries.candidates,
+                                                                        history: inbox.conversations))
+                ForEach(Array(peers.compactMap(\.candidate).filter(\.isSendable).prefix(6))) { device in
+                    Button(InboxSendPresentation.name(of: device)) {
+                        guard library === deliveries.library, account == inbox.activeAccountID else { return }
+                        quickSend(device.id)
+                    }
+                }
+                Divider()
+                Button(L10n.t(.inboxChooseTarget)) {
+                    if library === deliveries.library, account == inbox.activeAccountID { quickSend(nil) }
+                }
+            }
+        }
         Button(L10n.t(.inboxOpenDeviceInbox)) {
             MenuBarActivation.activateApp()
             navigation.select(.deviceInbox)
@@ -126,6 +146,13 @@ struct MenuBarView: View {
         Divider()
         Button(L10n.t(.menubarQuit)) { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")
+    }
+
+    private func quickSend(_ peer: String?) {
+        MenuBarActivation.activateApp()
+        navigation.select(.deviceInbox)
+        actions.present(.send(target: peer, files: [], source: nil), using: deliveries)
+        openWindow(id: "main")
     }
 
     private var isReceiving: Bool {
