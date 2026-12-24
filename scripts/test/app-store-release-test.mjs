@@ -248,6 +248,9 @@ describe("the committed /releases pages carry the canonical version", () => {
     // CLI versions carry a `v` and are excluded by the same lookbehind.
     for (const lang of LANGS) {
       const remaining = (await html(lang))
+        // Only the explicitly labelled Windows installer has its own bare
+        // version. Keep every other number subject to the Mac listing check.
+        .replace(/<li>Windows x64 (?:preview|预览版) [0-9]+\.[0-9]+\.[0-9]+(?= is an unsigned installer\.| 的安装程序未签名。)/g, "")
         .replace(/macos-v[0-9]+(?:\.[0-9]+){1,2}/g, "")
         .replace(/macOS [0-9]+(?:\.[0-9]+){1,2}/g, "");
       const versions = new Set(
