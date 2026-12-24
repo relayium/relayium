@@ -168,6 +168,17 @@ final class DeviceInboxUITests: XCTestCase {
         control.click()
     }
 
+    /// In the split layout SwiftUI can propagate the destination identifier
+    /// to the header. Match the actual button by its English fixture label,
+    /// scoped to the current window and the two observed identifiers.
+    private func allDevicesButton(in window: XCUIElement) -> XCUIElement {
+        let button = window.buttons.matching(NSPredicate(
+            format: "label == %@ AND (identifier == %@ OR identifier == %@)",
+            "All Devices", "inbox-send-back", "destination-deviceInbox")).firstMatch
+        _ = button.waitForExistence(timeout: 20)
+        return button
+    }
+
     /// The device page is up: its own way back is on screen. Asserted after every
     /// open so a click that landed nowhere fails HERE, naming the navigation,
     /// rather than as a missing section further down.
@@ -177,11 +188,11 @@ final class DeviceInboxUITests: XCTestCase {
     /// tries another route. A failure keeps the screenshot and the hierarchy.
     private func requireDevicePageOpened(after control: XCUIElement, in window: XCUIElement,
                                          file: StaticString = #filePath, line: UInt = #line) {
-        if revealed("inbox-send-back", in: window, timeout: 20).exists { return }
+        if allDevicesButton(in: window).exists { return }
         attachDiagnostics(named: "open-first-click")
         XCTFail("opening the conversation did not open its device page on the first on-screen "
                 + "click; control exists=\(control.exists) "
-                + "hittable=\(control.exists && control.isHittable) frame=\(control.frame)",
+                + "hittable=\(control.exists && control.isHittable)",
                 file: file, line: line)
     }
 
@@ -1050,7 +1061,7 @@ final class DeviceInboxUITests: XCTestCase {
         XCTAssertFalse(visibleText(in: window).contains("Send content"),
                        "the conversation still offers the Send content jump")
         // The way back is the page's own, and it returns to the list.
-        let back = revealed("inbox-send-back", in: window, timeout: 20)
+        let back = allDevicesButton(in: window)
         XCTAssertTrue(back.exists, "the device page cannot be left")
         back.click()
         XCTAssertTrue(revealed("inbox-conversation-open", in: window, timeout: 20).exists,
@@ -1692,7 +1703,7 @@ final class DeviceInboxUITests: XCTestCase {
         XCTAssertTrue(open.exists,
                       "the enrolled device offers no Send content action")
         open.click()
-        XCTAssertTrue(revealed("inbox-send-back", in: window, timeout: 20).exists,
+        XCTAssertTrue(allDevicesButton(in: window).exists,
                       "Send content did not open the device space")
 
         // Away, into a live pairing, and back. This is the whole reproduction:
@@ -1711,16 +1722,16 @@ final class DeviceInboxUITests: XCTestCase {
         // one durable answer never stopped naming that device. Under the mirror
         // this is the device list instead — and the button below is the one that
         // did nothing.
-        XCTAssertTrue(revealed("inbox-send-back", in: window, timeout: 20).exists,
+        XCTAssertTrue(allDevicesButton(in: window).exists,
                       "returning to the Device Inbox lost the open device space")
 
         // And the way back out still works, from a page nothing on screen
         // rebuilt: the list returns, and the same device opens again.
-        revealed("inbox-send-back", in: window, timeout: 20).click()
+        allDevicesButton(in: window).click()
         let reopen = revealed("inbox-send-open.dev_other", in: window, timeout: 20)
         XCTAssertTrue(reopen.exists, "leaving the device space did not return to the list")
         reopen.click()
-        XCTAssertTrue(revealed("inbox-send-back", in: window, timeout: 20).exists,
+        XCTAssertTrue(allDevicesButton(in: window).exists,
                       "the device space could not be opened a second time")
     }
 
@@ -1737,7 +1748,7 @@ final class DeviceInboxUITests: XCTestCase {
         launch(["--relayium-ui-testing-signed-in", "--relayium-ui-testing-inbox-devices"])
         let window = openDeviceInboxDestination()
         revealed("inbox-send-open.dev_other", in: window, timeout: 30).click()
-        XCTAssertTrue(revealed("inbox-send-back", in: window, timeout: 20).exists,
+        XCTAssertTrue(allDevicesButton(in: window).exists,
                       "Send content did not open the device space")
 
         window.typeKey("w", modifierFlags: .command)
@@ -1752,7 +1763,7 @@ final class DeviceInboxUITests: XCTestCase {
         XCTAssertTrue(element("destination-deviceInbox", in: reopened)
             .waitForExistence(timeout: 20),
                       "reopening did not return to the Device Inbox")
-        XCTAssertTrue(revealed("inbox-send-back", in: reopened, timeout: 20).exists,
+        XCTAssertTrue(allDevicesButton(in: reopened).exists,
                       "reopening the window lost the open device space")
     }
 }
