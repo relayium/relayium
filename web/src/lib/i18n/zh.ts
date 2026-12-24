@@ -978,9 +978,11 @@ const zh: Messages = {
         ],
       },
       sync: {
-        tag: "无需账号 · 单向镜像",
+        tag: "SSH 双向同步 · daemon 镜像",
         lead: "sync 通过 relayium:// 做单向增量镜像。 新版接收端比对大小和 SHA-256。用 --checksum 可要求接收端做内容比对。",
         notes: [
+          "SSH 直传需要两端安装相同的最新版 CLI。核对主机指纹后运行 ssh -o BatchMode=yes peer relayium version。用 relayium push ./file peer:/srv/incoming 发送，用 relayium pull peer:/srv/incoming/file ./restored 拉取。",
+          "先在两个测试目录运行 relayium sync --two-way --init --preview ./lab peer:/srv/lab。去掉 --preview 初始化一次，随后只在一端前台运行 relayium sync --two-way --interval 1h ./lab peer:/srv/lab。冲突保留两边原件，默认恢复缺失文件。",
           "重新运行时，sync 会跳过内容一致的文件，并可重用已验证的文件前缀。没有可用前缀的中断文件会重传。 用 --check 在不发送文件数据的情况下检查连接，用 --exclude 添加自己的排除规则。使用当前 CLI，一条命令会自动分批，每批最多 100,000 个普通文件和 32 MiB 目录索引。两端升级后，接收端可为至少 1 MiB 的文件保留断点，重跑原命令可复用匹配的断点。多批次同步请让 serve 持续运行，去掉 --once。多批次同步会拒绝 --delete。 两端使用当前 CLI，并让 serve 持续运行（去掉 --once），普通 sync 遇到临时断线后最多自动重连八次，并显示接收端校验进度。带 --delete 的 sync 在单次执行中禁用自动重连。",
           "--delete 会连同源端已删除的文件一起在接收端删掉。监听端必须以 --allow-delete 启动，否则删除会被忽略并回报给你，什么都不会被删。删除只限于这一次运行实际发送的顶层目录，而且空源目录会直接拒绝，不会拿空的去镜像掉一切。",
           "--watch 让它保持运行，把一连串编辑合并为一次同步，并以指数退避重试失败的同步。每次尝试都会报告自己的错误，所以长期性的问题会一直可见，而不会看起来像在正常推进。",

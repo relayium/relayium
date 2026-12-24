@@ -50,8 +50,9 @@ import { buildArticlePages } from "./build-pages.mjs";
 import { LANGS, MAINTAINED_LANGS, FROZEN_LANGS } from "./shared.mjs";
 
 const REWRITTEN_ON = "2026-09-01";
-const SYNC_REVISION = "2026-11-25";
+const SYNC_REVISION = "2026-12-24";
 const SYNC_UPDATED = new Set([
+  "guides-receive-from-cli",
   "cli-getting-started",
   "cli-backup-server-ssh",
   "cli-server-to-server",

@@ -23,3 +23,26 @@ export const sshRetiredNotice = {
   es: "Nota histórica: esta sección describía las transferencias SSH de Relayium: push o sync a un destino user@host:path, relayium pull y las opciones -i y -p. El CLI actual las ha retirado y las rechaza con «SSH transfers are currently disabled», así que los comandos que había aquí ya no funcionan y no se muestran. Entre dos máquinas que administres, usa relayium serve con push o sync a relayium://host; las versiones mantenidas en inglés y en chino simplificado de esta página, enlazadas arriba, describen los pasos actuales.",
   pt: "Nota histórica: esta seção descrevia as transferências por SSH do Relayium — push ou sync para um destino user@host:path, relayium pull e as opções -i e -p. A CLI atual as descontinuou e as recusa com “SSH transfers are currently disabled”, então os comandos que estavam aqui não funcionam mais e não são mostrados. Entre duas máquinas que você administra, use relayium serve com push ou sync para relayium://host; as versões mantidas em inglês e chinês simplificado desta página, com links no topo, descrevem os passos atuais.",
 };
+
+// Keep the frozen translations tied to the versions they documented.
+const sshUpdate = {
+  ja: "CLI v0.29.3 で SSH 転送が復活し、双方向同期と定期実行に対応しました。両端に同じ版をインストールしてください。以下の SSH 制限は v0.27.0〜v0.29.2 のものです。",
+  ko: "CLI v0.29.3에서 SSH 전송이 복원되고 양방향 동기화와 주기 실행이 추가되었습니다. 양쪽에 같은 버전을 설치하세요. 아래 SSH 제한은 v0.27.0~v0.29.2에 해당합니다.",
+  de: "Ab CLI v0.29.3 sind SSH-Übertragungen wieder möglich, auch mit regelmäßigem Abgleich in beide Richtungen. Installiere dieselbe Version auf beiden Geräten. Die folgenden SSH-Einschränkungen gelten für v0.27.0 bis v0.29.2.",
+  fr: "La CLI v0.29.3 rétablit les transferts SSH et ajoute la synchronisation bidirectionnelle périodique. Installez la même version des deux côtés. Les restrictions SSH ci-dessous concernent les versions v0.27.0 à v0.29.2.",
+  ar: "أعاد الإصدار v0.29.3 من CLI النقل عبر SSH وأضاف المزامنة الدورية في الاتجاهين. ثبّت الإصدار نفسه على الجهازين. تخص قيود SSH أدناه الإصدارات من v0.27.0 إلى v0.29.2.",
+  es: "La CLI v0.29.3 recupera las transferencias SSH y añade la sincronización bidireccional periódica. Instala la misma versión en ambos equipos. Las restricciones de SSH que siguen corresponden a v0.27.0–v0.29.2.",
+  pt: "A CLI v0.29.3 restaura as transferências SSH e adiciona a sincronização bidirecional periódica. Instale a mesma versão nos dois equipamentos. As restrições de SSH abaixo se aplicam às versões v0.27.0 a v0.29.2.",
+};
+
+export function withSSHUpdate(locales, historicalGuide = false) {
+  return Object.fromEntries(Object.entries(locales).map(([lang, page]) => {
+    const note = sshUpdate[lang];
+    if (!note) return [lang, page];
+    return [lang, {
+      ...page,
+      ...(historicalGuide ? { title: "v0.27.0–v0.29.2 · " + page.title, description: note } : {}),
+      lead: [note + " " + page.lead[0], ...page.lead.slice(1)],
+    }];
+  }));
+}

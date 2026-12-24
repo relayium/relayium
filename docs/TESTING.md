@@ -2642,9 +2642,9 @@ file and one message in each direction, and cancel one incoming batch — the
 folder must not silently keep partial files. `docs/android-development.md`
 carries the build, scope and CI shape.
 
-### SSH candidate and directory reconciliation
+### SSH transfers and directory reconciliation
 
-The published v0.29.2 CLI has SSH disabled. For source builds, see
+CLI v0.29.3 restores SSH. For installation and testing, see
 [the SSH behavior and recovery notes](CLI-SSH-RETIREMENT.md).
 Run from server/ with a Go toolchain matching go.mod:
 

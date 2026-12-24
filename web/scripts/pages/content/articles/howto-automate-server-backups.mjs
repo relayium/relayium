@@ -1,3 +1,4 @@
+import { withSSHUpdate } from "../archived-errata.mjs";
 // web/scripts/pages/content/articles/howto-automate-server-backups.mjs
 // How-to: schedule relayium push / sync from cron for automated encrypted backups.
 // English is the master; zh/ja/ko/de/fr follow the same structure and facts.
@@ -32,7 +33,7 @@ const en = {
     {
       heading: "One transport: daemon-direct",
       body: [
-        "Point either command at a relayium:// destination whose receiving machine is running relayium serve. SSH destinations are retired.",
+        "For scheduled two-way sync, preview with relayium sync --two-way --init --preview ./lab peer:/srv/lab. Initialize once without --preview. Then keep relayium sync --two-way --interval 1h ./lab peer:/srv/lab running on one host.",
       ],
       code: [
         `# daemon-direct — the destination runs "relayium serve"
@@ -132,12 +133,12 @@ $ echo $?
             fix: "cron runs with a minimal PATH, usually just /usr/bin:/bin. If install.sh could not write to /usr/local/bin it put the binary in ~/.local/bin, which cron will never find. Use the absolute path from command -v in the crontab line, or set PATH= on a line at the top of the crontab.",
           },
           {
-            symptom: "The log says \"SSH transfers are currently disabled\", or shows nothing after the first run.",
+            symptom: "An older CLI reports SSH transfers are currently disabled.",
             code: [
               `grep -i "SSH transfers" ~/relayium-sync.log
 # SSH transfers are currently disabled. Use relayium pair, or relayium serve with push/sync to relayium://host.`,
             ],
-            fix: "The scheduled command still names an old SSH destination, and SSH transfers are retired. Run relayium serve on the backup server, authorize this machine's relayium id fingerprint there, and change the target to relayium://backup-server — no SSH key, agent or passphrase is involved any more.",
+            fix: "Run relayium version on both hosts. Upgrade both to v0.29.3 and check the remote PATH with ssh peer relayium version.",
           },
           {
             symptom: "sync runs cleanly but files deleted at the source are still on the destination.",
@@ -170,7 +171,7 @@ $ echo $?
     items: [
       {
         q: "Does the backup server need relayium installed?",
-        a: "Yes. Current push and sync use the native daemon-direct protocol and require relayium serve on the receiver. There is no SSH or tar fallback.",
+        a: "CLI v0.29.3 supports SSH push, pull and sync. Install matching versions on both hosts and verify the SSH host key. Use -i for an identity file and -p for a port.",
       },
       {
         q: "Is the copy encrypted and verified?",
@@ -229,7 +230,7 @@ const zh = {
     {
       heading: "一种传输方式：daemon 直连",
       body: [
-        "两个命令都指向正在运行 relayium serve 的 relayium:// 目标。SSH 目标已经退役。",
+        "定时双向同步请先用 relayium sync --two-way --init --preview ./lab peer:/srv/lab 预演。去掉 --preview 初始化一次，再在一端保持运行 relayium sync --two-way --interval 1h ./lab peer:/srv/lab。",
       ],
       code: [
         `# daemon 直连——目标机器运行着 "relayium serve"
@@ -329,12 +330,12 @@ $ echo $?
             fix: "cron 使用一个最小化的 PATH，通常只有 /usr/bin:/bin。如果 install.sh 当初写不进 /usr/local/bin，它会把二进制放在 ~/.local/bin，而 cron 永远找不到那里。把 command -v 给出的绝对路径写进 crontab 行，或者在 crontab 顶部单独加一行 PATH=。",
           },
           {
-            symptom: "日志显示 “SSH transfers are currently disabled”，或者第一次运行之后就什么都没有了。",
+            symptom: "旧 CLI 提示 SSH transfers are currently disabled。",
             code: [
               `grep -i "SSH transfers" ~/relayium-sync.log
 # SSH transfers are currently disabled. Use relayium pair, or relayium serve with push/sync to relayium://host.`,
             ],
-            fix: "定时命令里还写着旧的 SSH 目标，而 SSH 传输已经退役。请在备份服务器上运行 relayium serve，在那边授权这台机器 relayium id 打印的指纹，再把目标改成 relayium://backup-server——从此不再涉及 SSH 密钥、agent 或口令。",
+            fix: "两端运行 relayium version，升级至 v0.29.3，用 ssh peer relayium version 检查远端 PATH。",
           },
           {
             symptom: "sync 跑得很干净，但源端已删除的文件在目标端还在。",
@@ -1699,6 +1700,6 @@ const currentZh = {
 export default {
   slug: "how-to/automate-server-backups",
   published: "2026-07-09",
-  updated: "2026-11-25",
-  langs: withInstall({ en, zh, ja, ko, de, fr, ar, es, pt }),
+  updated: "2026-12-24",
+  langs: withSSHUpdate(withInstall({ en, zh, ja, ko, de, fr, ar, es, pt })),
 };

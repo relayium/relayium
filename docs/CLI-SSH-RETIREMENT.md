@@ -1,9 +1,6 @@
-# SSH direct transfer and two-way sync candidate
+# SSH transfers and scheduled two-way sync
 
-**Source build only.** The public v0.27.0 through v0.29.2 binaries still
-reject SSH transfers. Install matching builds on both machines before using
-these commands. Keep the public installer, website, archived translations
-and release history scoped to the published version until a verified release.
+CLI v0.29.3 restores SSH. Versions v0.27.0 through v0.29.2 reject SSH transfers. Install the same current release on both hosts and verify each with `relayium version`. See the [NAS verification tutorial](NAS-SSH-VERIFY.zh-CN.md).
 
 ## Access and direction
 

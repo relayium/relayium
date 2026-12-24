@@ -29,7 +29,7 @@ const localeTokens = {
 // (cli-mode-chooser.test.mjs). `croc` was touched by neither and keeps the
 // original. Pinning them separately is the point — a single shared date would
 // hide exactly that.
-const REVISED = { send: "2026-08-07", croc: "2026-07-31", receive: "2026-09-01" };
+const REVISED = { send: "2026-08-07", croc: "2026-12-24", receive: "2026-12-24" };
 
 describe("CLI article SAS precision", () => {
   it("keeps all three articles current and structurally complete in nine locales", () => {

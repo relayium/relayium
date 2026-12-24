@@ -83,8 +83,8 @@ const REVISED = {
   // and a scheduled push that no longer repeats into one destination. Their date
   // moved with that rewrite; the six above were not touched by it.
   // cli-mode-chooser.test.mjs pins the whole rewritten set.
-  "guides-receive-from-cli": "2026-09-01",
-  "howto-automate-server-backups": "2026-11-25",
+  "guides-receive-from-cli": "2026-12-24",
+  "howto-automate-server-backups": "2026-12-24",
 };
 
 const sections = (doc) => doc.sections || [];

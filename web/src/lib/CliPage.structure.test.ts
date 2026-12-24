@@ -660,13 +660,14 @@ describe("产品事实", () => {
     );
   });
 
-  it("已退役的 SSH/pull 命令和参数不再作为当前能力出现", async () => {
+  it("documents SSH transfers, initial preview and subsequent periodic sync", async () => {
     const target = await render();
-    const text = target.textContent ?? "";
-    expect(target.querySelector("#push-pull")).toBeNull();
-    expect(text).not.toMatch(/relayium pull|SSH identity|SSH port/i);
-    expect(FLAG_ROWS.map((f) => f.flag)).not.toContain("-i <file>");
-    expect(FLAG_ROWS.map((f) => f.flag)).not.toContain("-p <n>");
+    const text = target.querySelector("#sync")!.textContent ?? "";
+    expect(text).toContain("relayium push ./file peer:/srv/incoming");
+    expect(text).toContain("relayium pull peer:/srv/incoming/file ./restored");
+    expect(text).toContain("relayium sync --two-way --init --preview");
+    expect(text).toContain("relayium sync --two-way --interval 1h");
+    expect(text).not.toMatch(/--init --interval/);
   });
 
   it("sync documents content verification, preflight and user-selected exclusions", async () => {

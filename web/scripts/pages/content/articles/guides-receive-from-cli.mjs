@@ -1,3 +1,4 @@
+import { withSSHUpdate } from "../archived-errata.mjs";
 // web/scripts/pages/content/articles/guides-receive-from-cli.mjs
 // Guide: the receiving side of the Relayium CLI — receive, serve, and down.
 // English is the master; zh/ja/ko/de/fr follow the same structure and facts.
@@ -146,7 +147,7 @@ relayium serve --dir ~/incoming --port 9031 --allow-delete`,
       bullets: [
         "The server receives the URL before # but never the fragment containing the decryption key.",
         "down reconnects and continues within the same invocation, up to five attempts. If that invocation ultimately fails, it deletes the partial output; a later run starts over.",
-        "SSH destinations, relayium pull, -i and -p are retired in the current CLI.",
+        "With v0.29.3 installed on both hosts, run relayium pull peer:/srv/incoming/sample.txt ./restore to fetch a file over trusted SSH into an empty directory.",
       ],
     },
     {
@@ -216,7 +217,7 @@ relayium serve --dir ~/incoming --port 9031 --allow-delete`,
       },
       {
         q: "Can I pull files from a server I administer?",
-        a: "Not with relayium pull: it and SSH transfers are retired in the current CLI. Run relayium serve on this machine and have the server push to it with relayium push relayium://this-host, or have the server upload with relayium up and fetch the link here with relayium down.",
+        a: "With v0.29.3 installed on both hosts, run relayium pull peer:/srv/incoming/sample.txt ./restore to fetch a file over trusted SSH into an empty directory.",
       },
       {
         q: "Where does relayium keep my identity and trusted peers?",
@@ -371,7 +372,7 @@ relayium serve --dir ~/incoming --port 9031 --allow-delete`,
       bullets: [
         "服务器会收到 # 之前的 URL，但永远收不到片段里的解密密钥。",
         "down 会在同一次调用内自动重连，最多五次；如果最终失败，会删除半截输出，之后重新运行会从头开始。",
-        "当前 CLI 中，SSH 目标、relayium pull、-i 与 -p 已退役。",
+        "两端安装 v0.29.3 并核对 SSH 主机后，用 relayium pull peer:/srv/incoming/sample.txt ./restore 拉取文件到空目录。",
       ],
     },
     {
@@ -441,7 +442,7 @@ relayium serve --dir ~/incoming --port 9031 --allow-delete`,
       },
       {
         q: "能从我管理的服务器上把文件取回来吗？",
-        a: "不能用 relayium pull：它和 SSH 传输在当前 CLI 中都已退役。请在本机运行 relayium serve，让服务器用 relayium push relayium://本机 推送过来；或者让服务器用 relayium up 上传，再在这里用 relayium down 取回链接。",
+        a: "两端安装 v0.29.3 并核对 SSH 主机后，用 relayium pull peer:/srv/incoming/sample.txt ./restore 拉取文件到空目录。",
       },
       {
         q: "relayium 把我的身份和受信任的对端存在哪里？",
@@ -1930,6 +1931,6 @@ const currentZh = {
 export default {
   slug: "guides/receive-files-from-the-command-line",
   published: "2026-07-09",
-  updated: "2026-09-01",
-  langs: { en, zh, ja, ko, de, fr, ar, es, pt },
+  updated: "2026-12-24",
+  langs: withSSHUpdate({ en, zh, ja, ko, de, fr, ar, es, pt }),
 };

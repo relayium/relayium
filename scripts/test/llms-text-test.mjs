@@ -347,7 +347,7 @@ describe("llms.txt file and ephemeral text product facts", () => {
     assert.ok(r.includes(`**\`pair\` — a live two-way session (since CLI ${FIRST_LINK_CLI})**`));
     assert.ok(r.includes(`In CLI ${LAST_DIRECT_ONLY_CLI} and earlier, the CLI's **Device Inbox is the receive side only**`));
     assert.ok(r.includes(`includes the sending side: \`relayium inbox send --to <device> <path...>\``));
-    assert.ok(r.includes(`SSH transport is **retired in the published CLI (${PUBLISHED_CLI})**`));
+    assert.ok(r.includes(`**SSH direct transfers and scheduled two-way sync (${PUBLISHED_CLI}).**`));
     // The installer relayium.com serves follows the website deployment, not the
     // CLI release, so its source-versus-served wording stays.
     assert.ok(r.includes("The `install.sh` one-liner checks the same signature with `openssl`. In the source on `main` it refuses to install when `openssl` is missing"));

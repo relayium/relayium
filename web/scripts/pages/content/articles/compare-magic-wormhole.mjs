@@ -1,3 +1,4 @@
+import { withSSHUpdate } from "../archived-errata.mjs";
 // web/scripts/pages/content/articles/compare-magic-wormhole.mjs
 // Fair CLI-vs-CLI comparison: Relayium's CLI vs magic-wormhole. English is the
 // master; zh/ja/ko/de/fr follow the same structure with identical facts.
@@ -882,7 +883,7 @@ const currentEn = {
   ],
   faq: { heading: "Frequently asked questions", items: [
     { q: "Which works behind strict NAT?", a: "Both, while a relay is available. magic-wormhole's relay can preserve reachability; Relayium CLI pairing goes through its encrypted relay whenever the server issues one, counted toward the minting account's monthly allowance. When no relay is issued it needs a direct path; use Cloud or Device Inbox when hosted asynchronous delivery is acceptable." },
-    { q: "Does Relayium use SSH for servers?", a: "No. Current server transfer uses relayium serve and relayium:// over pinned TLS." },
+    { q: "Does Relayium use SSH for servers?", a: "CLI v0.29.3 supports SSH push, pull and sync. Install matching versions on both hosts and verify the SSH host key. Use -i for an identity file and -p for a port." },
     { q: "Does Relayium require an account?", a: "Minting a send code and uploading with up do. Joining with a code, downloading a link and daemon-direct push/sync do not." },
   ] },
   cta: { text: "Choose relayed pairing, daemon-direct, or asynchronous delivery deliberately.", button: "Get the CLI", href: "/cli" },
@@ -892,7 +893,7 @@ const currentZh = {
   title: "Relayium 与 magic-wormhole：经中继的配对和自管监听端",
   description: "比较 Relayium CLI 的配对、daemon 直连和托管投递，与 magic-wormhole 的口令流程和中继辅助可达性。",
   updatedLabel: "最近更新",
-  lead: ["两者都能用短码传输，也都能走中继。magic-wormhole 可以使用 Transit Relay；Relayium CLI send/receive 只要服务器为这个码签发了加密 TURN 中继就经它传输，经中继的字节计入生成配对码那个账号的每月流量额度。", "Relayium 还为你管理且可达的机器提供授权 daemon 直连 push/sync，并在接收方可能离线时提供加密云端或设备收件箱投递。SSH 传输与 pull 已退役。"],
+  lead: ["两者都能用短码传输，也都能走中继。magic-wormhole 可以使用 Transit Relay；Relayium CLI send/receive 只要服务器为这个码签发了加密 TURN 中继就经它传输，经中继的字节计入生成配对码那个账号的每月流量额度。", "Relayium 还为你管理且可达的机器提供授权 daemon 直连 push/sync，并在接收方可能离线时提供加密云端或设备收件箱投递。v0.29.3 恢复了 SSH 直传。"],
   sections: [
     { heading: "配对两台在线终端", body: ["Relayium send 生成有效期五分钟的六位码；对端可以是 relayium receive、Relayium 应用或网页。可选 SAS 来自双方交换的密钥；带外比对可以认证端点并发现会合服务冒充，但不能证明每一段网络路径。"], code: ["relayium send ./archive.zip", "relayium receive 483920"] },
     { heading: "可达性是主要取舍", bullets: ["直连失败时，magic-wormhole 可以用中继承载加密字节。", "只要服务器为这个码签发了中继，Relayium CLI send/receive 就经中继传输——即使存在直连路径——并计入生成配对码那个账号的每月流量额度；没有签发中继时（比如该额度已用尽），它需要一条直连路径。", "对于你管理且可达的服务器，运行 relayium serve，再使用 relayium:// push 或 sync。"] },
@@ -900,7 +901,7 @@ const currentZh = {
   ],
   faq: { heading: "常见问题", items: [
     { q: "严格 NAT 下哪个能用？", a: "有中继可用时两者都行。magic-wormhole 的中继可以保持可达；只要服务器签发了中继，Relayium CLI 配对就经它的加密中继传输，计入生成配对码那个账号的每月额度。没有签发中继时，它需要一条直连路径；能接受托管异步投递时，可使用云端或设备收件箱。" },
-    { q: "Relayium 的服务器传输使用 SSH 吗？", a: "不使用。当前服务器传输通过证书固定 TLS 使用 relayium serve 与 relayium://。" },
+    { q: "Relayium 的服务器传输使用 SSH 吗？", a: "CLI v0.29.3 支持通过 SSH 上传、拉取和同步。两端安装相同版本并核对 SSH 主机指纹，可用 -i 指定身份文件、-p 指定端口。" },
     { q: "Relayium 需要账号吗？", a: "生成 send 配对码和用 up 上传需要。用码加入、下载链接和 daemon 直连 push/sync 不需要。" },
   ] },
   cta: { text: "有意识地选择经中继的配对、daemon 直连或异步投递。", button: "获取 CLI", href: "/cli" },
@@ -910,6 +911,6 @@ const currentZh = {
 export default {
   slug: "compare/magic-wormhole",
   published: "2026-07-09",
-  updated: "2026-07-12",
-  langs: withInstall({ en: currentEn, zh: currentZh, ja, ko, de, fr, ar, es, pt }),
+  updated: "2026-12-24",
+  langs: withSSHUpdate(withInstall({ en: currentEn, zh: currentZh, ja, ko, de, fr, ar, es, pt })),
 };

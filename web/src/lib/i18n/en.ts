@@ -1016,9 +1016,11 @@ const en: Messages = {
         ],
       },
       sync: {
-        tag: "no account · one-way mirror",
+        tag: "SSH two-way · daemon mirror",
         lead: "Sync uses a direct, one-way incremental mirror over relayium://. Current receivers compare size and SHA-256. Use --checksum to require content comparison on the receiver.",
         notes: [
+          "For SSH, install the same current CLI version on both machines. Check the host key and run ssh -o BatchMode=yes peer relayium version. Send with relayium push ./file peer:/srv/incoming or fetch with relayium pull peer:/srv/incoming/file ./restored.",
+          "Start with two test folders. Preview with relayium sync --two-way --init --preview ./lab peer:/srv/lab. Remove --preview to pair once. Then run relayium sync --two-way --interval 1h ./lab peer:/srv/lab on one side. Keep it running. Conflicts keep both copies and missing files are restored by default.",
           "sync resumes across runs: it skips matching files and can reuse verified prefixes. An interrupted file without a verified prefix starts again. Use --check to test the connection without sending file data and --exclude to apply your own filters. With a current CLI, one command automatically splits large selections into batches of up to 100,000 regular files and a 32 MiB directory index each. Use both current endpoints for receiver checkpoints on files of at least 1 MiB. Restart the same sync to reuse a matching checkpoint. Keep serve running without --once for multiple batches. Multi-batch sync refuses --delete. With the current CLI on both ends and serve running without --once, ordinary sync reconnects up to eight times after a temporary interruption and shows receiver verification progress. A sync with --delete disables reconnect within an attempt.",
           "--delete also removes files on the receiver that are gone from the source. The relayium:// listener must have been started with --allow-delete; without it the delete is ignored and reported back to you, and nothing is removed. Deletion is confined to the top-level directories the run actually sends, and an empty source refuses outright rather than mirroring nothing onto everything.",
           "--watch keeps it running, debounces a burst of edits into one sync, and retries a failed sync with exponential backoff. Every attempt reports its own error, so a permanent problem stays visible instead of looking like progress.",

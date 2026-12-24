@@ -1,3 +1,4 @@
+import { withSSHUpdate } from "../archived-errata.mjs";
 // web/scripts/pages/content/articles/cli-getting-started.mjs
 // Getting started with the Relayium CLI. English is the master; zh/ja/ko/de/fr
 // follow the same structure with identical facts. Command blocks (code) stay
@@ -103,7 +104,7 @@ echo $?
       bullets: [
         "push checks the batch for collisions before sending, verifies each file with SHA-256 and stages it before installation. It does not resume; use relayium sync when a run may be interrupted.",
         "The listener must be reachable and must already have authorized this sender's fingerprint.",
-        "SSH destinations, relayium pull, -i and -p are retired. To transfer in the other direction, run serve on this machine and initiate a new daemon-direct push from the other one.",
+        "CLI v0.29.3 supports SSH push, pull and sync. Install matching versions on both hosts and verify the SSH host key. Use -i for an identity file and -p for a port.",
       ],
     },
     {
@@ -125,10 +126,11 @@ echo $?
           {
             symptom: "push says SSH transfers are disabled.",
             code: [
-              `relayium push ./photos <retired-ssh-destination>
+              `relayium version
+# v0.29.2
 # SSH transfers are currently disabled`,
             ],
-            fix: "The command uses the retired SSH destination form. Start relayium serve on the receiver and use relayium://receiver instead.",
+            fix: "Run relayium version on both hosts. Upgrade both to v0.29.3 and check the remote PATH with ssh peer relayium version.",
           },
           {
             symptom: "The listener rejects the sender as unauthorized.",
@@ -285,7 +287,7 @@ echo $?
       bullets: [
         "push 会在发送前检查整批冲突，对每个文件做 SHA-256 校验并先暂存再安装。它不续传；可能中断时请用 relayium sync。",
         "监听端必须可达，并且已经授权这台发送机的指纹。",
-        "SSH 目标、relayium pull、-i 与 -p 已退役。要反向传输，请在本机运行 serve，并从另一台机器发起新的 daemon 直连 push。",
+        "CLI v0.29.3 支持通过 SSH 上传、拉取和同步。两端安装相同版本并核对 SSH 主机指纹，可用 -i 指定身份文件、-p 指定端口。",
       ],
     },
     {
@@ -305,12 +307,13 @@ echo $?
             fix: "二进制装好了，只是它所在的目录不在 PATH 里。脚本最后几行会写明它用了哪个目录，并打印出该加的那行 export PATH；照着执行，然后开一个新 shell 再试 relayium version。",
           },
           {
-            symptom: "push 报告 SSH transfers are currently disabled。",
+            symptom: "旧 CLI 提示 SSH transfers are currently disabled。",
             code: [
-              `relayium push ./photos <retired-ssh-destination>
+              `relayium version
+# v0.29.2
 # SSH transfers are currently disabled`,
             ],
-            fix: "这条命令使用了已退役的 SSH 目标格式。请在接收端启动 relayium serve，并改用 relayium://receiver。",
+            fix: "两端运行 relayium version，升级至 v0.29.3，用 ssh peer relayium version 检查远端 PATH。",
           },
           {
             symptom: "监听端拒绝发送机，提示未授权。",
@@ -1663,6 +1666,6 @@ const currentZh = {
 export default {
   slug: "guides/transfer-files-from-terminal",
   published: "2026-07-08",
-  updated: "2026-11-25",
-  langs: { en, zh, ja, ko, de, fr, ar, es, pt },
+  updated: "2026-12-24",
+  langs: withSSHUpdate({ en, zh, ja, ko, de, fr, ar, es, pt }),
 };

@@ -1,3 +1,4 @@
+import { withSSHUpdate } from "../archived-errata.mjs";
 // web/scripts/pages/content/articles/compare-rsync.mjs
 // Objective comparison: Relayium `sync` vs rsync, pairs with the sync feature.
 // English is the master; zh/ja/ko/de/fr follow the same structure with identical facts.
@@ -837,14 +838,14 @@ const currentEn = {
   title: "Relayium vs rsync: daemon-direct mirroring compared",
   description: "Compare rsync with Relayium's current relayium:// sync: transport, trust, change detection, resume, deletion and account requirements.",
   updatedLabel: "Last updated",
-  lead: ["rsync is a mature general-purpose synchronizer. Relayium sync is a narrower one-way mirror to a relayium serve listener over pinned TLS.", "Relayium's SSH transport is retired: current sync accepts relayium:// destinations only, with no -i or -p flags."],
+  lead: ["rsync supports block-level changes. Relayium sends each changed file in full and can reconcile edits in both directions over SSH.", "CLI v0.29.3 supports SSH push, pull and sync. Install matching versions on both hosts and verify the SSH host key. Use -i for an identity file and -p for a port."],
   sections: [
     { heading: "What each command does", code: ["rsync -a --delete ./photos/ user@server:backups/photos/", "relayium sync ./photos relayium://server.example --delete --watch"], body: ["rsync commonly travels over SSH and supports block-level deltas. Relayium sync uses a one-way daemon-direct connection over pinned TLS. Matching size and SHA-256 let current receivers skip unchanged files. Older receivers can fall back to size and mtime; use --checksum to require content comparison. A later run can reuse a verified prefix. An interrupted file without one starts again. Completed, verified files are skipped."] },
     { heading: "Trust and deletion", bullets: ["Relayium serve accepts only authorized sender fingerprints and pins the listener on first contact.", "Relayium --delete is ignored unless the listener was started with --allow-delete.", "Neither mirror is a versioned backup; snapshots or another history layer are still needed."] },
     { heading: "Choose deliberately", bullets: ["Use rsync for its mature filtering, remote-shell ecosystem and broad interoperability.", "Use Relayium when the native authorized listener, the same CLI's pairing/Cloud modes, or its explicit receiver consent model is valuable."] },
   ],
   faq: { heading: "Frequently asked questions", items: [
-    { q: "Does Relayium sync use SSH?", a: "No. It accepts relayium:// destinations only." },
+    { q: "Does Relayium sync use SSH?", a: "CLI v0.29.3 supports SSH push, pull and sync. Install matching versions on both hosts and verify the SSH host key. Use -i for an identity file and -p for a port." },
     { q: "Does it need an account?", a: "No. Daemon-direct serve, push and sync do not use a Relayium account." },
     { q: "Is it a backup?", a: "No. It is a current-state one-way mirror and keeps no historical versions." },
   ] },
@@ -855,14 +856,14 @@ const currentZh = {
   title: "Relayium 与 rsync：daemon 直连镜像对比",
   description: "比较 rsync 与 Relayium 当前 relayium:// sync 的传输、信任、变更判断、续传、删除和账号要求。",
   updatedLabel: "最近更新",
-  lead: ["rsync 是成熟的通用同步工具。Relayium sync 的范围更窄：通过证书固定 TLS 向 relayium serve 监听端做单向镜像。", "Relayium 的 SSH 传输已退役：当前 sync 只接受 relayium:// 目标，也没有 -i 或 -p 参数。"],
+  lead: ["rsync 支持块级增量。Relayium 整个传输发生变化的文件，能通过 SSH 双向合并不同文件的改动。", "CLI v0.29.3 支持通过 SSH 上传、拉取和同步。两端安装相同版本并核对 SSH 主机指纹，可用 -i 指定身份文件、-p 指定端口。"],
   sections: [
     { heading: "两条命令分别做什么", code: ["rsync -a --delete ./photos/ user@server:backups/photos/", "relayium sync ./photos relayium://server.example --delete --watch"], body: ["rsync 通常走 SSH，并支持块级增量。Relayium sync 使用证书固定的 TLS 直连进行单向同步。 新版接收端按大小和 SHA-256 跳过内容相同的文件。旧接收端可能回退到大小和 mtime。用 --checksum 可要求内容比对。 下次运行可以重用已验证的文件前缀。中断时没有可用前缀的文件会重传，已经传完并校验的文件会跳过。"] },
     { heading: "信任与删除", bullets: ["Relayium serve 只接受已授权的发送端指纹，并在首次连接时固定监听端。", "除非监听端以 --allow-delete 启动，否则 Relayium --delete 会被忽略。", "两者都不是带版本的备份；仍需快照或其他历史层。"] },
     { heading: "有意识地选择", bullets: ["需要成熟的过滤、远程 shell 生态与广泛兼容性时用 rsync。", "重视原生授权监听器、同一 CLI 的配对/云端模式或接收端显式同意删除时用 Relayium。"] },
   ],
   faq: { heading: "常见问题", items: [
-    { q: "Relayium sync 使用 SSH 吗？", a: "不使用，只接受 relayium:// 目标。" },
+    { q: "Relayium sync 使用 SSH 吗？", a: "CLI v0.29.3 支持通过 SSH 上传、拉取和同步。两端安装相同版本并核对 SSH 主机指纹，可用 -i 指定身份文件、-p 指定端口。" },
     { q: "需要账号吗？", a: "不需要。daemon 直连的 serve、push 与 sync 都不使用 Relayium 账号。" },
     { q: "它是备份吗？", a: "不是。它是当前状态的单向镜像，不保留历史版本。" },
   ] },
@@ -873,6 +874,6 @@ const currentZh = {
 export default {
   slug: "compare/rsync",
   published: "2026-07-09",
-  updated: "2026-11-25",
-  langs: withInstall({ en: currentEn, zh: currentZh, ja, ko, de, fr, ar, es, pt }),
+  updated: "2026-12-24",
+  langs: withSSHUpdate(withInstall({ en: currentEn, zh: currentZh, ja, ko, de, fr, ar, es, pt })),
 };

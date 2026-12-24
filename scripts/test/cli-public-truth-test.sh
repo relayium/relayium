@@ -65,7 +65,7 @@ for cmd in push pull sync; do
 done
 must_have "$TMPROOT/top" 'relayium pull'
 
-# Public surfaces still describe the released CLI until the next release.
+# Current English and Chinese surfaces must describe the shipped SSH client.
 PAGES="$TMPROOT/pages"
 (
   cd "$ROOT"
@@ -82,8 +82,8 @@ else
     case $page in
       '') continue ;;
     esac
-    if grep -Eqi -- '<code[^>]*>relayium pull|relayium (push|sync)[^<[:cntrl:]]*(user@|[[:alnum:].-]+:backups)|relayium (push|sync)[[:space:]]+(-i|-p)|push/pull over SSH|SSH push/pull|SSH-based push/pull' "$ROOT/$page"; then
-      bad "$page publishes a retired SSH/pull command or capability"
+    if grep -Eqi -- 'SSH destinations are retired|SSH transport is retired|SSH 目标已经退役|当前 CLI 中.*SSH 传输已退役' "$ROOT/$page"; then
+      bad "$page still calls SSH unavailable in the current release"
     fi
   done <"$PAGES"
 fi
@@ -142,8 +142,7 @@ for f in "$CLI_EN" "$CLI_ZH" "$CLI_SEO"; do
 done
 
 for f in "$CLI_EN" "$CLI_ZH" "$CLI_SEO" "$CLI_DATA"; do
-  # SSH push/pull are retired (D-M10); the page must not offer them.
-  must_lack "$f" 'relayium pull|SSH push/pull|push/pull over SSH|SSH-based push/pull|SSH identity|SSH port|relayium (push|sync)[^"`]*user@'
+  must_lack "$f" 'SSH destinations are retired|SSH 目标已退役'
   # Every pairing-code peer can be an app or the web page (help.go sendUsage).
   must_lack "$f" 'both ends must be the CLI|other end must be the CLI|两端都必须是 CLI'
   # Pairing-code sessions relay whenever a TURN relay is issued.
@@ -224,6 +223,15 @@ must_have "$ROOT/web/public/llms.txt" 'subject to the plan'
 must_have "$ROOT/web/public/llms.txt" 'usage accounting, not a separate charge'
 must_have "$ROOT/README.md" 'five choices.*1 hour, 1 day, 3 days, 7 days and 14 days'
 must_have "$ROOT/README.md" 'does not mean a per-transfer charge'
+
+for page in guides/back-up-a-server-over-ssh zh/guides/back-up-a-server-over-ssh; do
+  must_have "$ROOT/web/public/$page/index.html" 'relayium sync --two-way --init --preview'
+  must_have "$ROOT/web/public/$page/index.html" 'relayium sync --two-way --interval 1h'
+done
+for f in "$ROOT/web/src/lib/i18n/en.ts" "$ROOT/web/src/lib/i18n/zh.ts"; do
+  must_have "$f" 'relayium pull peer:'
+  must_have "$f" 'relayium sync --two-way --interval'
+done
 
 if [ "$fail" -ne 0 ]; then
   exit 1

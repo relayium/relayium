@@ -1,3 +1,4 @@
+import { withSSHUpdate } from "../archived-errata.mjs";
 // web/scripts/pages/content/articles/compare-croc.mjs
 // Fair CLI-vs-CLI comparison: Relayium's CLI vs croc (schollz/croc). English is
 // the master; zh/ja/ko/de/fr follow the same structure with identical facts.
@@ -873,7 +874,7 @@ const currentEn = {
   title: "Relayium vs croc: pairing codes, relays and managed servers",
   description: "Compare Relayium's current pairing-code and daemon-direct modes with croc, including relay behavior, accounts, verification and offline delivery.",
   updatedLabel: "Last updated",
-  lead: ["Both tools can pair two terminals with a short code, and both can relay. croc can use its relay; Relayium CLI send/receive goes through an encrypted TURN relay whenever the server issues one for the code, and those relayed bytes count toward the monthly traffic allowance of the account that minted it.", "Relayium also offers daemon-direct push/sync to a listener you manage and encrypted hosted delivery for an offline recipient. Its retired SSH transport is not a current option. croc is MIT-licensed; the Relayium CLI is AGPL-3.0-licensed."],
+  lead: ["Both tools can pair two terminals with a short code, and both can relay. croc can use its relay; Relayium CLI send/receive goes through an encrypted TURN relay whenever the server issues one for the code, and those relayed bytes count toward the monthly traffic allowance of the account that minted it.", "Relayium also offers daemon-direct push/sync to a listener you manage and encrypted hosted delivery for an offline recipient. SSH is available again in v0.29.3. croc is MIT-licensed; the Relayium CLI is AGPL-3.0-licensed."],
   sections: [
     { heading: "Ad-hoc transfer", body: ["croc emphasizes a single code phrase and relay-assisted reachability. Relayium send mints a six-digit code for five minutes; both ends stay online, and the other end can be relayium receive, a Relayium app or the web page. Whenever the server issues a relay for the code the file goes through it as ciphertext; only when no relay is issued do the two ends connect peer to peer, and then they need a direct path. Relayium's optional SAS comes from the keys the two ends exchanged: comparing it authenticates the endpoints and detects rendezvous service impersonation, but does not prove every network hop."], code: ["relayium send ./archive.zip", "relayium receive 483920"] },
     { heading: "Managed machines", body: ["Run relayium serve on the receiver and push or sync to relayium:// over pinned TLS. No SSH transport or Relayium account is involved."], code: ["relayium serve --dir ~/inbox", "relayium push ./archive.zip relayium://server.example"] },
@@ -881,7 +882,7 @@ const currentEn = {
   ],
   faq: { heading: "Frequently asked questions", items: [
     { q: "Will Relayium fall back to a relay?", a: "CLI send/receive does not fall back — it uses the encrypted TURN relay from the start whenever the server issues one for the code, and those relayed bytes count toward the minting account's monthly traffic allowance. Only when no relay is issued (none is configured, or that allowance is used up) does it need a direct path. Browser cross-network sessions use encrypted TURN by design." },
-    { q: "Does Relayium use SSH for managed servers?", a: "No. Current push/sync uses relayium serve and relayium:// over pinned TLS." },
+    { q: "Does Relayium use SSH for managed servers?", a: "CLI v0.29.3 supports SSH push, pull and sync. Install matching versions on both hosts and verify the SSH host key. Use -i for an identity file and -p for a port." },
     { q: "Can the recipient be offline?", a: "Use Relayium Cloud or Device Inbox for that; pairing-code transfers require both ends online." },
   ] },
   cta: { text: "Pick the path that matches reachability and trust.", button: "Get the CLI", href: "/cli" },
@@ -891,7 +892,7 @@ const currentZh = {
   title: "Relayium 与 croc：配对码、中继和自管服务器",
   description: "比较 Relayium 当前配对码与 daemon 直连模式和 croc，包括中继行为、账号、校验与离线投递。",
   updatedLabel: "最近更新",
-  lead: ["两者都能用短码连接两个终端，也都能走中继。croc 可以使用其中继；Relayium CLI send/receive 只要服务器为这个码签发了加密 TURN 中继就经它传输，经中继的字节计入生成配对码那个账号的每月流量额度。", "Relayium 还提供面向自管监听端的 daemon 直连 push/sync，以及给离线接收方的加密托管投递。已退役的 SSH 传输不再是现行选项。croc 采用 MIT 许可；Relayium CLI 采用 AGPL-3.0 许可。"],
+  lead: ["两者都能用短码连接两个终端，也都能走中继。croc 可以使用其中继；Relayium CLI send/receive 只要服务器为这个码签发了加密 TURN 中继就经它传输，经中继的字节计入生成配对码那个账号的每月流量额度。", "Relayium 还提供面向自管监听端的 daemon 直连 push/sync，以及给离线接收方的加密托管投递。v0.29.3 恢复了 SSH 直传。croc 采用 MIT 许可；Relayium CLI 采用 AGPL-3.0 许可。"],
   sections: [
     { heading: "临时传输", body: ["croc 强调一个暗号和中继辅助的可达性。Relayium send 生成有效期五分钟的六位码；两端保持在线，对端可以是 relayium receive、Relayium 应用或网页。只要服务器为这个码签发了中继，文件就以密文经它传输；只有在没有签发中继时，两端才点对点连接，这时需要一条直连路径。Relayium 的可选 SAS 来自双方交换的密钥；带外比对可以认证端点并发现会合服务冒充，但不能证明每一段网络路径。"], code: ["relayium send ./archive.zip", "relayium receive 483920"] },
     { heading: "自管机器", body: ["在接收端运行 relayium serve，再通过证书固定 TLS 向 relayium:// push 或 sync。不使用 SSH 传输，也不需要 Relayium 账号。"], code: ["relayium serve --dir ~/inbox", "relayium push ./archive.zip relayium://server.example"] },
@@ -899,7 +900,7 @@ const currentZh = {
   ],
   faq: { heading: "常见问题", items: [
     { q: "Relayium 会回退到中继吗？", a: "CLI send/receive 不是「回退」——只要服务器为这个码签发了加密 TURN 中继，它从一开始就经中继传输，经中继的字节计入生成配对码那个账号的每月流量额度。只有在没有签发中继时（没有配置中继，或该额度已用尽），它才需要一条直连路径。浏览器跨网络会话按设计使用加密 TURN。" },
-    { q: "Relayium 的自管服务器模式使用 SSH 吗？", a: "不使用。当前 push/sync 通过证书固定 TLS 连接 relayium serve 与 relayium://。" },
+    { q: "Relayium 的自管服务器模式使用 SSH 吗？", a: "CLI v0.29.3 支持通过 SSH 上传、拉取和同步。两端安装相同版本并核对 SSH 主机指纹，可用 -i 指定身份文件、-p 指定端口。" },
     { q: "接收方可以离线吗？", a: "可以改用 Relayium 云端或设备收件箱；配对码传输要求两端在线。" },
   ] },
   cta: { text: "按可达性和信任要求选择路径。", button: "获取 CLI", href: "/cli" },
@@ -909,6 +910,6 @@ const currentZh = {
 export default {
   slug: "compare/croc",
   published: "2026-07-09",
-  updated: "2026-07-31",
-  langs: withInstall({ en: currentEn, zh: currentZh, ja, ko, de, fr, ar, es, pt }),
+  updated: "2026-12-24",
+  langs: withSSHUpdate(withInstall({ en: currentEn, zh: currentZh, ja, ko, de, fr, ar, es, pt })),
 };

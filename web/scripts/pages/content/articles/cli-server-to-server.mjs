@@ -1,3 +1,4 @@
+import { withSSHUpdate } from "../archived-errata.mjs";
 // web/scripts/pages/content/articles/cli-server-to-server.mjs
 // How-to: server-to-server transfers with relayium daemon direct (serve + push relayium://).
 // English is the master; every other locale follows the same structure and facts.
@@ -217,7 +218,7 @@ ls -l /etc/relayium/id.key`,
     items: [
       {
         q: "What happened to push over SSH?",
-        a: "SSH transfers — push or sync to an SSH destination, and relayium pull — are retired in the current CLI and refuse with \"SSH transfers are currently disabled\". Daemon direct is the server-to-server path: it needs no SSH and no account — the two servers authenticate each other by certificate fingerprint over pinned TLS, which is lighter when both machines are yours.",
+        a: "CLI v0.29.3 supports SSH push, pull and sync. Install matching versions on both hosts and verify the SSH host key. Use -i for an identity file and -p for a port.",
       },
       {
         q: "Do I have to copy fingerprints around by hand?",
@@ -469,7 +470,7 @@ ls -l /etc/relayium/id.key`,
     items: [
       {
         q: "通过 SSH 推送还能用吗？",
-        a: "不能。SSH 传输——向 SSH 目标 push 或 sync，以及 relayium pull——在当前 CLI 中已退役，会以「SSH transfers are currently disabled」拒绝。daemon 直连才是服务器对服务器的路径：它不需要 SSH，也不需要账号——两台服务器通过证书固定的 TLS，用证书指纹互相验证身份，当两台机器都是你自己的时候，这样更轻量。",
+        a: "CLI v0.29.3 支持通过 SSH 上传、拉取和同步。两端安装相同版本并核对 SSH 主机指纹，可用 -i 指定身份文件、-p 指定端口。",
       },
       {
         q: "我需要手动到处复制指纹吗？",
@@ -2122,6 +2123,6 @@ ls -l /etc/relayium/id.key`,
 export default {
   slug: "guides/server-to-server-transfers",
   published: "2026-07-08",
-  updated: "2026-11-25",
-  langs: withInstall({ en, zh, ja, ko, de, fr, ar, es, pt }),
+  updated: "2026-12-24",
+  langs: withSSHUpdate(withInstall({ en, zh, ja, ko, de, fr, ar, es, pt })),
 };
