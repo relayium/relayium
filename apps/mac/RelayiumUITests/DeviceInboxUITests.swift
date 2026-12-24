@@ -179,6 +179,14 @@ final class DeviceInboxUITests: XCTestCase {
         return button
     }
 
+    // The split view can supply the destination identifier to the entire
+    // header. Use the fixture's English labels and the actual control types.
+    private func historyMenu(in window: XCUIElement) -> XCUIElement {
+        window.popUpButtons.matching(NSPredicate(
+            format: "label == %@ AND (identifier == %@ OR identifier == %@)",
+            "History on this Mac", "inbox-timeline", "destination-deviceInbox")).firstMatch
+    }
+
     /// The device page is up: its own way back is on screen. Asserted after every
     /// open so a click that landed nowhere fails HERE, naming the navigation,
     /// rather than as a missing section further down.
@@ -991,20 +999,22 @@ final class DeviceInboxUITests: XCTestCase {
         pressOnScreen(openConversation, "the conversation's Open action", in: window)
         requireDevicePageOpened(after: openConversation, in: window)
 
-        let conversationReveal = element("inbox-conversation-reveal", in: window)
-        XCTAssertTrue(conversationReveal.waitForExistence(timeout: 20),
-                      "the file conversation has no shared Finder action")
+        let history = historyMenu(in: window)
+        XCTAssertTrue(history.waitForExistence(timeout: 20))
         let conversation = visibleText(in: window)
         for name in ["brief.txt", "notes.md", "diagram.svg"] {
             XCTAssertTrue(conversation.contains(name),
                           "the device space does not name \(name), which it saved")
         }
         XCTAssertFalse(conversation.contains("/Users/"), "the device space rendered a path")
-        scrollToReveal(conversationReveal, in: window)
-        assertOnScreen(conversationReveal, "the conversation's Show in Finder", in: window)
-        XCTAssertEqual(window.descendants(matching: .any)
-            .matching(identifier: "inbox-conversation-reveal").count, 1,
-                       "the device space offers more than one Finder action")
+        pressOnScreen(history, "the conversation history menu", in: window)
+        let finder = app.menuItems.matching(NSPredicate(
+            format: "title == %@ OR label == %@", "Show in Finder", "Show in Finder"))
+        XCTAssertTrue(finder.firstMatch.waitForExistence(timeout: 10),
+                      "the file conversation has no shared Finder action")
+        XCTAssertEqual(finder.count, 1, "the device space offers more than one Finder action")
+        XCTAssertTrue(finder.firstMatch.isEnabled && finder.firstMatch.isHittable)
+        app.typeKey(.escape, modifierFlags: [])
     }
 
     /// **One device, one page: the history and the composer together, and no
@@ -1037,14 +1047,18 @@ final class DeviceInboxUITests: XCTestCase {
         pressOnScreen(openConversation, "the conversation's Open action", in: window)
         requireDevicePageOpened(after: openConversation, in: window)
 
-        let check = revealed("inbox-check-now", in: window, timeout: 10)
-        XCTAssertTrue(check.exists, "the conversation has no Check now")
+        let check = window.buttons.matching(NSPredicate(
+            format: "label == %@ AND (identifier == %@ OR identifier == %@)",
+            "Check now", "inbox-check-now", "destination-deviceInbox")).firstMatch
+        XCTAssertTrue(check.waitForExistence(timeout: 10), "the conversation has no Check now")
         XCTAssertTrue(check.isEnabled)
-        XCTAssertTrue(element("inbox-detail-receive-status", in: window).exists,
+        XCTAssertTrue(window.staticTexts.matching(NSPredicate(
+            format: "value BEGINSWITH %@ AND (identifier == %@ OR identifier == %@)",
+            "This Mac · Ready", "inbox-detail-receive-status", "destination-deviceInbox")).firstMatch.exists,
                       "the device page gives no receive status")
 
         // The history half.
-        XCTAssertTrue(revealed("inbox-timeline", in: window, timeout: 20).exists,
+        XCTAssertTrue(historyMenu(in: window).waitForExistence(timeout: 20),
                       "the device page has no history section")
         // The composition half, on the SAME page. Which form it takes depends on
         // whether this peer is a live send target in the fixture — a composer, or
@@ -1081,7 +1095,7 @@ final class DeviceInboxUITests: XCTestCase {
         let openConversation = revealed("inbox-conversation-open", in: window, timeout: 60)
         pressOnScreen(openConversation, "the conversation's Open action", in: window)
         requireDevicePageOpened(after: openConversation, in: window)
-        XCTAssertTrue(revealed("inbox-timeline", in: window, timeout: 20).exists)
+        XCTAssertTrue(historyMenu(in: window).waitForExistence(timeout: 20))
 
         let menu = revealed("inbox-entry-menu", in: window, timeout: 20)
         XCTAssertTrue(menu.exists, "the timeline row has no visible command menu")
@@ -1099,7 +1113,7 @@ final class DeviceInboxUITests: XCTestCase {
         let dialog = app.descendants(matching: .any).allElementsBoundByIndex
             .map { "\($0.label) \($0.value.map { String(describing: $0) } ?? "")" }
             .joined(separator: "\n")
-        XCTAssertTrue(dialog.contains("this Mac"),
+        XCTAssertTrue(dialog.contains("this device's history only"),
                       "the confirmation does not say the deletion is local to this Mac")
         XCTAssertTrue(dialog.contains("keeps its copy"),
                       "the confirmation does not say the other device is unaffected")
@@ -1146,7 +1160,7 @@ final class DeviceInboxUITests: XCTestCase {
                       "deleting the last item did not return to the device list")
         XCTAssertFalse(element("inbox-entry-menu", in: window).exists,
                        "the deleted row is still on screen")
-        XCTAssertFalse(element("inbox-timeline", in: window).exists,
+        XCTAssertFalse(historyMenu(in: window).exists,
                        "the emptied conversation still has a page")
         XCTAssertFalse(element("inbox-conversation-open", in: window).exists,
                        "the conversation whose last item was deleted is still listed")
