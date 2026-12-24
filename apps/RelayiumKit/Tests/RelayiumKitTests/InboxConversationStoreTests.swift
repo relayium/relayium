@@ -75,6 +75,32 @@ final class InboxConversationStoreTests: XCTestCase {
         """
     }
 
+    func testReopenedConversationResolvesBothTextBodiesAndTheReceivedFileOnDisk() throws {
+        let history = store()
+        let receivedText = history.directory.appendingPathComponent("messages")
+        let sentText = history.directory.appendingPathComponent("sent-messages")
+        let folder = history.directory.appendingPathComponent("downloads")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("report.txt")
+        let bytes = Data("my report".utf8)
+        try bytes.write(to: file)
+        let incoming = received("one"), outgoing = sent("two")
+        try InboxMessageStore(directory: receivedText).commit(id: "one", text: "  来信\n", receivedAt: incoming.at)
+        try InboxMessageStore(directory: sentText).commit(id: "two", text: "回信  ", receivedAt: outgoing.at)
+        try history.record(incoming)
+        try history.recordSent(outgoing)
+        try history.record(receivedFiles("three", at: 30, path: file.path))
+
+        let rows = try XCTUnwrap(reopen(history).conversations().first).entries
+        XCTAssertEqual(rows.map(\.id), ["r:three", "s:two", "r:one"])
+        let reference = try XCTUnwrap(rows.first?.files.first)
+        XCTAssertEqual(try Data(contentsOf: reference.url), bytes)
+        let job = try XCTUnwrap(rows.first { $0.direction == .sent }?.jobID)
+        let body = try XCTUnwrap(rows.last?.messageID)
+        XCTAssertEqual(try InboxMessageStore(directory: sentText).load(job)?.text, "回信  ")
+        XCTAssertEqual(try InboxMessageStore(directory: receivedText).load(body)?.text, "  来信\n")
+    }
+
     // MARK: - v1 → v2
 
     /// Every v1 row becomes a received entry, attribution and read marks intact,

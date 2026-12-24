@@ -8,8 +8,8 @@ import RelayiumAppKit
 ///
 /// A wider window does not set the content wider: the column is capped at
 /// `Metrics.readingMeasure` and centred in whatever width the detail pane has.
-/// Every destination, the Device Inbox included, is a stack of groups in this
-/// one column and this one scroll view.
+/// Device Inbox owns its scroll views so the conversation list can stay beside
+/// a scrolling history with a fixed composer. Its overview uses the same measure.
 ///
 /// ## The toolbar says the name, what it is, and what is happening
 ///
@@ -131,17 +131,22 @@ struct DestinationScaffold<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-            ScrollView {
-                // The `VStack` is load-bearing: a destination's body is a
-                // `ViewBuilder`, and most of them hand over several views, which
-                // arrive as a `TupleView` with no layout of its own.
-                VStack(alignment: .leading, spacing: Metrics.section) {
-                    measuredContent
+            if surface == .deviceInbox {
+                // The device list and conversation have independent viewports.
+                content()
+            } else {
+                ScrollView {
+                    // The `VStack` is load-bearing: a destination's body is a
+                    // `ViewBuilder`, and most of them hand over several views, which
+                    // arrive as a `TupleView` with no layout of its own.
+                    VStack(alignment: .leading, spacing: Metrics.section) {
+                        measuredContent
+                    }
+                    .padding(.horizontal, Metrics.page)
+                    .padding(.top, Metrics.pageTop)
+                    .padding(.bottom, Metrics.pageBottom)
+                    .frame(maxWidth: .infinity, alignment: .center)
                 }
-                .padding(.horizontal, Metrics.page)
-                .padding(.top, Metrics.pageTop)
-                .padding(.bottom, Metrics.pageBottom)
-                .frame(maxWidth: .infinity, alignment: .center)
             }
         }
         .navigationTitle(title)

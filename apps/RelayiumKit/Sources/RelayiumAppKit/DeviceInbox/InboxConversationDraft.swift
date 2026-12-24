@@ -1,0 +1,226 @@
+#if os(macOS)
+import Combine
+import CryptoKit
+import Foundation
+
+/// Merge the directory with local history by stable device ID. A removed
+/// device still owns its history. Only the send model can authorize delivery.
+public struct InboxConversationPeer: Identifiable {
+    public let id: String
+    public let candidate: InboxSendCandidate?
+    public let conversation: InboxConversation?
+
+    public static func list(candidates: [InboxSendCandidate], history: [InboxConversation]) -> [Self] {
+        let directory = Dictionary(candidates.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen = Set<String>()
+        var result = history.sorted { $0.lastActivity > $1.lastActivity }.compactMap { item -> Self? in
+            guard seen.insert(item.id).inserted else { return nil }
+            return Self(id: item.id, candidate: directory[item.id], conversation: item)
+        }
+        for device in candidates where seen.insert(device.id).inserted {
+            result.append(Self(id: device.id, candidate: device, conversation: nil))
+        }
+        return result
+    }
+
+    public func matches(_ query: String, name: String) -> Bool {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return needle.isEmpty || name.localizedStandardContains(needle)
+    }
+}
+
+/// Drafts are private to this Mac and separate from both upload jobs and
+/// delivered messages. Restoring a selection never authorizes a send.
+@MainActor
+public final class InboxConversationDraft: ObservableObject {
+    public let selection = SelectionStore()
+    public var readingID: String?
+    @Published public var message = "" {
+        didSet {
+            guard !retired, !oldValue.utf8.elementsEqual(message.utf8) else { return }
+            edit += 1
+            dirty = true
+            pending?.cancel()
+            pending = Task { [weak self] in
+                do { try await Task.sleep(nanoseconds: 220_000_000) } catch { return }
+                self?.flush()
+            }
+        }
+    }
+    public private(set) var edit = 0
+    @Published public private(set) var saveFailed = false
+    @Published public private(set) var needsReselection = false
+
+    private struct Source: Codable {
+        let bookmark: Data
+        let location: Data
+    }
+    private struct Snapshot: Codable {
+        let account: String
+        let peer: String
+        var text: String
+        var sources: [Source] = []
+        var files: [Stamp] = []
+    }
+    private struct Stamp: Codable, Equatable {
+        let relative: String
+        let device: UInt64
+        let inode: UInt64
+        let size: Int64
+        let modified: Date
+    }
+    private let directory: URL
+    private let record: URL
+    private var snapshot: Snapshot
+    private var grants: [InboxFolderAccess] = []
+    private var changes: AnyCancellable?
+    private var pending: Task<Void, Never>?
+    private var retired = false
+    private var dirty = false
+    private var fileSaveFailed = false
+    private var unreadable = false
+
+    private static func digest(_ text: String) -> Data { Data(SHA256.hash(data: Data(text.utf8))) }
+
+    init(root: URL, account: String, peer: String) {
+        directory = root
+        // Case-sensitive IDs must stay distinct on case-insensitive volumes.
+        let key = Self.digest(account + "\u{0}" + peer).map { String(format: "%02x", $0) }.joined()
+        record = root.appendingPathComponent(key + ".json")
+        snapshot = Snapshot(account: account, peer: peer, text: "")
+        if !account.isEmpty && FileManager.default.fileExists(atPath: record.path) {
+            do {
+                try InboxJournalStore.ensureDirectory(directory)
+                let meta = try FileManager.default.attributesOfItem(atPath: record.path)
+                guard meta[.type] as? FileAttributeType == .typeRegular,
+                      meta[.referenceCount] as? Int == 1 else { throw CocoaError(.fileReadCorruptFile) }
+                let saved = try JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: record))
+                guard saved.account == account, saved.peer == peer else { throw CocoaError(.fileReadCorruptFile) }
+                snapshot = saved
+                message = saved.text
+                if !saved.sources.isEmpty {
+                    do { try restoreFiles() }
+                    catch {
+                        selection.clear()
+                        grants.removeAll()
+                        needsReselection = true
+                    }
+                }
+            } catch {
+                unreadable = true
+                saveFailed = true
+            }
+        }
+        changes = selection.$revision.dropFirst().sink { [weak self] _ in self?.filesChanged() }
+    }
+
+    private func stamps() throws -> [Stamp] {
+        try selection.files.map { file in
+            let attributes = try FileManager.default.attributesOfItem(atPath: file.url.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular,
+                  let device = attributes[.systemNumber] as? NSNumber,
+                  let inode = attributes[.systemFileNumber] as? NSNumber,
+                  let size = attributes[.size] as? NSNumber,
+                  let modified = attributes[.modificationDate] as? Date else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            return Stamp(relative: file.relativePath, device: device.uint64Value,
+                         inode: inode.uint64Value, size: size.int64Value, modified: modified)
+        }.sorted { $0.relative < $1.relative }
+    }
+
+    private func restoreFiles() throws {
+        let system = SystemInboxFolderBookmarking()
+        let roots = try snapshot.sources.map { source -> URL in
+            var stale = false
+            let root = try URL(resolvingBookmarkData: source.bookmark,
+                               options: [.withSecurityScope, .withoutUI, .withoutMounting],
+                               relativeTo: nil, bookmarkDataIsStale: &stale)
+            guard !stale, root.isFileURL, Self.digest(root.standardizedFileURL.path) == source.location else {
+                throw CocoaError(.fileReadNoPermission)
+            }
+            grants.append(InboxFolderAccess(url: root, bookmarking: system, started: system.startAccess(to: root)))
+            return root
+        }
+        selection.replace(with: roots)
+        guard !selection.isEmpty, selection.error == nil, try stamps() == snapshot.files else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+    }
+
+    private func filesChanged() {
+        guard !retired else { return }
+        needsReselection = false
+        fileSaveFailed = false
+        if selection.roots.isEmpty { grants.removeAll() }
+        snapshot.files = []
+        do {
+            snapshot.files = try stamps()
+            snapshot.sources = try selection.roots.map { url in
+                Source(bookmark: try url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                                                       includingResourceValuesForKeys: nil, relativeTo: nil),
+                       location: Self.digest(url.standardizedFileURL.path))
+            }
+        } catch {
+            snapshot.sources = []
+            fileSaveFailed = true
+        }
+        dirty = true
+        flush()
+    }
+
+    public func flush() {
+        pending?.cancel()
+        pending = nil
+        guard !retired, dirty, !unreadable, !snapshot.account.isEmpty else { return }
+        snapshot.text = message
+        do {
+            try InboxJournalStore.ensureDirectory(directory)
+            if message.isEmpty && snapshot.sources.isEmpty {
+                if unlink(record.path) != 0 && errno != ENOENT { throw CocoaError(.fileWriteUnknown) }
+                InboxJournalStore.fsyncDirectory(directory)
+            } else {
+                try InboxJournalStore.writeSecretFile(at: record, data: JSONEncoder().encode(snapshot), in: directory)
+            }
+            dirty = false
+            saveFailed = fileSaveFailed
+        } catch { saveFailed = true }
+    }
+
+    /// Keep the previously enumerated batch. Never replace it with the
+    /// current contents of a folder when the user presses Send.
+    public func validateFilesForSending() -> Bool {
+        guard !retired, !selection.isEmpty, selection.error == nil else { return false }
+        guard (try? stamps()) == snapshot.files else {
+            selection.clear()
+            needsReselection = true
+            return false
+        }
+        return true
+    }
+
+    public func committedText(edit submitted: Int) {
+        guard !retired, submitted == edit else { return }
+        message = ""
+        flush()
+    }
+
+    public func committedFiles(revision: Int) {
+        guard !retired, revision == selection.revision else { return }
+        selection.clear()
+    }
+
+    func retire() {
+        flush()
+        retired = true
+        changes = nil
+        selection.clear()
+        grants.removeAll()
+        message = ""
+        snapshot.text = ""
+        snapshot.sources = []
+        snapshot.files = []
+        readingID = nil
+    }
+}
+#endif

@@ -1257,6 +1257,12 @@
 
 "inbox.searchHistory" = "Search devices, messages or filenames";
 "inbox.searchEmpty" = "No matching records";
+"inbox.findDevice" = "Find a device";
+"inbox.noDeviceMatches" = "No matching devices";
+"inbox.pickFiles" = "Choose Files…";
+"inbox.sendFilesNow" = "Send Files";
+"inbox.draftSaveFailed" = "Couldn’t save this draft on this Mac. Keep a copy before leaving.";
+"inbox.draftFilesUnavailable" = "The original selection changed or is unavailable. Select the files again.";
 "inbox.timelineNewer" = "Show newer messages";
 "inbox.timelineLatest" = "Jump to latest";
 "inbox.searchMore" = "Show more results";

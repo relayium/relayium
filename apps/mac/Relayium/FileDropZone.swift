@@ -45,8 +45,8 @@ import RelayiumAppKit
 /// the OS when the user hands them over, and that extension lasts for the life
 /// of this process — which is why staging can enumerate a folder now and open
 /// its files afterwards. `startAccessingSecurityScopedResource` is for URLs
-/// restored from a security-scoped BOOKMARK, which this app does not use;
-/// calling it here would return false and prove nothing.
+/// restored from a security-scoped bookmark. Device Inbox opens those scopes
+/// only when restoring a saved selection, separately from this live drop.
 struct FileDropReceiver: ViewModifier {
     let store: SelectionStore
     /// A live read, never the value from the render that accepted the drop.

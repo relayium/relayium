@@ -1053,6 +1053,47 @@ final class InboxSendModelTests: XCTestCase {
         XCTAssertEqual(store.deviceSendPlans(for: "acct-1"), [])
     }
 
+    #if os(macOS)
+    func testFailedStagingPreservesTheOriginalLocalDraftAcrossRestart() async throws {
+        let (model, _) = await signedIn(pendingKeys: UnsavableKeyStore())
+        model.selectTarget(deviceID)
+        let value = model.composition(for: deviceID)
+        value.message = "still here"
+        value.flush()
+        let edit = value.edit
+        model.sendText(value.message, token: "bearer") { value.committedText(edit: edit) }
+        await waitUntil("staging failure") { model.refusal == .keyStorageFailed }
+        XCTAssertNil(model.returnedMessageToken)
+        XCTAssertEqual(value.message, "still here")
+        let (reopened, _) = await signedIn()
+        XCTAssertEqual(reopened.composition(for: deviceID).message, "still here")
+    }
+
+    func testOnlyTheSubmittedDeviceIsClearedWhenThePlanIsDurable() async throws {
+        let (model, _) = await signedIn()
+        model.selectTarget(deviceID)
+        sender.createOutcomes = [.failure(InboxError.network)]
+        let value = model.composition(for: deviceID)
+        value.message = "sending"
+        value.flush()
+        let edit = value.edit
+        model.sendText(value.message, token: "bearer") {
+            XCTAssertEqual(self.store.deviceSendPlans(for: "acct-1").count, 1)
+            value.committedText(edit: edit)
+        }
+        model.focusPeer(otherDeviceID)
+        let other = model.composition(for: otherDeviceID)
+        other.message = "keep"
+        other.flush()
+        await waitUntil("durable plan") { model.items.first?.isRecoverable == true }
+        XCTAssertTrue(value.message.isEmpty)
+        XCTAssertEqual(other.message, "keep")
+        let (reopened, _) = await signedIn()
+        XCTAssertTrue(reopened.composition(for: deviceID).message.isEmpty)
+        XCTAssertEqual(reopened.composition(for: otherDeviceID).message, "keep")
+    }
+    #endif
+
     /// **Adversarial: a returned message never crosses an account.** The words
     /// were written under one account; the next account's composer — even for
     /// a device with the same id — must not be handed them.

@@ -1233,6 +1233,12 @@
 
 "inbox.searchHistory" = "搜索设备、文本或文件名";
 "inbox.searchEmpty" = "没有匹配的记录";
+"inbox.findDevice" = "搜索设备";
+"inbox.noDeviceMatches" = "没有匹配的设备";
+"inbox.pickFiles" = "选择文件…";
+"inbox.sendFilesNow" = "发送文件";
+"inbox.draftSaveFailed" = "无法在本机保存草稿，请在离开前另存一份。";
+"inbox.draftFilesUnavailable" = "原文件有变动或无法访问，请重新选择。";
 "inbox.timelineNewer" = "显示更新的消息";
 "inbox.timelineLatest" = "回到最新消息";
 "inbox.searchMore" = "显示更多结果";

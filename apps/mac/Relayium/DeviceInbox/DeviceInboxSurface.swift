@@ -3,19 +3,9 @@ import RelayiumAppKit
 import RelayiumKit
 import SwiftUI
 
-/// The whole product surface for receiving files sent to this Mac from the
-/// owner's own account — **one implementation, rendered in two places.**
-///
-/// ## Why it is one view and not two
-///
-/// It began as the ⌘, tab and was, for a while, the only full entry the feature
-/// had: a user who did not already know to look in Settings could not find it at
-/// all. The repair is a first-class sidebar destination, and the obvious way to
-/// build one — a second view that renders the same controls — is the way the two
-/// surfaces start telling the user different things. So the destination and the
-/// settings tab are two hosts of this file: same sections, same copy, same
-/// accessibility identifiers, same refusals. `InboxSurfaceGuardTests` checks
-/// that neither host grows a control of its own.
+/// Device Inbox shows receiving controls and device management in the
+/// overview. Opening a device keeps the switcher beside that conversation.
+/// Both use the same account gate and the sender's current focus.
 ///
 /// ## Why the two consents are separate, on screen as well as in storage
 ///
@@ -43,22 +33,7 @@ import SwiftUI
 /// that way — the Reveal button inside a named result row, and all four answer
 /// buttons inside a named Ask section. Both looked correct on screen.
 struct DeviceInboxSurface: View {
-    /// Where "Sign in" and "Create an account" go.
-    ///
-    /// Passed in rather than reached for, because the two hosts answer it
-    /// differently and neither answer belongs here: the destination is already in
-    /// the window that owns the Account destination and simply selects it, while
-    /// the settings scene has to bring that window up first. What both must NOT
-    /// do is open a website, which is what this feature's signed-out state used
-    /// to offer instead of an action.
-    var scrollToEntry: (String) -> Void = { _ in }
-    private var searchEntry: String? { deliveries.focusedEntryID }
     let onAccount: (AuthMode) -> Void
-
-    init(onAccount: @escaping (AuthMode) -> Void, scrollToEntry: @escaping (String) -> Void = { _ in }) {
-        self.onAccount = onAccount
-        self.scrollToEntry = scrollToEntry
-    }
 
     @EnvironmentObject private var inbox: InboxController
     /// The SEND half of the same capability.
@@ -94,125 +69,57 @@ struct DeviceInboxSurface: View {
     }
 
     var body: some View {
-        // A stack of reference cards inside the destination scaffold's own
-        // scroll view — the same vocabulary as every other destination, and one
-        // scroller for the whole page.
-        VStack(alignment: .leading, spacing: Metrics.section) {
-            // No `default:`. A new entry case is a compile error here rather than
-            // a Device Inbox that renders whichever branch happened to be last.
+        Group {
             switch entry {
             case .surface:
-                // **The one place this surface has a child, and it is a child of
-                // the whole page rather than of a section inside it.**
-                //
-                // A device's own page replaces the receive controls instead of
-                // appearing under them, because the failure being repaired is
-                // exactly that they were siblings: a file picker and a Send
-                // button rendered a short scroll below the receive folder's own
-                // *Choose Folder*, with nothing on screen saying which of the
-                // two directions either belonged to. Stacking the composer under
-                // them would reproduce that with more controls, not fewer.
-                //
-                // There is ONE such child now. It used to be two — a send screen
-                // reached from the device list and a read-only history reached
-                // from Conversations, whose *Send content* button navigated to
-                // the first and made the history it was about disappear. One
-                // device is one page: the timeline and the composer together,
-                // and nothing on it navigates anywhere but back.
-                //
-                // `openPeer` resolves to nil the moment a peer has neither a
-                // local history nor a live device row, so a device removed from
-                // the account while its page is up returns the user to the list
-                // on the same redraw rather than leaving a page about nothing.
                 if let peer = openPeer {
-                    DeviceConversationPage(peerID: peer.id, peerName: peer.name, searchEntry: searchEntry,
-                                           deliveries: deliveries,
-                                           onAccount: { onAccount(.signIn) },
-                                           onBack: { closePeer() })
-                        // **The page's identity IS the device it is about.**
-                        //
-                        // Without this the branch is one view that swaps its
-                        // `peerID`, so going straight from one open device to
-                        // another reuses every piece of state on it: the staged
-                        // batch, the half-typed message, the row a Copy said
-                        // "Copied" for, and a delete confirmation raised against
-                        // a row in the timeline that is no longer on screen. The
-                        // first of those is how files go to the wrong machine and
-                        // the rest are how a person's work turns up under
-                        // somebody else's name.
-                        //
-                        // A clear-list inside the page could only ever cover the
-                        // properties somebody remembered to add to it, and the
-                        // next `@State` added there would be carried across
-                        // silently. Identity covers all of them, including the
-                        // ones that do not exist yet, and it is checked by name
-                        // in `InboxSurfaceGuardTests`.
-                        //
-                        // For the SAME device it is stable, which is the other
-                        // half of the contract: a redraw — a delivery landing, a
-                        // rename, a refreshed device list — must not erase what
-                        // the user is in the middle of writing.
-                        .id(peer.id)
-                        .task(id: searchEntry) {
-                            if let searchEntry { await Task.yield(); scrollToEntry(searchEntry) }
+                    GeometryReader { bounds in
+                        HStack(spacing: 0) {
+                            ConversationSidebar(
+                                peers: InboxConversationPeer.list(candidates: deliveries.candidates,
+                                                                  history: inbox.conversations),
+                                current: peer.id, historyName: conversationName, open: open)
+                                .frame(width: min(248, max(174, bounds.size.width * 0.26)))
+                            Divider()
+                            DeviceConversationPage(peerID: peer.id, peerName: peer.name,
+                                                   searchEntry: deliveries.focusedEntryID,
+                                                   deliveries: deliveries,
+                                                   onAccount: { onAccount(.signIn) },
+                                                   onBack: { closePeer() })
+                                .id(peer.id)
                         }
+                    }
                 } else {
-                    // Keep unanswered offers and receiving readiness first.
-                    // A listed peer carries its conversation on the device row;
-                    // history without a current peer remains readable below.
-                    askSection
-                    statusSection(offersControls: true)
-                    notificationSection
-                    // The devices, in the one branch where the account is usable
-                    // for sending. Deliberately NOT in `.statusOnly`: that branch
-                    // exists because the receiver refused this account's
-                    // identifier, and the send half stages a durable plan under
-                    // the same identifier — so it would offer a send whose only
-                    // outcome is a staging failure.
-                    if inbox.folder.url == nil {
-                        folderSection
+                    overview {
+                        askSection
+                        statusSection(offersControls: true)
+                        notificationSection
+                        if inbox.folder.url == nil { folderSection }
+                        InboxHistorySearch(inbox: inbox) { peer, record in
+                            deliveries.focusPeer(peer, entryID: record)
+                        }.id(inbox.activeAccountID)
+                        DeviceSendSection(deliveries: deliveries,
+                                          conversations: inbox.conversations,
+                                          conversationSummary: conversationSummary,
+                                          onAccount: { onAccount(.signIn) })
+                        conversationsSection
+                        if inbox.folder.url != nil { folderSection }
+                        policySection
+                        residencySection
                     }
-                    InboxHistorySearch(inbox: inbox) { peer, record in
-                        deliveries.focusPeer(peer, entryID: record)
-                    }.id(inbox.activeAccountID)
-                    DeviceSendSection(deliveries: deliveries,
-                                      conversations: inbox.conversations,
-                                      conversationSummary: conversationSummary,
-                                      onAccount: { onAccount(.signIn) })
-                    conversationsSection
-                    if inbox.folder.url != nil {
-                        folderSection
-                    }
-                    policySection
-                    residencySection
                 }
             case .statusOnly:
-                statusSection(offersControls: false)
+                overview { statusSection(offersControls: false) }
             case let .account(gate):
-                accountSection(gate)
+                overview { accountSection(gate) }
             }
-            // OUTSIDE the switch and after it, so help is the last group in
-            // every one of the three branches rather than one the signed-out
-            // reader — the one most likely to need it — never sees.
-            HelpCard(surface: .deviceInbox)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // Re-measured when the surface appears rather than on every redraw: the
-        // probe creates and removes a real file in the user's folder, and the
-        // grant can be revoked while the app runs with nothing notifying it.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task {
             inbox.refreshFolder()
             inbox.refreshNotificationPermission()
             loginItem.refresh()
         }
-        // The other half of "it updates when authorization changes", and the half
-        // that matters: the user presses the button below, switches Relayium's
-        // notifications back on in System Settings, and comes back to this window.
-        // macOS publishes nothing when that switch moves — there is no
-        // authorization-changed notification to subscribe to — so becoming active
-        // again is the event, and re-asking is the only mechanism there is. The
-        // `.task` above fires once per appearance and would leave a stale warning
-        // on a surface that stayed open the whole time.
         .onReceive(NotificationCenter.default.publisher(
             for: NSApplication.didBecomeActiveNotification)) { _ in
             inbox.refreshNotificationPermission()
@@ -229,6 +136,20 @@ struct DeviceInboxSurface: View {
     }
 
     // MARK: - conversations
+
+    private func overview<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.section) {
+                content()
+                HelpCard(surface: .deviceInbox)
+            }
+            .frame(maxWidth: Metrics.readingMeasure, alignment: .leading)
+            .padding(.horizontal, Metrics.page)
+            .padding(.top, Metrics.pageTop)
+            .padding(.bottom, Metrics.pageBottom)
+            .frame(maxWidth: .infinity)
+        }
+    }
 
     @ViewBuilder
     private var conversationsSection: some View {
@@ -1055,5 +976,144 @@ struct InboxReceiveProgressView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("inbox-receive-progress")
+    }
+}
+
+/// This list never holds a second selection or sends anything. Its selected
+/// row always follows the same model as the active conversation.
+private struct ConversationSidebar: View {
+    let peers: [InboxConversationPeer]
+    let current: String
+    let historyName: (InboxConversation) -> String
+    let open: (String) -> Void
+    @State private var query = ""
+
+    private func name(_ peer: InboxConversationPeer) -> String {
+        if let conversation = peer.conversation { return historyName(conversation) }
+        return peer.candidate.map { InboxSendPresentation.name(of: $0) } ?? ""
+    }
+
+    var body: some View {
+        let matches = peers.filter { $0.matches(query, name: name($0)) }
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L10n.t(.sendMyDevicesHeading))
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 5) {
+                Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                TextField(L10n.t(.inboxFindDevice), text: $query)
+                    .textFieldStyle(.plain)
+                    .accessibilityIdentifier("inbox-peer-search")
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.t(.commonClear))
+                }
+            }
+            .foregroundStyle(Palette.textSecondary)
+            .padding(7)
+            .background(Palette.field, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.hairline))
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        if matches.isEmpty {
+                            Text(L10n.t(.inboxNoDeviceMatches)).foregroundStyle(Palette.textSecondary)
+                                .padding(.top, 12)
+                        }
+                        ForEach(matches) { peer in
+                            ConversationShortcut(peer: peer, name: name(peer), selected: peer.id == current) {
+                                query = ""
+                                if peer.id != current { open(peer.id) }
+                            }
+                            .id(peer.id)
+                        }
+                    }
+                }
+                .onAppear { proxy.scrollTo(current, anchor: .center) }
+                .onChange(of: current) { id in proxy.scrollTo(id, anchor: .center) }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 14)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Palette.cardBackground)
+    }
+}
+
+private struct ConversationShortcut: View {
+    let peer: InboxConversationPeer
+    let name: String
+    let selected: Bool
+    let open: () -> Void
+    @EnvironmentObject private var inbox: InboxController
+    @State private var hovering = false
+    @State private var preview = ""
+
+    private var symbol: String {
+        switch peer.candidate?.kind {
+        case "mac": return "laptopcomputer"
+        case "cli": return "terminal"
+        case "app": return "iphone"
+        default: return "laptopcomputer.and.iphone"
+        }
+    }
+
+    var body: some View {
+        let entry = peer.conversation?.entries.first
+        let unread = peer.conversation?.unreadCount ?? 0
+        Button(action: open) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(selected ? Palette.actionLabel : Palette.textSecondary)
+                    .frame(width: 30, height: 30)
+                    .background(selected ? Palette.cardBackground : Palette.chip, in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 4) {
+                        Text(name).font(.callout.weight(selected || unread > 0 ? .semibold : .medium))
+                            .lineLimit(1).minimumScaleFactor(0.85).truncationMode(.middle)
+                            .foregroundStyle(Palette.text)
+                        Spacer(minLength: 0)
+                        if unread > 0 {
+                            Text(L10n.number(unread))
+                                .font(.caption2.bold()).foregroundStyle(Color.white)
+                                .padding(.horizontal, 5).frame(minHeight: 16)
+                                .background(Palette.action, in: Capsule())
+                                .accessibilityLabel(L10n.t(.inboxConversationUnread, [L10n.number(unread)]))
+                        }
+                    }
+                    if let entry {
+                        Text(preview).lineLimit(1).font(.caption).foregroundStyle(Palette.textSecondary)
+                        Text(L10n.date(entry.at, dateStyle: Calendar.current.isDateInToday(entry.at) ? .none : .short,
+                                       timeStyle: .short))
+                            .font(.caption2).foregroundStyle(Palette.textTertiary).lineLimit(1)
+                    } else if let device = peer.candidate {
+                        Text(InboxSendPresentation.detail(for: device))
+                            .font(.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
+                    }
+                }
+            }
+            .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .background(selected ? Palette.actionSurface : (hovering ? Palette.rowHover : Color.clear),
+                        in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(name)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("inbox-switch.\(peer.id)")
+        .task(id: entry?.id) {
+            guard let entry else { preview = ""; return }
+            if entry.kind == .files {
+                preview = InboxTimelinePresentation.fileNames(of: entry)
+            } else {
+                let message = entry.direction == .received ? inbox.message(for: entry) : inbox.sentMessage(for: entry)
+                preview = message.map { String($0.text.prefix(84)).replacingOccurrences(of: "\n", with: " ") }
+                    ?? L10n.t(.sendMessageLabel)
+            }
+        }
     }
 }

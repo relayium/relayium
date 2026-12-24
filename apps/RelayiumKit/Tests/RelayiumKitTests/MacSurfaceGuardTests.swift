@@ -1791,34 +1791,33 @@ final class MacSurfaceGuardTests: XCTestCase {
         }
     }
 
-    /// The Device Inbox's help is the same `HelpCard` as every destination, it
-    /// is the LAST group, and it is outside the account/status branch — so all
-    /// three branches end with it.
-    ///
-    /// The surface is a stack of cards in the scaffold's one scroll view. A
-    /// grouped `Form` here is the old second vocabulary — system section chrome
-    /// beside the reference cards — and a scroll view of the surface's own would
-    /// nest two scrollers over one page.
+    /// Device Inbox supplies its own viewports. Help ends the overview
+    /// and the scrollable history, leaving both composers in reach.
     func testTheDeviceInboxHelpIsItsLastGroupInEveryBranch() throws {
         let surface = try source(named: "DeviceInbox/DeviceInboxSurface.swift")
-        XCTAssertTrue(surface.contains("HelpCard(surface: .deviceInbox)"),
-                      "the Device Inbox offers no help")
-        guard let lastBranch = surface.range(of: "accountSection(gate)"),
-              let help = surface.range(of: "HelpCard(surface: .deviceInbox)"),
-              let tasks = surface.range(of: ".task {") else {
-            return XCTFail("the Device Inbox surface no longer has the shape this guards")
-        }
-        XCTAssertLessThan(lastBranch.upperBound, help.lowerBound,
-                          "help is inside the account branch, so two branches lack it")
-        XCTAssertLessThan(help.upperBound, tasks.lowerBound,
-                          "help is not the last group of the surface")
+        let scaffold = try source(named: "Components/DestinationScaffold.swift")
+        let detail = try source(named: "DeviceInbox/DeviceConversationPage.swift")
+        XCTAssertTrue(scaffold.contains("if surface == .deviceInbox {"))
+        let inboxBranch = try XCTUnwrap(scaffold.components(separatedBy: "if surface == .deviceInbox {").last?
+            .components(separatedBy: "} else {").first)
+        XCTAssertTrue(inboxBranch.contains("content()"))
+        XCTAssertFalse(inboxBranch.contains("ScrollView"))
+        XCTAssertEqual(surface.components(separatedBy: "overview {").count - 1, 3)
+        XCTAssertTrue(surface.contains("content()\n                HelpCard(surface: .deviceInbox)"))
+        XCTAssertTrue(surface.contains("ConversationSidebar("))
+        XCTAssertTrue(surface.contains("InboxConversationPeer.list("))
+        XCTAssertTrue(surface.contains("TextField(L10n.t(.inboxFindDevice)"))
+        XCTAssertTrue(detail.contains("timelineSection\n                        HelpCard(surface: .deviceInbox)"))
+        XCTAssertTrue(detail.contains("}\n            Divider()\n            composeSection"))
+        XCTAssertTrue(detail.contains("ScrollViewReader { proxy in\n                ScrollView {"))
         for file in ["DeviceInbox/DeviceInboxSurface.swift",
                      "DeviceInbox/DeviceConversationPage.swift",
                      "DeviceInbox/DeviceSendSection.swift",
                      "Destinations/DeviceInboxDestination.swift"] {
             let text = try source(named: file)
-            XCTAssertNil(text.range(of: #"\bScrollView\b"#, options: .regularExpression),
-                           "\(file) nests a scroll view inside the scaffold's")
+            if file.hasSuffix("DeviceSendSection.swift") || file.hasSuffix("DeviceInboxDestination.swift") {
+                XCTAssertNil(text.range(of: #"\bScrollView\b"#, options: .regularExpression))
+            }
             XCTAssertFalse(text.contains("Form {") || text.contains(".formStyle(")
                            || text.contains("Section {"),
                            "\(file) is back on system form sections")
@@ -1928,6 +1927,7 @@ final class MacSurfaceGuardTests: XCTestCase {
                                "Destinations/CrossNetworkTransferDestination.swift",
                                "Destinations/LanTransferDestination.swift",
                                "Destinations/StoredSendDestination.swift",
+                               "DeviceInbox/DeviceConversationPage.swift",
                                "DeviceInbox/DeviceInboxSurface.swift"],
                        "the five browseable destinations no longer offer the same help")
 
@@ -4470,7 +4470,11 @@ final class MacSurfaceGuardTests: XCTestCase {
                       "the device page's discard is not keyed on the device its drop is")
         let deviceDiscard = try XCTUnwrap(detail.range(of: "private func discardStagedDevice() {"))
         let deviceBody = String(detail[deviceDiscard.upperBound...].prefix(while: { $0 != "}" }))
-        for cleared in ["selection.clear()", "dropRefusal = nil"] {
+        XCTAssertTrue(detail.contains("self.selection = value.selection"))
+        XCTAssertTrue(detail.contains("deliveries.isCurrent(composition, for: peerID,"))
+        XCTAssertTrue(detail.contains("account: inbox.activeAccountID, revision: focusRevision)"))
+        XCTAssertFalse(deviceBody.contains("selection.clear()"), "switching devices erased a local draft")
+        for cleared in ["isDropTargeted = false", "dropRefusal = nil"] {
             XCTAssertTrue(deviceBody.contains(cleared),
                           "a substituted device left \(cleared) behind")
         }

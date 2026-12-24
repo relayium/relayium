@@ -310,3 +310,168 @@ final class InboxNavigationAuthorityTests: XCTestCase {
         XCTAssertNil(model.focusedPeerID, "the aiming door cannot close the page")
     }
 }
+
+#if os(macOS)
+extension InboxNavigationAuthorityTests {
+    func testSwitchingPreservesDraftsWithoutReauthorizingStaleViews() async throws {
+        let (model, account) = await signedIn()
+        let file = root.appendingPathComponent("note.txt")
+        try Data("local".utf8).write(to: file)
+        model.focusPeer(deviceID)
+        let a = model.composition(for: deviceID)
+        let firstFocus = model.focusRevision
+        a.message = "  unsent\n"
+        a.selection.add([file])
+        a.readingID = "r:12"
+        XCTAssertEqual(a.selection.fileCount, 1)
+        XCTAssertTrue(model.isCurrent(a, for: deviceID, account: "acct-1", revision: firstFocus))
+        XCTAssertFalse(model.isCurrent(a, for: deviceID, account: "acct-2", revision: firstFocus))
+
+        model.focusPeer(otherDeviceID)
+        let b = model.composition(for: otherDeviceID)
+        XCTAssertFalse(model.isCurrent(a, for: deviceID, account: "acct-1", revision: firstFocus))
+        XCTAssertFalse(model.isCurrent(a, for: otherDeviceID, account: "acct-1", revision: firstFocus))
+        XCTAssertTrue(b.message.isEmpty && b.selection.isEmpty)
+        XCTAssertNil(b.readingID)
+        b.message = "second"
+        model.focusPeer(deviceID)
+        XCTAssertTrue(a === model.composition(for: deviceID))
+        XCTAssertFalse(model.isCurrent(a, for: deviceID, account: "acct-1", revision: firstFocus))
+        XCTAssertTrue(model.isCurrent(a, for: deviceID, account: "acct-1", revision: model.focusRevision))
+        XCTAssertEqual(a.message, "  unsent\n")
+        XCTAssertEqual(a.readingID, "r:12")
+        XCTAssertEqual(a.selection.fileCount, 1)
+        a.message = ""
+        XCTAssertEqual(a.selection.fileCount, 1)
+        a.message = "keep"
+        a.selection.clear()
+        XCTAssertEqual(a.message, "keep")
+        XCTAssertEqual(b.message, "second")
+        a.selection.add([file])
+        account.send(ready("acct-2"))
+        XCTAssertTrue(a.message.isEmpty && b.message.isEmpty && a.selection.isEmpty)
+        XCTAssertNil(a.readingID)
+        model.focusPeer(deviceID)
+        XCTAssertFalse(a === model.composition(for: deviceID))
+        XCTAssertFalse(model.isCurrent(a, for: deviceID, account: "acct-2", revision: firstFocus))
+    }
+
+    func testDeviceListUnifiesHistoryAndDirectoryAndSortsByLatestActivity() async {
+        let (model, _) = await signedIn()
+        func history(_ id: String, _ time: TimeInterval) -> InboxConversation {
+            let entry = InboxTimelineEntry.received(taskID: "task", peerDeviceID: id, peerNameSnapshot: "Peer",
+                kind: .message, at: Date(timeIntervalSince1970: time), messageID: "body", byteCount: 1)
+            return InboxConversation(peerDeviceID: id, peerNameSnapshot: "Peer", entries: [entry])
+        }
+        let peers = InboxConversationPeer.list(candidates: model.candidates,
+            history: [history(legacyPeerID, 3), history(otherDeviceID, 5)])
+        XCTAssertEqual(peers.map(\.id), [otherDeviceID, legacyPeerID, deviceID])
+        XCTAssertNotNil(peers[0].candidate)
+        XCTAssertNotNil(peers[0].conversation)
+        XCTAssertNil(peers[1].candidate)
+        XCTAssertNil(peers[2].conversation)
+        XCTAssertEqual(peers.filter { $0.matches("  KiTchen ", name: $0.candidate?.name ?? "") }.map(\.id), [otherDeviceID])
+        XCTAssertTrue(peers.allSatisfy { $0.matches(" ", name: "") })
+    }
+
+    func testPrivateDraftReopensWithOriginalFilesAndTextAndRejectsChangedSelection() async throws {
+        let home = root.appendingPathComponent("composers")
+        let file = root.appendingPathComponent("keep.txt")
+        try Data("one".utf8).write(to: file)
+        let a = InboxConversationDraft(root: home, account: "a", peer: deviceID)
+        a.message = "  hello\n试一下\n"
+        a.selection.add([file])
+        a.flush()
+        XCTAssertFalse(a.saveFailed)
+        let urls = try FileManager.default.contentsOfDirectory(at: home, includingPropertiesForKeys: nil)
+        XCTAssertEqual(urls.count, 1)
+        let permissions = try FileManager.default.attributesOfItem(atPath: XCTUnwrap(urls.first).path)
+        XCTAssertEqual(permissions[.posixPermissions] as? Int, 0o600)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: home.path)[.posixPermissions] as? Int, 0o700)
+        a.retire()
+        let b = InboxConversationDraft(root: home, account: "b", peer: deviceID)
+        XCTAssertTrue(b.message.isEmpty && b.selection.isEmpty)
+        let other = InboxConversationDraft(root: home, account: "a", peer: deviceID.lowercased())
+        XCTAssertTrue(other.message.isEmpty && other.selection.isEmpty)
+        let restored = InboxConversationDraft(root: home, account: "a", peer: deviceID)
+        XCTAssertEqual(restored.message, "  hello\n试一下\n")
+        XCTAssertFalse(restored.saveFailed)
+        XCTAssertFalse(restored.needsReselection)
+        XCTAssertEqual(restored.selection.files.first?.relativePath, "keep.txt")
+        restored.retire()
+        try Data("two".utf8).write(to: file, options: .atomic)
+        let changed = InboxConversationDraft(root: home, account: "a", peer: deviceID)
+        XCTAssertTrue(changed.needsReselection)
+        XCTAssertTrue(changed.selection.isEmpty)
+        XCTAssertEqual(changed.message, "  hello\n试一下\n")
+        changed.selection.clear()
+        changed.message = ""
+        changed.flush()
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: home.path).isEmpty)
+        XCTAssertEqual(try Data(contentsOf: file), Data("two".utf8))
+    }
+
+    func testReplacingAFileAfterReopeningBlocksSendingEvenWhenTheSizeMatches() async throws {
+        let file = root.appendingPathComponent("picked.txt")
+        let home = root.appendingPathComponent("drafts")
+        try Data("first".utf8).write(to: file)
+        let a = InboxConversationDraft(root: home, account: "a", peer: deviceID)
+        a.message = "independent"
+        a.selection.add([file])
+        a.retire()
+        let b = InboxConversationDraft(root: home, account: "a", peer: deviceID)
+        XCTAssertTrue(b.validateFilesForSending())
+        try Data("other".utf8).write(to: file, options: .atomic)
+        XCTAssertFalse(b.validateFilesForSending())
+        XCTAssertTrue(b.needsReselection && b.selection.isEmpty)
+        XCTAssertEqual(b.message, "independent")
+        b.selection.add([file])
+        XCTAssertTrue(b.validateFilesForSending())
+        XCTAssertFalse(b.needsReselection)
+    }
+
+    func testLateCommitCannotEraseNewTextOrReplacementFiles() async throws {
+        let home = root.appendingPathComponent("drafts")
+        let draft = InboxConversationDraft(root: home, account: "a", peer: deviceID)
+        let first = root.appendingPathComponent("first.txt"), second = root.appendingPathComponent("second.txt")
+        for url in [first, second] { try Data("test".utf8).write(to: url) }
+        draft.message = "sent"
+        draft.selection.add([first])
+        let oldEdit = draft.edit, oldSelection = draft.selection.revision
+        draft.message = "later"
+        draft.selection.replace(with: [second])
+        draft.committedText(edit: oldEdit)
+        draft.committedFiles(revision: oldSelection)
+        XCTAssertEqual(draft.message, "later")
+        XCTAssertEqual(draft.selection.files.first?.name, "second.txt")
+        draft.committedText(edit: draft.edit)
+        XCTAssertTrue(draft.message.isEmpty)
+        XCTAssertEqual(draft.selection.fileCount, 1)
+        draft.message = "retained"
+        draft.committedFiles(revision: draft.selection.revision)
+        XCTAssertTrue(draft.selection.isEmpty)
+        XCTAssertEqual(InboxConversationDraft(root: home, account: "a", peer: deviceID).message, "retained")
+    }
+
+    func testFolderAdditionAndMissingFileCannotSilentlyChangeARestoredBatch() async throws {
+        let dir = root.appendingPathComponent("source")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        let one = dir.appendingPathComponent("1")
+        try Data("original".utf8).write(to: one)
+        let home = root.appendingPathComponent("drafts")
+        let draft = InboxConversationDraft(root: home, account: "a", peer: deviceID)
+        draft.selection.add([dir])
+        draft.retire()
+        try Data("unexpected".utf8).write(to: dir.appendingPathComponent("2"))
+        let changed = InboxConversationDraft(root: home, account: "a", peer: deviceID)
+        XCTAssertTrue(changed.needsReselection)
+        XCTAssertTrue(changed.selection.isEmpty)
+        changed.selection.replace(with: [one])
+        changed.retire()
+        try FileManager.default.removeItem(at: one)
+        let missing = InboxConversationDraft(root: home, account: "a", peer: deviceID)
+        XCTAssertTrue(missing.needsReselection)
+        XCTAssertTrue(missing.selection.isEmpty)
+    }
+}
+#endif

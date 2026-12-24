@@ -187,7 +187,7 @@ final class InboxSurfaceGuardTests: XCTestCase {
                           "the device list re-derives what InboxSendModel owns: \(owned)")
         }
         for owned in ["deliveries.send(", "deliveries.sendText(",
-                      "InboxSendComposer.order(", "InboxSendActions.cancel(for: item)",
+                      "deliveries.composition(for: peerID)", "InboxSendActions.cancel(for: item)",
                       "InboxSendActions.offered(for: item)",
                       "InboxSendActions.current(in: deliveries.items,"] {
             XCTAssertTrue(detail.contains(owned),
@@ -272,7 +272,10 @@ final class InboxSurfaceGuardTests: XCTestCase {
         // no fourth path to a delivery. Both file pickers exist and they are
         // configured differently — a control offering both cannot mean *a
         // folder*, which is the whole reason there are two.
-        for control in ["case .message: messageSection(target)", "case .files:   filesSection",
+        for control in ["filesSection\n                Divider()\n                messageSection(target)",
+                        ".buttonStyle(ConversationPickerStyle())", "maxWidth: .infinity, minHeight: 46",
+                        "composition.validateFilesForSending()", "composition.committedFiles(revision: revision)",
+                        "composition.committedText(edit: edit)",
                         "chooseFilesOrFolders(into: selection)", "chooseFolders(into: selection)",
                         "deliveries.sendText(draft, token: token)",
                         "\"inbox-send-choose-files\"", "\"inbox-send-choose-folder\"",
@@ -306,7 +309,7 @@ final class InboxSurfaceGuardTests: XCTestCase {
         // still the only place `deliveries.send` is called.
         XCTAssertEqual(occurrences(of: "deliveries.send(files:", in: detail), 1,
                        "the device page sends a file batch from more than one place")
-        XCTAssertTrue(detail.contains("Button(L10n.t(.commonSend)) { sendFiles() }"),
+        XCTAssertTrue(detail.contains("Button(L10n.t(.inboxSendFilesNow)) { sendFiles() }"),
                       "a dragged batch has no explicit Send")
         XCTAssertFalse(detail.contains("selectTarget(") ,
                        "the device page chooses its own target rather than reading the model's")
@@ -1139,8 +1142,8 @@ final class InboxSurfaceGuardTests: XCTestCase {
     /// **A page reused for another device carries nothing across, and a page
     /// redrawn for the SAME device keeps everything.**
     ///
-    /// `DeviceConversationPage` holds a staged batch, a half-typed message, the
-    /// row a Copy last confirmed and two delete confirmations. Its host used to
+    /// The send model owns each peer's drafts. The page owns the row a Copy
+    /// last confirmed and two delete confirmations. Its host used to
     /// render it inside `if let peer = openPeer` with no identity of its own, so
     /// a swap from one device to another was the same view with a new `peerID`
     /// — every one of those values still on it, now under somebody else's name.
@@ -1632,7 +1635,7 @@ final class InboxSurfaceGuardTests: XCTestCase {
         let mac = try XCTUnwrap(afterSurface.components(separatedBy: "case .statusOnly:").first)
 
         func macAt(_ needle: String) throws -> String.Index {
-            try XCTUnwrap(mac.range(of: "\n                    \(needle)")?.lowerBound,
+            try XCTUnwrap(mac.range(of: "\n                        \(needle)")?.lowerBound,
                           "the macOS Device Inbox no longer renders \(needle)")
         }
         let ask = try macAt("askSection")

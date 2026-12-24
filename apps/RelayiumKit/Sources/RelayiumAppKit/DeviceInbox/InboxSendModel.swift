@@ -62,7 +62,13 @@ public final class InboxSendModel: ObservableObject {
     /// attribution. Whether that peer is a legal SEND target is a separate
     /// question, answered by `selectedCandidate` below and never by this.
     @Published public private(set) var focusedEntryID: String?
-    @Published public private(set) var focusedPeerID: String?
+    @Published public private(set) var focusedPeerID: String? {
+        didSet {
+            #if os(macOS)
+            if oldValue != focusedPeerID { focusRevision &+= 1 }
+            #endif
+        }
+    }
     /// Every send this account still has outstanding, newest first.
     @Published public private(set) var items: [InboxSendItem] = []
     /// Why the newest attempt to start a send was refused, or nil.
@@ -222,6 +228,28 @@ public final class InboxSendModel: ObservableObject {
     /// The ready account these records belong to, or nil. Not `@Published`:
     /// nothing renders an account id and nothing should redraw because one moved.
     private var accountId: String?
+
+    #if os(macOS)
+    /// A Finder drop can finish after A → B → A. The same draft is still
+    /// correct for A, but the view that accepted that drop has gone away.
+    public private(set) var focusRevision = 0
+    private var compositions: [String: InboxConversationDraft] = [:]
+
+    public func composition(for peerID: String) -> InboxConversationDraft {
+        if let held = compositions[peerID] { return held }
+        let root = pending.deviceStore.deviceTrackingRoot.deletingLastPathComponent()
+            .appendingPathComponent("DeviceInboxDrafts", isDirectory: true)
+        let value = InboxConversationDraft(root: root, account: accountId ?? "", peer: peerID)
+        if accountId != nil { compositions[peerID] = value }
+        return value
+    }
+
+    public func isCurrent(_ value: InboxConversationDraft, for peerID: String,
+                          account: String?, revision: Int) -> Bool {
+        account != nil && account == accountId && revision == focusRevision
+            && focusedPeerID == peerID && compositions[peerID] === value
+    }
+    #endif
     /// Bumped per account event, so every asynchronous result is checked against
     /// the account that asked for it.
     private var accountGeneration = 0
@@ -300,6 +328,10 @@ public final class InboxSendModel: ObservableObject {
     /// Everything below is synchronous, before any await: a delivery still on
     /// screen for one runloop turn is a delivery the next account can see.
     private func isolateFromPreviousAccount() {
+        #if os(macOS)
+        for value in compositions.values { value.retire() }
+        compositions.removeAll()
+        #endif
         directoryTask?.cancel()
         directoryTask = nil
         for task in renameTasks.values { task.cancel() }
@@ -652,7 +684,8 @@ public final class InboxSendModel: ObservableObject {
     /// under the job, and only then does anything leave the device. The
     /// idempotency key is minted once here, before the plan is written, so it
     /// exists on disk before a create could ever be attempted.
-    public func send(files: [SelectedFile], sourceDraftId: String?, token: String) {
+    public func send(files: [SelectedFile], sourceDraftId: String?, token: String,
+                     onStaged: (@MainActor () -> Void)? = nil) {
         refusal = nil
         actionError = nil
         guard let accountId, !accountId.isEmpty, !token.isEmpty else {
@@ -740,6 +773,7 @@ public final class InboxSendModel: ObservableObject {
                 // And the same moment the local history may honestly say this
                 // Mac sent something: durable, before any byte leaves.
                 self.announceSentHistory(plan, state: .staged, accountId: accountId)
+                onStaged?()
                 await self.run(plan, token: token, g: g)
             } catch {
                 guard let self else { return }
@@ -783,7 +817,8 @@ public final class InboxSendModel: ObservableObject {
     /// **One kind per delivery**: there are no attachments here and no parameter
     /// for one. A mixed manifest is refused by the codec, so mixing could only
     /// ever produce a delivery no receiver accepts.
-    public func sendText(_ message: String, token: String) {
+    public func sendText(_ message: String, token: String,
+                         onStaged: (@MainActor () -> Void)? = nil) {
         refusal = nil
         actionError = nil
         guard let accountId, !accountId.isEmpty, !token.isEmpty else {
@@ -855,10 +890,6 @@ public final class InboxSendModel: ObservableObject {
                 self.work[plan.jobId] = self.work[Self.stagingKey]
                 self.work[Self.stagingKey] = nil
                 self.adopt(plan, g: g)
-                // No `onSelectionCommitted`: a message has no shared draft and
-                // no picked selection behind it, so there is nothing to retire
-                // and nothing whose last copy this staging just became.
-                //
                 // The BODY is handed over exactly here and nowhere else. It goes
                 // to the protected sent-message store, keyed by this job — never
                 // to central, a manifest, a log, a notification or a file name —
@@ -866,6 +897,7 @@ public final class InboxSendModel: ObservableObject {
                 // actually said rather than "a message, 42 bytes".
                 self.announceSentHistory(plan, state: .staged, accountId: accountId,
                                          messageText: message)
+                onStaged?()
                 await self.run(plan, token: token, g: g)
             } catch {
                 guard let self else { return }
@@ -876,12 +908,13 @@ public final class InboxSendModel: ObservableObject {
                 self.work[Self.stagingKey] = nil
                 self.records.removeValue(forKey: Self.stagingKey)
                 self.publish()
-                // Nothing durable owns these words, and the composer may already
+                // The macOS composer keeps its draft until onStaged.
+                // Other composers may already
                 // have cleared them. Hand them back — to THIS account only. A
                 // generation bump for the same account (the session re-publishing
                 // its state) still returns them; an account change does not, and
                 // `isolateFromPreviousAccount` has already run by then.
-                if self.accountId == accountId {
+                if self.accountId == accountId && onStaged == nil {
                     self.returnMessage(message, accountId: accountId, targetID: targetID)
                 }
                 guard g == self.accountGeneration else { return }
