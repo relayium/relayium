@@ -2,6 +2,8 @@
   import { lang, messages, type Messages } from "./i18n.svelte";
   import { navigate, CLI_PATH } from "./router.svelte";
   import { detectPlatform, type Platform } from "./platform";
+  // One App Store product for iPhone, iPad and Mac. Only the URL is shared.
+  import appleListing from "../../mac-app-store-release.json";
   import releases from "../../native-releases.json";
   import androidRelease from "../../android-release.json";
   import windowsRelease from "../../windows-release.json";
@@ -19,7 +21,7 @@
   };
   // A published preview is offered only when its manifest carries verified bytes.
   type WindowsRelease = { available: boolean; version?: string; downloadUrl?: string; sha256?: string | null; size?: number | null };
-  type AppId = "web" | "cli" | "mac" | "android" | "windows";
+  type AppId = "web" | "cli" | "mac" | "ios" | "android" | "windows";
   type AppCard = {
     id: AppId;
     name: string;
@@ -58,32 +60,14 @@
     typeof navigator !== "undefined" ? detectPlatform(navigator.userAgent, navigator.maxTouchPoints ?? 0) : "unknown";
   const platform = $derived(platformOverride ?? browserPlatform);
 
-  // UA matching marks a platform; it never recommends an alternative or grants
-  // an action. In particular, an in-development card stays in-development even
-  // when the visitor's browser is that exact platform — being highlighted is
-  // "this row is about your machine", never "this is ready for you".
-  //
-  // A set rather than one id, because a platform can legitimately match in more
-  // than one group; at most one card per group is ever marked, so the page
-  // identifies rather than lights up.
-  //
-  // iOS and Android now resolve to the web card, which is the honest answer:
-  // the browser IS the Relayium client on those platforms. Pointing them at a
-  // card that said "in development" told a visitor their platform was not
-  // served, when the very page they were reading is what serves it.
-  // Fails closed exactly as the macOS card does, and on one more field: the
-  // version is rendered in the card, so a manifest that says `available` without
-  // saying WHICH version cannot produce a card that names a release it does not
-  // know. The placeholder manifest (`{"available": false}`) therefore yields no
-  // card action at all, which is the state the site ships in until root has
-  // published the APK.
   const androidAvailable = $derived(
     androidRel.available === true && !!androidRel.downloadUrl && !!androidRel.versionName,
   );
 
   const highlightIds = $derived<Set<AppId>>(
     new Set<AppId>(
-      platform === "mac" ? ["mac"]
+      platform === "ios" ? ["ios"]
+      : platform === "mac" ? ["mac"]
       : platform === "windows" ? (windowsAvailable ? ["windows"] : ["cli"])
       : platform === "linux" ? ["cli"]
       // An Android visitor is pointed at the Android card ONLY while the
@@ -136,6 +120,10 @@
       cta: macAvailable ? t.appsPage.cards.mac.cta : undefined,
     },
     {
+      id: "ios", name: t.appsPage.cards.ios.name, desc: t.appsPage.cards.ios.desc,
+      available: true, href: appleListing.url, cta: t.appsPage.cards.ios.cta,
+    },
+    {
       id: "android", name: t.appsPage.cards.android.name, desc: t.appsPage.cards.android.desc,
       available: androidAvailable,
       href: androidAvailable ? androidRel.downloadUrl! : undefined,
@@ -149,26 +137,10 @@
   const availableCards = $derived(
     (() => {
       const available = cards.filter((card) => card.available);
-      // An Android visitor gets the Android card FIRST, and only then.
-      //
-      // Measured, not guessed: at 320px with an Android user agent the card
-      // began 1293px down and its download button 1928px, behind three cards
-      // about other people's machines. Highlighting a row the reader has to
-      // scroll past three others to reach is a highlight that does not do
-      // anything.
-      //
-      // Scoped to Android deliberately. The other platforms' order is
-      // unchanged, and this is NOT a recommendation: nothing here says the app
-      // is better or faster than the browser, only that a reader on Android who
-      // is being offered an APK should not have to hunt for it. While the
-      // manifest offers no download the Android card is not in this list at
-      // all, and the highlight stays on the web card, which is what serves them.
-      if (platform === "windows" && windowsAvailable) {
-        return [...available.filter((card) => card.id === "windows"), ...available.filter((card) => card.id !== "windows")];
-      }
-      if (platform !== "android" || !androidAvailable) return available;
-      const android = available.filter((card) => card.id === "android");
-      return [...android, ...available.filter((card) => card.id !== "android")];
+      // Put the matching download within reach on small screens. A missing
+      // preview never displaces the web or CLI fallback.
+      if (platform !== "ios" && platform !== "android" && platform !== "windows") return available;
+      return available.sort((a, b) => Number(b.id === platform) - Number(a.id === platform));
     })(),
   );
   // Empty today, and rendered conditionally rather than deleted. A card whose
@@ -210,6 +182,9 @@
                    burying the download behind a four-item list is what put its
                    button 1928px down the page. -->
               <p class="req">{t.appsPage.cards.android.requirements}</p>
+            {/if}
+            {#if card.id === "ios"}
+              <p class="req">{t.appsPage.cards.ios.requirements}</p>
             {/if}
             {#if card.id === "windows"}
               <p class="req">{windowsCopy.requirements}</p>

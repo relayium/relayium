@@ -9,12 +9,7 @@
 // Copy mirrors src/lib/i18n/*.ts (appsPage.* / cards.*) so the static page and
 // the SPA hub stay consistent. The bundle id com.relayium.mac is kept verbatim.
 //
-// `en` and `zh` are the maintained pair and are the only two revised on
-// 2026-08-28, when the iOS, Android and Windows platform copy was removed. The
-// seven archived locales below keep the copy they were published with, exactly
-// as maintained-frozen-split.mjs and apps-generated-twin.test.mjs require: they
-// are archived translations carrying an archived-translation notice, not live
-// product pages, and rewriting them would make them look maintained.
+// Only en and zh are maintained. Keep the seven archived translations frozen.
 //
 // The English master is the `en` doc below — a real object, not a comment, so
 // the per-route SPA shell (/cross-network etc. serve the app, not a static page)
@@ -23,6 +18,8 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+// Only the product URL is shared with iOS.
+import appleListing from "../../../mac-app-store-release.json" with { type: "json" };
 
 const RELEASES = JSON.parse(
   readFileSync(resolve(process.cwd(), "native-releases.json"), "utf8"),
@@ -56,9 +53,9 @@ const WINDOWS_AVAILABLE = WINDOWS.available === true && Boolean(WINDOWS.version)
   && /^[a-f0-9]{64}$/.test(WINDOWS.sha256 ?? "") && Number.isSafeInteger(WINDOWS.size) && WINDOWS.size > 0;
 
 const en = {
-  title: "Get Relayium — Web, CLI, macOS, Windows and Android",
+  title: "Get Relayium — iOS, macOS, Android, Windows, web and CLI",
   description:
-    "Use Relayium in any modern browser, install the command-line client on macOS, Linux or Windows, or download the native macOS app, the unsigned Windows desktop preview or the Android preview APK. End-to-end encrypted file and ephemeral text transfer.",
+    "Use Relayium in any modern browser, install the command-line client on macOS, Linux or Windows, or get the iOS and iPadOS app, macOS app, unsigned Windows desktop preview or Android preview APK. End-to-end encrypted file and ephemeral text transfer.",
   hero: {
     h1: "Get Relayium",
     pitch:
@@ -76,7 +73,7 @@ const en = {
       ANDROID_AVAILABLE
         ? `Android app — download the ${ANDROID.versionName} preview APK directly: pairing transfers either direction, nearby devices with no code, Device Inbox, encrypted links and an account. There is no Google Play listing.`
         : "Android app — a direct-APK preview with pairing transfers, nearby devices, Device Inbox, encrypted links and an account. It is not publicly downloadable yet.",
-      "Everywhere else — iPhone, iPad, Windows and Linux run the web app in the browser with nothing to install; Windows and Linux can also install the command line.",
+      "iPhone and iPad — get Relayium on the App Store. Requires iOS 16 or iPadOS 16, or a later version.",
     ],
   },
   why: {
@@ -103,12 +100,12 @@ const en = {
         // store listing where a reader could otherwise find them. Same set the
         // runtime card carries, kept in step with it deliberately.
         desc: ANDROID_AVAILABLE
-          ? `A direct-APK public preview (${ANDROID.versionName}). Android 8.0 or newer, arm64 or x86_64. Five screens — Transfer, Nearby, Inbox, Cloud and Account: it starts a pairing transfer as well as joining one, reaches a device on the same network with no code, receives what your own devices send you and keeps that history, sends and opens encrypted links, and can be entered from the system share sheet or a scanned QR code. It runs while the app is open: there is no background delivery and no resident session. For large encrypted uploads, progress is saved on the phone and the next launch can offer to continue one, though nothing continues on its own. Received files and messages live inside Relayium on the phone: clearing the app's data or uninstalling it deletes those copies, and saving a copy somewhere else is an explicit action. Not on Google Play, and it contains no Play Services and no Play Billing. Check for updates from the app's own Transfer screen; Relayium does not download or install anything itself.`
+          ? `A direct-APK public preview (${ANDROID.versionName}). Android 8.0 or newer, arm64 or x86_64. Five screens — Transfer, Nearby, Inbox, Cloud and Account: it starts a pairing transfer as well as joining one, reaches a device on the same network with no code, receives what your own devices send you and keeps that history, sends and opens encrypted links, and can be entered from the system share sheet or a scanned QR code. Device Inbox receives while the app is open. There is no background delivery and no resident session. Stored-link uploads can continue with a foreground notification when you switch apps. You can resume an interrupted large upload on the next launch. Received files and messages live inside Relayium on the phone: clearing the app's data or uninstalling it deletes those copies, and saving a copy somewhere else is an explicit action. Not on Google Play, and it contains no Play Services and no Play Billing. Check for updates from the app's own Transfer screen; Relayium does not download or install anything itself.`
           : "A direct-APK public preview: Android 8.0 or newer, arm64 or x86_64. Five screens — Transfer, Nearby, Inbox, Cloud and Account — covering pairing transfers either direction, nearby devices with no code, Device Inbox with its history, encrypted links and an account. It runs while the app is open, with no background delivery and no resident session. Not on Google Play. It is not publicly downloadable yet.",
       },
       {
-        title: "Every other platform",
-        desc: "iPhone, iPad, Windows and Linux use Relayium through the browser — the same end-to-end encrypted transfer, with nothing to install. On Windows and Linux the command line adds scripting, folder sync and scheduled backups. Windows also has an unsigned desktop preview; there is no public iPhone or iPad app.",
+        title: "iPhone and iPad",
+        desc: "Send files and text to nearby devices, pair across networks or open encrypted links. Use Device Inbox to receive files and messages from your other devices.",
       },
     ],
   },
@@ -121,11 +118,6 @@ const en = {
   // The Mac App Store IS named: that listing is public and recorded in
   // web/mac-app-store-release.json. TestFlight and Google Play are not.
   //
-  // The third block used to describe the iOS app. It was removed on 2026-08-28
-  // with the iOS, Android and Windows cards: iOS development is paused and has
-  // no public listing, and apps/ contains no Android or Windows target to
-  // describe at all. What replaces it is the answer a reader on one of those
-  // platforms actually needs — the browser is the client.
   compare: {
     heading: "Web or a native app?",
     items: [
@@ -138,8 +130,8 @@ const en = {
         body: "It lives in the menu bar, so it is one click away with no window or tab to keep track of. You can send from the Share menu in Finder, Photos and other apps — files, images and video go straight to Relayium — or use Open With in Finder, or drop files and folders on the Dock icon, to start a transfer from where the files already are. A relayium.com transfer link opens in the app instead of the browser. And with Device Inbox, files sent to this Mac from your own account are written into the folder you chose on it, and are only reported saved once they are on disk.",
       },
       {
-        title: "On every other platform, the browser is the app",
-        body: "iPhone, iPad, Windows and Linux all open relayium.com and get the same end-to-end encrypted transfer, with nothing to install and nothing to update. On Windows and Linux the command line adds scripting, folder sync and scheduled backups. Windows also has an unsigned desktop preview. There is no public iPhone or iPad app. On Android the browser works the same way, and there is additionally a direct-APK preview that does the whole job natively — pairing transfers either direction, nearby devices, Device Inbox and encrypted links — while the app is open.",
+        title: "Mobile and desktop options",
+        body: "iPhone, iPad, Windows and Linux can all use the web app with nothing to install. For Device Inbox on iPhone or iPad, get Relayium from the App Store. Windows and Linux also support the command line.",
       },
     ],
   },
@@ -148,9 +140,9 @@ const en = {
 };
 
 const zh = {
-  title: "获取 Relayium——网页版、命令行、macOS、Windows 与 Android",
+  title: "获取 Relayium · iOS、macOS、Android、Windows、网页版与命令行",
   description:
-    "在任意现代浏览器里使用 Relayium，在 macOS、Linux 或 Windows 上安装命令行工具，或下载原生 macOS 应用、未签名 Windows 桌面预览版与 Android 预览版 APK。端到端加密传输文件与临时文本。",
+    "在任意现代浏览器里使用 Relayium，在 macOS、Linux 或 Windows 上安装命令行工具，或下载 iOS 与 iPadOS 应用、macOS 应用、未签名 Windows 桌面预览版或 Android 预览版 APK。端到端加密传输文件与临时文本。",
   hero: {
     h1: "获取 Relayium",
     pitch: "同一套端到端加密的传输，既传文件也发临时文本，随处可用。选择你的平台。",
@@ -167,7 +159,7 @@ const zh = {
       ANDROID_AVAILABLE
         ? `Android 应用——直接下载 ${ANDROID.versionName} 预览版 APK：配对传输双向可用、免配对码连接同网络设备、设备收件箱、加密链接与账户功能。不在 Google Play 上架。`
         : "Android 应用——以 APK 直接分发的预览版，支持配对传输、附近设备、设备收件箱、加密链接与账户功能，目前尚未开放公开下载。",
-      "其他平台——iPhone、iPad、Windows 与 Linux 都用浏览器打开网页版，无需安装；Windows 与 Linux 还可以另外装命令行工具。",
+      "iPhone 与 iPad 版可在 App Store 下载，需要 iOS 16 或更高版本，或 iPadOS 16 或更高版本。",
     ],
   },
   why: {
@@ -191,18 +183,16 @@ const zh = {
       {
         title: "Android 应用",
         desc: ANDROID_AVAILABLE
-          ? `以 APK 直接分发的预览版（${ANDROID.versionName}）。需要 Android 8.0 及以上，arm64 或 x86_64。五个页面——传输、附近、收件箱、云端与账户：既能加入传输，也能自己发起配对；可以免配对码连上同一网络内的设备；可以接收自己其他设备发来的内容并保留历史；可以发送和打开加密链接；还能从系统分享菜单或扫描二维码进入。只在应用打开时运行：没有后台投递，也没有常驻会话。大文件加密上传的进度会保留在手机上，下次启动时可以选择继续，但它不会自行继续。收到的文件与消息保存在手机上 Relayium 的应用内部：清除应用数据或卸载应用会删除这些副本，要另存到别处需要你显式操作。不在 Google Play 上架，不含 Play 服务与 Play 结算。可在应用的「传输」页面手动检查更新；Relayium 自身不会下载或安装任何内容。`
+          ? `以 APK 直接分发的预览版（${ANDROID.versionName}）。需要 Android 8.0 及以上，arm64 或 x86_64。五个页面——传输、附近、收件箱、云端与账户：既能加入传输，也能自己发起配对；可以免配对码连上同一网络内的设备；可以接收自己其他设备发来的内容并保留历史；可以发送和打开加密链接；还能从系统分享菜单或扫描二维码进入。设备收件箱只在应用打开时接收。没有后台投递，也没有常驻会话。上传加密链接文件时，应用会显示前台通知，切换应用后仍可继续上传。大文件上传中断后，下次启动时可选择继续。收到的文件与消息保存在手机上 Relayium 的应用内部：清除应用数据或卸载应用会删除这些副本，要另存到别处需要你显式操作。不在 Google Play 上架，不含 Play 服务与 Play 结算。可在应用的「传输」页面手动检查更新；Relayium 自身不会下载或安装任何内容。`
           : "以 APK 直接分发的预览版：需要 Android 8.0 及以上，arm64 或 x86_64。五个页面——传输、附近、收件箱、云端与账户——涵盖双向配对传输、免配对码的附近设备、带历史的设备收件箱、加密链接与账户功能。只在应用打开时运行，没有后台投递，也没有常驻会话。不在 Google Play 上架。目前尚未开放公开下载。",
       },
       {
-        title: "其他所有平台",
-        desc: "iPhone、iPad、Windows 与 Linux 都通过浏览器使用 Relayium——同一套端到端加密传输，无需安装。在 Windows 与 Linux 上，命令行工具还能做脚本化传输、文件夹同步与定时备份。Windows 另有未签名桌面预览版；iPhone 和 iPad 暂无公开客户端。",
+        title: "iPhone 与 iPad",
+        desc: "和附近设备互传文件与文字，用配对码跨网络传输，或打开加密链接。登录后，还能用设备收件箱接收自己其他设备发来的文件和消息。",
       },
     ],
   },
   // 与 SPA 的 appsPage.chooser（src/lib/i18n/zh.ts）保持一致，逐条对应。
-  // 2026-08-28：iOS / Android / Windows 三张卡片连同 iOS 段落一并移除——
-  // apps/ 下没有 Android 或 Windows 目标，iOS 开发已暂停且没有公开上架。
   compare: {
     heading: "该用网页版还是原生应用？",
     items: [
@@ -215,8 +205,8 @@ const zh = {
         body: "它常驻菜单栏，点一下就用，不必再去找某个窗口或某个标签页。你可以在访达、照片等应用里用「分享」菜单直接发送——文件、图片和视频都能交给 Relayium；也可以在访达里用「打开方式」，或者把文件和文件夹拖到程序坞图标上，就地开始传输。relayium.com 的传输链接会直接在应用里打开，而不是回到浏览器。用设备收件箱接收时，从你自己账户发到这台 Mac 的文件会写进你在这台机器上选定的文件夹，而且只有真正落盘之后才会报告为「已保存」。",
       },
       {
-        title: "在其他平台上，浏览器就是那个应用",
-        body: "iPhone、iPad、Windows 与 Linux 打开 relayium.com，得到的就是同一套端到端加密传输，不用安装，也不用更新。在 Windows 与 Linux 上，命令行工具还能做脚本化传输、文件夹同步与定时备份。Windows 另有未签名桌面预览版；iPhone 和 iPad 暂无公开客户端。在 Android 上浏览器同样如此，另外还有一个以 APK 直接分发的预览版，在应用打开时原生完成整套工作——双向配对传输、附近设备、设备收件箱与加密链接。",
+        title: "手机、平板和电脑上的其他选择",
+        body: "iPhone、iPad、Windows 与 Linux 都能直接使用网页版，无需安装。要在 iPhone 或 iPad 上用设备收件箱接收文件，请从 App Store 下载 Relayium。Windows 与 Linux 也支持命令行。",
       },
     ],
   },
@@ -668,6 +658,11 @@ const androidDownloadLabels = {
 
 const langs = { en, zh, ja, ko, de, fr, ar, es, pt };
 for (const [code, doc] of Object.entries({ en, zh })) {
+  doc.updated = "2026-12-24";
+  doc.iosDownload = {
+    href: appleListing.url,
+    label: code === "zh" ? "在 App Store 下载 iPhone 与 iPad 版" : "Download on the App Store for iPhone and iPad",
+  };
   const preview = code === "zh"
     ? "Windows 桌面预览版：x64，未签名，可在应用内输入邮箱和密码登录。安装时 Windows 可能提示发布者未知；尚未启用自动更新。"
     : "Windows desktop preview: x64, unsigned, with email and password sign-in inside the app. Windows may show an unknown-publisher warning; automatic updating is not enabled.";

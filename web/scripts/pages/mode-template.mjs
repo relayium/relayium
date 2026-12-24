@@ -88,17 +88,10 @@ function body(slug, lang, doc, articleLinks, notice) {
   // build is downloadable but carries no href is a page a reader cannot act on,
   // which is the shape the Android card would otherwise have had on the static
   // twin while the SPA offered a working button.
-  const androidDownload = doc.androidDownload
-    ? `\n      <a class="cta" href="${esc(doc.androidDownload.href)}">${esc(doc.androidDownload.label)}</a>`
-    : "";
-  const windowsDownload = doc.windowsDownload
-    ? `\n      <a class="cta" href="${esc(doc.windowsDownload.href)}">${esc(doc.windowsDownload.label)}</a>`
-    : "";
-  const nativeDownload = doc.nativeDownload
-    ? `\n      <a class="cta" href="${esc(doc.nativeDownload.href)}">${esc(doc.nativeDownload.label)}</a>${androidDownload}${windowsDownload}`
-    // No macOS download does NOT mean no download: the two manifests move on
-    // their own schedules, so the Android anchor still has to render.
-    : androidDownload + windowsDownload;
+  const nativeDownload = [doc.nativeDownload, doc.iosDownload, doc.androidDownload, doc.windowsDownload]
+    .filter(Boolean)
+    .map(({ href, label }) => '\n      <a class="cta" href="' + esc(href) + '">' + esc(label) + '</a>')
+    .join("");
 
   // The archived notice sits between the pitch and the CTA, not below the fold:
   // the button opens the app, and on an archived page the app will not be in
@@ -175,7 +168,7 @@ export function renderModePage({ slug, lang, doc, updated, articleLinks = [] }) 
     <meta name="twitter:title" content="${headTitle}" />
     <meta name="twitter:description" content="${headDesc}" />
     <meta name="twitter:image" content="${ogImage}" />
-    <script type="application/ld+json">${jsonLd(slug, lang, doc, updated)}</script>
+    <script type="application/ld+json">${jsonLd(slug, lang, doc, doc.updated || updated)}</script>
     <style>${STYLE}${archived ? ARCHIVE_STYLE : ""}</style>
   </head>
   <body>

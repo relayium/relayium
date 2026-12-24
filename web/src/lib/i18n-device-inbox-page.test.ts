@@ -307,30 +307,9 @@ describe("English keeps the availability boundaries it is the master of", () => 
       for (const m of all.matchAll(/(\w+\s+){0,2}guaranteed/gi)) {
         expect(m[0], `${id}: an unnegated guarantee`).toMatch(/\b(never|not|no)\b/i);
       }
-      // Inverted 2026-08-28. This used to REQUIRE "planned, not built" and a
-      // "best-effort" background story, which was an honest description of work
-      // that was going to happen. It is not going to: iOS development is paused
-      // and there is no Windows commitment, so the same sentences became a
-      // roadmap promise for apps nobody is building. What the section owes a
-      // reader now is the absence, said plainly.
-      //
-      // The absence half is iPhone's ALONE as of 2026-09-09. Android's absence
-      // narrowed on 2026-09-08 (an app, but not a receiver) and then closed:
-      // 0.2.0 enrols a key, holds a receiving policy and keeps a durable
-      // history, so requiring "not a Device Inbox receiver" of it here would
-      // pin a false denial in place. Its own expectations are asserted in
-      // "describes Android as a real receiver…" below.
-      //
-      // The always-on and guarantee checks above deliberately still cover BOTH:
-      // gaining a receiver is exactly when a section is tempted to overpromise
-      // residency, and Android's is foreground-only.
-      if (id === "iphone") {
-        expect(p.setup, id).toMatch(/Relayium publishes no (iPhone or iPad) app/i);
-        expect(p.setup, id).toMatch(/nothing to install here/i);
-        expect(p.residency, id).toMatch(/receives nothing here/i);
-      }
     }
-    expect(d.platforms.iphone.residency).toMatch(/no always-on iPhone receiver/i);
+    expect(d.platforms.iphone.residency).toMatch(/briefly/i);
+    expect(d.platforms.iphone.residency).toMatch(/reopen Relayium/i);
   });
 
   it("describes the unsigned Windows preview without promising a system service", () => {
@@ -388,25 +367,7 @@ describe("English keeps the availability boundaries it is the master of", () => 
 // ─────────────────────────────────────────────────────────────────────────────
 // The roadmap ban, added 2026-08-28.
 //
-// Every guard above is written against a sentence that must be PRESENT. That
-// shape cannot catch the defect this section exists for, because the defect is
-// an extra sentence: copy that is individually true about today and still sells
-// a native app that is not coming. Relayium's platforms are Web, the CLI and the
-// published macOS app. iOS development is paused, and there is no Android or
-// Windows app commitment — so on /device-inbox, "not yet" is not a smaller
-// version of the truth, it is a different claim, and one this page has no
-// authority to make.
-//
-// Both maintained languages are scanned with their own words. An English-only
-// pattern would pass vacuously in Chinese, which is the failure mode the whole
-// file is built around.
-describe("maintained copy never promises a native app that is not coming", () => {
-  /** Platforms Relayium publishes no app for. macOS is deliberately absent: it
-   *  HAS a published app, so its section is allowed to talk about one. Android
-   *  left this set on 2026-09-09 for the same reason — the 0.2.0 APK is
-   *  published, so its section may name the app it really ships. */
-  const NO_APP = ["iphone"] as const;
-
+describe("mobile receiver copy describes published capabilities", () => {
   /** Future-native promises, per maintained language. Each entry is a phrase
    *  that only makes sense if an unshipped native client is on its way. */
   const ROADMAP: Record<Code, { label: string; re: RegExp }[]> = {
@@ -438,8 +399,8 @@ describe("maintained copy never promises a native app that is not coming", () =>
   for (const code of CODES) {
     const d = locales[code].deviceInboxPage;
 
-    it(`${code}: states the absence of a public iPhone app without promising a release`, () => {
-      for (const id of NO_APP) {
+    it(`${code}: describes mobile receivers without promising future releases`, () => {
+      for (const id of ["iphone", "android"] as const) {
         const p = d.platforms[id];
         const prose = [p.use, p.setup, p.files, p.residency, p.send, p.recovery, p.stop].join("\n");
         for (const { label, re } of ROADMAP[code]) {
@@ -459,13 +420,7 @@ describe("maintained copy never promises a native app that is not coming", () =>
       }
     });
 
-    it(`${code}: names the mobile browser as the way a phone sends`, () => {
-      // The positive half. Removing a promise must not leave the phone sections
-      // saying nothing about what a phone owner can actually do today, and the
-      // macOS section must not fill the gap by implying an iPhone app.
-      // Android keeps this expectation even though it now has an app: the phone
-      // can still be a plain sender from its browser, and the section says so
-      // beside the native route rather than instead of it.
+    it(`${code}: still offers Safari or another browser for sending`, () => {
       for (const id of ["iphone", "android"] as const) {
         const send = [d.platforms[id].setup, d.platforms[id].send].join("\n");
         expect(send, `${code}.platforms.${id}`).toMatch(code === "en" ? /browser|safari/i : /浏览器|Safari/i);
@@ -476,15 +431,11 @@ describe("maintained copy never promises a native app that is not coming", () =>
     });
   }
 
-  it("english states the absence itself, so the ban cannot pass by saying nothing", () => {
+  it("gives the App Store, receiving options and local storage on iOS", () => {
     const d = locales.en.deviceInboxPage;
-    expect(d.platforms.iphone.setup).toMatch(/publishes no iPhone or iPad app/i);
+    expect(d.platforms.iphone.setup).toMatch(/App Store.*Ask every time.*automatically/);
     expect(d.platforms.windows.setup).toMatch(/unsigned Windows desktop preview/i);
-    // iPhone is a sender, not an Inbox receiver, and says so. Android used to be
-    // asserted here too; it is a receiver as of 0.2.0, so the denial moved out
-    // and its positive expectations live in the Android test below.
-    expect(d.platforms.iphone.files).toMatch(/not a Device Inbox receiver/i);
-    // Windows keeps the one receiver it really has.
+    expect(d.platforms.iphone.files).toMatch(/Files app.*Relayium → Received/);
     expect(d.platforms.windows.setup).toMatch(/command-line receiver running in the foreground/i);
   });
 
@@ -530,12 +481,13 @@ describe("maintained copy never promises a native app that is not coming", () =>
     }
   });
 
-  it("chinese states the same absence in its own words", () => {
+  it("gives Chinese readers the same receiving instructions", () => {
     const d = locales.zh.deviceInboxPage;
-    expect(d.platforms.iphone.setup).toMatch(/不提供 iPhone \/ iPad 应用/);
+    expect(d.platforms.iphone.setup).toMatch(/App Store.*每次询问.*自动接收/);
     expect(d.platforms.windows.setup).toMatch(/未签名 Windows 桌面预览版/);
     // Android's denial was removed at 0.2.0 — it IS a receiver now.
-    expect(d.platforms.iphone.files).toMatch(/不是设备收件箱的接收端/);
+    expect(d.platforms.iphone.residency).toMatch(/短暂.*重新打开/);
+    expect(d.platforms.iphone.files).toMatch(/「文件」.*Relayium → Received/);
     expect(d.platforms.windows.setup).toMatch(/命令行接收端的前台运行/);
   });
 });

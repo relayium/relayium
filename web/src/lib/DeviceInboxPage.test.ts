@@ -236,23 +236,12 @@ describe("the six platform sections", () => {
     expect(status("linux")).toBe("available");
     // macOS is derived, not declared — see the manifest pair below.
     //
-    // `planned` is a legacy discriminant, retained on 2026-08-28 rather than
-    // renamed: it is the key behind `statusPlanned`, which seven frozen locales
-    // type against. It now means "Relayium publishes no native receiver here",
-    // and the maintained badge a reader sees says exactly that — asserted on the
-    // next line so the id and the visible word cannot drift apart again.
-    //
-    // Android LEFT this set on 2026-09-09: the 0.2.0 preview is a real Device
-    // Inbox receiver, so its badge must read "available now" beside the two
-    // platforms that still publish none. Asserted explicitly rather than by
-    // dropping the id, because a silently missing platform is how the macOS
-    // drift below went unnoticed for weeks.
-    for (const id of ["windows", "iphone"]) expect(status(id), id).toBe("planned");
-    for (const id of ["windows", "iphone"]) {
-      const badge = root.querySelector(`[data-platform="${id}"] .badge`)!.textContent!;
-      expect(badge, id).toContain(en().statusPlanned);
-      expect(badge, `${id} badge still promises a plan`).not.toMatch(/\bplanned\b/i);
-    }
+    expect(status("windows")).toBe("planned");
+    expect(root.querySelector('[data-platform="windows"] .badge')!.textContent).toContain(en().statusPlanned);
+    expect(status("iphone")).toBe("available");
+    expect(root.querySelector('[data-platform="iphone"] .badge')!.textContent).toContain(en().statusAvailable);
+    expect(root.querySelector('#platform-iphone [data-di="ios-download"]')?.getAttribute("href"))
+      .toBe("https://apps.apple.com/app/id6801142976");
     expect(status("android"), "android").toBe("available");
     expect(
       root.querySelector('[data-platform="android"] .badge')!.textContent,
@@ -285,8 +274,7 @@ describe("the six platform sections", () => {
 
   it("shows no command block for a platform with no receiver at all", () => {
     const root = render();
-    // iPhone and Android are senders today. A command in either section would
-    // read as "there is something to install here", which there is not.
+    // Both mobile apps use settings, not shell commands.
     for (const id of ["iphone", "android"]) {
       const sec = root.querySelector(`[data-platform="${id}"]`)!;
       expect(sec.querySelector("pre"), id).toBeNull();

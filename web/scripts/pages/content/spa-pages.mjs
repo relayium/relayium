@@ -11,6 +11,8 @@
 // the plan tiers come from the billing API at runtime and a number hardcoded
 // here would be the next "1,000 vs 10" to go stale.
 
+import appleListing from "../../../mac-app-store-release.json" with { type: "json" };
+
 export const pricing = {
   // title/description mirror pageMeta()'s pricing branch exactly (pricingPage
   // title + " · Relayium", and pricingPage.subtitle) — see the note in shells.mjs.
@@ -220,26 +222,27 @@ export const cli = {
 };
 
 export const deviceInbox = {
+  iosDownload: { href: appleListing.url, label: "Download on the App Store for iPhone and iPad" },
   // title/description mirror deviceInboxPage.metaTitle / metaDesc exactly — see
   // the note on `pricing` above. shells.test.mjs asserts the equality, because
   // the SPA overwrites the served <head> on boot and a mismatch means a
   // rendering crawler and a non-rendering one read two different pages.
-  title: "Device Inbox — browser to your own Mac, PC or server · Relayium",
+  title: "Device Inbox — send to your own phone, tablet, Mac, PC or server · Relayium",
   description:
-    "Send a file from your browser into a folder on a machine you own. Relayium encrypts it in the browser, queues it while that device is offline, and calls it saved only after the device has verified and durably written it to disk.",
+    "Send a file from your browser to your phone, tablet, computer or server. Relayium encrypts it in the browser, queues it while that device is offline, and calls it saved only after the device has verified and durably written it to disk.",
   hero: {
     h1: "Device Inbox",
     pitch:
-      "Send a file from any browser to a folder on your own Mac, PC, NAS or server. It is encrypted before it leaves the browser, it waits in a queue while the device is offline, and it is only ever called saved once that device says it wrote the file to disk.",
+      "Send a file from any browser to your own phone, tablet, Mac, PC, NAS or server. It is encrypted before it leaves the browser, it waits in a queue while the device is offline, and it is only ever called saved once that device says it wrote the file to disk.",
     cta: "Set up a device inbox",
   },
   how: {
     heading: "How it works",
     steps: [
-      "On the machine that should receive: sign in, choose the folder it may write to, and switch receiving on there. Nothing arrives until that has been done on that machine.",
+      "Sign in on the receiving device and switch receiving on. Choose a folder if prompted. Mobile apps use their own storage.",
       "In any browser: sign in to the same account and pick the device on this page. Your browser encrypts the files and seals the content key to that device before anything is uploaded.",
       "Relayium stores ciphertext and routing state. It cannot read the file, its name or the folder it is bound for, and it holds no key that could open it.",
-      "The device collects the task, decrypts and verifies it locally, and writes it into the folder you chose — without asking you again, and without ever overwriting a file that is already there.",
+      "If you chose to review deliveries, accept the transfer on the receiving device. It decrypts and verifies the file locally, then saves it without overwriting existing files.",
       "Uploaded is not saved: while the target is offline, downloading or verifying, the transfer is still on its way. Saved appears only after that device has decrypted the file, checked it against its manifest and committed it durably to the folder.",
     ],
   },
@@ -263,12 +266,12 @@ export const deviceInbox = {
         desc: "Get the unsigned Windows x64 desktop preview from the Apps page, sign in inside the app, select a receive folder and enable Receiving. Keep Relayium running; Quit or signing out of Windows stops receiving. The command-line receiver remains a foreground alternative. This is not a Windows system service.",
       },
       {
-        title: "iPhone — no native app",
-        desc: "Relayium publishes no iPhone or iPad app, so there is nothing to install here. What works today: an iPhone signs in to relayium.com in Safari and sends from this page to a Mac, PC or server of yours that has Device Inbox switched on. iPhone is a sender here and not a receiver, so nothing is delivered onto the phone.",
+        title: "iPhone and iPad — available now",
+        desc: "Install Relayium from the App Store and sign in to the same account. Open Device Inbox and set Receiving to Ask every time or Receive automatically from my account. Open Relayium → Received in the Files app to find saved files. Receiving may continue briefly when you switch apps. Reopen Relayium to catch up.",
       },
       {
         title: "Android — available now",
-        desc: "The Android app receives too, since the 0.2.0 public preview: install the APK from the Apps page, sign in to the same account, open the Inbox screen and set Receiving to Ask or Automatic. It is off until you turn it on, and it receives on whichever screen you are on — but only while the app is open, because there is no foreground service and no background delivery. Deliveries land inside Relayium's own storage on the phone rather than a folder you pick; from the Inbox screen an entry can be opened, shared, or saved out to your own location. Clearing the app's data or uninstalling it deletes those copies. A phone can still be a sender instead: sign in at relayium.com in its browser and send from this page.",
+        desc: "The Android app receives too, since the 0.2.0 public preview: install the APK from the Apps page, sign in to the same account, open the Inbox screen and set Receiving to Ask or Automatic. It is off until you turn it on, and it receives on whichever screen you are on — but only while the app is open, with no background delivery. Deliveries land inside Relayium's own storage on the phone rather than a folder you pick; from the Inbox screen an entry can be opened, shared, or saved out to your own location. Clearing the app's data or uninstalling it deletes those copies. A phone can still be a sender instead: sign in at relayium.com in its browser and send from this page.",
       },
     ],
   },
@@ -310,7 +313,7 @@ export const deviceInbox = {
       },
       {
         q: "Which platforms can receive today?",
-        a: "Linux servers, through the published installer and a low-privilege systemd system service, and Linux desktops through the CLI and a systemd --user service. macOS can receive in the published Mac app, or through the same command-line receiver under launchd on a Mac you run unattended. Windows has an unsigned desktop preview that receives while Relayium is running in your signed-in session, plus a foreground CLI receiver. Android has a foreground preview receiver. iPhone uses the browser to send; there is no public iPhone app.",
+        a: "Linux servers, through the published installer and a low-privilege systemd system service, and Linux desktops through the CLI and a systemd --user service. macOS can receive in the published Mac app, or through the same command-line receiver under launchd on a Mac you run unattended. Windows has an unsigned desktop preview that receives while Relayium is running in your signed-in session, plus a foreground CLI receiver. Android has a foreground preview receiver. iPhone and iPad can send and receive with the App Store app. Open Relayium to receive queued deliveries.",
       },
       {
         q: "Can Relayium read my files or their names?",

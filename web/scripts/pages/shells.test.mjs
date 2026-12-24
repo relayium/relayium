@@ -10,6 +10,7 @@ import { pricing, cli, deviceInbox } from "./content/spa-pages.mjs";
 import { CLI_ARTICLES } from "./content/cli-articles.mjs";
 import en from "../../src/lib/i18n/en";
 import { INBOX_PLATFORMS, REQUIRED_PLATFORM_IDS, platformStatus } from "../../src/lib/device-inbox-platforms";
+import windowsRelease from "../../windows-release.json";
 import nativeReleases from "../../native-releases.json";
 
 // Vitest runs with `web/` as the root, so these resolve off the project dir.
@@ -237,7 +238,7 @@ describe("buildShells", () => {
     expect([...INBOX_PLATFORMS].map((p) => p.id).sort()).toEqual([...REQUIRED_PLATFORM_IDS].sort());
 
     for (const p of INBOX_PLATFORMS) {
-      const status = platformStatus(p, macDownloadable);
+      const status = platformStatus(p, macDownloadable, windowsRelease.windows.available);
       const name = en.deviceInboxPage.platforms[p.id].name;
       // The shell names the platform and carries its status word, case-folded
       // because a heading renders it differently from a badge.
@@ -255,8 +256,6 @@ describe("buildShells", () => {
     const body = byFile["device-inbox.html"].body;
     // An absent native receiver is stated as an absence, never as a plan — the
     // rule device-inbox-platforms.ts records for the same reason. Windows,
-    // iPhone and Android had "planned, not built" prose here describing share
-    // sheets and tray receivers that no roadmap commits to.
     for (const promise of [
       /\bplanned\b/i,
       /\bcoming soon\b/i,
@@ -265,10 +264,10 @@ describe("buildShells", () => {
       /\bnative (client|receiver)s? are (planned|coming)\b/i,
     ])
       expect(body, `${promise}`).not.toMatch(promise);
-    // And each platform without a published Device Inbox receiver says so as an
-    // absence. Only iPhone remains without a public receiver.
-    for (const id of ["iphone"])
-      expect(body, id).toMatch(new RegExp(`publishes no [^.]*${id === "iphone" ? "iPhone" : id}`, "i"));
+    expect(body).toContain("iPhone and iPad — available now");
+    expect(body).toContain('href="https://apps.apple.com/app/id6801142976"');
+    expect(body).toContain("Files app");
+    expect(body).not.toMatch(/no iPhone|iPhone is a sender/i);
     expect(body, "Windows preview").toMatch(/unsigned Windows x64 desktop preview/i);
     expect(body, "Windows system service").toMatch(/not a Windows system service/i);
     // Android stopped being one of them on 2026-09-09. It went "no app" →

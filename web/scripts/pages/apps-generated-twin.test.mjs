@@ -49,11 +49,6 @@ describe("the generated /apps prose obeys the same claim rules as the SPA", () =
     // get the maintained platform copy — the only thing added to them is the
     // archived-translation notice the template renders.
     //
-    // This is also why the forbidden-claim sweep above is MAINTAINED_LANGS and
-    // not LANGS: the archived seven still describe an iOS app, which the
-    // maintained pair may no longer do. Freezing a translation means freezing
-    // what it says, and a page that carried the notice while being silently
-    // rewritten would be an archive in name only.
     for (const lang of FROZEN_LANGS) {
       const doc = apps.langs[lang];
       expect(doc, `${lang} lost its archived /apps page`).toBeTruthy();
@@ -64,25 +59,16 @@ describe("the generated /apps prose obeys the same claim rules as the SPA", () =
 });
 
 describe("the maintained twin carries the same product facts as the SPA", () => {
-  it("names no platform this repository does not ship, on either surface", () => {
-    // The three cards removed on 2026-08-28. Asserted on both surfaces because
-    // the failure this file exists for is asymmetric drift: /device-inbox kept
-    // badging macOS "In testing" for three published releases because the page
-    // had two answers and only one of them was maintained.
+  it("names both Apple mobile platforms, the actual minimum and the store on both surfaces", () => {
     for (const lang of MAINTAINED_LANGS) {
-      const prose = strings(apps.langs[lang]).join("\n");
-      const spa = strings(APP[lang].appsPage).join("\n");
-      expect(APP[lang].appsPage.cards.ios, `${lang} SPA still has an iOS card`).toBeUndefined();
-      // Android RETURNED on 2026-09-08 — `apps/android/` publishes a real
-      // signed APK — so its card is expected on both surfaces. iOS and Windows
-      // stay absent, and the regex below stops naming Android for the same
-      // reason: naming it is now a fact rather than a promise.
-      expect(APP[lang].appsPage.cards.android, `${lang} SPA lost its Android card`).toBeTruthy();
-      expect(APP[lang].appsPage.cards.windows, `${lang} SPA lost the Windows preview`).toBeTruthy();
-      for (const [surface, copy] of [["static", prose], ["SPA", spa]]) {
-        const iosRule = FORBIDDEN_APP_CLAIMS.find((rule) => rule.why.includes("no iOS app"));
-        expect(iosRule).toBeTruthy();
-        expect(violatesClaim(copy, iosRule), `${lang} ${surface} promises an iOS app`).toBe(false);
+      const cards = APP[lang].appsPage.cards;
+      expect(cards.android).toBeTruthy();
+      expect(cards.windows).toBeTruthy();
+      expect(cards.ios.cta).toContain("App Store");
+      for (const doc of [apps.langs[lang], cards.ios]) {
+        const copy = strings(doc).join("\n");
+        for (const fact of ["iPhone", "iPad", "iOS 16", "iPadOS 16", "App Store"]) expect(copy).toContain(fact);
+        expect(copy).not.toMatch(/no public iPhone|暂无公开客户端|iOS development is paused/i);
       }
     }
   });
@@ -215,6 +201,13 @@ describe("the Android APK is reachable from the generated pages, not just descri
       langs.en.shell = proseBody(apps.langs.en);
       process.stdout.write(JSON.stringify(langs));
     `);
+
+  it("keeps the App Store link in both generated pages independently of the APK", () => {
+    const out = generateWith({ schema: 1, android: { available: false } });
+    for (const page of [out.en.shell, out.zh.twin]) {
+      expect(page).toContain('href="https://apps.apple.com/app/id6801142976"');
+    }
+  });
 
   it("renders a real APK anchor on the localized twin and the English shell", () => {
     const out = generateWith(PUBLISHED);

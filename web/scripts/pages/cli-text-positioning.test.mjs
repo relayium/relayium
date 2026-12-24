@@ -78,13 +78,6 @@ describe("/apps web and CLI copy covers files and ephemeral text", () => {
 // Both did by then — macOS by pairing code and nearby, iOS since R3-D/E/F — so
 // the old guard was keeping a stale sentence green.
 //
-// It moved again on 2026-08-28. The maintained pair no longer has an iOS card:
-// `apps/` holds no Android or Windows target and iOS development is paused with
-// no public listing, so the maintained docs carry web / CLI / macOS / "every
-// other platform" and the archived seven keep the four they were published
-// with. Card index 3 therefore means two different things depending on which
-// set a locale is in, and every assertion below now says which set it is about
-// rather than sharing one index constant across both.
 const FILE_WORD = {
   en: /\bfiles?\b/i,
   zh: /文件/,
@@ -100,13 +93,12 @@ const FILE_WORD = {
 // Apple leaves the store name untranslated in all nine locales, so one pattern
 // covers every doc.
 //
-// The Mac App Store is subtracted first. That listing went public on 2026-08-26
-// (`web/mac-app-store-release.json`), so naming it is a fact and not a promise;
-// a bare "App Store" for an unlisted app still is one, which is what this
-// catches. The same subtraction is applied by `apps-claim-rules.ts` across the
-// whole page — this file only keeps the narrower per-card form.
+// Allow the Apple store only on the published Mac and iOS entries.
+const storeClaim = (text, index, lang) => {
+  const apple = MAINTAINED_LANGS.includes(lang) && index === IOS_CARD;
+  return text.replace(apple ? /\bApp Store\b/gi : /\bMac App Store\b/gi, " ");
+};
 const STORE_CLAIM = /app\s*store/i;
-const withoutMacStore = (text) => text.replace(/\bMac App Store\b/gi, " ");
 
 // Per-locale, and used in BOTH directions now: required of the two maintained
 // docs, forbidden of the seven archived ones. Matching only Latin spellings
@@ -125,18 +117,8 @@ const SHARE_SHEET = {
 };
 
 const MAC_CARD = 2;
-/** Card 3. The iOS card in the archived seven; "every other platform" in en/zh. */
-// The archived locales still carry the four-card shape they were published
-// with, so index 3 is their "every other platform" card and stays where it is.
-const FOURTH_CARD = 3;
-
-// The MAINTAINED pair gained an Android card on 2026-09-08, inserted before the
-// no-client card — the Android app is published now, so it needs its own entry
-// rather than a line in the sentence about platforms that have none. That
-// pushes the maintained "every other platform" card to index 4, and the two
-// indices must stay separate: sharing one is how a frozen archive would be
-// asserted against maintained copy it never received.
-const ELSEWHERE_CARD = 4;
+const FOURTH_CARD = 3; // Archived iOS translations.
+const IOS_CARD = 4; // After Android in the maintained languages.
 
 describe("/apps native copy matches what the native apps actually do", () => {
   it("gives the macOS card its shipped file and text capability, in every locale", () => {
@@ -158,17 +140,14 @@ describe("/apps native copy matches what the native apps actually do", () => {
   });
 
   it("promises no store distribution beyond the one listing that exists", () => {
-    // The Mac App Store is subtracted, so what is left is a claim about a store
-    // Relayium is not on. Every card is swept, not only the native ones: a
-    // claim moved into another bullet is the same claim.
     for (const lang of LANGS) {
       const doc = apps.langs[lang];
       for (const [i, step] of doc.how.steps.entries()) {
-        expect(withoutMacStore(step), `${lang} bullet ${i} promises store distribution`)
+        expect(storeClaim(step, i, lang), `${lang} bullet ${i} promises store distribution`)
           .not.toMatch(STORE_CLAIM);
       }
       for (const [i, item] of doc.why.items.entries()) {
-        expect(withoutMacStore(item.desc), `${lang} card ${i} promises store distribution`)
+        expect(storeClaim(item.desc, i, lang), `${lang} card ${i} promises store distribution`)
           .not.toMatch(STORE_CLAIM);
       }
     }
@@ -203,25 +182,19 @@ describe("/apps native copy matches what the native apps actually do", () => {
   // exact boundaries here beats copying eight sentences into the test.
   it("keeps the English boundaries between shipped and unshipped work", () => {
     const doc = apps.langs.en;
-    // The fourth card is no longer about iOS. It is the answer for every
-    // platform with no client, and its job is to name them and point at the
-    // browser rather than to describe an app.
-    const fourth = doc.why.items[ELSEWHERE_CARD].desc;
-    expect(fourth).toMatch(/iPhone, iPad, Windows and Linux/);
-    expect(fourth).toMatch(/unsigned desktop preview/i);
-    expect(fourth).toMatch(/no public iPhone or iPad app/i);
-    expect(fourth).not.toMatch(/background|notification|push\b/i);
+    for (const lang of MAINTAINED_LANGS) {
+      const mobile = apps.langs[lang].why.items[IOS_CARD].desc;
+      expect(mobile).toMatch(FILE_WORD[lang]);
+      expect(mobile).toMatch(lang === "zh" ? /文字|文本/ : /text/i);
+      expect(apps.langs[lang].how.steps[IOS_CARD]).toContain("App Store");
+      expect(mobile).not.toMatch(/always-on|push notifications|常驻|推送通知/i);
+    }
     // The page-level positioning scoped ephemeral text to web + CLI; the macOS
     // client sends text too.
     expect(doc.description).not.toMatch(/text in the web app and the CLI/i);
     expect(doc.hero.pitch).not.toMatch(/text in the web app and the CLI/i);
-    // …and neither the title nor the description may list a platform whose app
-    // does not exist. Both listed iOS and Android until 2026-08-28. Android came
-    // BACK on 2026-09-08 because the app came back: `apps/android/` publishes a
-    // signed APK the manifest points at. iOS is still absent, and that is the
-    // half this now guards.
-    expect(doc.title).not.toMatch(/\biOS\b/i);
-    expect(doc.description).not.toMatch(/\biOS\b/i);
+    expect(doc.title).toMatch(/\biOS\b/i);
+    expect(doc.description).toMatch(/\biOS\b/i);
     // Naming Android is only legitimate while it is genuinely published, so
     // this is tied to the manifest rather than left as a free-text allowance.
     if (/\bAndroid\b/i.test(doc.title)) {

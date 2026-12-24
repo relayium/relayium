@@ -140,11 +140,8 @@ export function proseBody(doc, { links = [], langSlug = null } = {}) {
   // eight localized pages and misses the one most readers land on. A page whose
   // prose says a build is downloadable while carrying no href is a page nobody
   // without JavaScript can act on.
-  if (doc.windowsDownload) {
-    p.push(`<p><a href="${esc(doc.windowsDownload.href)}">${esc(doc.windowsDownload.label)}</a></p>`);
-  }
-  if (doc.androidDownload) {
-    p.push(`<p><a href="${esc(doc.androidDownload.href)}">${esc(doc.androidDownload.label)}</a></p>`);
+  for (const link of [doc.nativeDownload, doc.iosDownload, doc.windowsDownload, doc.androidDownload]) {
+    if (link) p.push(`<p><a href="${esc(link.href)}">${esc(link.label)}</a></p>`);
   }
   if (doc.how) {
     p.push(`<h2>${esc(doc.how.heading)}</h2>`);
@@ -245,7 +242,7 @@ export function buildShells({ modes = [], pricing, cli, deviceInbox, cliArticles
     if (!doc) throw new Error(`buildShells: mode ${slug} has no English doc`);
     out.push({
       file: `${slug}.html`,
-      head: indexableHead(doc, { route: urlPath(slug, DEFAULT_LANG), slug, updated: def.updated }),
+      head: indexableHead(doc, { route: urlPath(slug, DEFAULT_LANG), slug, updated: doc.updated || def.updated }),
       body: proseBody(doc, { langSlug: slug }),
     });
   }

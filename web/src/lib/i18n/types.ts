@@ -1023,6 +1023,7 @@ export interface Messages {
       // every macOS release from 1.4.0). Optional because the archived tables
       // are frozen; the maintained pair both carry it.
       mac: { name: string; desc: string; cta: string; requirements?: string };
+      ios: { name: string; desc: string; cta: string; requirements: string };
       // Added 2026-09-08 with the first public Android APK. Unlike every other
       // card this one carries its LIMITS next to its download button: a direct
       // APK has no store listing, so there is no review page where a reader

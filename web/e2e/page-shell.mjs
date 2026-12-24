@@ -281,20 +281,13 @@ const CTA_TARGET = {
   web: grab(ROUTER_SOURCE, /export const LAN_PATH = "([^"]+)";/, "LAN_PATH"),
   cli: grab(ROUTER_SOURCE, /export const CLI_PATH = "([^"]+)";/, "CLI_PATH"),
   mac: NATIVE_RELEASES.macos.downloadUrl,
+  ios: JSON.parse(readFileSync(new URL("../mac-app-store-release.json", import.meta.url), "utf8")).url,
   android: ANDROID_RELEASE.downloadUrl,
   windows: WINDOWS_RELEASE.downloadUrl,
 };
 
 /**
  * The /apps card model, derived from the two sources that own it.
- *
- * This scenario used to pin the answer instead: three available ids, three
- * future ids named ios/android/windows, and the structural counts 6 / 3 / 8.
- * All three future cards were removed on 2026-08-28 — `apps/` contains no
- * Android or Windows target and iOS is paused — and every one of those literals
- * became a second, wrong copy of a decision taken somewhere else. A browser test
- * that has to be hand-edited whenever a platform ships or stops shipping is not
- * testing the product, it is testing a memory of it.
  *
  * So read the model. AppsPage.svelte owns which cards exist and what makes each
  * one executable; native-releases.json owns whether the macOS release is real.
@@ -563,6 +556,35 @@ async function appsHierarchyScenario(browser, base) {
 
   const errs = tab.errors.filter((e) => !/401|Failed to load resource/.test(e));
   if (errs.length) throw new Error(`apps page logged errors:\n    ${errs.join("\n    ")}`);
+  // Safari on iPad can advertise a desktop Mac UA. Both touch devices must
+  // put the working iOS download first without covering the CTA.
+  for (const [lang, ua, width, height] of [
+    ["en", "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) Mobile Safari", 390, 844],
+    ["zh", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari", 820, 1180],
+  ]) {
+    const mobileTab = await newTab(browser, "about:blank");
+    try {
+      await mobileTab.send("Emulation.setUserAgentOverride", { userAgent: ua });
+      await mobileTab.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+      await mobileTab.send("Emulation.setDeviceMetricsOverride", { width, height, mobile: true, deviceScaleFactor: 1 });
+      await mobileTab.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: "localStorage.setItem('relayium-lang', " + JSON.stringify(lang) + ")",
+      });
+      await mobileTab.send("Page.navigate", { url: base + "/apps" });
+      await mobileTab.waitFor("!!document.querySelector('.available-grid .cta')", "mobile downloads");
+      const first = await mobileTab.evaluate(`(() => {
+        const card = document.querySelector(".available-grid article");
+        const link = card.querySelector(".cta");
+        return [document.documentElement.lang, card.id, card.classList.contains("is-platform"),
+                link.href, link.getBoundingClientRect().bottom <= innerHeight];
+      })()`);
+      if (JSON.stringify(first) !== JSON.stringify([lang, "app-ios", true, CTA_TARGET.ios, true])) {
+        throw new Error("Unexpected first Apple mobile download: " + JSON.stringify(first));
+      }
+    } finally {
+      await browser.send("Target.closeTarget", { targetId: mobileTab.targetId });
+    }
+  }
   ok(`apps rendered exactly the ${model.available.length} executable and ${model.future.length} in-development card(s) the release model declares, in both maintained languages`);
   await browser.send("Target.closeTarget", { targetId: tab.targetId });
 }

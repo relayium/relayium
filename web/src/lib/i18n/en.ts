@@ -638,9 +638,9 @@ const en: Messages = {
     cta: "Explore the CLI →",
   },
   appsPage: {
-    metaTitle: "Get Relayium — Web, CLI, macOS, Windows and Android",
+    metaTitle: "Get Relayium — iOS, macOS, Android, Windows, web and CLI",
     metaDesc:
-      "Use Relayium in any modern browser, install the command-line client on macOS, Linux or Windows, or download the native macOS app, the unsigned Windows desktop preview or the Android preview APK. End-to-end encrypted file and ephemeral text transfer.",
+      "Use Relayium in any modern browser, install the command-line client on macOS, Linux or Windows, or get the iOS and iPadOS app, macOS app, unsigned Windows desktop preview or Android preview APK. End-to-end encrypted file and ephemeral text transfer.",
     heading: "Get Relayium",
     subhead:
       "One end-to-end encrypted transfer for files and ephemeral text, everywhere you work. Pick your platform.",
@@ -665,6 +665,12 @@ const en: Messages = {
         cta: "Download for macOS",
         requirements: "Requires a Mac with Apple silicon (M1 or later) · macOS 13 or later",
       },
+      ios: {
+        name: "iPhone and iPad",
+        desc: "Send files and text to nearby devices, pair across networks or open encrypted links. Use Device Inbox to receive files and messages from your other devices.",
+        requirements: "iOS 16 or later · iPadOS 16 or later",
+        cta: "Download on the App Store",
+      },
       windows: {
         name: "Windows preview",
         desc: "An early desktop preview for pairing transfers, nearby devices, Device Inbox and encrypted links. Sign in with your email and password inside the app, or use browser authorization.",
@@ -678,8 +684,8 @@ const en: Messages = {
         cta: (version) => `Download ${version} for Android`,
         requirements: "Android 8.0 or newer · arm64 or x86_64 · about 46 MB",
         limitations: [
-          "It runs while the app is open. There is no background delivery and no resident session.",
-          "For large encrypted uploads, progress is saved on the phone, so the next launch can offer to continue one. Nothing continues on its own.",
+          "Device Inbox receives while the app is open. There is no background delivery and no resident session.",
+          "Stored-link uploads can continue with a foreground notification when you switch apps. You can resume an interrupted large upload on the next launch.",
           "Received files and messages live inside Relayium on the phone. Clearing the app's data or uninstalling it deletes those copies; saving a copy somewhere else is an explicit action.",
           "Not on Google Play. It contains no Play Services and no Play Billing.",
         ],
@@ -710,16 +716,16 @@ const en: Messages = {
         ],
       },
       elsewhereNote:
-        "iPhone, iPad, Windows and Linux all run the web app in a browser with nothing to install, and Windows and Linux additionally run the command-line client. Windows also has an unsigned desktop preview above. There is no public iPhone or iPad app.",
+        "iPhone, iPad, Windows and Linux can all use Relayium in a browser with nothing to install. For Device Inbox on iPhone or iPad, get Relayium from the App Store. Windows and Linux also support the command line.",
     },
   },
   deviceInboxPage: {
-    metaTitle: "Device Inbox — browser to your own Mac, PC or server · Relayium",
+    metaTitle: "Device Inbox — send to your own phone, tablet, Mac, PC or server · Relayium",
     metaDesc:
-      "Send a file from your browser into a folder on a machine you own. Relayium encrypts it in the browser, queues it while that device is offline, and calls it saved only after the device has verified and durably written it to disk.",
+      "Send a file from your browser to your phone, tablet, computer or server. Relayium encrypts it in the browser, queues it while that device is offline, and calls it saved only after the device has verified and durably written it to disk.",
     heading: "Device Inbox",
     subhead:
-      "Send a file from any browser to a folder on your own Mac, PC, NAS or server. It is encrypted before it leaves the browser, it waits in a queue while the device is offline, and it is only ever called saved once that device says it wrote the file to disk.",
+      "Send a file from any browser to your own phone, tablet, Mac, PC, NAS or server. It is encrypted before it leaves the browser, it waits in a queue while the device is offline, and it is only ever called saved once that device says it wrote the file to disk.",
     badges: [
       "Encrypted in your browser",
       "Your account, your devices",
@@ -729,10 +735,10 @@ const en: Messages = {
     howLead:
       "Device Inbox turns a machine you own into a destination you can send to by name — no share link, no USB stick, nobody at the other keyboard. There is no port to open and no address to remember: the receiving machine dials out to Relayium and collects its own work.",
     howSteps: [
-      "On the machine that should receive: sign in, choose the folder it may write to, and switch receiving on there. Nothing arrives until that has been done on that machine.",
+      "Sign in on the receiving device and switch receiving on. Choose a folder if prompted. Mobile apps use their own storage.",
       "In any browser: sign in to the same account and pick the device on this page. Your browser encrypts the files and seals the content key to that device before anything is uploaded.",
       "Relayium stores ciphertext and routing state. It cannot read the file, its name or the folder it is bound for, and it holds no key that could open it.",
-      "The device collects the task, decrypts and verifies it locally, and writes it into the folder you chose — without asking you again, and without ever overwriting a file that is already there.",
+      "If you chose to review deliveries, accept the transfer on the receiving device. It decrypts and verifies the file locally, then saves it without overwriting existing files.",
     ],
     notSavedH3: "Uploaded is not saved",
     notSavedBody:
@@ -857,17 +863,14 @@ const en: Messages = {
           "Set Receiving to Off or Quit in the app. For the CLI, close the terminal or use inbox pause; inbox disable revokes the inbox and deletes its keys.",
       },
       iphone: {
-        name: "iPhone",
-        use: "The device you actually have in your hand when you want to move a photo or a document onto your Mac or your server.",
-        setup:
-          "Relayium publishes no iPhone or iPad app, so there is nothing to install here. What works today: open Relayium in Safari, sign in, and send files from this page to any device of yours that has Device Inbox switched on — your Mac, your PC or your server.",
-        files:
-          "Not applicable: iPhone is a sender here and not a Device Inbox receiver, so nothing is delivered onto the phone.",
-        residency:
-          "None, because iPhone receives nothing here. Relayium publishes no iOS app at all, and iOS does not let an app stay awake as a general-purpose daemon, so there is no always-on iPhone receiver and this page does not describe one.",
-        send: "Open this page in Safari on the phone and send to any device that has Device Inbox switched on.",
-        recovery: "Not applicable: iPhone is a sender here, so there is no receive folder or device credential on the phone to repair.",
-        stop: "Not applicable: nothing is enrolled on the phone, so there is nothing here to pause, stop or revoke.",
+        name: "iPhone and iPad",
+        use: "Receive files and messages from your other devices, or send a photo or document from your phone or tablet.",
+        setup: "Install Relayium from the App Store and sign in to the same account. Open Device Inbox and change Receiving from Off to Ask every time or Receive automatically from my account.",
+        files: "In the Files app, open On My iPhone or On My iPad, then Relayium → Received. No folder selection is needed.",
+        residency: "Keep Relayium open to receive. Receiving may continue briefly when you switch apps. Reopen Relayium to catch up on queued deliveries.",
+        send: "Use Device Inbox in Relayium or sign in on this page in Safari and select a receiving device.",
+        recovery: "Reopen Relayium, check your sign-in and available storage, then check Device Inbox for a request to accept the delivery.",
+        stop: "Set Receiving to Off in Device Inbox on this iPhone or iPad.",
       },
       android: {
         name: "Android",
@@ -876,7 +879,7 @@ const en: Messages = {
           "There is no command to run on a phone. Install the Android app from the Get Relayium page, sign in to your account, open the Inbox screen and switch Receiving to Ask or Automatic. Receiving is off until you turn it on, and it runs only while the app is open — Relayium receives on whichever screen you are on, and it does not deliver in the background.",
         files: "Deliveries are decrypted and saved inside Relayium's own storage on the phone rather than a folder you choose. From the Inbox screen an entry can be opened, shared, or saved out to your own location, and the history is rebuilt from durable records so it is still there after a restart. Clearing Relayium's data or uninstalling it deletes those copies, and they are never in a cloud backup or a phone-to-phone transfer.",
         residency:
-          "There is none, and the app says so rather than letting you discover it. Android has no foreground service, so receiving stops when the app does — no background delivery, no resident session, and no always-on behaviour is claimed for the phone. Switching off tells the server this device is not receiving, so your other devices stop offering to send to it instead of waiting out a timeout.",
+          "You can enable Device Inbox alerts for new arrivals. Receiving stops when the app does — no background delivery, no resident session, and no always-on behaviour is claimed for the phone. Switching off tells the server this device is not receiving, so your other devices stop offering to send to it instead of waiting out a timeout.",
         send: "Two ways. From the phone, sign in and send from the Inbox screen. Or open this page in any browser and send to any device that has Device Inbox switched on.",
         recovery:
           "The Inbox screen reports this device's key health plainly, and a repair is explicit: a new key is published for the phone, and anything already queued to the old key stays sealed to it and cannot be opened here. There is no receive folder to reconnect — but if Relayium cannot write a delivery right now the phone says so, and tells your other devices it is not receiving rather than letting a delivery be promised.",

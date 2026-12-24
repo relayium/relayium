@@ -14,12 +14,7 @@ export type ClaimRule = {
   re: RegExp;
   /** Phrasings the page IS allowed to use, removed before `re` is applied.
    *
-   *  This exists for exactly one shape of rule: a ban on a category that has
-   *  one true member. Relayium has a public Mac App Store listing, so the page
-   *  must be able to name it, while TestFlight, the Play Store and a bare
-   *  "App Store" remain claims it cannot support. Subtracting the true phrase
-   *  is how the ban keeps its teeth without a second, narrower rule that the
-   *  next editor has to keep in sync with this one. */
+   *  Remove permitted phrases before checking for unsupported channels. */
   allow?: RegExp;
   /** Strings this rule must match, in both maintained languages. A negative
    *  nobody has watched fire is a rule that protects nothing. */
@@ -41,7 +36,7 @@ export type ClaimRule = {
 //
 // So a match inside a denial is not a violation. "Inside a denial" is judged
 // per clause, and only from the negator FORWARD: a negator after the phrase
-// ("we ship an iOS app, no really") does not unsay it, and one in a previous
+// ("available on Google Play, no really") does not unsay it, and one in a previous
 // clause is a different statement.
 const CLAUSE_SPLIT = /[.,;:!?—]|[。，；：！？]/g;
 // Two halves, and they must stay two: the ASCII negators need `\b`, or "not"
@@ -107,17 +102,9 @@ export const FORBIDDEN_APP_CLAIMS: ClaimRule[] = [
     permitted: ["No shipped client receives push notifications.", "任何已发布的客户端都没有推送通知。"],
   },
   {
-    // Revised 2026-08-28. This used to read "neither app has a store listing",
-    // which stopped being true on 2026-08-26 when Mac App Store 1.3.8 went
-    // public — and the rule then forbade the page from stating a fact the
-    // repository's own `web/mac-app-store-release.json` records. The boundary
-    // that is still real is narrower: one listing exists, and it is that one.
-    // TestFlight is internal distribution, not a store; Google Play has no
-    // Relayium listing at all and no Android app to list.
-    why: "the Mac App Store listing is the only store distribution Relayium has",
-    re: /\b(?:app\s*store|testflight|play\s*store|google\s*play)\b|应用商店|商店上架|谷歌商店/i,
-    allow: /\bMac App Store\b/gi,
-    probes: ["coming to the App Store", "即将上架应用商店", "join the TestFlight", "on Google Play"],
+    why: "only Apple distributes the apps through a store",
+    re: /\b(?:testflight|play\s*store|google\s*play|microsoft\s*store)\b|谷歌商店|微软商店/i,
+    probes: ["join the TestFlight", "on Google Play", "上架谷歌商店", "从微软商店下载"],
     permitted: [
       "Also on the Mac App Store.",
       "同时上架 Mac App Store。",
@@ -133,91 +120,20 @@ export const FORBIDDEN_APP_CLAIMS: ClaimRule[] = [
     probes: ["coming soon", "即将推出"],
   },
   {
-    // Added 2026-08-28, narrowed 2026-09-08.
-    //
-    // The rule was written when `apps/` held no Android or Windows target at
-    // all and /apps carried a card for each anyway. Android came OUT of it on
-    // 2026-09-08 because the premise stopped being true: `apps/android/` builds
-    // a signed APK, it is published from `web/android-release.json`, and a rule
-    // forbidding the page to name it would now forbid the truth rather than a
-    // promise. iOS and Windows stay banned — nothing in this repository
-    // publishes either, and iOS development is paused with no public listing.
-    //
-    // Note what did NOT change. Google Play is still forbidden, by the store
-    // rule above: shipping an APK from GitHub is not a listing, and that rule
-    // is now the one carrying the whole "no Play" claim. "Background transfer"
-    // is still forbidden too, and it applies to Android exactly as written —
-    // the client has no resident session.
-    //
-    // The word order is deliberately wide: it only saw "<platform> app" at
-    // first, so "an app for iOS", "our client on iPhone" and "the Windows
-    // version of the app" all walked past a rule written to stop exactly that
-    // promise.
-    //
-    // `allow` carries the truthful half. Relayium genuinely runs in a browser
-    // on an iPhone, and saying so is a Web-platform statement rather than a
-    // native-app promise — so "web app", "browser" and their Chinese
-    // equivalents are subtracted before the ban is applied, and "the web app on
-    // iPhone" stays sayable.
-    why: "this repository ships no iOS app to promise",
-    re: /\b(?:iOS|iPhone|iPad)\s+(?:native\s+|desktop\s+|companion\s+|mobile\s+)*(?:app|application|client)\b|\b(?:native\s+|desktop\s+|companion\s+|mobile\s+)*(?:app|application|client)\s+(?:for|on)\s+(?:iOS|iPhone|iPad)\b|\b(?:iOS|iPhone|iPad)\s+version of the (?:app|client)\b|(?:iOS|iPhone|iPad)\s*(?:桌面|移动)?(?:原生)?(?:应用|客户端)|(?:原生)?(?:应用|客户端)[^。，；]{0,4}(?:适用于|支持|登陆)\s*(?:iOS|iPhone|iPad)/i,
-    allow: /\b(?:web|browser|progressive\s+web|mobile\s+web)\s+(?:app|application|client)\b|\bin (?:the )?(?:browser|Safari|Chrome)\b|网页(?:应用|版)|浏览器(?:里|中|内)?/gi,
-    probes: [
-      "the iOS app is in development",
-      "A native iOS mobile app is being built",
-      "our client on iPhone",
-      "the iOS version of the app",
-      "iOS 应用仍在开发中",
-      "客户端支持 iOS",
-    ],
-    permitted: [
-      // True today, and the page has to be able to keep saying it.
-      "Open the web app on iPhone — nothing to install.",
-      "在 iPhone 的浏览器里打开网页版即可。",
-      // The accurate denial, which the old rule flagged as a promise.
-      "Relayium publishes no iPhone or iPad app.",
-      // Android is a published product now; naming it is a fact, not a promise.
-      "Download the Android app.",
-      "下载 Android 应用。",
-    ],
+    why: "iPhone and iPad have a public app",
+    re: /\b(?:no (?:public |native )?(?:iPhone|iOS|iPad)(?: or iPad)? app|iOS (?:development is paused|app is in development))\b|(?:iPhone|iPad|iOS).{0,12}(?:暂无公开客户端|没有原生应用|开发已暂停)|(?:不提供|没有发布) (?:iPhone|iOS)/i,
+    probes: ["There is no public iPhone or iPad app.", "iPhone 和 iPad 暂无公开客户端。", "Relayium 不提供 iPhone 应用。"],
+    permitted: ["Get the iOS app on the App Store.", "在 App Store 下载 iPhone 与 iPad 版。"],
   },
   {
-    // Added 2026-09-08 alongside the Android card, REWRITTEN 2026-09-09 for the
-    // 0.2.0 public preview.
-    //
-    // The rule this replaces banned "Device Inbox", "share sheet", "nearby
-    // devices" and "account features" near the word Android, because the 0.1.1
-    // preview was a join-only client that had none of them. 0.2.0 has all four:
-    // five destinations (Transfer, Nearby, Inbox, Cloud, Account), an
-    // ACTION_SEND share target and a QR entry point. Keeping the old rule would
-    // have forbidden the page from describing the product it now ships — and
-    // worse, its `permitted` list asserted the FALSE denials had to stay
-    // sayable, which would have pinned the stale copy in place.
-    //
-    // What is still not true is the residency axis, and that is what this rule
-    // now guards. Every one of those features is FOREGROUND ONLY: there is no
-    // foreground service, no resident session and no background delivery, so
-    // when Android stops the process the transfer stops with it. A large cloud
-    // upload's spool survives and can be OFFERED for continuation on the next
-    // launch; nothing continues on its own.
-    //
-    // The second half is provenance. Everything is proved on the AOSP 36
-    // emulator against the real Go backend and the real Apple host modules —
-    // real execution, but not a physical phone and not an iPhone. An emulator
-    // result is not a device certification and the page must not imply one.
-    //
-    // Note what did NOT move. "Background transfer" is still banned by its own
-    // rule above and applies to Android exactly as written; Google Play, Play
-    // Billing and store listings are still banned by the store rule, because
-    // shipping an APK from GitHub is not a listing; and the app makes no
-    // checkout, subscription or plan-change request of any kind.
-    //
+    // Android stored-link uploads can continue with a foreground notification.
+    // This does not provide an always-on receiver or background Inbox delivery.
     // Lookaround rather than a spanning match, for the same reason as before:
     // `insideDenial` judges the negator against the MATCH POSITION, so a
     // pattern starting at "Android" and running forward to "resident session"
     // would put the match before the "no" in "the Android app has no resident
     // session" — and the rule would reject the sentence that tells the truth.
-    why: "the Android preview is foreground-only and no physical-device certification is claimed for it",
+    why: "Android receiving requires the open app and makes no physical-device certification claim",
     re: /(?<=\bAndroid\b[^.。]{0,40})(?:resident session|always[- ]on|background service|foreground service|receives? while closed|device[- ]certified)\b|(?:resident session|always[- ]on|background service|foreground service|receives? while closed|device[- ]certified)\b(?=[^.。]{0,40}\bAndroid\b)|(?<=Android[^。，；]{0,20})(?:常驻会话|始终在线|后台服务|前台服务|真机认证)|(?:常驻会话|始终在线|后台服务|前台服务|真机认证)(?=[^。，；]{0,20}Android)/i,
     probes: [
       "Android keeps a resident session",

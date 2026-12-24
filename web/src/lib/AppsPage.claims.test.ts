@@ -77,11 +77,6 @@ describe("what the Apps page may not claim", () => {
   });
 
   it("lets a rule's permitted phrasing through, and only that phrasing", () => {
-    // The half `allow` exists for. "Mac App Store" is a public listing recorded
-    // in web/mac-app-store-release.json; a bare "App Store", TestFlight and
-    // Google Play are not, and subtracting the true phrase must not disarm the
-    // rule for the false ones. Asserted here because a rule that permits
-    // everything reads exactly like a rule that permits one thing.
     const permitting = FORBIDDEN_APP_CLAIMS.filter((r) => r.permitted?.length);
     expect(permitting.length, "no rule exercises the allow path").toBeGreaterThan(0);
     for (const rule of permitting) {
@@ -103,50 +98,22 @@ describe("what the Apps page may not claim", () => {
   // itself a violation, and the only copy that satisfied every rule was copy
   // that said nothing. A negator only counts when it precedes the phrase and
   // shares its clause: a negator afterwards does not unsay it.
-  it("reads a denial as a denial, and only forwards within one clause", () => {
-    const iosRule = FORBIDDEN_APP_CLAIMS.find((r) => r.why.includes("no iOS app"))!;
-    const pushRule = FORBIDDEN_APP_CLAIMS.find((r) => r.why.includes("push"))!;
-
-    for (const denial of [
-      "Relayium publishes no Windows app.",
-      "There is no iPhone app, and none is offered.",
-      "Relayium 没有 iOS 应用。",
-    ])
-      expect(violatesClaim(denial, iosRule), `denial flagged: ${denial}`).toBe(false);
-    expect(violatesClaim("No shipped client receives push notifications.", pushRule)).toBe(false);
-
-    // A negator that arrives after the claim does not retract it…
-    expect(violatesClaim("We ship an iOS app, no really.", iosRule)).toBe(true);
-    // …and one in an earlier clause is a different sentence, not a scope.
-    expect(violatesClaim("There is no Mac app yet. Download the iOS app.", iosRule)).toBe(true);
-    // The denial must not disarm the rule for a promise later in the same text.
-    expect(
-      violatesClaim("Relayium publishes no Windows app. The iOS app is in development.", iosRule),
-    ).toBe(true);
+  it("limits store denials to the current clause in both languages", () => {
+    const rule = FORBIDDEN_APP_CLAIMS.find((r) => r.why.includes("Apple distributes"))!;
+    for (const denial of ["Not on Google Play.", "不在 Google Play 上架。"]) {
+      expect(violatesClaim(denial, rule)).toBe(false);
+      expect(violatesClaim(denial + " Get it on Google Play.", rule)).toBe(true);
+      expect(violatesClaim(denial + " 从微软商店下载。", rule)).toBe(true);
+    }
   });
 
-  // Word order, which the platform rule did not have. It only recognised
-  // "<platform> app", so three ordinary ways of promising the same thing walked
-  // straight past it — while the one phrasing that is TRUE today, running the
-  // web app in a phone browser, has to keep working.
-  it("catches an app promised in any word order, and spares the web-platform one", () => {
-    const rule = FORBIDDEN_APP_CLAIMS.find((r) => r.why.includes("no iOS app"))!;
-    for (const promise of [
-      "Download the app for iOS.",
-      "Install our client on iPhone.",
-      "The iOS version of the app lands this year.",
-      "客户端支持 iOS。",
-    ])
-      expect(violatesClaim(promise, rule), `missed: ${promise}`).toBe(true);
-    for (const truthful of [
-      "Open the web app on iPhone — nothing to install.",
-      "It runs in the browser on Android.",
-      "在 iPhone 的浏览器里打开网页版即可。",
-      // Android is a published product now: naming its app is a fact.
-      "Download the Android app.",
-      "下载 Android 应用。",
-    ])
-      expect(violatesClaim(truthful, rule), `flagged a true web statement: ${truthful}`).toBe(false);
+  it.each(LANGS.map((l) => l.code))("%s offers the public iPhone and iPad app without naming a build", async (code) => {
+    await mountPage(code, "ios");
+    const card = target.querySelector("#app-ios")!;
+    expect(card.textContent).toMatch(/iPhone.*iPad/);
+    expect(card.textContent).not.toMatch(/\d+\.\d+\.\d+|TestFlight/);
+    expect(card.querySelector("a")?.textContent).toContain("App Store");
+    expect(card.querySelector("a")?.getAttribute("href")).toBe("https://apps.apple.com/app/id6801142976");
   });
 
   it.each(LANGS.map((l) => l.code))("%s says none of the forbidden things", async (code) => {
@@ -172,9 +139,6 @@ describe("what the Apps page may not claim", () => {
   });
 
   it("tells a reader on an unsupported platform what to use, rather than nothing", async () => {
-    // Removing the iOS, Android and Windows cards must not turn into silence:
-    // a visitor on one of those platforms still has to learn that the browser
-    // is the client. This is the sentence that replaced three cards.
     await mountPage("en");
     expect(text()).toMatch(/iPhone, iPad, Windows and Linux/);
     expect(text()).toMatch(/nothing to install/i);
@@ -184,22 +148,11 @@ describe("what the Apps page may not claim", () => {
     expect(text()).toMatch(/无需安装/);
   });
 
-  it("renders no card for a platform this repository does not ship", async () => {
-    // Structural, not textual. A card is an advertisement whatever its status
-    // line says, and `apps/` publishes nothing for iOS or Windows: iOS
-    // development is paused with no public listing, and there is no Windows
-    // target at all. Android is no longer in this list — `apps/android/` builds
-    // a real signed APK — and its own truthfulness is asserted below, against
-    // the release manifest rather than against its absence.
+  it("hides the Windows preview when unpublished", async () => {
     await mountPage("en");
-    for (const id of ["#app-ios", "#app-windows"]) {
-      expect(target.querySelector(id), `${id} is back on the page`).toBeNull();
-    }
+    expect(target.querySelector("#app-windows")).toBeNull();
   });
 
-  // The Android card is manifest-driven in both directions, and the shipped
-  // manifest state is the one that matters most: until root has published the
-  // APK, `available` is false and the page must offer nothing at all.
   it("offers no Android download while the manifest advertises none", async () => {
     await mountPage("en", "unknown", undefined, { available: false });
     const card = target.querySelector("#app-android")!;
@@ -283,7 +236,7 @@ describe("what the Apps page may not claim", () => {
     expect(text().length).toBeGreaterThan(1200);
     // Four platform cards — web, CLI, macOS and Android — plus the two
     // decision columns below them.
-    expect(target.querySelectorAll("article").length).toBe(6);
+    expect(target.querySelectorAll("article").length).toBe(7);
   });
 });
 
@@ -405,14 +358,8 @@ describe("the Web-versus-native lead sells the choice, not an identical pipe", (
 describe("platform detection points every visitor at something they can use", () => {
   const CASES: { platform: Platform; marked: string[]; note: string | null }[] = [
     { platform: "windows", marked: ["app-cli"], note: "Windows" },
-    // iOS and Android resolve to the web card. They used to resolve to a card
-    // that said "in development", which told a visitor their platform was not
-    // served by the very page serving it — the browser IS the client there.
-    // Unavailable: the browser is what serves this reader, so the web card is
-    // marked. The published case is asserted separately below, because the
-    // right answer there is app-android and never app-web.
     { platform: "android", marked: ["app-web"], note: "Android" },
-    { platform: "ios", marked: ["app-web"], note: "iOS" },
+    { platform: "ios", marked: ["app-ios"], note: "iOS" },
     { platform: "mac", marked: ["app-mac"], note: "macOS" },
     { platform: "linux", marked: ["app-cli"], note: "Linux" },
     { platform: "unknown", marked: ["app-web"], note: null },

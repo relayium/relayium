@@ -25,7 +25,7 @@ const LINKS = [
   ["/cross-network", "Cross-network transfer — both online, joined by a 6-digit code"],
   ["/offline-transfer", "Share a link — encrypted download links"],
   ["/device-inbox", "Device Inbox — send to your own computer or server"],
-  ["/apps", "Apps: web, CLI, macOS, iOS"],
+  ["/apps", "Apps for iPhone, iPad, Mac, Android and Windows, web and CLI"],
   ["/cli", "Relayium CLI"],
   ["/guides/", "Guides"],
   ["/pricing", "Pricing"],

@@ -46,6 +46,7 @@
     supportedDevices,
     type DeviceRow,
   } from "./device-list";
+  import appleListing from "../../mac-app-store-release.json";
   import { type RenameOutcome } from "./DeviceCard.svelte";
   import {
     INBOX_PLATFORMS,
@@ -576,6 +577,9 @@
               {:else}
                 <p class="alt" data-di="mac-no-download">{t.deviceInboxPage.macNoDownload}</p>
               {/if}
+            {/if}
+            {#if p.id === "iphone"}
+              <p class="alt"><a href={appleListing.url} data-di="ios-download">{t.appsPage.cards.ios.cta}</a></p>
             {/if}
             {#if p.id === "windows" && windowsDownloadable}
               <p class="alt"><a href={windowsRel.downloadUrl!} data-di="windows-download">

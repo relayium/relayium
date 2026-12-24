@@ -9,36 +9,9 @@
 // i18n/types.ts, which is keyed by the ids below, so a new platform is a compile
 // error in every locale until it is written.
 //
-// **The rule this file exists to enforce (PRD §12 "一级产品入口"): a platform whose
-// native receiver does not exist gets no native command or button.** A separately
-// shipped CLI/Web alternative may appear only with its limitation in the same
-// section, whatever the native status is. macOS shows the launchd CLI as the
-// unattended alternative BESIDE its published app, and Windows shows only the
-// verified foreground CLI. iPhone has no command because it has no receiver;
-// Android has none because a phone has no shell — see the Android note below,
-// which is a different reason for the same null.
-//
-// The second rule, added 2026-08-28: **an absent native receiver is stated as an
-// absence, never as a plan.** iOS development is paused and there is no Windows
-// app commitment, so nothing here — badge, prose or comment — may describe a
-// future one for either.
-//
-// Android stopped being one of those absences on 2026-09-09. The 0.2.0 public
-// preview really is a Device Inbox receiver: it enrols a key, holds the
-// receiving policy (off / ask / automatic), decrypts deliveries onto the phone
-// and keeps a durable history. So its status is `available` and its section
-// describes a receiver rather than an absence.
-//
-// What Android still has no COMMAND for is why `setup` stays null here. This
-// field is a literal terminal block, and the phone's instruction is a sequence
-// of taps: install the APK, sign in, switch Receiving on. That belongs in the
-// translated `deviceInboxPage.platforms.android.setup` prose, which every
-// section renders, not in a code fence that would imply a shell.
-//
-// And `available` is not a residency claim. It means installable today and
-// honest about what its own section promises — which for Android is foreground
-// receiving only, exactly as Linux desktop is `available` while stopping at
-// logout. There is no foreground service and no background delivery.
+// macOS and Windows also have CLI alternatives. The iPhone/iPad and Android
+// receivers are configured in the app, so setup and control commands stay null.
+// Availability describes installation, not continuous background execution.
 
 import type { IconName } from "./icon-name.js";
 
@@ -59,8 +32,7 @@ import type { IconName } from "./icon-name.js";
 export type PlatformStatus = "available" | "testing" | "planned";
 
 /**
- * macOS is the one platform whose status is NOT a constant here, and that is the
- * point of this function.
+ * macOS and Windows badges follow their respective download availability.
  *
  * Whether the Mac app is published already has one authoritative answer —
  * `native-releases.json`, which is what the page's download CTA reads. Writing
@@ -208,11 +180,7 @@ relayium inbox pause      # stop accepting new tasks
 relayium inbox resume
 relayium inbox disable    # revoke the inbox and delete its private keys`;
 
-/** The six platform sections, in the order the page renders them: what works
- *  today first, then macOS, then Windows and iPhone, which Relayium publishes no
- *  app for, and last Android — a real receiver since 0.2.0, kept in place rather
- *  than reordered so an existing deep link into the page still lands where its
- *  reader left it. */
+/** Keep existing section ids and deep links stable across app releases. */
 export const INBOX_PLATFORMS: readonly InboxPlatform[] = [
   {
     id: "server",
@@ -245,10 +213,7 @@ export const INBOX_PLATFORMS: readonly InboxPlatform[] = [
     id: "windows",
     status: "planned",
     icon: "window",
-    // Windows has no resident receiver and no Relayium app, but it DOES have a
-    // verified foreground one. It is shown with its limit stated in the same
-    // breath; that is why this platform is the one `planned` entry with a
-    // non-null `setup`.
+    // Without a published preview the foreground CLI is still available.
     setup: WINDOWS_SETUP,
     setupTitle: "windows · foreground receiver (terminal must stay open)",
     control: WINDOWS_CONTROL,
@@ -256,7 +221,7 @@ export const INBOX_PLATFORMS: readonly InboxPlatform[] = [
   },
   {
     id: "iphone",
-    status: "planned",
+    status: "available",
     icon: "phone",
     setup: null,
     setupTitle: null,

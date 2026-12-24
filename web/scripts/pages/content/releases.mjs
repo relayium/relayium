@@ -37,12 +37,7 @@
 // version line, on the Mac App Store. See releases.test.mjs, which also keeps
 // the `v*` list from being failed by the `macos-v*` tag it must not contain.
 //
-// The maintained pair, en and zh, stopped naming the iOS app on 2026-08-28. The
-// sentence was true — it was an unreleased engineering build — but a release
-// page listing a product that is not being developed and cannot be obtained is
-// a promise by placement rather than by wording. The seven archived locales
-// keep the sentence they were published with, and releases.test.mjs still pins
-// it there: an archive is frozen prose, not a page that gets quietly edited.
+// iPhone and iPad use the App Store. Keep the archived translations frozen.
 //
 // The version in that sentence is the CURRENT release, not the first one, and it
 // moves. `macos-v1.0` sat here — and in all nine locales below — through 1.1,
@@ -91,6 +86,10 @@ import { readMacAppStoreRelease } from "../../macos-release-candidate.mjs";
 const APP_STORE = readMacAppStoreRelease({
   repoRoot: resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", ".."),
 });
+
+const WINDOWS = JSON.parse(readFileSync(resolve(process.cwd(), "windows-release.json"), "utf8")).windows;
+const WINDOWS_AVAILABLE = WINDOWS.available === true && Boolean(WINDOWS.version) && Boolean(WINDOWS.downloadUrl)
+  && /^[a-f0-9]{64}$/.test(WINDOWS.sha256 ?? "") && Number.isSafeInteger(WINDOWS.size) && WINDOWS.size > 0;
 
 /**
  * The Android preview, from its own canonical manifest.
@@ -185,13 +184,11 @@ const en = {
   // deliberately not here.
   title: "Releases",
   description:
-    "Every published Relayium version, the date it shipped and its full notes — plus what a version number covers, how a release is cut, and how to check what you downloaded.",
+    "Release notes and dates for the Relayium CLI and relayium-node, how to verify downloads, and where to update your desktop and mobile apps.",
   updatedLabel: "Last updated",
   otherDocLabel: "Privacy Policy",
   lead: [
-    ANDROID_AVAILABLE
-      ? `Relayium ships in four rhythms, and this page is honest about all four: the web app is deployed continuously, the command-line tools are numbered and tagged, the macOS app is released on its own — macOS 1.5.9 is a signed download from GitHub, and the Mac App Store carries it on a version line of its own — and the Android app is a direct-APK preview released under ${ANDROID_TAG}.`
-      : "Relayium ships in three rhythms, and this page is honest about all three: the web app is deployed continuously, the command-line tools are numbered and tagged, and the macOS app is released on its own — macOS 1.5.9 is a signed download from GitHub, and the Mac App Store carries it on a version line of its own.",
+    "The versions below cover the CLI and relayium-node. The web app is deployed separately. Download macOS 1.5.9 from GitHub or get Relayium for Mac, iPhone and iPad from the App Store.",
     "A new version is now tagged by hand from the main branch, and only after the checks on that exact commit have passed. A version's complete notes — every commit it contains — are one click away on GitHub.",
   ],
   sections: [
@@ -203,6 +200,8 @@ const en = {
       bullets: [
         "The web app has no version number. Verified commits are selected for production independently of the version tags below, so what you use in a browser does not correspond to any row here and is usually ahead of the newest one.",
         `The macOS app is released under its own tag, macos-v1.5.9: a Developer ID-signed, Apple-notarized direct download from GitHub. The separately versioned Mac App Store release is currently ${APP_STORE.version}. No version below ships that app.`,
+        "The iOS and iPadOS app is updated through the App Store. Its version number is independent of both Mac releases.",
+        ...(WINDOWS_AVAILABLE ? [`Windows x64 preview ${WINDOWS.version} is an unsigned installer. Get updates manually from the Apps page.`] : []),
         "A node does not follow this list by itself: it asks the server it belongs to which version to run, so a new version changes nothing until someone starts a rollout. The command-line tool updates with relayium update.",
         ...(ANDROID_AVAILABLE
           ? [`The Android app is released under its own tag, ${ANDROID_TAG}: a direct APK, distributed from GitHub with no Google Play listing. It is a public preview, it is versioned independently of everything else on this page, and no version below ships it.`]
@@ -240,13 +239,11 @@ const en = {
 const zh = {
   title: "版本发布记录",
   description:
-    "Relayium 每一个已发布版本、发布日期和完整更新说明——还有版本号覆盖什么、一次发布是怎么切出来的，以及怎么校验你下载到的文件。",
+    "查看 Relayium 命令行工具和 relayium-node 的发布日期与更新说明，了解如何校验下载文件、更新电脑和手机上的应用。",
   updatedLabel: "最后更新",
   otherDocLabel: "隐私政策",
   lead: [
-    ANDROID_AVAILABLE
-      ? `Relayium 有四种发布节奏，这一页对四种都如实说明：网页版持续部署，命令行工具带版本号打标签发布，macOS 应用单独发布——macOS 1.5.9 已可从 GitHub 下载，同时也在 Mac App Store 上架，版本号自成一条线——Android 应用则以 APK 直接分发的预览版形式，用 ${ANDROID_TAG} 标签发布。`
-      : "Relayium 有三种发布节奏，这一页对三种都如实说明：网页版持续部署，命令行工具带版本号打标签发布，macOS 应用单独发布——macOS 1.5.9 已可从 GitHub 下载，同时也在 Mac App Store 上架，版本号自成一条线。",
+    "下方版本记录适用于命令行工具和 relayium-node。网页版独立更新。macOS 1.5.9 可从 GitHub 下载，Mac、iPhone 和 iPad 也可从 App Store 安装 Relayium。",
     "现在，新版本由维护者从 main 分支手动打标签，而且只在该提交的检查全部通过之后才打。某个版本的完整说明——它包含的每一条提交——在 GitHub 上一点即达。",
   ],
   sections: [
@@ -258,6 +255,8 @@ const zh = {
       bullets: [
         "网页版没有版本号。上线的是经过验证后被选定投产的提交，与下面的版本标签相互独立，所以你在浏览器里用到的并不对应这里的任何一行，通常也比最新的一行更新。",
         `macOS 应用用自己的标签 macos-v1.5.9 单独发布：这是一份经过 Developer ID 签名、通过 Apple 公证、直接从 GitHub 下载的安装包。独立维护版本号的 Mac App Store 版本当前为 ${APP_STORE.version}。下面任何一个版本都不包含这个应用。`,
+        "iOS 与 iPadOS 应用通过 App Store 更新，版本号与 Mac 的两个发布渠道分别维护。",
+        ...(WINDOWS_AVAILABLE ? [`Windows x64 预览版 ${WINDOWS.version} 的安装程序未签名。请从下载页手动获取更新。`] : []),
         "节点不会自己跟着这个列表走：它会向所属的服务器询问该运行哪个版本，所以在有人发起灰度更新之前，新版本什么也不会改变。命令行工具用 relayium update 更新。",
         ...(ANDROID_AVAILABLE
           ? [`Android 应用用自己的标签 ${ANDROID_TAG} 单独发布：以 APK 直接分发，不在 Google Play 上架。它是公开预览版，版本号与本页其他内容互相独立，下面任何一个版本都不包含它。`]

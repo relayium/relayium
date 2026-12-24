@@ -505,12 +505,6 @@ describe("the generated pages", () => {
   });
 });
 
-// What this page says about the two native apps. They are in different states as
-// of 2026-08-10 and the page has to carry both: macOS is published as its own
-// GitHub Release, iOS is not published anywhere. The old copy said one true
-// sentence about both of them, and it went false the moment the first one
-// shipped.
-//
 // The DIRECT-DOWNLOAD claims are pinned in the two MAINTAINED_LANGS, en and zh —
 // the locales whose copy is kept current and where new copy ships. The other
 // seven are frozen archives: they stay published and stay correct about what
@@ -525,14 +519,7 @@ describe("the generated pages", () => {
 // not an archive being old — it is nine live pages being wrong about a product a
 // reader can open right now. `mac-app-store-release.json` is where that fact
 // lives, `content/releases.mjs` interpolates it, and the table below reads it.
-// The iOS sentence is now asserted in the FROZEN seven only. It left the
-// maintained pair on 2026-08-28: iOS development is paused and the app cannot be
-// obtained, so a release page that still listed it was promising a product by
-// placement. The archives keep it because an archive is frozen prose — the
-// sentence they were published with is still true of what they describe, and
-// silently editing seven pages that carry an archived-translation notice would
-// make the notice a lie. So the split is deliberate and asserted in both
-// directions: the seven must still say it, and the two must not.
+// Only the archived translations carry the old pre-release iOS wording.
 //
 // Per locale rather than one alternation, because the assertions are positive:
 // a union would be satisfied by any locale's sentence, so nine pages carrying
@@ -564,10 +551,6 @@ describe("what /releases says about the native apps", () => {
     pt: new RegExp(`versão da Mac App Store.+atualmente a ${appStoreVersion}`),
   };
 
-  /** The archived seven still carry the iOS sentence they were published with.
-   *  `en` and `zh` are deliberately absent: the maintained pair no longer names
-   *  the iOS app at all, and `it("names no unobtainable product…")` below is
-   *  the assertion that keeps it that way. */
   const IOS_UNRELEASED = {
     ja: /iOS アプリは開発ビルドであり、まだ公開されていません/,
     ko: /iOS 앱은 개발 빌드이며 아직 공개 릴리스가 아닙니다/,
@@ -590,28 +573,13 @@ describe("what /releases says about the native apps", () => {
     }
   });
 
-  it("names no unobtainable product in the maintained locales", () => {
-    // The positive-by-absence half of the 2026-08-28 change, checked over the
-    // whole maintained document rather than one bullet: a claim moved from the
-    // bullet into the lead is the same claim. iOS development is paused with no
-    // public listing and there is no Windows target at all, so /releases — the
-    // page a reader opens to find out what they can download — must not list
-    // either.
-    //
-    // Android left this ban on 2026-09-08. It is obtainable now, and this page
-    // exists to say what a reader can get; the guard that replaced it is the
-    // one below, which ties naming Android to the manifest actually offering it.
-    const NATIVE_APP = /\b(?:iOS|iPhone|iPad|Windows)\s+(?:native\s+|desktop\s+)*app\b|(?:iOS|iPhone|iPad|Windows)\s*(?:桌面)?(?:原生)?应用/i;
+  it("documents Apple mobile updates independently of the Mac and CLI versions", () => {
     for (const lang of MAINTAINED_LANGS) {
       const doc = releases.langs[lang];
-      const copy = [
-        ...doc.lead,
-        ...doc.sections.flatMap((s) => [...(s.body ?? []), ...(s.bullets ?? [])]),
-      ];
-      expect(copy.length, `${lang} has no copy to check`).toBeGreaterThan(5);
-      for (const line of copy) {
-        expect(line, `${lang} /releases names a product a reader cannot get`).not.toMatch(NATIVE_APP);
-      }
+      expect(doc.lead[0]).toMatch(/iPhone.*iPad.*App Store/);
+      const note = doc.sections[0].bullets.find((line) => line.includes("iPadOS"));
+      expect(note).toMatch(/iOS.*App Store/);
+      expect(note).not.toMatch(/TestFlight|\d+\.\d+\.\d+|unreleased|未发布/);
     }
   });
 
@@ -823,23 +791,16 @@ describe("what /releases says about the Android preview", () => {
     for (const lang of MAINTAINED_LANGS) {
       const text = copy[lang].join("\n");
       expect(text, `${lang} names an Android tag that does not exist`).not.toMatch(/android-v/);
-      // …and the rhythm count stays honest at three.
-      expect(text).toMatch(lang === "en" ? /three rhythms/ : /三种发布节奏/);
-      expect(text).not.toMatch(lang === "en" ? /four rhythms/ : /四种发布节奏/);
+      expect(text).toContain("iPadOS");
     }
   });
 
-  it("names the tag and corrects the rhythm count once one is published", () => {
+  it("names the published Android tag independently of Apple releases", () => {
     const copy = generateWith(PUBLISHED);
     for (const lang of MAINTAINED_LANGS) {
       const text = copy[lang].join("\n");
       expect(text, `${lang} does not name the published tag`).toContain("android-v0.1.1");
-      expect(text).toMatch(lang === "en" ? /four rhythms/ : /四种发布节奏/);
-      expect(text, `${lang} still claims three`).not.toMatch(
-        lang === "en" ? /three rhythms/ : /三种发布节奏/,
-      );
-      // The tag must not become a version ROW: rows mean "publishes the CLI and
-      // the node", which an APK tag does not.
+      expect(text).toContain("iPadOS");
       expect(releases.releases.map((r) => r.version)).not.toContain("android-v0.1.1");
     }
   });

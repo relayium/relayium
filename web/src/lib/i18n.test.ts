@@ -630,7 +630,7 @@ describe("平台定位文案覆盖文件与临时文本", () => {
 // 六位码、附近传输和账号管理全都做进去了。一条绿着的测试因此在守着过时的宣传语。
 //
 // 换成正向不变量：两张原生卡片都必须如实说出**已经实现**的文件与文本能力，同时守住
-// 两条尚未实现的边界——公开分发（App Store / Mac App Store）和 iOS 的分享扩展。
+// 公开渠道以当前下载页为准，应用能力与分发渠道分开核对。
 // 用各语言自己的词，理由和 TEXT_WORD 一样：只匹配拉丁字母的话，中文那一格永远为真。
 const FILE_WORD: Record<Lang, RegExp> = {
   en: /\bfiles?\b/i,
@@ -663,11 +663,6 @@ const NOTARY_CLAIM: Record<Lang, RegExp> = {
 };
 
 describe("原生 macOS 卡片如实描述已实现的能力", () => {
-  // 2026-08-28：iOS / Android / Windows 三张卡片已经删掉，所以这一组里原本
-  // 逐条断言 cards.ios 的用例也一并删掉了——不是放宽，而是它们守的那段文案
-  // 不该再存在。apps/ 下压根没有 Android 或 Windows 目标；iOS 开发已暂停，
-  // 也没有公开上架。"这一页不许重新长出这三个 App"这条，由
-  // apps-claim-rules.ts 里的新规则在两个渲染面上一起守。
   it("macOS 卡片不把公证/一键安装写成当前可得的分发状态", () => {
     for (const { code } of LANGS) {
       expect(messages[code].appsPage.cards.mac.desc, `${code} 的 macOS 卡片宣称了当前并不存在的公证下载`)
@@ -723,10 +718,9 @@ describe("原生 macOS 卡片如实描述已实现的能力", () => {
     // 整页定位曾把临时文本限定在网页版与命令行，而原生端现在两样都有。
     expect(a.metaDesc).not.toMatch(/text in the web app and the CLI/i);
     expect(a.subhead).not.toMatch(/text in the web app and the CLI/i);
-    // 标题与描述曾经把 iOS / Android / Windows 列成"可获取的平台"。
-    // Android returned on 2026-09-08 with the published APK; iOS did not.
-    expect(a.metaTitle).not.toMatch(/\biOS\b/i);
-    expect(a.metaDesc).not.toMatch(/\biOS\b/i);
+    expect(a.metaTitle).toMatch(/\biOS\b/i);
+    expect(a.metaDesc).toMatch(/\biOS\b/i);
+    expect(a.cards.ios.cta).toContain("App Store");
   });
 });
 

@@ -62,12 +62,6 @@ afterEach(() => {
 });
 
 describe("AppsPage executable hierarchy", () => {
-  // The page carries three cards: web, CLI and macOS. It carried six until
-  // 2026-08-28, when the iOS, Android and Windows cards were removed — `apps/`
-  // has no Android or Windows target at all and iOS development is paused with
-  // no public listing, so half the grid advertised products a reader could not
-  // get. The in-development GROUP survives with nothing in it, because the
-  // unreleased-macOS manifest state still routes through it.
   it("groups the current Web/CLI actions ahead of an unreleased macOS card", async () => {
     await mountPage({ platformOverride: "mac" });
     const m = messages.en.appsPage;
@@ -75,20 +69,20 @@ describe("AppsPage executable hierarchy", () => {
     expect(target.querySelector("header.ui-page-head h1")?.textContent).toBe(m.heading);
     expect(target.querySelector("#available-apps-heading")?.textContent).toBe(m.availableBadge);
     expect(target.querySelector("#future-apps-heading")?.textContent).toBe(m.inDevelopmentBadge);
-    expect(idsIn("available-apps-heading")).toEqual(["app-web", "app-cli", "app-android"]);
+    expect(idsIn("available-apps-heading")).toEqual(["app-web", "app-cli", "app-ios", "app-android"]);
     expect(idsIn("future-apps-heading")).toEqual(["app-mac"]);
 
     const cards = target.querySelectorAll("article.app-card");
-    expect(cards.length).toBe(4);
+    expect(cards.length).toBe(5);
     for (const card of cards) {
       expect(card.classList.contains("ui-card")).toBe(true);
       expect(card.classList.contains("ui-stack")).toBe(true);
     }
-    expect(target.querySelectorAll(".available-grid a.btn.btn-primary").length).toBe(3);
+    expect(target.querySelectorAll(".available-grid a.btn.btn-primary").length).toBe(4);
     expect(target.querySelectorAll(".future-grid a, .future-grid button").length).toBe(0);
     expect(target.querySelectorAll("button[disabled]").length).toBe(0);
     // Four platform cards plus the two decision columns below them.
-    expect(target.querySelectorAll("article h3").length).toBe(6);
+    expect(target.querySelectorAll("article h3").length).toBe(7);
 
     // UA matching stays truthful but neutral: it marks the actual macOS card,
     // associates the localized note, and cannot manufacture an action.
@@ -102,7 +96,7 @@ describe("AppsPage executable hierarchy", () => {
     const url = "https://relayium.test/apps/macos/Relayium.dmg";
     await mountPage({ macRelease: { available: true, downloadUrl: url }, platformOverride: "mac" });
 
-    expect(idsIn("available-apps-heading")).toEqual(["app-web", "app-cli", "app-mac", "app-android"]);
+    expect(idsIn("available-apps-heading")).toEqual(["app-web", "app-cli", "app-mac", "app-ios", "app-android"]);
     const link = target.querySelector<HTMLAnchorElement>("#app-mac a.btn.btn-primary")!;
     expect(link.href).toBe(url);
     expect(link.textContent?.trim()).toBe(messages.en.appsPage.cards.mac.cta);
@@ -116,7 +110,7 @@ describe("AppsPage executable hierarchy", () => {
   it("fails a half-filled macOS manifest closed", async () => {
     await mountPage({ macRelease: { available: true, downloadUrl: null }, platformOverride: "mac" });
 
-    expect(idsIn("available-apps-heading")).toEqual(["app-web", "app-cli", "app-android"]);
+    expect(idsIn("available-apps-heading")).toEqual(["app-web", "app-cli", "app-ios", "app-android"]);
     expect(idsIn("future-apps-heading")).toEqual(["app-mac"]);
     expect(target.querySelector("#app-mac a, #app-mac button")).toBeNull();
   });
@@ -135,24 +129,17 @@ describe("AppsPage executable hierarchy", () => {
     expect(card.textContent ?? "", "the card promises a download").not.toMatch(/\bdownloads?\b/i);
   });
 
-  it("renders no card for a platform this repository does not ship", async () => {
+  it("offers the App Store first on iPhone and iPad even without a Mac download", async () => {
     await mountPage({ platformOverride: "ios" });
-    for (const id of ["#app-ios", "#app-windows"]) {
-      expect(target.querySelector(id), `${id} is back on the page`).toBeNull();
-    }
-    // …and the iOS visitor is still pointed somewhere real.
-    const web = target.querySelector("#app-web")!;
-    expect(web.classList.contains("is-platform")).toBe(true);
-    expect(web.getAttribute("aria-describedby")).toBe("platform-note");
-    expect(web.querySelector("a.btn")).toBeTruthy();
+    expect(idsIn("available-apps-heading")[0]).toBe("app-ios");
+    const card = target.querySelector("#app-ios.is-platform")!;
+    expect(card.getAttribute("aria-describedby")).toBe("platform-note");
+    expect(card.querySelector("a.btn")?.getAttribute("href")).toBe("https://apps.apple.com/app/id6801142976");
+    expect(card.textContent).toContain("iOS 16");
+    expect(card.textContent).toContain("iPadOS 16");
+    expect(target.querySelector("#app-windows")).toBeNull();
   });
 
-  // ── the Android download's reachability ──────────────────────────────────
-  //
-  // Measured on a real render before this was fixed: at 320px with an Android
-  // user agent the Android card began 1293px down and its download button
-  // 1928px, behind three cards about other machines. A highlight the reader has
-  // to scroll past three cards to reach is not doing anything.
   it("puts the Android card first for an Android visitor", async () => {
     await mountPage({ platformOverride: "android" });
     expect(idsIn("available-apps-heading")[0]).toBe("app-android");
@@ -166,7 +153,7 @@ describe("AppsPage executable hierarchy", () => {
     // Scoped deliberately: this is not a recommendation engine, and reordering
     // for everyone would change what the grid means for readers it was already
     // serving correctly.
-    for (const platform of ["mac", "linux", "windows", "ios", "unknown"] as const) {
+    for (const platform of ["mac", "linux", "windows", "unknown"] as const) {
       await mountPage({ platformOverride: platform });
       expect(idsIn("available-apps-heading")[0], platform).toBe("app-web");
       // Tear down between iterations. `afterEach` only unmounts the LAST mount,

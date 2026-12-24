@@ -327,12 +327,9 @@ async function checkPage(tab, base, view) {
   if (status.macos !== wantMac) {
     throw new Error(`${view.id}: macOS is marked ${status.macos}, but native-releases.json says ${wantMac}`);
   }
-  // Android LEFT this set when 0.2.0 shipped a real Device Inbox receiver: it
-  // enrols a key, holds the receiving policy and keeps a durable history, so
-  // demanding "planned" here would require the badge to deny a feature the app
-  // has. iPhone still publishes no receiver and keeps the badge.
-  for (const planned of ["iphone"]) {
-    if (status[planned] !== "planned") throw new Error(`${view.id}: ${planned} is marked ${status[planned]}`);
+  const iosHref = await tab.evaluate(`document.querySelector('[data-di="ios-download"]')?.getAttribute('href') ?? null`);
+  if (status.iphone !== "available" || iosHref !== "https://apps.apple.com/app/id6801142976") {
+    throw new Error(view.id + ": iPhone/iPad status or App Store link is incorrect");
   }
   const wantWindows = windowsDownloadable ? "available" : "planned";
   const windowsHref = await tab.evaluate(`document.querySelector('[data-di="windows-download"]')?.getAttribute('href') ?? null`);
@@ -373,13 +370,7 @@ async function checkPage(tab, base, view) {
   // …and the same measurement again, now that all six carry their commands.
   await checkShape(tab, view, "every platform expanded");
 
-  // No command block for either phone platform — but for two DIFFERENT reasons,
-  // and the reason matters because only one of them is an absent product.
-  // iPhone has no receiver at all. Android has one and no shell to run it from:
-  // its instruction is a sequence of taps, which is prose, so a `pre` block here
-  // would imply a terminal on a phone. The macOS branch is tied to the same
-  // canonical release manifest as the rendered page, so this journey remains
-  // meaningful before and after the release-state transition.
+  // Mobile receivers use in-app settings, with no terminal commands.
   for (const id of ["iphone", "android"]) {
     const cmds = await tab.evaluate(`document.querySelectorAll('[data-platform="${id}"] pre').length`);
     if (cmds !== 0) throw new Error(`${view.id}: the ${id} section shows ${cmds} runnable command block(s)`);
