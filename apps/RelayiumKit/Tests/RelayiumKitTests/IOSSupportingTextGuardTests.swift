@@ -489,14 +489,14 @@ final class IOSSupportingTextGuardTests: XCTestCase {
         // sentences. A20/A21 add five more (130): the help card's glyph,
         // purpose line, chevron and prose role (`IOSHelpCard`), and the
         // received-files folder note in `DeviceConversationView`.
-        XCTAssertEqual(supporting, 130,
+        // Includes conversation timestamps, filters, file and favorite results, and receiving details.
+        XCTAssertEqual(supporting, 137,
                        "the supporting role should reach every one of the sentences the "
                        + "audit counted across both targets, plus the two disclosure tints")
         // The over-limit byte counter, the not-sent label, and the three
         // `exclamationmark.triangle.fill` symbols that accompany them.
-        XCTAssertEqual(warning, 5,
-                       "the warning role should reach the byte counter, the not-sent label "
-                       + "and the three symbols beside them")
+        XCTAssertEqual(warning, 10,
+                       "the warning role covers byte limits, the not-sent label, pins and favorites")
     }
 
     /// The roles are declared once, where the vocabulary lives, and nowhere is

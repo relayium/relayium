@@ -112,7 +112,9 @@ extension XCTestCase {
         // regular shell as decisively as the sidebar itself — and the tab bar
         // is still checked first, so a compact shell can never be classified
         // regular by it.
-        let toggle = app.buttons["ToggleSidebar"].firstMatch
+        let toggle = app.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR label IN %@", "ToggleSidebar", ["Show Sidebar", "Toggle Sidebar"]
+        )).firstMatch
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if tabs.exists { return .compact }
@@ -145,7 +147,9 @@ extension XCTestCase {
         // disambiguate — it is localized, and the language tests launch in
         // locales this target does not read.
         if sidebar.waitForExistence(timeout: 2) { return }
-        let toggle = app.buttons["ToggleSidebar"].firstMatch
+        let toggle = app.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR label IN %@", "ToggleSidebar", ["Show Sidebar", "Toggle Sidebar"]
+        )).firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: timeout),
                       "the sidebar is off screen and the shell offers no system "
                       + "toggle to reveal it",

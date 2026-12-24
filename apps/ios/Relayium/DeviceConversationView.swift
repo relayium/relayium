@@ -39,7 +39,21 @@ struct DeviceConversationView: View {
     var searchEntry: String? = nil
     @ObservedObject var inbox: InboxController
     @ObservedObject var deliveries: InboxSendModel
+    @ObservedObject var library: InboxLibrary
+    let isVisible: Bool
     let onOpenAccount: () -> Void
+    @Environment(\.horizontalSizeClass) private var width
+    @State private var navigation = InboxTimelineNavigation()
+    @State private var visibleIDs: Set<String> = []
+    @State private var unreadLine: String?
+    @State private var browser: InboxBrowseMode?
+    @State private var forwarding: InboxTimelineEntry?
+    @State private var pasteError = false
+    @State private var pasting = false
+    @State private var inspectingDelivery = false
+    @State private var choosingRevision: Int?
+    @State private var appeared = false
+    @FocusState private var typing: Bool
 
     @EnvironmentObject private var session: AccountSession
     /// The staged batch and its security scope. App-scoped, not `@State`: a
@@ -80,24 +94,54 @@ struct DeviceConversationView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        ScrollViewReader { proxy in
-            DestinationPage {
+        VStack(spacing: 0) {
+            if width == .regular {
+                Text(peerName).font(.headline).lineLimit(1).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity).background(.bar)
+                Divider()
+            }
             headerSection
             activeSection
-            composeSection
             timelineSection
-            }.task(id: searchEntry) {
-                guard let searchEntry else { return }
-                expandedEntries.insert(searchEntry)
-                await Task.yield()
-                proxy.scrollTo(searchEntry, anchor: .center)
+            Divider()
+            composeSection.padding(.horizontal, 12).padding(.vertical, 6)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .toolbar { conversationTools }
+        .sheet(isPresented: Binding(get: { browser != nil }, set: { if !$0 { browser = nil } })) {
+            if let browser {
+                ConversationBrowser(mode: browser, peerID: browser == .favorites ? nil : peerID,
+                                    library: library, inbox: inbox, deliveries: deliveries)
             }
         }
-        .navigationTitle(peerName)
+        .sheet(item: $forwarding) { entry in
+            ConversationForwardSheet(entry: entry, inbox: inbox, deliveries: deliveries,
+                                     library: library, source: messageBody(entry)?.text, send: forward)
+        }
+        .fileImporter(isPresented: $isChoosingFiles, allowedContentTypes: [.item, .folder],
+                      allowsMultipleSelection: true) { result in
+            guard current, choosingRevision == deliveries.focusRevision, composer.peerID == peerID else { return }
+            composer.chooseFiles(result)
+        }
+        .task(id: deliveries.searchRevision) {
+            if let searchEntry { expandedEntries.insert(searchEntry) }
+        }
+        .task(id: readWindow) { await recordExposure(readWindow) }
+        .navigationTitle(width == .regular ? L10n.t(.inboxTitle) : peerName)
         .navigationBarTitleDisplayMode(.inline)
         // Aim the composer at THIS device, discarding anything staged for
         // another. Idempotent for the same peer, so a redraw keeps the batch.
-        .onAppear { composer.stage(for: peerID) }
+        .onAppear {
+            appeared = true
+            composer.stage(for: peerID)
+            unreadLine = firstUnread
+        }
+        .onDisappear { appeared = false }
+        .onChange(of: firstUnread) { first in
+            if unreadLine == nil || unreadLine.map({ conversation?.entryIDs.contains($0) != true }) == true {
+                unreadLine = first
+            }
+        }
         // Read on arrival: the page can be opened from a conversation whose
         // device the directory has not been asked about yet, and the composer
         // renders from `selectedCandidate` rather than from the conversation.
@@ -131,6 +175,7 @@ struct DeviceConversationView: View {
         }
         .onChange(of: inbox.deletedTimelineIDs) { _ in
             receivedFiles.invalidate(scope: receivedScope, accountID: inbox.activeAccountID)
+            if current { library.forget(inbox.deletedTimelineIDs) }
         }
     }
 
@@ -138,6 +183,66 @@ struct DeviceConversationView: View {
 
     /// The live answer to "is this row still this account's received files?",
     /// read from the controller at the moment it is asked.
+    private var current: Bool {
+        appeared && library === deliveries.library && library.account != nil &&
+            library.account == inbox.activeAccountID && deliveries.focusedPeerID == peerID
+    }
+
+    private var firstUnread: String? { conversation?.entries.last(where: \.isUnread)?.id }
+
+    private struct ReadWindow: Equatable {
+        let ids: Set<String>
+        let revision: Int
+    }
+
+    private var readWindow: ReadWindow {
+        let reading = current && isVisible && browser == nil && forwarding == nil
+            && !isChoosingFiles && deletingEntry == nil && deletingConversation == nil
+            && receivedFiles.request == nil && !inspectingDelivery
+        return ReadWindow(ids: reading ? visibleIDs : [], revision: deliveries.searchRevision)
+    }
+
+    @MainActor
+    private func recordExposure(_ window: ReadWindow) async {
+        guard !window.ids.isEmpty else { return }
+        do { try await Task.sleep(nanoseconds: 350_000_000) } catch { return }
+        guard !Task.isCancelled, readWindow == window else { return }
+        inbox.markConversationRead(peerID, observedEntryIDs: window.ids)
+        library.remind(peerID, false)
+    }
+
+    @ToolbarContentBuilder
+    private var conversationTools: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigationBarTrailing) {
+            Button { typing = false; browser = .search } label: {
+                Label(L10n.t(.inboxFind), systemImage: "magnifyingglass") // nonlocalized: SF Symbol name
+            }.accessibilityIdentifier("inbox-find")
+            Menu {
+                Button { browser = .files } label: {
+                    Label(L10n.t(.inboxFiles), systemImage: "folder") // nonlocalized: SF Symbol name
+                }.accessibilityIdentifier("inbox-files")
+                Button { browser = .favorites } label: {
+                    Label(L10n.t(.inboxFavorites), systemImage: "star") // nonlocalized: SF Symbol name
+                }.accessibilityIdentifier("inbox-stars")
+                if let firstUnread {
+                    Button(L10n.t(.inboxFirstUnread)) { deliveries.focusPeer(peerID, entryID: firstUnread) }
+                        .accessibilityIdentifier("inbox-first-unread")
+                }
+                Button(L10n.t(.inboxTimelineLatest)) { navigation.jumpToLatest() }
+                Button(L10n.t(library.pinned(peerID) ? .inboxUnpin : .inboxPin)) {
+                    if current { library.togglePin(peerID) }
+                }
+                if let conversation, !conversation.entries.isEmpty {
+                    Button(L10n.t(.inboxIOSConversationDelete), role: .destructive) {
+                        deletingConversation = conversation.entryIDs
+                    }.accessibilityIdentifier("inbox-conversation-delete")
+                }
+            } label: {
+                Label(L10n.t(.inboxEntryMenu), systemImage: "ellipsis.circle") // nonlocalized: SF Symbol name
+            }.accessibilityIdentifier("inbox-tools")
+        }
+    }
+
     private var receivedScope: @MainActor (String) -> InboxReceivedFileScope? {
         let inbox = self.inbox
         let peerID = self.peerID
@@ -147,7 +252,7 @@ struct DeviceConversationView: View {
     /// Which received rows are on this page, and for which account.
     private var receivedRowsKey: [String] {
         let rows = conversation?.entries
-            .filter { $0.direction == .received && $0.kind == .files }
+            .filter { visibleIDs.contains($0.id) && $0.direction == .received && $0.kind == .files }
             .map(\.id) ?? []
         return [inbox.activeAccountID ?? ""] + rows
     }
@@ -193,6 +298,16 @@ struct DeviceConversationView: View {
                     .foregroundStyle(Palette.supportingLabel)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let image = known?.first(where: { $0.url != nil && InboxFileKind.image.matches($0.displayName) }),
+               let url = image.url {
+                Button { beginReceived(.open, entry) } label: {
+                    ConversationThumbnail(url: url, name: image.displayName)
+                }.accessibilityIdentifier("inbox-thumbnail")
+            } else if known == nil, entry.files.contains(where: { InboxFileKind.image.matches($0.displayName) }) {
+                // The first measurement must include the image, even before
+                // the receive-folder check finishes on the background queue.
+                ProgressView().frame(height: ConversationThumbnail.height)
+            }
             receivedActionButtons(entry)
                 // The iPad popover's anchor, and the presenter that withdraws a
                 // sheet whose account or row has gone. Handed this row's request
@@ -235,6 +350,7 @@ struct DeviceConversationView: View {
                 .accessibilityIdentifier("inbox-received-save")
             }
             .borderedAction()
+            .labelStyle(.iconOnly)
         }
     }
 
@@ -289,14 +405,14 @@ struct DeviceConversationView: View {
 
     // MARK: - header
 
-    /// Drawn as the page's status head without a title — the navigation bar is
-    /// the device's name — and with the radar quiet once the device has left
-    /// the account, so a removed peer's page does not look like a live route.
-    /// The refusals stay inside it, beside the sentence they qualify.
+    /// Keep failures visible while the timeline scrolls.
     private var headerSection: some View {
-        StatusHero(symbol: "laptopcomputer", // nonlocalized: SF Symbol name
-                   detail: L10n.t(.sendDeviceExplain),
-                   isActive: !inbox.isRemoved(peerID)) {
+        VStack(spacing: 4) {
+            if pasteError {
+                Button { pasteError = false } label: {
+                    InlineMessage(.warning, L10n.t(.inboxPasteFailed))
+                }
+            }
             if let refusal = deliveries.refusal {
                 InlineMessage(.warning, InboxSendPresentation.text(for: refusal))
                     .accessibilityIdentifier("inbox-send-refusal")
@@ -319,7 +435,30 @@ struct DeviceConversationView: View {
     @ViewBuilder
     private var activeSection: some View {
         if let item = InboxSendActions.current(in: deliveries.items, for: peerID) {
-            SectionCard(L10n.t(.sendActiveHeading)) {
+            DisclosureGroup(isExpanded: $inspectingDelivery) {
+                ScrollView {
+                    VStack(alignment: .leading) {
+                        PendingFileList(sessionFiles: item.files)
+                        // An action that did not do what it said. A cancel central
+                        // refused means the delivery is still live, and the one thing
+                        // this must not do is quietly stop describing it.
+                        if let error = deliveries.actionError, error.itemID == item.id {
+                            InlineMessage(.warning, InboxSendPresentation.text(for: error))
+                                .accessibilityIdentifier("inbox-delivery-error")
+                        }
+                        Text(L10n.t(.sendOutstandingExplain))
+                            .font(.footnote)
+                            .foregroundStyle(Palette.supportingLabel)
+                            .fixedSize(horizontal: false, vertical: true)
+                        // Which actions exist, and which of them is the cancel, are
+                        // `InboxSendActions`' answers — the same ones the delivery list
+                        // renders. `DeliveryActions` is shared with it so a send has one
+                        // set of controls wherever it is drawn.
+                        DeliveryActions(item: item, deliveries: deliveries,
+                                        onOpenAccount: onOpenAccount)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(maxHeight: 150)
+            } label: {
                 if case let .uploading(sent, total) = item.activity {
                     ProgressView(value: Double(sent), total: Double(max(total, 1)))
                         .accessibilityLabel(L10n.t(.sendActiveHeading))
@@ -333,208 +472,154 @@ struct DeviceConversationView: View {
                     .font(.footnote)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("inbox-delivery-status")
-                PendingFileList(sessionFiles: item.files)
-                // An action that did not do what it said. A cancel central
-                // refused means the delivery is still live, and the one thing
-                // this must not do is quietly stop describing it.
-                if let error = deliveries.actionError, error.itemID == item.id {
-                    InlineMessage(.warning, InboxSendPresentation.text(for: error))
-                        .accessibilityIdentifier("inbox-delivery-error")
-                }
-                Text(L10n.t(.sendOutstandingExplain))
-                    .font(.footnote)
-                    .foregroundStyle(Palette.supportingLabel)
-                    .fixedSize(horizontal: false, vertical: true)
-                // Which actions exist, and which of them is the cancel, are
-                // `InboxSendActions`' answers — the same ones the delivery list
-                // renders. `DeliveryActions` is shared with it so a send has one
-                // set of controls wherever it is drawn.
-                DeliveryActions(item: item, deliveries: deliveries,
-                                onOpenAccount: onOpenAccount)
-            }
+            }.padding(.horizontal, 12).padding(.vertical, 4)
         }
     }
 
     // MARK: - composing
 
-    /// **No mode picker.** Both groups are always present, each states its own
-    /// kind and carries its own Send, and which one LEADS is
-    /// `InboxSendComposer.order` — the working one first, so a device that
-    /// cannot present a message does not open on a dead end. Neither is ever
-    /// dropped: hiding the message composer on a CLI target would teach a user
-    /// that this build cannot send messages at all.
+    /// Keep attachments separate from the text draft. File-only peers show the reason below the controls.
     @ViewBuilder
     private var composeSection: some View {
         if let target {
-            SectionCard(L10n.t(.inboxComposeHeading)) {
-                ForEach(InboxSendComposer.order(canReceiveText: target.canReceiveText),
-                        id: \.self) { kind in
-                    switch kind {
-                    case .message: messageControls(target)
-                    case .files:   fileControls
+            VStack(alignment: .leading, spacing: 6) {
+                if !composer.files.isEmpty {
+                    HStack {
+                        ScrollView {
+                            PendingFileList(files: composer.files)
+                        }.frame(maxHeight: 78)
+                        Button(L10n.t(.commonClear)) { composer.clearFiles() }
+                            .accessibilityIdentifier("inbox-clear-files")
+                        Button(L10n.t(.commonSend), action: sendFiles)
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("inbox-send-files")
+                    }
+                }
+                if target.canReceiveText {
+                    messageControls(target)
+                } else {
+                    fileControls
+                    if let refusal = InboxSendPresentation.textRefusal(for: target) {
+                        Text(refusal).font(.footnote).foregroundStyle(Palette.supportingLabel)
+                            .accessibilityIdentifier("inbox-message-refusal")
                     }
                 }
             }
         } else {
-            // An honest sentence rather than a disabled composer: a control that
-            // cannot work is worse than one that is absent with a reason beside
-            // it.
-            SectionCard(L10n.t(.inboxComposeHeading)) {
-                Text(L10n.t(.inboxComposeUnavailable))
-                    .font(.callout)
-                    .foregroundStyle(Palette.supportingLabel)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("inbox-compose-unavailable")
-            }
+            Text(L10n.t(.inboxComposeUnavailable)).font(.footnote)
+                .foregroundStyle(Palette.supportingLabel).accessibilityIdentifier("inbox-compose-unavailable")
         }
     }
 
-    /// **Measured in UTF-8 bytes, the way the manifest and the receiver
-    /// measure it.** `InboxTextDraft` is the macOS composer's own type: a count
-    /// of characters would call a screenful of emoji a quarter of the limit. The
-    /// bound is `InboxManifest.maxTextBytes` — the Inbox's, never the realtime
-    /// lane's — and it is enforced BEFORE the press: past it Send is disabled
-    /// and the line under the field says by how much, while every character
-    /// stays in the field. Nothing here truncates.
-    @ViewBuilder
     private func messageControls(_ target: InboxSendCandidate) -> some View {
         let draftSize = InboxTextDraft(draft)
-        VStack(alignment: .leading, spacing: Metrics.tight) {
-            Text(InboxSendPresentation.label(for: .message))
-                .font(.headline)
-            TextField(L10n.t(.sendMessagePlaceholder), text: $draft, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(3...8)
-                .accessibilityLabel(L10n.t(.sendMessageLabel))
-                .accessibilityIdentifier("inbox-message-field")
-            Text(InboxSendPresentation.size(of: draftSize))
-                .font(.footnote)
-                .monospacedDigit()
-                .foregroundStyle(Palette.supportingLabel)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("inbox-message-size")
-            if draftSize.isTooLong {
-                // The whole explanation of the disabled Send, so it cannot be a
-                // grey footnote.
-                InlineMessage(.warning, InboxSendPresentation.limit(of: draftSize))
-                    .accessibilityIdentifier("inbox-message-over-limit")
-            } else {
-                Text(InboxSendPresentation.limit(of: draftSize))
-                    .font(.footnote)
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.supportingLabel)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("inbox-message-remaining")
-            }
-            // The refusal above the control it explains, in reading order. A
-            // device that does not announce `inbox.text.v1` gets the sentence
-            // and no Send, rather than a Send the model would refuse.
-            if let refusal = InboxSendPresentation.textRefusal(for: target) {
-                InlineMessage(.warning, refusal)
-                    .accessibilityIdentifier("inbox-message-refusal")
-            } else {
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                if composer.files.isEmpty { fileControls }
+                TextField(L10n.t(.sendMessagePlaceholder), text: $draft, axis: .vertical)
+                    .textFieldStyle(.roundedBorder).lineLimit(1...4).focused($typing)
+                    .accessibilityLabel(L10n.t(.sendMessageLabel))
+                    .accessibilityIdentifier("inbox-message-field")
                 Button(action: sendMessage) {
-                    Text(L10n.t(.sendMessageAction)).frame(maxWidth: .infinity)
+                    Label(L10n.t(.sendMessageAction), systemImage: "arrow.up.circle.fill") // nonlocalized: SF Symbol name
+                        .font(.title).labelStyle(.iconOnly).frame(width: 44, height: 44)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                // `isSendable` is the exact precondition `sendText` applies, so
-                // the button is never live for a press the model would refuse;
-                // whitespace alone stays unsendable as before.
-                .disabled(!draftSize.isSendable
-                          || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityHidden(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(!draftSize.isSendable || draftIsBlank)
                 .accessibilityIdentifier("inbox-send-message")
+            }
+            if !draftIsBlank {
+                ViewThatFits(in: .horizontal) {
+                    HStack { sizeAndLimit(draftSize) }
+                    VStack(alignment: .leading) { sizeAndLimit(draftSize) }
+                }.font(.caption).monospacedDigit()
             }
         }
     }
 
     @ViewBuilder
-    private var fileControls: some View {
-        VStack(alignment: .leading, spacing: Metrics.tight) {
-            Text(InboxSendPresentation.label(for: .files))
-                .font(.headline)
-            // Exactly one prominent control at a time, the rule the Send screen
-            // records: with nothing staged, choosing IS the task; once files are
-            // staged the emphasis moves to Send below. Two branches rather than
-            // a ternary because the two styles are different types.
-            if composer.files.isEmpty {
-                Button { isChoosingFiles = true } label: {
-                    Text(L10n.t(.commonChooseFilesOrFolders)).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .accessibilityIdentifier("inbox-choose-files")
-            } else {
-                Button { isChoosingFiles = true } label: {
-                    Text(L10n.t(.commonChooseFilesOrFolders)).frame(maxWidth: .infinity)
-                }
-                .borderedAction()
-                .controlSize(.large)
-                .accessibilityIdentifier("inbox-choose-files")
-            }
+    private func sizeAndLimit(_ draftSize: InboxTextDraft) -> some View {
+        Text(InboxSendPresentation.size(of: draftSize))
+            .accessibilityIdentifier("inbox-message-size")
+        Text(InboxSendPresentation.limit(of: draftSize))
+            .foregroundStyle(draftSize.isTooLong ? Palette.warningLabel : Palette.supportingLabel)
+            .accessibilityIdentifier(draftSize.isTooLong ? "inbox-message-over-limit" : "inbox-message-remaining")
+    }
 
-            if !composer.files.isEmpty {
-                // Safe manifest identities only — no security-scoped URL and no
-                // container path. "3 files" is not enough to decide whether to
-                // seal them to a particular device.
-                PendingFileList(files: composer.files)
-                Button(L10n.t(.commonClear)) { composer.clearFiles() }
-                    .borderedAction()
-                    .controlSize(.large)
-                    .accessibilityIdentifier("inbox-clear-files")
-                Button(action: sendFiles) {
-                    Text(L10n.t(.commonSend)).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .accessibilityIdentifier("inbox-send-files")
+    private var fileControls: some View {
+        HStack(spacing: 0) {
+            Button {
+                choosingRevision = deliveries.focusRevision
+                isChoosingFiles = true
+            } label: {
+                Label(L10n.t(.commonChooseFilesOrFolders), systemImage: "paperclip") // nonlocalized: SF Symbol name
+                    .labelStyle(.iconOnly).frame(width: 44, height: 44)
+            }.accessibilityIdentifier("inbox-choose-files")
+            if pasting {
+                ProgressView().frame(width: 44, height: 44)
+            } else {
+                PasteButton(supportedContentTypes: [.fileURL, .image, .data], payloadAction: paste)
+                    .labelStyle(.iconOnly).accessibilityLabel(L10n.t(.inboxPaste))
+                    .accessibilityIdentifier("inbox-paste")
             }
-        }
-        // `[.item, .folder]`, so a folder is choosable and its contents are
-        // expanded inside the security scope the composer starts before anything
-        // enumerates them.
-        .fileImporter(isPresented: $isChoosingFiles,
-                      allowedContentTypes: [.item, .folder],
-                      allowsMultipleSelection: true) { result in
-            composer.chooseFiles(result)
+        }.disabled(pasting || !composer.files.isEmpty)
+    }
+
+    private func paste(_ providers: [NSItemProvider]) {
+        guard current, !pasting, composer.files.isEmpty, !providers.isEmpty else { return }
+        let revision = deliveries.focusRevision
+        let selection = composer.selectionRevision
+        pasting = true
+        pasteError = false
+        Task { @MainActor in
+            defer { pasting = false }
+            let batch = try? await ConversationPaste(providers)
+            guard current, deliveries.focusRevision == revision, composer.peerID == peerID,
+                  composer.selectionRevision == selection, target != nil else { return }
+            guard let batch else { pasteError = true; return }
+            composer.chooseFiles(.success(batch.urls), retaining: batch)
         }
     }
 
-    // MARK: - the history, both directions
+    private struct TimelineIdentity: Hashable {
+        let revision: Int
+        let entry: String?
+    }
 
-    /// One deterministic list, newest first, with direction written on every row.
-    ///
-    /// The order is the store's — an immutable local event time with the local id
-    /// as tie-break — and this view does not re-sort it, which is what makes a
-    /// status poll about an outgoing delivery unable to move a row somebody is
-    /// reading.
     private var timelineSection: some View {
-        SectionCard(L10n.t(.inboxTimelineHeading)) {
+        ZStack(alignment: .bottomTrailing) {
             if let conversation, !conversation.entries.isEmpty {
-                Button(L10n.t(.inboxConversationDelete), role: .destructive) {
-                    // The snapshot is taken HERE, at the moment the user asked.
-                    deletingConversation = conversation.entryIDs
+                InboxTimelineList(entries: conversation.entries, focusID: searchEntry,
+                                  navigation: $navigation, visible: { ids in
+                    if visibleIDs != ids { visibleIDs = ids }
+                }) { entry, day in
+                    VStack(spacing: 4) {
+                        if day { ConversationDivider(date: entry.at) }
+                        if unreadLine == entry.id { ConversationDivider(date: nil) }
+                        entryRow(entry)
+                    }.padding(.horizontal, 12).padding(.vertical, 5)
                 }
-                .borderedAction(.destructive)
-                .controlSize(.large)
-                .accessibilityIdentifier("inbox-conversation-delete")
-                ForEach(conversation.entries) { entry in
-                    entryRow(entry).background(entry.id == searchEntry ? Color.accentColor.opacity(0.14) : Color.clear).id(entry.id)
+                .id(TimelineIdentity(revision: deliveries.searchRevision, entry: searchEntry))
+                .scrollDismissesKeyboard(.interactively)
+                if navigation.position != .latest {
+                    Button { navigation.jumpToLatest() } label: {
+                        Label(L10n.t(navigation.position == .newActivity ? .inboxTimelineNewer : .inboxTimelineLatest),
+                              systemImage: "arrow.down") // nonlocalized: SF Symbol name
+                            .font(.footnote.bold()).padding(12).background(.regularMaterial, in: Capsule())
+                    }.padding(8).accessibilityIdentifier("inbox-latest")
                 }
             } else {
-                Text(L10n.t(.inboxTimelineEmpty))
-                    .font(.callout)
-                    .foregroundStyle(Palette.supportingLabel)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(L10n.t(.inboxTimelineEmpty)).font(.callout).foregroundStyle(Palette.supportingLabel)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("inbox-timeline-empty")
             }
         }
+        .accessibilityElement(children: .contain)
         .confirmationDialog(InboxTimelinePresentation.entryDeleteTitle(),
                             isPresented: Binding(get: { deletingEntry != nil },
                                                  set: { if !$0 { deletingEntry = nil } }),
                             presenting: deletingEntry) { entry in
             Button(L10n.t(.inboxDeleteConfirmAction), role: .destructive) {
+                guard current, conversation?.entryIDs.contains(entry.id) == true else { return }
                 inbox.deleteTimelineEntry(entry.id, peerDeviceID: peerID)
                 // Re-publish the send model's cards against the new tombstone.
                 // Its filter is not reactive to the controller, so without this
@@ -557,6 +642,7 @@ struct DeviceConversationView: View {
                                                  set: { if !$0 { deletingConversation = nil } }),
                             presenting: deletingConversation) { observed in
             Button(L10n.t(.inboxDeleteConfirmAction), role: .destructive) {
+                guard current else { return }
                 inbox.deleteConversation(peerDeviceID: peerID, observedEntryIDs: observed)
                 deliveries.refreshOutstanding()
                 deletingConversation = nil
@@ -566,29 +652,32 @@ struct DeviceConversationView: View {
         } message: { _ in
             Text(InboxTimelinePresentation.conversationDeleteBody(peerName: peerName))
         }
-        // Marking read is what clears the unread badge in the list behind this
-        // page, so it happens on arrival rather than on scroll.
-        .onAppear { inbox.markConversationRead(peerID) }
     }
 
-    /// One row: direction in words, the content, what is known about it, when,
-    /// and the delete.
+    /// Group accessible actions with the direction, content and local time.
     private func entryRow(_ entry: InboxTimelineEntry) -> some View {
         VStack(alignment: .leading, spacing: Metrics.hairline) {
-            // **Direction as a sentence, with the symbol as decoration.**
-            // Alignment and tint are how a chat app says this, and neither
-            // survives VoiceOver, a monochrome screen or a colour filter — so
-            // the words carry it and the glyph is hidden.
+            // VoiceOver announces direction even when the symbol and tint are hidden.
             HStack(spacing: Metrics.hairline) {
                 Image(systemName: InboxTimelinePresentation.directionSymbol(of: entry))
                     .accessibilityHidden(true)
-                Text(InboxTimelinePresentation.direction(of: entry, peerName: peerName))
-                    .font(.caption.weight(.semibold))
+                Text(L10n.date(entry.at, dateStyle: .none, timeStyle: .short))
+                    .font(.caption).monospacedDigit().foregroundStyle(Palette.supportingLabel)
+                    .accessibilityLabel(InboxTimelinePresentation.direction(of: entry, peerName: peerName))
                     .accessibilityIdentifier("inbox-entry-direction")
                 Spacer()
                 if entry.kind == .message, let message = messageBody(entry) {
-                    messageCopyButton(entry, message: message, identifier: "inbox-entry-copy-top")
+                    messageCopyButton(entry, message: message, identifier: "inbox-entry-copy")
                 }
+                if library.favorite(entry) {
+                    Image(systemName: "star.fill").foregroundStyle(Palette.warningLabel) // nonlocalized: SF Symbol name
+                }
+                Menu {
+                    entryActions(entry)
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 44, height: 44) // nonlocalized: SF Symbol name
+                }.accessibilityLabel(InboxTimelinePresentation.menuLabel(of: entry, peerName: peerName))
+                    .accessibilityIdentifier("inbox-entry-actions")
             }
             entryBody(entry)
             if let state = InboxTimelinePresentation.state(of: entry) {
@@ -602,26 +691,46 @@ struct DeviceConversationView: View {
                         .accessibilityIdentifier("inbox-entry-state")
                 }
             }
-            Text(InboxTimelinePresentation.at(entry))
-                .font(.caption)
-                .foregroundStyle(Palette.supportingLabel)
             // A visible control, not a swipe: a swipe action is undiscoverable
             // and unreachable to somebody navigating with VoiceOver. It never
             // deletes on its own — it raises the confirmation, which is the one
             // place any of this happens.
-            Button(L10n.t(.inboxEntryDelete), role: .destructive) {
-                deletingEntry = entry
-            }
-            .borderedAction(.destructive)
-            .accessibilityLabel(InboxTimelinePresentation.menuLabel(of: entry,
-                                                                    peerName: peerName))
-            .accessibilityIdentifier("inbox-entry-delete")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12).padding(.bottom, 10)
+        .frame(maxWidth: 490, alignment: .leading)
+        .background(entry.direction == .sent ? Color.accentColor.opacity(0.12) :
+                        Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(entry.id == searchEntry ? Color.accentColor : .clear))
+        .contextMenu { entryActions(entry) }
+        .padding(entry.direction == .sent ? .leading : .trailing, typeSize.isAccessibilitySize ? 0 : 28)
+        .frame(maxWidth: .infinity, alignment: entry.direction == .sent ? .trailing : .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(InboxTimelinePresentation.accessibilityLabel(
             of: entry, peerName: peerName))
         .accessibilityIdentifier("inbox-entry.\(entry.id)")
+    }
+
+    @ViewBuilder
+    private func entryActions(_ entry: InboxTimelineEntry) -> some View {
+        if entry.kind == .message, let message = messageBody(entry) {
+            messageCopyButton(entry, message: message, identifier: "inbox-entry-copy-top")
+        }
+        if entry.kind == .files && entry.direction == .received {
+            Button(L10n.t(.inboxPreview)) { beginReceived(.open, entry) }
+            Button(L10n.t(.inboxReceivedShare)) { beginReceived(.share, entry) }
+            Button(L10n.t(.inboxReceivedSave)) { beginReceived(.export, entry) }
+        }
+        Button(L10n.t(library.favorite(entry) ? .inboxUnstar : .inboxStar)) {
+            guard current, conversation?.entryIDs.contains(entry.id) == true else { return }
+            library.toggleFavorite(entry)
+        }.accessibilityIdentifier("inbox-entry-star")
+        if entry.kind == .files || messageBody(entry) != nil {
+            Button(L10n.t(.inboxForward)) { forwarding = entry }
+                .accessibilityIdentifier("inbox-entry-forward")
+        }
+        Button(L10n.t(.inboxIOSEntryDelete), role: .destructive) {
+            deletingEntry = entry
+        }.accessibilityIdentifier("inbox-entry-delete")
     }
 
     @ViewBuilder
@@ -641,8 +750,8 @@ struct DeviceConversationView: View {
                 if preview != nil {
                     messageDisclosureButton(entry, expanded: expanded, placement: "bottom")
                 }
-                if preview == nil || expanded {
-                    messageCopyButton(entry, message: message, identifier: "inbox-entry-copy")
+                if preview != nil && expanded {
+                    messageCopyButton(entry, message: message, identifier: "inbox-entry-copy-bottom")
                 }
             }
         } else if entry.kind == .files {
@@ -682,11 +791,15 @@ struct DeviceConversationView: View {
 
     private func messageCopyButton(_ entry: InboxTimelineEntry, message: InboxMessage,
                                    identifier: String) -> some View {
-        Button(L10n.t(copiedEntryID == entry.id ? .commonCopied : .commonCopy)) {
+        Button {
+            guard current, messageBody(entry)?.text == message.text else { return }
             UIPasteboard.general.string = message.text
             copiedEntryID = entry.id
+        } label: {
+            Label(L10n.t(copiedEntryID == entry.id ? .commonCopied : .commonCopy),
+                  systemImage: copiedEntryID == entry.id ? "checkmark" : "doc.on.doc") // nonlocalized: SF Symbol names
+                .labelStyle(.iconOnly).frame(width: 40, height: 40)
         }
-        .borderedAction()
         .accessibilityLabel(InboxMessagePresentation.copyActionLabel(
             copied: copiedEntryID == entry.id))
         .accessibilityIdentifier(identifier)
@@ -723,6 +836,7 @@ struct DeviceConversationView: View {
 
     private func sendMessage() {
         guard let token = liveToken() else { return onOpenAccount() }
+        guard current, target?.canReceiveText == true else { return }
         deliveries.sendText(draft, token: token)
         // Cleared only if the model accepted it. A refusal keeps what the user
         // wrote, beside the sentence explaining why it did not go.
@@ -739,7 +853,29 @@ struct DeviceConversationView: View {
         // app's only copy of what it handed Relayium — and a batch chosen here
         // came from this app's own picker, so no send from this page can have
         // come from one.
-        deliveries.send(files: files, sourceDraftId: nil, token: token)
-        if deliveries.refusal == nil { composer.clearFiles() }
+        guard current, target != nil else { return }
+        let revision = composer.selectionRevision
+        deliveries.send(files: files, sourceDraftId: nil, token: token) { [source = composer.sourceLifetime] in
+            withExtendedLifetime(source) {
+                if composer.selectionRevision == revision { composer.clearFiles() }
+            }
+        }
+    }
+
+    private func forward(_ transfer: ConversationTransfer) -> Bool {
+        guard current, let token = liveToken(), transfer.entry == forwarding,
+              conversation?.entries.contains(transfer.entry) == true,
+              let candidate = deliveries.candidates.first(where: { $0.id == transfer.destination && $0.isSendable }),
+              candidate.id != peerID else { return false }
+        switch transfer.payload {
+        case .text(let body):
+            guard candidate.canReceiveText, messageBody(transfer.entry)?.text == body else { return false }
+            deliveries.sendText(body, token: token, forwardingTo: candidate.id, onStaged: {})
+        case .attachments(let files, let holder):
+            deliveries.send(files: files, sourceDraftId: nil, token: token, forwardingTo: candidate.id) {
+                withExtendedLifetime(holder) {}
+            }
+        }
+        return deliveries.refusal == nil
     }
 }

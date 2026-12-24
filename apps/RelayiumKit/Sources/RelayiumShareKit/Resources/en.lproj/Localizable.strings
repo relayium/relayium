@@ -681,11 +681,11 @@
 "inbox.conversationStoreIssue" = "Some earlier Device Inbox history could not be loaded. Received files and messages were not deleted.";
 "inbox.conversationUnread" = "%@ unread";
 "inbox.timelineHeading" = "History on this Mac";
-"inbox.timelineEmpty" = "Nothing has been sent to or received from this device on this Mac yet.";
+"inbox.timelineEmpty" = "No files or messages yet.";
 "inbox.timelineReceivedFrom" = "From %@";
 "inbox.timelineSentTo" = "To %@";
 "inbox.composeHeading" = "Send to this device";
-"inbox.composeUnavailable" = "This device can't be sent to from this Mac, so its history is shown on its own.";
+"inbox.composeUnavailable" = "Sending is unavailable. You can still read this conversation.";
 "inbox.sentMessageMissing" = "This Mac no longer has the text of this message.";
 "inbox.messageExpand" = "Expand text";
 "inbox.messageCollapse" = "Collapse text";
@@ -709,19 +709,19 @@
 "inbox.iosFailedIdentity" = "This device's sign-in is no longer accepted. Sign in again to keep receiving.";
 "inbox.iosConversationsEmpty" = "Nothing has been sent to this device yet. Send something from another device signed in to your account, or open a device below to send to it.";
 "inbox.iosOpenConversation" = "Open the conversation with %@";
-"inbox.sentStateStaged" = "Ready to send from this Mac";
-"inbox.sentStateSending" = "Sending from this Mac";
+"inbox.sentStateStaged" = "Ready to send from this device";
+"inbox.sentStateSending" = "Sending from this device";
 "inbox.sentStateCreated" = "Waiting for the other device";
 "inbox.sentStateSaved" = "Saved on the other device";
 "inbox.sentStateStopped" = "Stopped without arriving";
 "inbox.sentStateUnknown" = "This Mac can't tell whether it arrived";
 "inbox.entryDelete" = "Delete from This Mac…";
-"inbox.entryDeleteTitle" = "Delete this item from this Mac?";
-"inbox.entryDeleteBody" = "It is removed from this Mac's history only. %@ keeps its copy, and files already saved to your receive folder are not deleted.";
+"inbox.entryDeleteTitle" = "Delete this item from this device?";
+"inbox.entryDeleteBody" = "It is removed from this device's history only. %@ keeps its copy, and files already saved to your receive folder are not deleted.";
 "inbox.entryDeleteRunningBody" = "This does not stop the transfer. It keeps going and only stops being shown here — to end the transfer itself, use the stop control above this list.";
 "inbox.conversationDelete" = "Delete History on This Mac…";
-"inbox.conversationDeleteTitle" = "Delete %@ items from this Mac?";
-"inbox.conversationDeleteBody" = "Only the history on this Mac will be deleted. %@ keeps its copy. Files in your receive folder and anything that arrives after this will stay.";
+"inbox.conversationDeleteTitle" = "Delete %@ items from this device?";
+"inbox.conversationDeleteBody" = "Only the history on this device will be deleted. %@ keeps its copy. Files in your receive folder and anything that arrives after this will stay.";
 "inbox.deleteConfirmAction" = "Delete";
 "inbox.entryMenu" = "Actions";
 "inbox.askHeading" = "Waiting for your answer";
@@ -1058,7 +1058,7 @@
    One arrival sentence only: send.stateSaved. */
 "send.chooseHow" = "How do you want to send?";
 "send.deviceHeading" = "To one of your devices";
-"send.deviceExplain" = "Encrypted here and saved straight onto a Mac or computer signed in to this account, with receiving switched on. No link is created, so nobody else can open it.";
+"send.deviceExplain" = "Send securely to a device on your account with receiving enabled.";
 "send.linkHeading" = "As a link";
 "send.linkExplain" = "Creates a link that opens the files. Anyone you give it to can open them, on any device.";
 "send.deviceChooseTarget" = "Choose where to send";
@@ -1276,7 +1276,7 @@
 "inbox.yesterday" = "Yesterday";
 "inbox.find" = "Search Conversation";
 "inbox.files" = "Conversation Files";
-"inbox.favorites" = "Favorites on This Mac";
+"inbox.favorites" = "Favorites on This Device";
 "inbox.star" = "Add to Favorites";
 "inbox.unstar" = "Remove from Favorites";
 "inbox.favoritesEmpty" = "Use the star in a message or file menu to save it here.";
@@ -1307,3 +1307,5 @@
 "inbox.unsentFile" = "Only the filename and size were saved. Select the original files to send again.";
 "inbox.savedHere" = "Saved on this Mac";
 "inbox.finderHint" = "To send to one of your devices, choose “Send to Device…” below the files in Relayium.";
+"inbox.iosEntryDelete" = "Delete from This Device…";
+"inbox.iosConversationDelete" = "Delete History on This Device…";

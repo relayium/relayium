@@ -1759,8 +1759,11 @@ final class InboxSurfaceGuardTests: XCTestCase {
             .appendingPathComponent("DeviceInboxView.swift"))
 
         // Exactly one piece of presentation state, and it is a Bool.
-        XCTAssertEqual(ios.components(separatedBy: "@State private var").count - 1, 1,
-                       "the Device Inbox grew presentation state beyond the one disclosure flag")
+        let flags = ios.components(separatedBy: "@State private var ").dropFirst().map {
+            String($0.prefix { $0.isLetter })
+        }
+        XCTAssertEqual(flags.sorted(), ["favorites", "showingInbox", "showsSettings"],
+                       "The surface only owns visibility, the favorites sheet and the consent disclosure")
         XCTAssertTrue(ios.contains("@State private var showsSettings = false"))
         // Seeded once on appearance, in one direction. A re-derived value would
         // slam the section shut under the finger the moment somebody answered.

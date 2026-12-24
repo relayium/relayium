@@ -1,4 +1,5 @@
-#if os(macOS)
+#if os(macOS) || os(iOS)
+import Combine
 import CryptoKit
 import Foundation
 import UniformTypeIdentifiers
@@ -60,10 +61,12 @@ public final class InboxLibrary: ObservableObject {
         if stars.count != oldCount { defaults.set(Array(stars), forKey: key + ".stars") }
     }
 
+    #if os(macOS)
     public func ordered(_ peers: [InboxConversationPeer]) -> [InboxConversationPeer] {
         guard !pins.isEmpty else { return peers }
         return peers.filter { pinned($0.id) } + peers.filter { !pinned($0.id) }
     }
+    #endif
 }
 
 public enum InboxFileKind: CaseIterable {

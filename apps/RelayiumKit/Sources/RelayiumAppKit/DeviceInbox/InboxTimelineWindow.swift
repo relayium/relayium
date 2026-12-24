@@ -1,4 +1,4 @@
-#if os(macOS)
+#if os(macOS) || os(iOS)
 import SwiftUI
 
 /// Keep only ordering keys between snapshots, never a second copy of the bodies.
@@ -176,9 +176,15 @@ public struct InboxTimelineList<Row: View>: View {
                                 }
                                 .id(entry.id)
                         }
+                        #if os(iOS)
+                        Color.clear.frame(height: 1).id(TimelineBottom.marker)
+                        #endif
                     }
                     .frame(minHeight: bounds.size.height, alignment: .bottom)
                 }
+                #if os(iOS)
+                .modifier(TimelineStart(atBottom: focusID == nil))
+                #endif
                 .coordinateSpace(name: "inbox-history")
                 .onAppear {
                     guard window == nil else { return }
@@ -190,6 +196,11 @@ public struct InboxTimelineList<Row: View>: View {
                         aligningFocus = focusID
                         proxy.scrollTo(focusID, anchor: .top)
                     } else {
+                        #if os(iOS)
+                        // LazyVStack estimates off-screen row heights before it
+                        // measures the last bubble. Recheck its bottom once.
+                        aligningLatest = entries.first?.id
+                        #endif
                         scrollToLatest(entries.first?.id, proxy)
                     }
                 }
@@ -288,7 +299,11 @@ public struct InboxTimelineList<Row: View>: View {
     private func scrollToLatest(_ latest: String?, _ proxy: ScrollViewProxy) {
         navigation.position = .latest
         reading(nil)
+        #if os(iOS)
+        if latest != nil { proxy.scrollTo(TimelineBottom.marker, anchor: .bottom) }
+        #else
         if let latest { proxy.scrollTo(latest, anchor: .bottom) }
+        #endif
     }
 
     private func observe(_ frames: [String: CGRect], height: CGFloat,
@@ -318,4 +333,18 @@ public struct InboxTimelineList<Row: View>: View {
         }
     }
 }
+#if os(iOS)
+private enum TimelineBottom { case marker }
+
+private struct TimelineStart: ViewModifier {
+    let atBottom: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.defaultScrollAnchor(atBottom ? .bottom : nil, for: .initialOffset)
+        } else {
+            content
+        }
+    }
+}
+#endif
 #endif

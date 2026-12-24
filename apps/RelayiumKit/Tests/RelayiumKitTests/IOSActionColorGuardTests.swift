@@ -122,13 +122,14 @@ final class IOSActionColorGuardTests: XCTestCase {
         // Files group in `DeviceConversationView`, ordinary, applied once to
         // the three. The inbox message disclosure adds one ordinary style
         // site shared by the Expand text and Collapse text buttons.
-        XCTAssertEqual(ordinary, 44, "ordinary bordered actions")
-        XCTAssertEqual(destructive, 20, "destructive bordered actions")
+        // Two history deletions moved to menus. Paperclip, paste and copy now use icon controls.
+        XCTAssertEqual(ordinary, 41, "ordinary bordered actions")
+        XCTAssertEqual(destructive, 18, "destructive bordered actions")
         XCTAssertEqual(conditional, 1,
                        "exactly one control has a conditional role: "
                        + "NearbyLinkWorkspaceView's exit, destructive while the "
                        + "session is live and ordinary once it has ended")
-        XCTAssertEqual(ordinary + destructive + conditional, 65,
+        XCTAssertEqual(ordinary + destructive + conditional, 60,
                        "each bordered control must have a reviewed role")
     }
 
@@ -175,7 +176,7 @@ final class IOSActionColorGuardTests: XCTestCase {
                                + "2.02:1 accent.")
             }
         }
-        XCTAssertEqual(checked, 65, "every bordered control must have been paired")
+        XCTAssertEqual(checked, 60, "every bordered control must have been paired")
     }
 
     /// A line that is prose rather than code.
