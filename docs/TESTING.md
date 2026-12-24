@@ -2651,7 +2651,7 @@ Run from server/ with a Go toolchain matching go.mod:
 ```sh
 go test -race ./internal/sshx ./internal/xfer ./internal/twoway
 go test -count=1 -run 'TestSSHInvalid|TestPeriodic|TestE2EPushStdinStandIn' ./cmd/relayium
-RELAYIUM_E2E_SSH=1 go test -count=1 -v -timeout 8m -run 'OverSSH|RefusesARealTerminal' -skip 'OldPeerOverSSH' ./cmd/relayium
+RELAYIUM_E2E_OLD_RELAYIUM="$(../scripts/interop/build-old-cli.sh "$(mktemp -d)/relayium-old")" RELAYIUM_E2E_SSH=1 go test -count=1 -v -timeout 8m -run 'OverSSH|RefusesARealTerminal' ./cmd/relayium
 ```
 
 The last test uses a private unprivileged loopback sshd, temporary keys

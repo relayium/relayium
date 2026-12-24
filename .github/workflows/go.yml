@@ -427,9 +427,10 @@ jobs:
           RELAYIUM_E2E_SSH: '1'
         run: |
           set -euo pipefail
+          export RELAYIUM_E2E_OLD_RELAYIUM="${RELAYIUM_OLD_CLI:?missing compatibility CLI}"
           log="$RUNNER_TEMP/ssh-loopback.log"
-          go test -count=1 -v -timeout 8m -run 'OverSSH|RefusesARealTerminal' -skip 'OldPeerOverSSH' ./cmd/relayium | tee "$log"
-          for t in TestE2ESyncOverSSH TestE2ETwoWayIncompatibleOverSSH TestE2EPushOverSSHRefusesUnknownHostKey TestE2ENativePushOverSSH TestE2EPullToStdoutOverSSH TestE2EPushStdinOverSSH; do
+          go test -count=1 -v -timeout 8m -run 'OverSSH|RefusesARealTerminal' ./cmd/relayium | tee "$log"
+          for t in TestE2ESyncOverSSH TestE2ETwoWayIncompatibleOverSSH TestE2EPushOverSSHRefusesUnknownHostKey TestE2ENativePushOverSSH TestE2EPullToStdoutOverSSH TestE2EPushStdinOverSSH TestE2EPushStdinOldPeerOverSSH TestE2EPullToStdoutOldPeerOverSSH TestE2EPullCollisionOldPeerOverSSH; do
             grep -q "^--- PASS: $t " "$log" || { echo "::error::$t did not PASS" >&2; exit 1; }
           done
       - name: CLI binary and public truth agree
