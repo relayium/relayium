@@ -4,6 +4,7 @@ export const CASES = {
   small: { files: 1, bytes: 10 * 1024 },
   large: { files: 1, bytes: 8 * 1024 * 1024 },
   batch: { files: 100, bytes: 10 * 1024 },
+  batch500: { files: 500, bytes: 10 * 1024 },
   // Opt-in only (never in DEFAULT_CASES): equal total bytes, one byte stream.
   // 1000 is exactly the product's MAX_FILES; the fixture is in transfer-fixture.mjs.
   small1000: { files: 1000, bytes: 1024, fixture: true },
