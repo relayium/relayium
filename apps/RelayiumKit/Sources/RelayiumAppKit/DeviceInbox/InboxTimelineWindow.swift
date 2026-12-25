@@ -83,6 +83,11 @@ struct InboxTimelineAnchor: Equatable {
     let id: String
     let y: CGFloat
 
+    init(topOf id: String) {
+        self.id = id
+        y = 0
+    }
+
     init(id: String, frame: CGRect, height: CGFloat) {
         self.id = id
         let space = height - frame.height
@@ -180,6 +185,38 @@ public struct InboxTimelineList<Row: View>: View {
                         Color.clear.frame(height: 1).id(TimelineBottom.marker)
                         #endif
                     }
+                    #if os(macOS)
+                    .padding(.top, 28)
+                    .overlay(alignment: .top) {
+                        if let first = page.last {
+                            if page.endIndex < entries.count {
+                                Button(L10n.t(.inboxEarlier)) {
+                                    extendHistory(current, first: first.id)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityIdentifier("inbox-earlier")
+                                .frame(height: 28)
+                                .background {
+                                    // This has its own measurement and task, independent
+                                    // of the lazy rows' preference and alignment callbacks.
+                                    GeometryReader { geo in
+                                        let edge = geo.frame(in: .named("inbox-history")).maxY
+                                        Color.clear.task(id: edge > 0 ? first.id : nil) {
+                                            guard edge > 0 else { return }
+                                            do { try await Task.sleep(nanoseconds: 350_000_000) } catch { return }
+                                            guard !Task.isCancelled else { return }
+                                            extendHistory(current, first: first.id)
+                                        }
+                                    }
+                                }
+                            } else {
+                                Text(L10n.t(.inboxOldest)).font(.caption).foregroundStyle(.secondary)
+                                    .frame(height: 28)
+                                    .accessibilityIdentifier("inbox-local-start")
+                            }
+                        }
+                    }
+                    #endif
                     .frame(minHeight: bounds.size.height, alignment: .bottom)
                 }
                 #if os(iOS)
@@ -284,6 +321,18 @@ public struct InboxTimelineList<Row: View>: View {
             }
         }
     }
+
+    #if os(macOS)
+    private func extendHistory(_ current: InboxTimelineWindow, first: String) {
+        guard window == current, anchor == nil, let older = current.next(in: entries) else { return }
+        aligningFocus = nil
+        aligningLatest = nil
+        previousBottom = nil
+        navigation.position = .history
+        anchor = InboxTimelineAnchor(topOf: first)
+        window = older
+    }
+    #endif
 
     /// Compare with the real preceding entry, including at a slice boundary.
     static func dayStarts(_ page: ArraySlice<InboxTimelineEntry>, in entries: [InboxTimelineEntry],

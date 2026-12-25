@@ -184,6 +184,8 @@ public struct InboxRuntime: Sendable {
     /// Show these paths in Finder. A seam so a test can prove that ONLY paths
     /// from a completed receipt ever reach it.
     public var reveal: @Sendable ([URL]) -> Void
+    /// Only parent directories of live received files, never a payload.
+    public var showFolders: @MainActor @Sendable ([URL]) async -> Bool
     /// Ask the platform what its notification authorization currently is. The
     /// answer comes back asynchronously through
     /// `InboxController.updateNotificationPermission`, because
@@ -233,6 +235,7 @@ public struct InboxRuntime: Sendable {
                     = { _ in [] },
                 sleeper: InboxSleeping = InboxTaskSleeper(),
                 reveal: @escaping @Sendable ([URL]) -> Void = { _ in },
+                showFolders: @escaping @MainActor @Sendable ([URL]) async -> Bool = { _ in false },
                 refreshNotificationPermission: @escaping @Sendable () -> Void = {},
                 openNotificationSettings: @escaping @Sendable () -> Bool = { false },
                 platform: String,
@@ -252,6 +255,7 @@ public struct InboxRuntime: Sendable {
         self.deviceDirectory = deviceDirectory
         self.sleeper = sleeper
         self.reveal = reveal
+        self.showFolders = showFolders
         self.refreshNotificationPermission = refreshNotificationPermission
         self.openNotificationSettings = openNotificationSettings
         self.platform = platform
@@ -1254,14 +1258,29 @@ public final class InboxController: ObservableObject {
         return try? runtime.sentMessageStore(generation.account)?.load(id)
     }
 
-    /// The files this Mac RECEIVED here. An outgoing entry carries no path and
-    /// contributes nothing, which is what keeps Reveal unable to reach a source
-    /// file the user owns.
-    public func reveal(_ conversation: InboxConversation) {
-        runtime.reveal(conversation.receivedFileURLs)
+    #if os(macOS)
+    /// A conversation can span years, multiple folders and deleted files.
+    /// Find one accessible delivery off the UI thread, then recheck the grant
+    /// and the live record before handing the selection to Finder.
+    public func reveal(_ conversation: InboxConversation) async -> Bool {
+        guard let generation,
+              let live = conversations.first(where: { $0.id == conversation.id }),
+              let access = runtime.folder.openForReading(account: generation.account) else { return false }
+        let candidate = await Task.detached(priority: .userInitiated) { () -> (InboxTimelineEntry, Int)? in
+            for entry in live.entries where entry.direction == .received && entry.kind == .files {
+                for index in entry.files.indices {
+                    if InboxLocalFiles(entry, index: index, access: access) != nil {
+                        return (entry, index)
+                    }
+                }
+            }
+            return nil
+        }.value
+        guard !Task.isCancelled, isCurrent(generation), let (entry, index) = candidate,
+              let files = localFiles(entry, index: index, account: generation.account.value) else { return false }
+        return await reveal(files)
     }
 
-    #if os(macOS)
     public func localFiles(_ entry: InboxTimelineEntry, index: Int?, account: String?) -> InboxLocalFiles? {
         guard let generation, let account, generation.account.value == account,
               let live = InboxReceivedFileScope.current(accountID: activeAccountID,
@@ -1272,7 +1291,14 @@ public final class InboxController: ObservableObject {
         return InboxLocalFiles(live.entry, index: index, access: access)
     }
 
-    public func reveal(_ selection: InboxLocalFiles) { runtime.reveal(selection.urls) }
+    public func reveal(_ selection: InboxLocalFiles) async -> Bool {
+        // Hold the grant through the asynchronous Launch Services response.
+        defer { withExtendedLifetime(selection) {} }
+        var seen = Set<URL>()
+        let folders = selection.urls.map { $0.deletingLastPathComponent() }.filter { seen.insert($0).inserted }
+        guard !folders.isEmpty else { return false }
+        return await runtime.showFolders(folders)
+    }
     #endif
 
     public func isRemoved(_ peerDeviceID: String) -> Bool {

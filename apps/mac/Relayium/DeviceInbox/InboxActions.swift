@@ -13,6 +13,7 @@ final class InboxActions: ObservableObject {
         let content: Content
         enum Content {
             case browse(InboxBrowseMode, String?)
+            case images(String, [InboxImagePosition], Int)
             case send(target: String?, files: [SelectedFile], source: InboxTimelineEntry?)
         }
     }
@@ -26,6 +27,23 @@ final class InboxActions: ObservableObject {
     func present(_ content: Request.Content, using deliveries: InboxSendModel) {
         guard panel == nil, deliveries.library.account != nil else { return }
         panel = Request(library: deliveries.library, revision: deliveries.focusRevision, content: content)
+    }
+
+    func viewFile(_ entry: InboxTimelineEntry, index: Int, inbox: InboxController,
+                  library: InboxLibrary, deliveries: InboxSendModel) {
+        guard library === deliveries.library, library.account == inbox.activeAccountID,
+              entry.files.indices.contains(index) else { return }
+        guard InboxFileKind.image.matches(entry.files[index].displayName),
+              let peer = inbox.conversations.first(where: { $0.id == entry.peerDeviceID }) else {
+            preview(entry, index: index, inbox: inbox, account: library.account)
+            return
+        }
+        let images = InboxImagePosition.ordered(in: peer)
+        guard let start = images.firstIndex(of: .init(entryID: entry.id, index: index)) else {
+            unavailable = true
+            return
+        }
+        present(.images(peer.id, images, start), using: deliveries)
     }
 
     func preview(_ entry: InboxTimelineEntry, index: Int, inbox: InboxController, account: String?) {
@@ -43,7 +61,21 @@ final class InboxActions: ObservableObject {
         }
     }
 
+    private var finderTask: Task<Void, Never>?
+
+    func reveal(_ conversation: InboxConversation, inbox: InboxController, account: String?) {
+        guard let account, account == inbox.activeAccountID else { return }
+        finderTask?.cancel()
+        finderTask = Task { [weak self] in
+            guard !Task.isCancelled, account == inbox.activeAccountID else { return }
+            let shown = await inbox.reveal(conversation)
+            if !Task.isCancelled, account == inbox.activeAccountID, !shown { self?.unavailable = true }
+        }
+    }
+
     func reset() {
+        finderTask?.cancel()
+        finderTask = nil
         previewURL = nil
         panel = nil
         unavailable = false
@@ -70,6 +102,8 @@ struct InboxPanelHost: ViewModifier {
                     if request.library === deliveries.library, request.library.account == inbox.activeAccountID,
                        request.revision == deliveries.focusRevision {
                         switch request.content {
+                        case let .images(peer, images, start):
+                            InboxImageBrowser(peer: peer, images: images, start: start)
                         case let .browse(mode, peer):
                             InboxBrowser(mode: mode, peerID: peer, library: request.library)
                         case let .send(target, files, source):
@@ -107,6 +141,13 @@ struct InboxRowActions: View {
             } label: { Label(L10n.t(.commonCopy), systemImage: "doc.on.doc") }
         }
         if entry.kind == .files, entry.direction == .received {
+            if let index = entry.files.firstIndex(where: { InboxFileKind.image.matches($0.displayName) }) {
+                Button {
+                    if current {
+                        actions.viewFile(entry, index: index, inbox: inbox, library: library, deliveries: deliveries)
+                    }
+                } label: { Label(L10n.t(.inboxImages), systemImage: "photo.on.rectangle") }
+            }
             if entry.files.count == 1 {
                 previewButton(index: 0, title: L10n.t(.inboxPreview))
             } else {
@@ -122,7 +163,11 @@ struct InboxRowActions: View {
                     actions.unavailable = true
                     return
                 }
-                inbox.reveal(files)
+                Task {
+                    guard current else { return }
+                    let shown = await inbox.reveal(files)
+                    if current, !shown { actions.unavailable = true }
+                }
             } label: { Label(L10n.t(.inboxRevealFile), systemImage: "folder") }
         }
         if message != nil || entry.kind == .files {
@@ -160,13 +205,14 @@ struct InboxThumbnail: View {
     @EnvironmentObject private var inbox: InboxController
     @EnvironmentObject private var library: InboxLibrary
     @EnvironmentObject private var actions: InboxActions
+    @EnvironmentObject private var deliveries: InboxSendModel
     @State private var image: CGImage?
 
     var body: some View {
         let isImage = entry.files.first.map { InboxFileKind.image.matches($0.displayName) } ?? false
         // Keep the scroll anchor stable when an image finishes decoding.
         Button {
-            actions.preview(entry, index: 0, inbox: inbox, account: library.account)
+            actions.viewFile(entry, index: 0, inbox: inbox, library: library, deliveries: deliveries)
         } label: {
             Group {
                 if let image {
@@ -180,23 +226,13 @@ struct InboxThumbnail: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(L10n.t(.inboxPreview))
-        .accessibilityLabel(L10n.t(.inboxPreview))
+        .help(L10n.t(isImage ? .inboxImages : .inboxPreview))
+        .accessibilityLabel(L10n.t(isImage ? .inboxImages : .inboxPreview))
         .task(id: entry.id) {
             image = nil
             guard isImage,
                   let file = inbox.localFiles(entry, index: 0, account: library.account) else { return }
-            let thumbnail = await Task.detached(priority: .utility) { () -> CGImage? in
-                guard let url = file.urls.first,
-                      let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-                return withExtendedLifetime(file) {
-                    CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                        kCGImageSourceCreateThumbnailFromImageAlways: true,
-                        kCGImageSourceCreateThumbnailWithTransform: true,
-                        kCGImageSourceThumbnailMaxPixelSize: 320
-                    ] as CFDictionary)
-                }
-            }.value
+            let thumbnail = await downsample(file, pixels: 320)
             if !Task.isCancelled, library.account == inbox.activeAccountID { image = thumbnail }
         }
     }
@@ -239,5 +275,150 @@ struct InboxPeerDrop: ViewModifier {
                 }
                 return true
             }
+    }
+}
+
+private func downsample(_ file: InboxLocalFiles, pixels: Int) async -> CGImage? {
+    await Task.detached(priority: .utility) { () -> CGImage? in
+        guard let url = file.urls.first,
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return withExtendedLifetime(file) {
+            CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: pixels
+            ] as CFDictionary)
+        }
+    }.value
+}
+
+private struct InboxImageBrowser: View {
+    let peer: String
+    let images: [InboxImagePosition]
+    @State private var current: Int
+    @EnvironmentObject private var inbox: InboxController
+    @EnvironmentObject private var actions: InboxActions
+    @EnvironmentObject private var deliveries: InboxSendModel
+    @State private var image: CGImage?
+    @State private var loading = true
+
+    init(peer: String, images: [InboxImagePosition], start: Int) {
+        self.peer = peer
+        self.images = images
+        _current = State(initialValue: start)
+    }
+
+    private var entry: InboxTimelineEntry? {
+        let item = images[current]
+        return inbox.conversations.first { $0.id == peer }?.entries.first {
+            $0.id == item.entryID && $0.files.indices.contains(item.index)
+        }
+    }
+
+    var body: some View {
+        let item = images[current]
+        let live = entry
+        VStack(spacing: 12) {
+            HStack {
+                Text(live?.files[item.index].displayName ?? L10n.t(.inboxImages))
+                    .lineLimit(1).truncationMode(.middle).font(.headline)
+                Spacer()
+                Button(L10n.t(.commonDone)) { actions.panel = nil }.keyboardShortcut(.cancelAction)
+            }
+            ZStack {
+                if let image, live != nil {
+                    Image(decorative: image, scale: 1).resizable().scaledToFit()
+                } else if loading {
+                    ProgressView(L10n.t(.inboxLoadingImage))
+                } else {
+                    Text(L10n.t(.inboxUnavailableFile)).multilineTextAlignment(.center)
+                }
+            }
+            .frame(maxWidth: .infinity).frame(height: 285)
+            HStack(spacing: 16) {
+                Button { if current > 0 { current -= 1 } } label: {
+                    Label(L10n.t(.inboxPreviousImage), systemImage: "chevron.left")
+                }
+                .keyboardShortcut(.leftArrow, modifiers: []).disabled(current == 0)
+                Text(L10n.number(current + 1) + " / " + L10n.number(images.count)).monospacedDigit()
+                Button { if current + 1 < images.count { current += 1 } } label: {
+                    Label(L10n.t(.inboxNextImage), systemImage: "chevron.right")
+                }
+                .keyboardShortcut(.rightArrow, modifiers: []).disabled(current + 1 == images.count)
+            }
+            .labelStyle(.iconOnly)
+        }
+        .task(id: item) {
+            image = nil
+            loading = true
+            let account = deliveries.library.account
+            guard let live, let file = inbox.localFiles(live, index: item.index, account: account),
+                  let stamp = InboxSelectionSnapshot(file.files) else { loading = false; return }
+            let decoded = await downsample(file, pixels: 2048)
+            guard !Task.isCancelled, item == images[current] else { return }
+            if let checked = inbox.localFiles(live, index: item.index, account: account),
+               stamp.stillMatches(checked.files) { image = decoded }
+            loading = false
+        }
+    }
+}
+
+/// The drag source advertises copy only, even for another folder on this
+/// volume. Keep the security scope alive until Finder finishes the drag.
+struct InboxFileDrag: NSViewRepresentable {
+    let entry: InboxTimelineEntry
+    let index: Int?
+    @Binding var unavailable: Bool
+    @EnvironmentObject private var inbox: InboxController
+    @EnvironmentObject private var library: InboxLibrary
+    @EnvironmentObject private var deliveries: InboxSendModel
+
+    func makeNSView(context: Context) -> Handle { Handle() }
+
+    func updateNSView(_ view: Handle, context: Context) {
+        view.toolTip = L10n.t(.inboxDragCopy)
+        view.image = NSImage(systemSymbolName: "circle.grid.2x2.fill", accessibilityDescription: view.toolTip)
+        view.resolve = { [library, inbox, deliveries] in
+            guard library === deliveries.library,
+                  let files = inbox.localFiles(entry, index: index, account: library.account) else {
+                unavailable = true
+                return nil
+            }
+            return files
+        }
+    }
+
+    final class Handle: NSImageView, NSDraggingSource {
+        var resolve: (() -> InboxLocalFiles?)?
+        private var held: InboxLocalFiles?
+        private var start: NSPoint?
+
+        override func resetCursorRects() {
+            super.resetCursorRects()
+            addCursorRect(bounds, cursor: .openHand)
+        }
+
+        override func mouseDown(with event: NSEvent) { start = event.locationInWindow }
+        override func mouseUp(with event: NSEvent) { start = nil }
+
+        override func mouseDragged(with event: NSEvent) {
+            let point = event.locationInWindow
+            guard let start, hypot(point.x - start.x, point.y - start.y) >= 3 else { return }
+            self.start = nil
+            guard let files = resolve?(), let image else { return }
+            held = files
+            let items = files.urls.map { url in
+                let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+                item.setDraggingFrame(bounds, contents: image)
+                return item
+            }
+            beginDraggingSession(with: items, event: event, source: self)
+        }
+
+        func draggingSession(_ session: NSDraggingSession,
+                             sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .copy }
+
+        func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint,
+                             operation: NSDragOperation) { held = nil }
     }
 }

@@ -203,10 +203,18 @@ struct DeviceConversationPage: View {
                 .accessibilityIdentifier("inbox-files")
             Menu {
                 if let conversation, conversation.hasReceivedFiles {
-                    Button { if isCurrent { inbox.reveal(conversation) } } label: {
+                    Button {
+                        if isCurrent { actions.reveal(conversation, inbox: inbox, account: inbox.activeAccountID) }
+                    } label: {
                         Label(L10n.t(.inboxRevealFolder), systemImage: "folder")
                     }
                     .accessibilityIdentifier("inbox-conversation-reveal")
+                }
+                if let first = conversation?.entries.last {
+                    Button(L10n.t(.inboxFirstLocal)) {
+                        if isCurrent { deliveries.focusPeer(peerID, entryID: first.id) }
+                    }
+                    .accessibilityIdentifier("inbox-first-local")
                 }
                 if let unread = conversation?.entries.last(where: \.isUnread) {
                     Button(L10n.t(.inboxFirstUnread)) {
@@ -483,6 +491,8 @@ struct DeviceConversationPage: View {
         let active: Bool
     }
 
+    @State private var finishedHighlight: Int?
+
     private var timelineSection: some View {
         Group {
             if let conversation, !conversation.entries.isEmpty {
@@ -494,14 +504,22 @@ struct DeviceConversationPage: View {
                         if day { TimelineSeparator(date: entry.at) }
                         if entry.id == unreadStart { TimelineSeparator(date: nil) }
                         TimelineRow(entry: entry, peerName: peerName, liveState: timelineState(entry),
+                                    highlighted: entry.id == searchEntry && finishedHighlight != deliveries.searchRevision,
+                                    matchedFile: entry.id == searchEntry ? deliveries.focusedFileIndex : nil,
                                     inbox: inbox, copiedEntryID: $copiedEntryID,
                                     expandedEntries: $expandedEntries, deletingEntry: $deletingEntry)
                             .equatable()
                     }
-                    .background(entry.id == searchEntry ? Palette.action.opacity(0.12) : Color.clear)
                 }
                 .id(TimelineIdentity(account: inbox.activeAccountID, focus: searchEntry,
                                      searchRevision: deliveries.searchRevision))
+                .task(id: searchEntry.flatMap { visibleIDs.contains($0) ? deliveries.searchRevision : nil }) {
+                    // Count only time on screen. A repeated hit gets a fresh revision.
+                    guard let searchEntry, visibleIDs.contains(searchEntry) else { return }
+                    let revision = deliveries.searchRevision
+                    do { try await Task.sleep(nanoseconds: 3_000_000_000) } catch { return }
+                    if isCurrent, revision == deliveries.searchRevision { finishedHighlight = revision }
+                }
             } else {
                 Text(L10n.t(.inboxTimelineEmpty))
                     .font(.callout)
@@ -640,6 +658,9 @@ private struct TimelineRow: View, Equatable {
     let entry: InboxTimelineEntry
     let peerName: String
     let liveState: String?
+    @EnvironmentObject private var actions: InboxActions
+    let highlighted: Bool
+    let matchedFile: Int?
     @EnvironmentObject private var library: InboxLibrary
     let inbox: InboxController
     @Binding var copiedEntryID: String?
@@ -648,6 +669,7 @@ private struct TimelineRow: View, Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.entry == rhs.entry && lhs.peerName == rhs.peerName
+            && lhs.highlighted == rhs.highlighted && lhs.matchedFile == rhs.matchedFile
             && lhs.liveState == rhs.liveState && lhs.inbox === rhs.inbox
     }
 
@@ -710,6 +732,16 @@ private struct TimelineRow: View, Equatable {
         .padding(.horizontal, Metrics.rowHorizontal)
         .background(sent ? Palette.actionSurface : Palette.cardBackground,
                     in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            if highlighted {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Palette.action.opacity(0.12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.action, lineWidth: 2))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityAddTraits(highlighted ? .isSelected : [])
         .contextMenu {
             InboxRowActions(entry: entry, message: message)
             deleteButton(entry)
@@ -737,7 +769,14 @@ private struct TimelineRow: View, Equatable {
             if preview != nil && expanded {
                 messageDisclosureButton(entry, expanded: true, placement: "top")
             }
-            Text(expanded ? message.text : preview ?? message.text)
+            Group {
+                if let preview, !expanded {
+                    Text(verbatim: preview)
+                } else {
+                    Text(InboxMessagePresentation.linkedText(message.text))
+                }
+            }
+                .tint(Palette.actionLabel)
                 .foregroundStyle(Palette.text)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -759,10 +798,14 @@ private struct TimelineRow: View, Equatable {
                         .foregroundStyle(Palette.actionLabel)
                         .accessibilityHidden(true)
                 }
-                Text(InboxTimelinePresentation.fileNames(of: entry))
+                Text(fileNames)
                     .foregroundStyle(Palette.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
+                if entry.direction == .received {
+                    InboxFileDrag(entry: entry, index: nil, unavailable: $actions.unavailable)
+                        .frame(width: 20, height: 22)
+                }
                 Text(L10n.bytes(entry.byteCount))
                     .font(.subheadline)
                     .foregroundStyle(Palette.textSecondary)
@@ -778,6 +821,24 @@ private struct TimelineRow: View, Equatable {
             InlineMessage(.failure, L10n.t(.inboxConversationMessageMissing))
                 .accessibilityIdentifier("inbox-conversation-message-missing")
         }
+    }
+
+    private var fileNames: AttributedString {
+        guard highlighted, let matchedFile else {
+            return AttributedString(InboxTimelinePresentation.fileNames(of: entry))
+        }
+        let names = entry.direction == .received ? entry.files.map(\.displayName) : entry.sentFiles.map(\.name)
+        var result = AttributedString()
+        for (index, name) in names.enumerated() {
+            if index > 0 { result.append(AttributedString(" · ")) }
+            var part = AttributedString(name)
+            if index == matchedFile {
+                part.backgroundColor = Palette.action.opacity(0.24)
+                part.underlineStyle = .single
+            }
+            result.append(part)
+        }
+        return result
     }
 
     private func messageDisclosureButton(_ entry: InboxTimelineEntry, expanded: Bool,

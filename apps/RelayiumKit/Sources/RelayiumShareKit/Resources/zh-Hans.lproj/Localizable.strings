@@ -1270,6 +1270,14 @@
 "inbox.sourceMismatch" = "请选择与原记录名称和大小一致的文件。";
 "inbox.paste" = "粘贴文件或截图";
 "inbox.pasteFailed" = "无法添加粘贴内容，请检查文件或重新复制截图。";
+"inbox.earlier" = "加载更早的消息";
+"inbox.oldest" = "已到本机最早记录";
+"inbox.firstLocal" = "跳到本机最早记录";
+"inbox.draftBadge" = "草稿";
+"inbox.loadingImage" = "正在加载图片…";
+"inbox.previousImage" = "上一张图片";
+"inbox.nextImage" = "下一张图片";
+"inbox.dragCopy" = "拖到访达或其他应用以复制接收的文件";
 "inbox.preview" = "快速预览";
 "inbox.revealFile" = "在访达中显示";
 "inbox.unavailableFile" = "文件已移动或无法访问，请检查接收文件夹。";

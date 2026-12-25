@@ -29,15 +29,34 @@ public struct InboxConversationPeer: Identifiable {
     }
 }
 
+/// Sidebar presence never resolves a bookmark or enumerates a folder. The
+/// draft writer removes the record when both text and attachments are empty.
+@MainActor
+public final class InboxDraftIndicator: ObservableObject {
+    @Published public fileprivate(set) var present: Bool
+
+    init(root: URL, account: String, peer: String) {
+        let record = InboxConversationDraft.recordURL(root: root, account: account, peer: peer)
+        present = !account.isEmpty && FileManager.default.fileExists(atPath: record.path)
+    }
+}
+
 /// Drafts are private to this Mac and separate from both upload jobs and
 /// delivered messages. Restoring a selection never authorizes a send.
 @MainActor
 public final class InboxConversationDraft: ObservableObject {
     public let selection = SelectionStore()
+    public let indicator: InboxDraftIndicator
+
+    private func updateIndicator() {
+        let present = !retired && (!message.isEmpty || !selection.roots.isEmpty || needsReselection)
+        if indicator.present != present { indicator.present = present }
+    }
     public var readingID: String?
     @Published public var message = "" {
         didSet {
             guard !retired, !oldValue.utf8.elementsEqual(message.utf8) else { return }
+            updateIndicator()
             edit += 1
             dirty = true
             pending?.cancel()
@@ -82,11 +101,16 @@ public final class InboxConversationDraft: ObservableObject {
 
     private static func digest(_ text: String) -> Data { Data(SHA256.hash(data: Data(text.utf8))) }
 
-    init(root: URL, account: String, peer: String) {
-        directory = root
+    fileprivate static func recordURL(root: URL, account: String, peer: String) -> URL {
         // Case-sensitive IDs must stay distinct on case-insensitive volumes.
         let key = Self.digest(account + "\u{0}" + peer).map { String(format: "%02x", $0) }.joined()
-        record = root.appendingPathComponent(key + ".json")
+        return root.appendingPathComponent(key + ".json")
+    }
+
+    init(root: URL, account: String, peer: String, indicator: InboxDraftIndicator? = nil) {
+        directory = root
+        record = Self.recordURL(root: root, account: account, peer: peer)
+        self.indicator = indicator ?? InboxDraftIndicator(root: root, account: account, peer: peer)
         snapshot = Snapshot(account: account, peer: peer, text: "")
         if !account.isEmpty && FileManager.default.fileExists(atPath: record.path) {
             do {
@@ -111,6 +135,7 @@ public final class InboxConversationDraft: ObservableObject {
                 saveFailed = true
             }
         }
+        updateIndicator()
         changes = selection.$revision.dropFirst().sink { [weak self] _ in self?.filesChanged() }
     }
 
@@ -195,6 +220,7 @@ public final class InboxConversationDraft: ObservableObject {
     private func filesChanged() {
         guard !retired else { return }
         needsReselection = false
+        updateIndicator()
         fileSaveFailed = false
         if selection.roots.isEmpty { grants.removeAll() }
         snapshot.files = []
@@ -239,6 +265,7 @@ public final class InboxConversationDraft: ObservableObject {
         guard (try? stamps()) == snapshot.files else {
             selection.clear()
             needsReselection = true
+            updateIndicator()
             return false
         }
         return true
@@ -258,6 +285,7 @@ public final class InboxConversationDraft: ObservableObject {
     func retire() {
         flush()
         retired = true
+        updateIndicator()
         changes = nil
         selection.clear()
         grants.removeAll()

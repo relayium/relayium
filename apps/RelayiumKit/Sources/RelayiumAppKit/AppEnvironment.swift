@@ -1524,6 +1524,7 @@ public enum AppEnvironment {
         journalSubdirectory: String = "device-inbox",
         notifier: InboxNotifying? = nil,
         reveal: @escaping @Sendable ([URL]) -> Void = { _ in },
+        showFolders: @escaping @MainActor @Sendable ([URL]) async -> Bool = { _ in false },
         // Defaulted so no existing caller changes, and defaulted to the HONEST
         // answers rather than the convenient ones: a build that forgets to wire
         // these leaves the permission `unmeasured`, which renders nothing, and
@@ -1578,6 +1579,7 @@ public enum AppEnvironment {
                 try await InboxSenderClient(baseURL: baseURL, token: token, session: session).devices()
             },
             reveal: reveal,
+            showFolders: showFolders,
             refreshNotificationPermission: refreshNotificationPermission,
             openNotificationSettings: openNotificationSettings,
             platform: inboxPlatform, capabilities: capabilities,

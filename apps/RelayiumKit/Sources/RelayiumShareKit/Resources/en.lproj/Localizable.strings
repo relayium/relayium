@@ -1294,6 +1294,14 @@
 "inbox.sourceMismatch" = "Select the original files with the same names and sizes.";
 "inbox.paste" = "Paste Files or Screenshot";
 "inbox.pasteFailed" = "Couldn’t add the pasted items. Check the files or copy the screenshot again.";
+"inbox.earlier" = "Load earlier messages";
+"inbox.oldest" = "Start of local history";
+"inbox.firstLocal" = "Jump to earliest local message";
+"inbox.draftBadge" = "Draft";
+"inbox.loadingImage" = "Loading image…";
+"inbox.previousImage" = "Previous image";
+"inbox.nextImage" = "Next image";
+"inbox.dragCopy" = "Drag to copy received files to Finder or another app";
 "inbox.preview" = "Quick Look";
 "inbox.revealFile" = "Show in Finder";
 "inbox.unavailableFile" = "This file has moved or is no longer accessible. Check the receive folder.";

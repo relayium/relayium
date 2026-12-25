@@ -32,6 +32,7 @@ final class InboxTimelineHistoryTests: XCTestCase {
         var sent: InboxMessageStore!
         var conversations: [String: InboxConversationStore] = [:]
         var revealed: [[URL]] = []
+        var finderAccepted = true
         var controller: InboxController!
     }
 
@@ -66,7 +67,10 @@ final class InboxTimelineHistoryTests: XCTestCase {
             sentMessageStore: { account in account == self.accountA ? sent : nil },
             conversationStore: { account in stores[account.value] },
             sleeper: ManualInboxSleeper(),
-            reveal: { [weak harness] urls in harness?.revealed.append(urls) },
+            showFolders: { [weak harness] urls in
+                harness?.revealed.append(urls)
+                return harness?.finderAccepted == true
+            },
             platform: "macos", appVersion: "test"))
         harness.controller = controller
         return harness
@@ -378,11 +382,55 @@ final class InboxTimelineHistoryTests: XCTestCase {
         XCTAssertEqual(harness.controller.deletedTimelineIDs, ["r:task-a", "s:job-a"])
     }
 
-    /// Reveal is fed only by what this Mac received. An outgoing row carries no
-    /// path at all, so the Finder action cannot reach a file the user owns.
-    func testTheFinderActionIsFedOnlyByReceivedFiles() throws {
+    #if os(macOS)
+    func testFinderUsesOnlyTheSelectedAttachmentDirectory() async throws {
         let harness = try makeHarness()
         signIn(harness, accountA)
+        harness.controller.chooseFolder(harness.root)
+        let folders = ["first", "second"].map { harness.root.appendingPathComponent($0, isDirectory: true) }
+        let files = folders.map { $0.appendingPathComponent("same.txt") }
+        for folder in folders {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        }
+        for file in files { try Data("x".utf8).write(to: file) }
+        try receive(harness, taskID: "two", files: files)
+        let entry = try XCTUnwrap(harness.controller.conversations.first?.entries.first)
+        let selected = try XCTUnwrap(harness.controller.localFiles(entry, index: 1, account: accountA.value))
+        let shown = await harness.controller.reveal(selected)
+        XCTAssertTrue(shown)
+        XCTAssertEqual(harness.revealed, [[files[1].resolvingSymlinksInPath().deletingLastPathComponent()]])
+        XCTAssertNil(harness.controller.localFiles(entry, index: 2, account: accountA.value))
+        XCTAssertNil(harness.controller.localFiles(entry, index: 1, account: accountB.value))
+    }
+
+    func testFinderSkipsMovedFilesAndNeverSendsStaleHistoryToFinder() async throws {
+        let harness = try makeHarness()
+        signIn(harness, accountA)
+        harness.controller.chooseFolder(harness.root)
+        let saved = harness.root.appendingPathComponent("kept.txt")
+        let moved = harness.root.appendingPathComponent("gone.txt")
+        try Data("x".utf8).write(to: saved)
+        try receive(harness, taskID: "older", files: [saved])
+        try receive(harness, taskID: "newest", at: 30, files: [moved])
+        let history = try XCTUnwrap(harness.controller.conversations.first)
+        let shown = await harness.controller.reveal(history)
+        XCTAssertTrue(shown)
+        XCTAssertEqual(harness.revealed, [[saved.resolvingSymlinksInPath().deletingLastPathComponent()]])
+        try FileManager.default.removeItem(at: saved)
+        _ = await harness.controller.reveal(history)
+        XCTAssertEqual(harness.revealed.count, 1)
+        try Data("x".utf8).write(to: saved)
+        signIn(harness, accountB)
+        _ = await harness.controller.reveal(history)
+        XCTAssertEqual(harness.revealed.count, 1)
+    }
+
+    /// Reveal is fed only by what this Mac received. An outgoing row carries no
+    /// path at all, so the Finder action cannot reach a file the user owns.
+    func testTheFinderActionIsFedOnlyByReceivedFiles() async throws {
+        let harness = try makeHarness()
+        signIn(harness, accountA)
+        harness.controller.chooseFolder(harness.root)
         let saved = harness.root.appendingPathComponent("received.txt")
         try Data("x".utf8).write(to: saved)
         try receive(harness, taskID: "task-files", at: 10, files: [saved])
@@ -392,7 +440,16 @@ final class InboxTimelineHistoryTests: XCTestCase {
 
         let conversation = try XCTUnwrap(harness.controller.conversations.first)
         XCTAssertEqual(conversation.receivedFileURLs, [saved])
-        harness.controller.reveal(conversation)
-        XCTAssertEqual(harness.revealed, [[saved]])
+        let accepted = await harness.controller.reveal(conversation)
+        XCTAssertTrue(accepted)
+        XCTAssertEqual(harness.revealed, [[saved.resolvingSymlinksInPath().deletingLastPathComponent()]])
+        harness.finderAccepted = false
+        let rejected = await harness.controller.reveal(conversation)
+        XCTAssertFalse(rejected)
+        harness.controller.removeFolder()
+        let noGrant = await harness.controller.reveal(conversation)
+        XCTAssertFalse(noGrant)
+        XCTAssertEqual(harness.revealed.count, 2)
     }
+    #endif
 }

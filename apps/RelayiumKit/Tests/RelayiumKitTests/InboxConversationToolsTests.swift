@@ -71,6 +71,56 @@ final class InboxConversationToolsTests: XCTestCase {
         XCTAssertThrowsError(try restored.paste(images: [Data([1])]))
     }
 
+    func testOnlyExplicitWebLinksPreserveLiteralMessageAndUnicode() {
+        let text = "📎 示例 https://example.org/a?x=1&b=2 and http://example.net/path. " +
+            "file:///tmp/example.txt relayium://open example.com https://user:pass@example.org " +
+            "[literal](javascript:alert(1))"
+        let value = InboxMessagePresentation.linkedText(text)
+        XCTAssertEqual(String(value.characters), text)
+        XCTAssertEqual(value.runs.compactMap { $0.link?.absoluteString },
+                       ["https://example.org/a?x=1&b=2", "http://example.net/path"])
+    }
+
+    func testGalleryFollowsConversationOrderAndIndexesWithinBatch() throws {
+        let urls = ["A.png", "B.pdf", "C.jpg"].map { URL(fileURLWithPath: "/tmp/" + $0) }
+        let batch = received(urls)
+        let other = InboxTimelineEntry.received(taskID: "other", peerDeviceID: "other",
+            peerNameSnapshot: "", kind: .files, at: Date(), files: [.init(url: urls[0])], byteCount: 1)
+        let sent = InboxTimelineEntry.sent(jobID: "sent", peerDeviceID: "peer", peerNameSnapshot: "",
+            kind: .files, at: Date(), byteCount: 1, files: [.init(name: "D.png", size: 1)])
+        let latest = InboxTimelineEntry.received(taskID: "next", peerDeviceID: "peer",
+            peerNameSnapshot: "", kind: .files, at: Date(), files: [.init(url: urls[0])], byteCount: 1)
+        let c = InboxConversation(peerDeviceID: "peer", peerNameSnapshot: "", entries: [latest, other, sent, batch])
+        XCTAssertEqual(InboxImagePosition.ordered(in: c), [
+            .init(entryID: batch.id, index: 0), .init(entryID: batch.id, index: 2),
+            .init(entryID: latest.id, index: 0)
+        ])
+    }
+
+    @MainActor
+    func testDraftBadgeTracksBothChannelsAndNeverClearsANewerEdit() async throws {
+        let root = try folder()
+        let file = root.appendingPathComponent("doc.txt")
+        try Data([42]).write(to: file)
+        let draft = InboxConversationDraft(root: root, account: "a", peer: "p")
+        XCTAssertFalse(draft.indicator.present)
+        draft.message = "one"
+        XCTAssertTrue(draft.indicator.present)
+        let old = draft.edit
+        draft.message = "two"
+        draft.committedText(edit: old)
+        XCTAssertTrue(draft.indicator.present)
+        draft.selection.add([file])
+        draft.committedText(edit: draft.edit)
+        XCTAssertTrue(draft.indicator.present)
+        XCTAssertTrue(InboxDraftIndicator(root: root, account: "a", peer: "p").present)
+        XCTAssertFalse(InboxDraftIndicator(root: root, account: "b", peer: "p").present)
+        XCTAssertFalse(InboxDraftIndicator(root: root, account: "a", peer: "P").present)
+        draft.committedFiles(revision: draft.selection.revision)
+        XCTAssertFalse(draft.indicator.present)
+        XCTAssertFalse(InboxDraftIndicator(root: root, account: "a", peer: "p").present)
+    }
+
     func testSearchIncludesLinksAndFiltersFilesWithoutLoadingBodies() throws {
         let root = try folder()
         let entry = received(["Plan.PDF", "Photo.png", "A.mov"].map { root.appendingPathComponent($0) })

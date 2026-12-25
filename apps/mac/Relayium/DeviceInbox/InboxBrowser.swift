@@ -15,6 +15,7 @@ struct InboxBrowser: View {
     @State private var hits: [InboxHistoryHit] = []
     @State private var busy = false
     @FocusState private var focused: Bool
+    @State private var revealFailed = false
 
     private var title: String {
         switch mode {
@@ -75,6 +76,9 @@ struct InboxBrowser: View {
             .frame(height: 300)
             .id(query + kind.title)
         }
+        .alert(L10n.t(.inboxUnavailableFile), isPresented: $revealFailed) {
+            Button(L10n.t(.commonDone)) {}
+        }
         .onAppear { focused = true }
         .task(id: key) { await lookup(key) }
     }
@@ -86,10 +90,16 @@ struct InboxBrowser: View {
                       inbox.conversations.first(where: { $0.id == hit.entry.peerDeviceID })?
                         .entries.contains(where: { $0.id == hit.entry.id }) == true else { return }
                 actions.panel = nil
-                deliveries.focusPeer(hit.entry.peerDeviceID, entryID: hit.entry.id)
+                deliveries.focusPeer(hit.entry.peerDeviceID, entryID: hit.entry.id, fileIndex: hit.file)
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     let device = inbox.conversations.first { $0.id == hit.entry.peerDeviceID }
+                    if let index = hit.file {
+                        let name = hit.entry.direction == .received
+                            ? hit.entry.files[index].displayName : hit.entry.sentFiles[index].name
+                        Label(name, systemImage: InboxFileKind.image.matches(name) ? "photo" : "doc")
+                            .font(.body.weight(.medium)).lineLimit(2).truncationMode(.middle)
+                    }
                     HStack {
                         Text(InboxTimelinePresentation.direction(of: hit.entry,
                                  peerName: device.map { inbox.displayName(for: $0) } ?? ""))
@@ -98,14 +108,21 @@ struct InboxBrowser: View {
                         Text(InboxTimelinePresentation.at(hit.entry)).fixedSize()
                     }
                     .font(.caption).foregroundStyle(Palette.textSecondary)
-                    Label(hit.snippet, systemImage: hit.file == nil ? "text.bubble" : "doc")
-                        .lineLimit(2).truncationMode(.middle)
+                    if hit.file == nil {
+                        Label(hit.snippet, systemImage: "text.bubble").lineLimit(2)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(L10n.t(.inboxOpenRecord))
             if let index = hit.file, hit.entry.direction == .received {
+                InboxFileDrag(entry: hit.entry, index: index, unavailable: $revealFailed)
+                    .environmentObject(library)
+                    .frame(width: 20, height: 22)
+                revealButton(hit.entry, index: index)
+                    .labelStyle(.iconOnly).help(L10n.t(.inboxRevealFile))
+                    .accessibilityIdentifier("inbox-browser-reveal")
                 Button {
                     actions.panel = nil
                     actions.preview(hit.entry, index: index, inbox: inbox, account: library.account)
@@ -118,6 +135,21 @@ struct InboxBrowser: View {
                 }.labelStyle(.iconOnly).help(L10n.t(.inboxUnstar))
             }
         }
+        .contextMenu {
+            if let index = hit.file, hit.entry.direction == .received {
+                revealButton(hit.entry, index: index)
+            }
+        }
+    }
+
+    private func revealButton(_ entry: InboxTimelineEntry, index: Int) -> some View {
+        Button {
+            Task {
+                guard library === deliveries.library,
+                      let file = inbox.localFiles(entry, index: index, account: library.account),
+                      await inbox.reveal(file) else { revealFailed = true; return }
+            }
+        } label: { Label(L10n.t(.inboxRevealFile), systemImage: "folder") }
     }
 
     @MainActor

@@ -122,6 +122,28 @@ public struct InboxHistoryHit: Identifiable {
     }
 }
 
+/// A gallery holds history positions, never resolved URLs or other peers' files.
+public struct InboxImagePosition: Equatable {
+    public let entryID: String
+    public let index: Int
+
+    public init(entryID: String, index: Int) {
+        self.entryID = entryID
+        self.index = index
+    }
+
+    public static func ordered(in conversation: InboxConversation) -> [Self] {
+        var result: [Self] = []
+        for entry in conversation.entries.reversed()
+        where entry.peerDeviceID == conversation.id && entry.direction == .received && entry.kind == .files {
+            for i in entry.files.indices where InboxFileKind.image.matches(entry.files[i].displayName) {
+                result.append(Self(entryID: entry.id, index: i))
+            }
+        }
+        return result
+    }
+}
+
 /// Retain the security scope until Quick Look closes or staging completes.
 /// A Mac folder change must not silently re-root a historical file elsewhere.
 public struct InboxLocalFiles {

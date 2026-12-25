@@ -856,7 +856,10 @@ final class InboxSurfaceGuardTests: XCTestCase {
 
         // Long bodies render a compact prefix and can show the original text.
         XCTAssertTrue(page.contains("InboxMessagePresentation.collapsedPreview(message.text)")
-                      && page.contains("Text(expanded ? message.text : preview ?? message.text)"),
+                      && page.contains("if let preview, !expanded")
+                      && page.contains("Text(verbatim: preview)")
+                      && page.contains("Text(InboxMessagePresentation.linkedText(message.text))")
+                      && page.contains(".textSelection(.enabled)"),
                       "the message rows no longer render their preview and original body")
         XCTAssertTrue(page.contains("InboxTimelinePresentation.at(entry)"),
                       "a conversation row no longer says when it happened")

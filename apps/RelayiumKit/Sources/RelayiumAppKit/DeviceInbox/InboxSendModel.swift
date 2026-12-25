@@ -61,6 +61,7 @@ public final class InboxSendModel: ObservableObject {
     /// a removed device, or the read-only bucket that predates authenticated
     /// attribution. Whether that peer is a legal SEND target is a separate
     /// question, answered by `selectedCandidate` below and never by this.
+    @Published public private(set) var focusedFileIndex: Int?
     @Published public private(set) var focusedEntryID: String?
     @Published public private(set) var focusedPeerID: String? {
         didSet {
@@ -236,11 +237,24 @@ public final class InboxSendModel: ObservableObject {
     #if os(macOS)
     private var compositions: [String: InboxConversationDraft] = [:]
 
+    private var indicators: [String: InboxDraftIndicator] = [:]
+
+    private var draftRoot: URL {
+        pending.deviceStore.deviceTrackingRoot.deletingLastPathComponent()
+            .appendingPathComponent("DeviceInboxDrafts", isDirectory: true)
+    }
+
+    public func draftIndicator(for peerID: String) -> InboxDraftIndicator {
+        if let held = indicators[peerID] { return held }
+        let value = InboxDraftIndicator(root: draftRoot, account: accountId ?? "", peer: peerID)
+        if accountId != nil { indicators[peerID] = value }
+        return value
+    }
+
     public func composition(for peerID: String) -> InboxConversationDraft {
         if let held = compositions[peerID] { return held }
-        let root = pending.deviceStore.deviceTrackingRoot.deletingLastPathComponent()
-            .appendingPathComponent("DeviceInboxDrafts", isDirectory: true)
-        let value = InboxConversationDraft(root: root, account: accountId ?? "", peer: peerID)
+        let value = InboxConversationDraft(root: draftRoot, account: accountId ?? "", peer: peerID,
+                                           indicator: draftIndicator(for: peerID))
         if accountId != nil { compositions[peerID] = value }
         return value
     }
@@ -333,6 +347,7 @@ public final class InboxSendModel: ObservableObject {
         #if os(macOS)
         for value in compositions.values { value.retire() }
         compositions.removeAll()
+        indicators.removeAll()
         #endif
         directoryTask?.cancel()
         directoryTask = nil
@@ -346,6 +361,7 @@ public final class InboxSendModel: ObservableObject {
         rows = []
         devices = []
         candidates = []
+        focusedFileIndex = nil
         focusedEntryID = nil
         focusedPeerID = nil
         directory = .idle
@@ -531,9 +547,10 @@ public final class InboxSendModel: ObservableObject {
     /// Idempotent: opening the peer that is already open leaves the same value
     /// in place and is not an error. Nothing observes a transition, so nothing
     /// is missed when there is not one.
-    public func focusPeer(_ id: String?, entryID: String? = nil) {
+    public func focusPeer(_ id: String?, entryID: String? = nil, fileIndex: Int? = nil) {
         // A second search can choose the same hit after a manual scroll.
         if entryID != nil { searchRevision &+= 1 }
+        focusedFileIndex = id == nil || entryID == nil ? nil : fileIndex
         focusedEntryID = id == nil ? nil : entryID
         refusal = nil
         focusedPeerID = id
@@ -547,6 +564,7 @@ public final class InboxSendModel: ObservableObject {
     /// with two doors into it and different admission rules on each.
     public func selectTarget(_ id: String?) {
         refusal = nil
+        focusedFileIndex = nil
         focusedEntryID = nil
         guard let id else { focusedPeerID = nil; return }
         guard candidates.first(where: { $0.id == id })?.isSendable == true else { return }

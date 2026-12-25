@@ -175,6 +175,19 @@ final class InboxNavigationAuthorityTests: XCTestCase {
         XCTAssertEqual(model.selectedTargetID, deviceID)
     }
 
+    func testRepeatedFileJumpSelectsExactAttachmentAndResetsOnSwitch() async throws {
+        let (model, _) = await signedIn()
+        model.focusPeer(deviceID, entryID: "r:batch", fileIndex: 1)
+        XCTAssertEqual(model.focusedFileIndex, 1)
+        let revision = model.searchRevision
+        model.focusPeer(deviceID, entryID: "r:batch", fileIndex: 0)
+        XCTAssertEqual(model.focusedFileIndex, 0)
+        XCTAssertGreaterThan(model.searchRevision, revision)
+        model.focusPeer(otherDeviceID)
+        XCTAssertNil(model.focusedFileIndex)
+        XCTAssertNil(model.focusedEntryID)
+    }
+
     /// **One answer serves a peer that can never be sent to.**
     ///
     /// This is what made a second, view-local answer look necessary: the send

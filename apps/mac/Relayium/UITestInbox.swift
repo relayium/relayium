@@ -194,6 +194,9 @@ enum UITestInbox {
             // suite fast without starving the UI it exists to look at.
             sleeper: InboxTaskSleeper(),
             reveal: { _ in },
+            showFolders: { folders in
+                !folders.isEmpty && folders.allSatisfy { FileManager.default.isReadableFile(atPath: $0.path) }
+            },
             // The box is captured STRONGLY and holds the controller weakly, which
             // is the direction that terminates: the controller owns the runtime,
             // the runtime owns this closure, and this closure owns the box. Held

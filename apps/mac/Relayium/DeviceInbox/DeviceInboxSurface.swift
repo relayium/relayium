@@ -1113,7 +1113,8 @@ private struct ConversationSidebar: View {
                                 .padding(.top, 12)
                         }
                         ForEach(matches) { peer in
-                            ConversationShortcut(peer: peer, name: name(peer), selected: peer.id == current) {
+                            ConversationShortcut(peer: peer, name: name(peer), selected: peer.id == current,
+                                                 draft: deliveries.draftIndicator(for: peer.id)) {
                                 query = ""
                                 library.remind(peer.id, false)
                                 if peer.id != current { open(peer.id) }
@@ -1149,7 +1150,7 @@ private struct ConversationSidebar: View {
                                     if conversation.hasReceivedFiles {
                                         Button(L10n.t(.inboxRevealFolder)) { [account = inbox.activeAccountID] in
                                             guard let account, account == inbox.activeAccountID else { return }
-                                            inbox.reveal(conversation)
+                                            actions.reveal(conversation, inbox: inbox, account: account)
                                         }
                                         Divider()
                                     }
@@ -1181,6 +1182,7 @@ private struct ConversationShortcut: View {
     let peer: InboxConversationPeer
     let name: String
     let selected: Bool
+    @ObservedObject var draft: InboxDraftIndicator
     let open: () -> Void
     @EnvironmentObject private var inbox: InboxController
     @EnvironmentObject private var library: InboxLibrary
@@ -1230,14 +1232,23 @@ private struct ConversationShortcut: View {
                                 .accessibilityLabel(L10n.t(.inboxConversationUnread, [L10n.number(unread)]))
                         }
                     }
+                    HStack(spacing: 4) {
+                        if draft.present {
+                            Text(L10n.t(.inboxDraftBadge))
+                                .font(.caption.bold()).fixedSize().foregroundStyle(Palette.actionLabel)
+                                .accessibilityIdentifier("inbox-draft-badge")
+                        }
+                        if entry != nil {
+                            Text(preview).lineLimit(1).font(.caption).foregroundStyle(Palette.textSecondary)
+                        } else if let device = peer.candidate {
+                            Text(InboxSendPresentation.detail(for: device))
+                                .font(.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
+                        }
+                    }
                     if let entry {
-                        Text(preview).lineLimit(1).font(.caption).foregroundStyle(Palette.textSecondary)
                         Text(L10n.date(entry.at, dateStyle: Calendar.current.isDateInToday(entry.at) ? .none : .short,
                                        timeStyle: .short))
                             .font(.caption2).foregroundStyle(Palette.textTertiary).lineLimit(1)
-                    } else if let device = peer.candidate {
-                        Text(InboxSendPresentation.detail(for: device))
-                            .font(.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
                     }
                 }
             }

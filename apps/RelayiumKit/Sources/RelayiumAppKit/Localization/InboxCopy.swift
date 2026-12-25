@@ -323,6 +323,26 @@ public enum InboxReceiptPresentation {
 /// locked screen says only that a message arrived; this section is a list
 /// somebody opened their own Mac to read, so it shows the whole thing.
 public enum InboxMessagePresentation {
+    #if os(macOS)
+    private static let webLinks = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    /// Keep every displayed character literal. Never interpret pasted Markdown,
+    /// custom schemes, inferred domains or a URL cut off by the compact preview.
+    public static func linkedText(_ text: String) -> AttributedString {
+        var result = AttributedString(text)
+        guard text.contains("://"), let webLinks else { return result }
+        for match in webLinks.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let range = Range(match.range, in: text),
+                  let url = URL(string: String(text[range])),
+                  let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+                  url.host?.isEmpty == false, url.user == nil, url.password == nil,
+                  let span = Range(range, in: result) else { continue }
+            result[span].link = url
+        }
+        return result
+    }
+    #endif
+
     /// How many rows the section draws before it starts counting instead.
     ///
     /// A bound on the SECTION, not on the store. Nothing is deleted and nothing
