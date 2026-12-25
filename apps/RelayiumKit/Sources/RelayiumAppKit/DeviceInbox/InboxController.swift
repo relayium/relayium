@@ -1279,6 +1279,7 @@ public final class InboxController: ObservableObject {
     /// a cancellable worker. Only publish batches to the initiating session.
     public func searchHistory(_ rows: [InboxTimelineEntry], term: String, mode: InboxBrowseMode,
                               kind: InboxFileKind, account: String?,
+                              order: InboxHistoryOrder = .newest, day: Date? = nil,
                               receive: @escaping @MainActor @Sendable ([InboxHistoryHit]) -> Void) async {
         guard let generation, generation.account.value == account else { return }
         let runtime = self.runtime
@@ -1289,11 +1290,24 @@ public final class InboxController: ObservableObject {
         let worker = Task.detached(priority: .userInitiated) {
             let received = runtime.messageStore(generation.account)
             let sent = runtime.sentMessageStore(generation.account)
+            #if os(macOS)
+            let access = runtime.folder.openForReading(account: generation.account)
+            #endif
             var batch = [InboxHistoryHit]()
-            let ordered = rows.sorted { $0.at == $1.at ? $0.id > $1.id : $0.at > $1.at }
+            let interval = day.flatMap { Calendar.current.dateInterval(of: .day, for: $0) }
+            let candidates = rows.filter { row in
+                guard let interval else { return true }
+                return row.at >= interval.start && row.at < interval.end
+            }
+            guard !Task.isCancelled else { return }
+            let ordered = candidates.sorted {
+                if $0.at == $1.at { return $0.id > $1.id }
+                return order == .oldest ? $0.at < $1.at : $0.at > $1.at
+            }
+            let sortedByFile = order == .size || order == .name
             for (i, entry) in ordered.enumerated() {
                 guard !Task.isCancelled else { return }
-                batch += InboxHistoryHit.matches(entry, term: term, mode: mode, kind: kind) {
+                let hits = InboxHistoryHit.matches(entry, term: term, mode: mode, kind: kind) {
                     if entry.direction == .received, let id = entry.messageID {
                         return try? received?.load(id)?.text
                     }
@@ -1302,10 +1316,28 @@ public final class InboxController: ObservableObject {
                     }
                     return nil
                 }
-                if !batch.isEmpty && (batch.count >= 40 || i % 128 == 0) {
+                for var hit in hits {
+                    guard !Task.isCancelled else { return }
+                    if let index = hit.file {
+                        if entry.direction == .sent { hit.fileSize = entry.sentFiles[index].size }
+                        #if os(macOS)
+                        if entry.direction == .received, let access {
+                            hit.fileSize = InboxLocalFiles(entry, index: index, access: access)?.files.first?.byteCount
+                        }
+                        #endif
+                    }
+                    batch.append(hit)
+                }
+                if !sortedByFile && !batch.isEmpty && (batch.count >= 40 || i % 128 == 0) {
                     await publish(batch)
                     batch.removeAll(keepingCapacity: true)
                 }
+            }
+            guard !Task.isCancelled else { return }
+            if order == .size {
+                batch.sort { ($0.fileSize ?? -1) > ($1.fileSize ?? -1) }
+            } else if order == .name {
+                batch.sort { $0.snippet.localizedStandardCompare($1.snippet) == .orderedAscending }
             }
             if !batch.isEmpty { await publish(batch) }
         }
@@ -1327,6 +1359,50 @@ public final class InboxController: ObservableObject {
     }
 
     #if os(macOS)
+    public struct DeviceStorage: Sendable, Identifiable {
+        public let id: String
+        public var messages: Int64 = 0
+        public var received: Int64 = 0
+        public var unavailable = 0
+    }
+
+    public func storageUsage() async -> [DeviceStorage] {
+        guard let generation else { return [] }
+        let runtime = self.runtime
+        let rows = conversations
+        let worker = Task.detached(priority: .utility) { () -> [DeviceStorage] in
+            let received = runtime.messageStore(generation.account)
+            let sent = runtime.sentMessageStore(generation.account)
+            let access = runtime.folder.openForReading(account: generation.account)
+            var result = [DeviceStorage]()
+            for peer in rows {
+                var usage = DeviceStorage(id: peer.id)
+                var counted = Set<URL>()
+                for entry in peer.entries {
+                    guard !Task.isCancelled else { return [] }
+                    if entry.kind == .message {
+                        let store = entry.direction == .received ? received : sent
+                        guard let id = entry.messageID ?? entry.sentMessageID,
+                              let url = try? store?.path(id),
+                              let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize
+                        else { usage.unavailable += 1; continue }
+                        usage.messages += Int64(size)
+                    }
+                    for index in entry.files.indices {
+                        guard !Task.isCancelled else { return [] }
+                        guard let access, let file = InboxLocalFiles(entry, index: index, access: access)?.files.first,
+                              let bytes = file.byteCount else { usage.unavailable += 1; continue }
+                        if counted.insert(file.url).inserted { usage.received += bytes }
+                    }
+                }
+                result.append(usage)
+            }
+            return result.sorted { $0.messages + $0.received > $1.messages + $1.received }
+        }
+        let data = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+        return isCurrent(generation) && !Task.isCancelled ? data : []
+    }
+
     /// A conversation can span years, multiple folders and deleted files.
     /// Find one accessible delivery off the UI thread, then recheck the grant
     /// and the live record before handing the selection to Finder.

@@ -292,6 +292,11 @@ public struct InboxConversation: Equatable, Sendable, Identifiable {
 
     public var id: String { peerDeviceID }
     public var unreadCount: Int { entries.lazy.filter(\.isUnread).count }
+    public func firstRecord(onOrAfter day: Date, calendar: Calendar = .current) -> InboxTimelineEntry? {
+        let start = calendar.startOfDay(for: day)
+        return entries.last { $0.at >= start }
+    }
+
     public var lastActivity: Date { entries.first?.at ?? .distantPast }
     public var messageCount: Int { entries.lazy.filter { $0.kind == .message }.count }
     public var fileCount: Int { entries.reduce(0) { $0 + $1.fileCount } }

@@ -89,14 +89,20 @@ public enum InboxFileKind: CaseIterable, Sendable {
 
 public enum InboxBrowseMode: Sendable { case search, files, favorites }
 
+public enum InboxHistoryOrder: CaseIterable, Sendable {
+    case newest, oldest, name, size
+}
+
 public struct InboxHistoryHit: Identifiable, Sendable {
-    public struct ID: Hashable {
+    public struct ID: Hashable, Sendable {
         let entry: String
         let file: Int?
     }
     public let entry: InboxTimelineEntry
     public let file: Int?
     public let snippet: String
+    public internal(set) var fileSize: Int64?
+    public var unavailable: Bool { file != nil && entry.direction == .received && fileSize == nil }
     public var id: ID { ID(entry: entry.id, file: file) }
 
     /// Keep a short excerpt, never an extra history of message bodies.

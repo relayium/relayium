@@ -404,6 +404,40 @@ final class InboxTimelineHistoryTests: XCTestCase {
     }
 
     #if os(macOS)
+    func testHistoryFiltersSortAndStorageFollowLiveFiles() async throws {
+        let h = try makeHarness()
+        signIn(h, accountA)
+        h.controller.chooseFolder(h.root)
+        let a = h.root.appendingPathComponent("small.txt")
+        let b = h.root.appendingPathComponent("large.pdf")
+        let missing = h.root.appendingPathComponent("moved.png")
+        try Data([1, 2]).write(to: a)
+        try Data(repeating: 1, count: 99).write(to: b)
+        try receive(h, taskID: "first", at: 10, text: "find me")
+        try receive(h, taskID: "files", at: 172_800, files: [a, b, missing])
+        try receive(h, taskID: "again", at: 345_600, files: [a])
+        let history = try XCTUnwrap(h.controller.conversations.first)
+        let date = Date(timeIntervalSince1970: 172_800)
+        XCTAssertEqual(history.firstRecord(onOrAfter: date)?.id, "r:files")
+        var hits = [InboxHistoryHit]()
+        await h.controller.searchHistory(history.entries, term: "", mode: .files, kind: .all,
+            account: accountA.value, order: .size, day: date) { hits += $0 }
+        XCTAssertEqual(hits.map(\.fileSize), [99, 2, nil])
+        XCTAssertEqual(hits.map(\.file), [1, 0, 2])
+        XCTAssertEqual(hits.map(\.unavailable), [false, false, true])
+        hits.removeAll()
+        await h.controller.searchHistory(history.entries, term: "", mode: .files, kind: .document,
+            account: accountA.value, order: .name, day: date) { hits += $0 }
+        XCTAssertEqual(hits.map(\.snippet), ["large.pdf", "small.txt"])
+        let usage = await h.controller.storageUsage()
+        XCTAssertEqual(usage.first?.received, 101)
+        XCTAssertEqual(usage.first?.unavailable, 1)
+        XCTAssertGreaterThan(usage.first?.messages ?? 0, 0)
+        h.controller.signedOut()
+        let empty = await h.controller.storageUsage()
+        XCTAssertTrue(empty.isEmpty)
+    }
+
     func testFinderUsesOnlyTheSelectedAttachmentDirectory() async throws {
         let harness = try makeHarness()
         signIn(harness, accountA)

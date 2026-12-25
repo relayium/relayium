@@ -1084,6 +1084,9 @@ private struct ConversationSidebar: View {
             HStack {
                 Text(L10n.t(.sendMyDevicesHeading)).font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
+                Button { actions.present(.storage, using: deliveries) } label: {
+                    Label(L10n.t(.inboxStorageUsage), systemImage: "internaldrive")
+                }.buttonStyle(.borderless).labelStyle(.iconOnly).help(L10n.t(.inboxStorageUsage))
                 Button {
                     actions.present(.browse(.favorites, nil), using: deliveries)
                 } label: { Label(L10n.t(.inboxFavorites), systemImage: "star") }
@@ -1245,10 +1248,19 @@ private struct ConversationShortcut: View {
                                 .font(.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
                         }
                     }
-                    if let entry {
-                        Text(L10n.date(entry.at, dateStyle: Calendar.current.isDateInToday(entry.at) ? .none : .short,
-                                       timeStyle: .short))
+                    if let device = peer.candidate, device.lastHeartbeatAt > 0 {
+                        let date = Date(timeIntervalSince1970: TimeInterval(device.lastHeartbeatAt))
+                        Text(L10n.t(.inboxDeviceSeen, [L10n.date(date, dateStyle: Calendar.current.isDateInToday(date) ? .none : .short, timeStyle: .short)]))
                             .font(.caption2).foregroundStyle(Palette.textTertiary).lineLimit(1)
+                    }
+                    if let entry {
+                        HStack(spacing: 4) {
+                            Image(systemName: InboxTimelinePresentation.stateSymbol(of: entry) ?? "tray.and.arrow.down")
+                            Text(InboxTimelinePresentation.state(of: entry) ?? L10n.t(.textReceived))
+                                .lineLimit(1)
+                            Text(L10n.date(entry.at, dateStyle: Calendar.current.isDateInToday(entry.at) ? .none : .short,
+                                       timeStyle: .short)).fixedSize()
+                        }.font(.caption2).foregroundStyle(Palette.textTertiary).lineLimit(1)
                     }
                 }
             }

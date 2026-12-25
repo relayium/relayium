@@ -10,6 +10,12 @@ struct InboxBrowser: View {
     @EnvironmentObject private var inbox: InboxController
     @EnvironmentObject private var deliveries: InboxSendModel
     @EnvironmentObject private var actions: InboxActions
+    @State private var order = InboxHistoryOrder.newest
+    @State private var selectedPeer: String?
+    @State private var filterDay = false
+    @State private var day = Date()
+    @State private var cursor: Int?
+    @State private var refresh = 0
     @State private var query = ""
     @State private var kind = InboxFileKind.all
     @State private var hits: [InboxHistoryHit] = []
@@ -30,75 +36,145 @@ struct InboxBrowser: View {
         let query: String
         let kind: InboxFileKind
         let revision: Int
+        let order: InboxHistoryOrder
+        let day: Date?
+        let refresh: Int
     }
 
     var body: some View {
-        let conversations = inbox.conversations.filter { peerID == nil || $0.id == peerID }
-        let key = Lookup(conversations: conversations, query: query, kind: kind, revision: library.revision)
+        let conversations = inbox.conversations.filter { selectedPeer == nil || $0.id == selectedPeer }
+        let key = Lookup(conversations: conversations, query: query, kind: kind, revision: library.revision,
+                         order: order, day: filterDay ? day : nil, refresh: refresh)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(title).font(.title3.weight(.semibold))
                 Spacer()
                 if busy { ProgressView(title).labelsHidden().controlSize(.small) }
+                if !hits.isEmpty {
+                    Text(cursor.map { L10n.number($0 + 1) + " / " + L10n.number(hits.count) }
+                         ?? L10n.number(hits.count)).monospacedDigit().font(.caption)
+                    Button { move(-1) } label: { Image(systemName: "chevron.up") }
+                        .keyboardShortcut("g", modifiers: [.command, .shift]).help(L10n.t(.inboxPreviousHit))
+                    Button { move(1) } label: { Image(systemName: "chevron.down") }
+                        .keyboardShortcut("g", modifiers: .command).help(L10n.t(.inboxNextHit))
+                }
                 Button(L10n.t(.commonDone)) { actions.panel = nil }.keyboardShortcut(.cancelAction)
             }
             HStack {
                 TextField(L10n.t(mode == .files ? .inboxFindFiles : .inboxFindHint), text: $query)
                     .textFieldStyle(.roundedBorder).focused($focused)
+                    .onSubmit {
+                        if let cursor, hits.indices.contains(cursor) { open(hits[cursor]) }
+                        else if let first = hits.first { open(first) }
+                    }
                     .accessibilityIdentifier("inbox-browser-search")
-                if mode == .files {
-                    Menu {
-                        ForEach(InboxFileKind.allCases, id: \.self) { type in
-                            Button {
-                                kind = type
-                            } label: {
-                                Label(type.title, systemImage: kind == type ? "checkmark" : "doc")
-                            }
-                        }
-                    } label: { Text(kind.title) }
-                    .fixedSize()
+                Picker(L10n.t(.inboxSortFiles), selection: $order) {
+                    Text(L10n.t(.inboxRecentFirst)).tag(InboxHistoryOrder.newest)
+                    Text(L10n.t(.inboxOldestFirst)).tag(InboxHistoryOrder.oldest)
+                    if mode == .files {
+                        Text(L10n.t(.inboxByName)).tag(InboxHistoryOrder.name)
+                        Text(L10n.t(.inboxBySize)).tag(InboxHistoryOrder.size)
+                    }
+                }.labelsHidden().frame(width: 126)
+                Button { refresh &+= 1 } label: { Image(systemName: "arrow.clockwise") }
+                    .help(L10n.t(.commonRefresh))
+            }
+            HStack {
+                Picker(L10n.t(.inboxAllPeers), selection: $selectedPeer) {
+                    Text(L10n.t(.inboxAllPeers)).tag(String?.none)
+                    ForEach(inbox.conversations) { peer in
+                        Text(inbox.displayName(for: peer)).tag(Optional(peer.id))
+                    }
+                }.labelsHidden().frame(maxWidth: .infinity)
+                Picker(L10n.t(.inboxFiles), selection: $kind) {
+                    ForEach(InboxFileKind.allCases, id: \.self) { type in
+                        Text(type.title).tag(type)
+                    }
+                }.labelsHidden().frame(width: 112)
+                Toggle(L10n.t(.inboxDayFilter), isOn: $filterDay)
+                    .toggleStyle(.button).fixedSize()
+                if filterDay {
+                    DatePicker(L10n.t(.inboxDayFilter), selection: $day, displayedComponents: .date)
+                        .labelsHidden().datePickerStyle(.field).fixedSize()
                 }
             }
+            .controlSize(.small)
             Divider()
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    if hits.isEmpty && !busy {
-                        let prompt = query.isEmpty && mode == .search ? L10n.t(.inboxFindHint)
-                            : L10n.t(mode == .favorites && query.isEmpty ? .inboxFavoritesEmpty : .inboxSearchEmpty)
-                        Text(prompt).foregroundStyle(Palette.textSecondary).padding(.vertical, 12)
-                    }
-                    ForEach(hits) { hit in
-                        result(hit)
-                        Divider()
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        if hits.isEmpty && !busy {
+                            let prompt = query.isEmpty && mode == .search ? L10n.t(.inboxFindHint)
+                                : L10n.t(mode == .favorites && query.isEmpty ? .inboxFavoritesEmpty : .inboxSearchEmpty)
+                            Text(prompt).foregroundStyle(Palette.textSecondary).padding(.vertical, 12)
+                        }
+                        ForEach(hits) { hit in
+                            result(hit)
+                                .padding(3)
+                                .background(currentID == hit.id ? Palette.actionSurface : Color.clear,
+                                            in: RoundedRectangle(cornerRadius: 6))
+                                .id(hit.id)
+                            Divider()
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(height: 300)
+                .id(query + kind.title + (selectedPeer ?? "") + String(describing: order) + String(describing: key.day))
+                .onChange(of: currentID) { id in
+                    if let id { proxy.scrollTo(id, anchor: .center) }
+                }
             }
-            .frame(height: 300)
-            .id(query + kind.title)
         }
         .alert(L10n.t(.inboxUnavailableFile), isPresented: $revealFailed) {
             Button(L10n.t(.commonDone)) {}
         }
-        .onAppear { focused = true }
+        .onAppear { selectedPeer = peerID; focused = true }
         .task(id: key) { await lookup(key) }
+    }
+
+    private var currentID: InboxHistoryHit.ID? {
+        guard let cursor, hits.indices.contains(cursor) else { return nil }
+        return hits[cursor].id
+    }
+
+    private func move(_ step: Int) {
+        guard !hits.isEmpty else { return }
+        cursor = ((cursor ?? (step > 0 ? -1 : 0)) + step + hits.count) % hits.count
+    }
+
+    private func open(_ hit: InboxHistoryHit) {
+        guard library === deliveries.library, library.account == inbox.activeAccountID,
+              inbox.conversations.first(where: { $0.id == hit.entry.peerDeviceID })?
+                .entries.contains(where: { $0.id == hit.entry.id }) == true else { return }
+        actions.remember(hits, selected: hit, library: library)
+        actions.panel = nil
+        deliveries.focusPeer(hit.entry.peerDeviceID, entryID: hit.entry.id, fileIndex: hit.file)
     }
 
     private func result(_ hit: InboxHistoryHit) -> some View {
         HStack(spacing: 10) {
             Button {
-                guard library === deliveries.library, library.account == inbox.activeAccountID,
-                      inbox.conversations.first(where: { $0.id == hit.entry.peerDeviceID })?
-                        .entries.contains(where: { $0.id == hit.entry.id }) == true else { return }
-                actions.panel = nil
-                deliveries.focusPeer(hit.entry.peerDeviceID, entryID: hit.entry.id, fileIndex: hit.file)
+                open(hit)
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     let device = inbox.conversations.first { $0.id == hit.entry.peerDeviceID }
                     if let index = hit.file {
                         let name = hit.entry.direction == .received
                             ? hit.entry.files[index].displayName : hit.entry.sentFiles[index].name
-                        Label(name, systemImage: InboxFileKind.image.matches(name) ? "photo" : "doc")
-                            .font(.body.weight(.medium)).lineLimit(2).truncationMode(.middle)
+                        Label {
+                            Text(marked(name)).font(.body.weight(.medium)).lineLimit(2).truncationMode(.middle)
+                        } icon: {
+                            Image(systemName: InboxFileKind.image.matches(name) ? "photo" : "doc")
+                        }
+                        HStack {
+                            let suffix = (name as NSString).pathExtension.uppercased()
+                            Text(suffix.isEmpty ? L10n.t(.inboxFileType) : suffix).lineLimit(1)
+                            if let size = hit.fileSize { Text(L10n.bytes(size)) }
+                            if hit.unavailable {
+                                Label(L10n.t(.inboxUnavailableBadge), systemImage: "exclamationmark.triangle")
+                                    .foregroundStyle(Palette.textSecondary)
+                            }
+                        }.font(.caption).foregroundStyle(Palette.textSecondary)
                     }
                     HStack {
                         Text(InboxTimelinePresentation.direction(of: hit.entry,
@@ -109,14 +185,14 @@ struct InboxBrowser: View {
                     }
                     .font(.caption).foregroundStyle(Palette.textSecondary)
                     if hit.file == nil {
-                        Label(hit.snippet, systemImage: "text.bubble").lineLimit(2)
+                        Text(marked(hit.snippet)).lineLimit(3)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(L10n.t(.inboxOpenRecord))
-            if let index = hit.file, hit.entry.direction == .received {
+            if let index = hit.file, hit.entry.direction == .received, !hit.unavailable {
                 InboxFileDrag(entry: hit.entry, index: index, unavailable: $revealFailed)
                     .environmentObject(library)
                     .frame(width: 20, height: 22)
@@ -124,8 +200,12 @@ struct InboxBrowser: View {
                     .labelStyle(.iconOnly).help(L10n.t(.inboxRevealFile))
                     .accessibilityIdentifier("inbox-browser-reveal")
                 Button {
-                    actions.panel = nil
-                    actions.preview(hit.entry, index: index, inbox: inbox, account: library.account)
+                    if InboxFileKind.image.matches(hit.snippet) {
+                        actions.viewFile(hit.entry, index: index, inbox: inbox, library: library, deliveries: deliveries)
+                    } else {
+                        actions.panel = nil
+                        actions.preview(hit.entry, index: index, inbox: inbox, account: library.account)
+                    }
                 } label: { Label(L10n.t(.inboxPreview), systemImage: "eye") }
                     .labelStyle(.iconOnly).help(L10n.t(.inboxPreview))
             }
@@ -136,10 +216,20 @@ struct InboxBrowser: View {
             }
         }
         .contextMenu {
-            if let index = hit.file, hit.entry.direction == .received {
+            if let index = hit.file, hit.entry.direction == .received, !hit.unavailable {
                 revealButton(hit.entry, index: index)
             }
         }
+    }
+
+    private func marked(_ text: String) -> AttributedString {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        var value = AttributedString(text)
+        guard !term.isEmpty, let match = text.localizedStandardRange(of: term),
+              let range = Range(match, in: value) else { return value }
+        value[range].backgroundColor = Palette.action.opacity(0.24)
+        value[range].underlineStyle = .single
+        return value
     }
 
     private func revealButton(_ entry: InboxTimelineEntry, index: Int) -> some View {
@@ -154,6 +244,7 @@ struct InboxBrowser: View {
 
     @MainActor
     private func lookup(_ key: Lookup) async {
+        cursor = nil
         hits = []
         busy = false
         let term = key.query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -164,7 +255,8 @@ struct InboxBrowser: View {
         }
         let rows = key.conversations.flatMap(\.entries)
         let list = mode == .favorites ? rows.filter { library.favorite($0) } : rows
-        await inbox.searchHistory(list, term: term, mode: mode, kind: key.kind, account: library.account) { batch in
+        await inbox.searchHistory(list, term: term, mode: mode, kind: key.kind, account: library.account,
+                                  order: key.order, day: key.day) { batch in
             guard library === deliveries.library, library.account == inbox.activeAccountID else { return }
             hits += batch
         }
@@ -181,6 +273,66 @@ private extension InboxFileKind {
         case .document: return L10n.t(.inboxDocuments)
         case .media: return L10n.t(.inboxMedia)
         case .other: return L10n.t(.inboxOther)
+        }
+    }
+}
+
+struct InboxStorageView: View {
+    @EnvironmentObject private var inbox: InboxController
+    @EnvironmentObject private var actions: InboxActions
+    @State private var usage: [InboxController.DeviceStorage]?
+    @State private var refresh = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(L10n.t(.inboxStorageUsage)).font(.title3.bold())
+                Spacer()
+                Button(L10n.t(.commonRefresh)) { refresh &+= 1 }
+                Button(L10n.t(.commonDone)) { actions.panel = nil }.keyboardShortcut(.cancelAction)
+            }
+            Text(L10n.t(.inboxStorageDetails)).font(.callout).foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Divider()
+            if let usage {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        ForEach(usage) { row in
+                            if let peer = inbox.conversations.first(where: { $0.id == row.id }) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text(inbox.displayName(for: peer)).fontWeight(.medium).lineLimit(1)
+                                        Spacer()
+                                        Text(L10n.bytes(row.received + row.messages)).monospacedDigit()
+                                    }
+                                    if let first = peer.entries.last {
+                                        Text(L10n.t(.inboxHistoryRange, [L10n.number(peer.entries.count),
+                                            L10n.date(first.at, dateStyle: .medium, timeStyle: .none)]))
+                                            .font(.caption).foregroundStyle(Palette.textSecondary)
+                                    }
+                                    Text(L10n.t(.inboxUsageDetail, [L10n.bytes(row.messages), L10n.bytes(row.received)]))
+                                        .font(.caption).foregroundStyle(Palette.textSecondary)
+                                    if row.unavailable > 0 {
+                                        Text(L10n.t(.inboxUnavailableCount, [L10n.number(row.unavailable)]))
+                                            .font(.caption)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }.frame(height: 242)
+            } else {
+                ProgressView(L10n.t(.inboxMeasuringStorage)).frame(maxWidth: .infinity).frame(height: 242)
+            }
+            Divider()
+            Text(L10n.t(.inboxCacheUsage, [L10n.bytes(Int64(URLCache.shared.currentDiskUsage)),
+                                           L10n.bytes(Int64(URLCache.shared.currentMemoryUsage))]))
+                .font(.caption).foregroundStyle(Palette.textSecondary)
+        }
+        .task(id: refresh) {
+            usage = nil
+            let result = await inbox.storageUsage()
+            if !Task.isCancelled { usage = result }
         }
     }
 }

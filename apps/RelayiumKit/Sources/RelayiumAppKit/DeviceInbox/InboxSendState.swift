@@ -30,6 +30,7 @@ public struct InboxSendCandidate: Identifiable, Equatable, Sendable {
     /// with two similarly named devices can tell them apart.
     public let kind: String
     public let availability: InboxTargetAvailability
+    public let lastHeartbeatAt: Int64
     /// Whether offering this device a TEXT send would be honest — it announces
     /// `inbox.text.v1`, so a message arrives somewhere a person can read it.
     ///
@@ -49,12 +50,13 @@ public struct InboxSendCandidate: Identifiable, Equatable, Sendable {
 
     public init(id: String, name: String, kind: String,
                 availability: InboxTargetAvailability,
-                canReceiveText: Bool = false) {
+                canReceiveText: Bool = false, lastHeartbeatAt: Int64 = 0) {
         self.id = id
         self.name = name
         self.kind = kind
         self.availability = availability
         self.canReceiveText = canReceiveText
+        self.lastHeartbeatAt = lastHeartbeatAt
     }
 
     public var isSendable: Bool { availability.sendable }
@@ -78,7 +80,8 @@ public struct InboxSendCandidate: Identifiable, Equatable, Sendable {
                                // the composer can be honest before anything is
                                // typed. It is never the authority: `sendText`
                                // and the coordinator both ask again.
-                               canReceiveText: InboxTargetEligibility.canReceiveText(row))
+                               canReceiveText: InboxTargetEligibility.canReceiveText(row),
+                               lastHeartbeatAt: row.inbox?.lastHeartbeatAt ?? 0)
         }
     }
 }

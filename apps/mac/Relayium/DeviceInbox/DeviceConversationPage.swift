@@ -24,6 +24,8 @@ struct DeviceConversationPage: View {
     @State private var visibleIDs = Set<String>()
     @State private var unreadStart: String?
     @State private var showHelp = false
+    @State private var showDate = false
+    @State private var chosenDate = Date()
     @State private var resumeID: String?
     @State private var copiedEntryID: String?
     @State private var expandedEntries: Set<String> = []
@@ -210,7 +212,14 @@ struct DeviceConversationPage: View {
                     }
                     .accessibilityIdentifier("inbox-conversation-reveal")
                 }
-                if let first = conversation?.entries.last {
+                if let first = conversation?.entries.last, let latest = conversation?.entries.first {
+                    Text(L10n.t(.inboxHistoryRange, [L10n.number(conversation?.entries.count ?? 0),
+                        L10n.date(first.at, dateStyle: .medium, timeStyle: .none)]))
+                    Button(L10n.t(.inboxJumpDate)) {
+                        chosenDate = latest.at
+                        showDate = true
+                    }
+                    .accessibilityIdentifier("inbox-jump-date")
                     Button(L10n.t(.inboxFirstLocal)) {
                         if isCurrent { deliveries.focusPeer(peerID, entryID: first.id) }
                     }
@@ -227,6 +236,13 @@ struct DeviceConversationPage: View {
                             dropRefusal = L10n.t(.inboxPasteFailed)
                         }
                     }
+                }
+                Button(L10n.t(.inboxNextHit)) { actions.next(1, inbox: inbox, deliveries: deliveries) }
+                    .keyboardShortcut("g", modifiers: .command)
+                Button(L10n.t(.inboxPreviousHit)) { actions.next(-1, inbox: inbox, deliveries: deliveries) }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
+                Button { actions.present(.storage, using: deliveries) } label: {
+                    Label(L10n.t(.inboxStorageUsage), systemImage: "internaldrive")
                 }
                 Button { showHelp = true } label: {
                     Label(L10n.t(.helpHeading), systemImage: "questionmark.circle")
@@ -246,6 +262,23 @@ struct DeviceConversationPage: View {
             .help(L10n.t(.inboxTimelineHeading))
             .accessibilityLabel(L10n.t(.inboxTimelineHeading))
             .accessibilityIdentifier("inbox-timeline")
+            .popover(isPresented: $showDate) {
+                if let conversation, let earliest = conversation.entries.last, let newest = conversation.entries.first {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L10n.t(.inboxHistoryRange, [L10n.number(conversation.entries.count),
+                            L10n.date(earliest.at, dateStyle: .medium, timeStyle: .none)])).font(.headline)
+                        DatePicker(L10n.t(.inboxJumpDate), selection: $chosenDate, in: earliest.at...newest.at,
+                                   displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
+                        Text(L10n.t(.inboxJumpHint)).font(.caption).foregroundStyle(Palette.textSecondary)
+                        Button(L10n.t(.inboxJumpDate)) {
+                            showDate = false
+                            if isCurrent, let entry = conversation.firstRecord(onOrAfter: chosenDate) {
+                                deliveries.focusPeer(peerID, entryID: entry.id)
+                            }
+                        }.keyboardShortcut(.defaultAction)
+                    }.padding()
+                }
+            }
             .popover(isPresented: $showHelp) {
                 ScrollView { HelpCard(surface: .deviceInbox, initiallyExpanded: true).padding() }
                     .frame(width: 360, height: 360)
@@ -509,6 +542,7 @@ struct DeviceConversationPage: View {
                         TimelineRow(entry: entry, peerName: peerName, liveState: timelineState(entry),
                                     highlighted: entry.id == searchEntry && finishedHighlight != deliveries.searchRevision,
                                     matchedFile: entry.id == searchEntry ? deliveries.focusedFileIndex : nil,
+                                    deliveries: deliveries, onAccount: onAccount,
                                     inbox: inbox, copiedEntryID: $copiedEntryID,
                                     expandedEntries: $expandedEntries, deletingEntry: $deletingEntry)
                             .equatable()
@@ -568,9 +602,9 @@ struct DeviceConversationPage: View {
                 peerName: peerName, isRunning: runningItem(for: entry) != nil))
         }
         .task(id: ReadWindow(ids: visibleIDs, active: phase == .active && actions.panel == nil &&
-                             actions.previewURL == nil && deletingEntry == nil && !showHelp)) {
+                             actions.previewURL == nil && deletingEntry == nil && !showHelp && !showDate)) {
             guard phase == .active, actions.panel == nil, actions.previewURL == nil,
-                  deletingEntry == nil, !showHelp, !visibleIDs.isEmpty,
+                  deletingEntry == nil, !showHelp, !showDate, !visibleIDs.isEmpty,
                   conversation?.entries.contains(where: { $0.isUnread && visibleIDs.contains($0.id) }) == true else { return }
             let observed = visibleIDs
             do { try await Task.sleep(nanoseconds: 350_000_000) } catch { return }
@@ -664,7 +698,10 @@ private struct TimelineRow: View, Equatable {
     @EnvironmentObject private var actions: InboxActions
     let highlighted: Bool
     let matchedFile: Int?
+    @State private var showingBatch = false
     @EnvironmentObject private var library: InboxLibrary
+    let deliveries: InboxSendModel
+    let onAccount: () -> Void
     let inbox: InboxController
     @Binding var copiedEntryID: String?
     @Binding var expandedEntries: Set<String>
@@ -719,6 +756,10 @@ private struct TimelineRow: View, Equatable {
                 HStack(spacing: 4) {
                     if let symbol = InboxTimelinePresentation.stateSymbol(of: entry) {
                         Image(systemName: symbol).accessibilityHidden(true)
+                    }
+                    if let job = entry.jobID, let item = deliveries.items.first(where: { $0.id == job }),
+                       InboxSendActions.offered(for: item).contains(.retry) {
+                        DeliveryActionButton(action: .retry, item: item, deliveries: deliveries, onAccount: onAccount)
                     }
                     Text(state)
                         .font(.subheadline)
@@ -795,16 +836,13 @@ private struct TimelineRow: View, Equatable {
         } else if entry.kind == .files {
             HStack(alignment: .center, spacing: 6) {
                 if entry.direction == .received {
-                    InboxThumbnail(entry: entry)
+                    InboxThumbnail(entry: entry, index: matchedFile ?? 0)
                 } else {
                     Image(systemName: "doc.fill")
                         .foregroundStyle(Palette.actionLabel)
                         .accessibilityHidden(true)
                 }
-                Text(fileNames)
-                    .foregroundStyle(Palette.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
+                attachmentNames
                 if entry.direction == .received {
                     InboxFileDrag(entry: entry, index: nil, unavailable: $actions.unavailable)
                         .frame(width: 20, height: 22)
@@ -826,22 +864,43 @@ private struct TimelineRow: View, Equatable {
         }
     }
 
-    private var fileNames: AttributedString {
-        guard highlighted, let matchedFile else {
-            return AttributedString(InboxTimelinePresentation.fileNames(of: entry))
-        }
+    /// Keep the match visible in a tall batch. Every filename owns
+    /// its own menu and index, independently of the batch controls.
+    private var attachmentNames: some View {
         let names = entry.direction == .received ? entry.files.map(\.displayName) : entry.sentFiles.map(\.name)
-        var result = AttributedString()
-        for (index, name) in names.enumerated() {
-            if index > 0 { result.append(AttributedString(" · ")) }
-            var part = AttributedString(name)
-            if index == matchedFile {
-                part.backgroundColor = Palette.action.opacity(0.24)
-                part.underlineStyle = .single
+        let pin = matchedFile.flatMap { names.indices.contains($0) ? $0 : nil }
+        let shown = (pin.map { [$0] } ?? []) + names.indices.filter { $0 != pin }
+        let expanded = showingBatch
+        return VStack(alignment: .leading, spacing: 3) {
+            ForEach(Array(shown.prefix(expanded ? shown.count : 5)), id: \.self) { index in
+                let marked = highlighted && index == pin
+                Text(names[index])
+                    .underline(marked)
+                    .lineLimit(2).truncationMode(.middle)
+                    .foregroundStyle(Palette.text)
+                    .background(marked ? Palette.action.opacity(0.24) : Color.clear)
+                    .help(names[index])
+                    .contextMenu {
+                        if entry.direction == .received {
+                            Button(L10n.t(.inboxPreview)) {
+                                actions.viewFile(entry, index: index, inbox: inbox, library: library, deliveries: deliveries)
+                            }
+                            Button(L10n.t(.inboxRevealFile)) {
+                                guard library === deliveries.library,
+                                      let file = inbox.localFiles(entry, index: index, account: library.account)
+                                else { actions.unavailable = true; return }
+                                Task { if !(await inbox.reveal(file)) { actions.unavailable = true } }
+                            }
+                        }
+                        Button(L10n.t(.inboxCopyName)) { copyReceivedMessage(names[index]) }
+                    }
             }
-            result.append(part)
+            if shown.count > 5 && !expanded {
+                Button(L10n.t(.inboxShowAllFiles, [L10n.number(shown.count)])) {
+                    showingBatch = true
+                }.buttonStyle(.borderless)
+            }
         }
-        return result
     }
 
     private func messageDisclosureButton(_ entry: InboxTimelineEntry, expanded: Bool,

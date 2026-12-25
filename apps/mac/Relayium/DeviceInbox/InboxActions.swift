@@ -1,6 +1,7 @@
 import SwiftUI
 import RelayiumAppKit
 import QuickLook
+import UniformTypeIdentifiers
 
 /// Every route ends in the main window. Menus and drops can request a review,
 /// but only the confirmation button in that window can start a transfer.
@@ -13,6 +14,7 @@ final class InboxActions: ObservableObject {
         let content: Content
         enum Content {
             case browse(InboxBrowseMode, String?)
+            case storage
             case images(String, [InboxImagePosition], Int)
             case send(target: String?, files: [SelectedFile], source: InboxTimelineEntry?)
         }
@@ -43,7 +45,12 @@ final class InboxActions: ObservableObject {
             unavailable = true
             return
         }
-        present(.images(peer.id, images, start), using: deliveries)
+        if let current = panel, case .browse = current.content,
+           current.library === library, current.revision == deliveries.focusRevision {
+            panel = Request(library: library, revision: current.revision, content: .images(peer.id, images, start))
+        } else {
+            present(.images(peer.id, images, start), using: deliveries)
+        }
     }
 
     func preview(_ entry: InboxTimelineEntry, index: Int, inbox: InboxController, account: String?) {
@@ -61,6 +68,34 @@ final class InboxActions: ObservableObject {
         }
     }
 
+    private struct Match {
+        let peer: String
+        let id: String
+        let file: Int?
+    }
+    private var matches = [Match]()
+    private weak var searchLibrary: InboxLibrary?
+    private var cursor = 0
+
+    func remember(_ hits: [InboxHistoryHit], selected: InboxHistoryHit, library: InboxLibrary) {
+        searchLibrary = library
+        matches = hits.map { Match(peer: $0.entry.peerDeviceID, id: $0.entry.id, file: $0.file) }
+        cursor = hits.firstIndex { $0.id == selected.id } ?? 0
+    }
+
+    func next(_ delta: Int, inbox: InboxController, deliveries: InboxSendModel) {
+        guard panel == nil, searchLibrary === deliveries.library,
+              searchLibrary?.account == inbox.activeAccountID, !matches.isEmpty else { return }
+        for _ in matches.indices {
+            cursor = (cursor + delta + matches.count) % matches.count
+            let match = matches[cursor]
+            guard inbox.conversations.first(where: { $0.id == match.peer })?.entries
+                .contains(where: { $0.id == match.id }) == true else { continue }
+            deliveries.focusPeer(match.peer, entryID: match.id, fileIndex: match.file)
+            return
+        }
+    }
+
     private var finderTask: Task<Void, Never>?
 
     func reveal(_ conversation: InboxConversation, inbox: InboxController, account: String?) {
@@ -75,6 +110,8 @@ final class InboxActions: ObservableObject {
 
     func reset() {
         finderTask?.cancel()
+        matches = []
+        searchLibrary = nil
         finderTask = nil
         previewURL = nil
         panel = nil
@@ -102,6 +139,7 @@ struct InboxPanelHost: ViewModifier {
                     if request.library === deliveries.library, request.library.account == inbox.activeAccountID,
                        request.revision == deliveries.focusRevision {
                         switch request.content {
+                        case .storage: InboxStorageView()
                         case let .images(peer, images, start):
                             InboxImageBrowser(peer: peer, images: images, start: start)
                         case let .browse(mode, peer):
@@ -202,6 +240,7 @@ struct InboxRowActions: View {
 /// No thumbnails or copies of received documents are written to disk.
 struct InboxThumbnail: View {
     let entry: InboxTimelineEntry
+    let index: Int
     @EnvironmentObject private var inbox: InboxController
     @EnvironmentObject private var library: InboxLibrary
     @EnvironmentObject private var actions: InboxActions
@@ -209,10 +248,10 @@ struct InboxThumbnail: View {
     @State private var image: CGImage?
 
     var body: some View {
-        let isImage = entry.files.first.map { InboxFileKind.image.matches($0.displayName) } ?? false
+        let isImage = entry.files.indices.contains(index) && InboxFileKind.image.matches(entry.files[index].displayName)
         // Keep the scroll anchor stable when an image finishes decoding.
         Button {
-            actions.viewFile(entry, index: 0, inbox: inbox, library: library, deliveries: deliveries)
+            actions.viewFile(entry, index: index, inbox: inbox, library: library, deliveries: deliveries)
         } label: {
             Group {
                 if let image {
@@ -228,10 +267,10 @@ struct InboxThumbnail: View {
         .buttonStyle(.plain)
         .help(L10n.t(isImage ? .inboxImages : .inboxPreview))
         .accessibilityLabel(L10n.t(isImage ? .inboxImages : .inboxPreview))
-        .task(id: entry.id) {
+        .task(id: index) {
             image = nil
             guard isImage,
-                  let file = inbox.localFiles(entry, index: 0, account: library.account) else { return }
+                  let file = inbox.localFiles(entry, index: index, account: library.account) else { return }
             let thumbnail = await downsample(file, pixels: 320)
             if !Task.isCancelled, library.account == inbox.activeAccountID { image = thumbnail }
         }
@@ -301,6 +340,12 @@ private struct InboxImageBrowser: View {
     @EnvironmentObject private var deliveries: InboxSendModel
     @State private var image: CGImage?
     @State private var loading = true
+    @State private var scale = 1.0
+    @State private var turns = 0
+    @State private var loaded: InboxImagePosition?
+    @State private var original: InboxSelectionSnapshot?
+    @State private var failure: String?
+    @State private var exporting = false
 
     init(peer: String, images: [InboxImagePosition], start: Int) {
         self.peer = peer
@@ -326,15 +371,49 @@ private struct InboxImageBrowser: View {
                 Button(L10n.t(.commonDone)) { actions.panel = nil }.keyboardShortcut(.cancelAction)
             }
             ZStack {
-                if let image, live != nil {
-                    Image(decorative: image, scale: 1).resizable().scaledToFit()
+                if let image, live != nil, loaded == item {
+                    GeometryReader { geo in
+                        let swap = !turns.isMultiple(of: 2)
+                        let w = CGFloat(swap ? image.height : image.width)
+                        let h = CGFloat(swap ? image.width : image.height)
+                        let fit = min(geo.size.width / w, geo.size.height / h) * scale
+                        ScrollView([.horizontal, .vertical]) {
+                            Image(decorative: image, scale: 1)
+                                .resizable()
+                                .frame(width: CGFloat(image.width) * fit, height: CGFloat(image.height) * fit)
+                                .rotationEffect(.degrees(Double(turns) * 90))
+                                .frame(width: max(geo.size.width, w * fit), height: max(geo.size.height, h * fit))
+                        }.id(current)
+                    }
                 } else if loading {
                     ProgressView(L10n.t(.inboxLoadingImage))
                 } else {
                     Text(L10n.t(.inboxUnavailableFile)).multilineTextAlignment(.center)
                 }
             }
-            .frame(maxWidth: .infinity).frame(height: 285)
+            .frame(maxWidth: .infinity).frame(height: 260)
+            HStack(spacing: 12) {
+                Button { scale = max(1, scale / 1.5) } label: {
+                    Label(L10n.t(.inboxZoomOut), systemImage: "minus.magnifyingglass")
+                }.disabled(scale <= 1).help(L10n.t(.inboxZoomOut))
+                Text(L10n.number(Int((scale * 100).rounded())) + "%").monospacedDigit()
+                Button { scale = min(6, scale * 1.5) } label: {
+                    Label(L10n.t(.inboxZoomIn), systemImage: "plus.magnifyingglass")
+                }.disabled(scale >= 6).help(L10n.t(.inboxZoomIn))
+                Button { turns = (turns + 1) % 4 } label: {
+                    Label(L10n.t(.inboxRotate), systemImage: "rotate.right")
+                }.help(L10n.t(.inboxRotate))
+                Spacer()
+                Button { copyImage(item) } label: {
+                    Label(L10n.t(.inboxOriginalCopy), systemImage: "doc.on.doc")
+                }.help(L10n.t(.inboxOriginalCopy)).keyboardShortcut("c", modifiers: .command)
+                Button { Task { await saveImage(item) } } label: {
+                    Label(L10n.t(.inboxSaveOriginal), systemImage: "square.and.arrow.down")
+                }.help(L10n.t(.inboxSaveOriginal)).keyboardShortcut("s", modifiers: .command)
+            }
+            .labelStyle(.iconOnly)
+            .disabled(image == nil || loaded != item || exporting)
+            if let failure { Text(failure).font(.caption) }
             HStack(spacing: 16) {
                 Button { if current > 0 { current -= 1 } } label: {
                     Label(L10n.t(.inboxPreviousImage), systemImage: "chevron.left")
@@ -349,6 +428,11 @@ private struct InboxImageBrowser: View {
             .labelStyle(.iconOnly)
         }
         .task(id: item) {
+            failure = nil
+            scale = 1
+            turns = 0
+            loaded = nil
+            original = nil
             image = nil
             loading = true
             let account = deliveries.library.account
@@ -357,9 +441,61 @@ private struct InboxImageBrowser: View {
             let decoded = await downsample(file, pixels: 2048)
             guard !Task.isCancelled, item == images[current] else { return }
             if let checked = inbox.localFiles(live, index: item.index, account: account),
-               stamp.stillMatches(checked.files) { image = decoded }
+               stamp.stillMatches(checked.files) {
+                image = decoded
+                loaded = item
+                original = stamp
+            }
             loading = false
         }
+    }
+
+    private func checkedFile(_ item: InboxImagePosition) -> InboxLocalFiles? {
+        guard item == loaded, item == images[current], let entry,
+              let file = inbox.localFiles(entry, index: item.index, account: deliveries.library.account),
+              original?.stillMatches(file.files) == true else { return nil }
+        return file
+    }
+
+    private func copyImage(_ item: InboxImagePosition) {
+        guard let file = checkedFile(item), let url = file.urls.first,
+              let fullImage = NSImage(contentsOf: url) else {
+            failure = L10n.t(.inboxUnavailableFile)
+            return
+        }
+        defer { withExtendedLifetime(file) {} }
+        let board = NSPasteboard.general
+        board.clearContents()
+        failure = board.writeObjects([fullImage]) ? nil : L10n.t(.inboxUnavailableFile)
+    }
+
+    private func saveImage(_ item: InboxImagePosition) async {
+        guard !exporting, let entry, let library = actions.panel?.library,
+              library === deliveries.library, checkedFile(item) != nil else {
+            failure = L10n.t(.inboxUnavailableFile)
+            return
+        }
+        exporting = true
+        defer { exporting = false }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = entry.files[item.index].displayName
+        if let type = UTType(filenameExtension: (panel.nameFieldStringValue as NSString).pathExtension) {
+            panel.allowedContentTypes = [type]
+        }
+        guard await panel.begin() == .OK, let destination = panel.url else { return }
+        guard library === deliveries.library, actions.panel?.library === library,
+              let file = checkedFile(item), let url = file.urls.first else {
+            failure = L10n.t(.inboxUnavailableFile)
+            return
+        }
+        defer { withExtendedLifetime(file) {} }
+        // The original bytes are copied without applying display transforms.
+        // copyItem refuses to replace an existing destination.
+        let copied = await Task.detached(priority: .userInitiated) {
+            do { try FileManager.default.copyItem(at: url, to: destination); return true }
+            catch { return false }
+        }.value
+        if loaded == item { failure = copied ? nil : L10n.t(.inboxExportFailed) }
     }
 }
 
