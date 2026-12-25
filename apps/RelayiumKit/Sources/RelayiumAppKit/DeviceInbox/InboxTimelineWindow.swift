@@ -316,11 +316,13 @@ public struct InboxTimelineList<Row: View>: View {
                         // Discard measurements from the intermediate layout at
                         // the old offset. It is not a user scroll or a read.
                         guard let frame = frames[id] else { return }
-                        aligningLatest = nil
                         if frame.maxY > height + 3 {
+                            // More than one estimated layout can arrive during
+                            // a deep jump. Keep the pending target until settled.
                             scrollToLatest(id, proxy)
                             return
                         }
+                        aligningLatest = nil
                     }
                     observe(frames, height: height, current: current, page: page)
                 }
