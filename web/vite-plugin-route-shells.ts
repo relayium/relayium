@@ -28,6 +28,9 @@ import { CLI_ARTICLES } from "./scripts/pages/content/cli-articles.mjs";
  * names. Reading it off disk also means the plugin never has to know how the
  * entry HTML was transformed.
  */
+// @ts-expect-error plain JS is shared with the offline generator.
+import { staticOverview } from "./scripts/pages/discovery.mjs";
+
 export function routeShellsPlugin(): Plugin {
   let config: ResolvedConfig;
   return {
@@ -52,10 +55,11 @@ export function routeShellsPlugin(): Plugin {
         deviceInbox,
         cliArticles: CLI_ARTICLES,
       });
+      writeFileSync(join(outDir, "index.html"), staticOverview(index, "index.html"), "utf8");
       for (const shell of shells) {
         const out = join(outDir, shell.file);
         mkdirSync(dirname(out), { recursive: true }); // account/delete/confirm.html is nested
-        writeFileSync(out, applyShell(index, shell), "utf8");
+        writeFileSync(out, staticOverview(applyShell(index, shell), shell.file), "utf8");
       }
       this.info?.(`route shells: wrote ${shells.length} per-route SPA shells`);
     },

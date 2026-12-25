@@ -9,6 +9,8 @@
     "build": "node scripts/gen-pages.mjs && vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
+    "check:discovery": "node scripts/check-discovery.mjs",
+    "test:discovery": "node e2e/discovery.mjs",
     "check:cli-release": "node scripts/check-cli-release.mjs",
     "gen:pages": "node scripts/gen-pages.mjs",
     "gen:vectors": "node scripts/check-wire-vectors.mjs --write",

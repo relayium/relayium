@@ -3,11 +3,11 @@
 // Terminology mirrors src/lib/i18n.svelte.ts for consistency.
 
 const zh = {
-  updated: "2026-11-28",
+  updated: "2026-12-25",
   title: "电脑和手机互传文件与文本，无需安装｜Relayium",
   description: "电脑和手机打开浏览器即可互传文件与文本。同一 Wi-Fi 下无需安装或注册，异地可用配对码传输，文件与实时文本均端到端加密。",
   hero: {
-    h1: "在电脑和手机之间互传文件与文本",
+    h1: "在你的设备之间安全传输文件和消息",
     pitch: "两台设备连上同一 Wi-Fi，打开网页，选中对方即可发送。文件和文本端到端加密，同一网络无需账号；创建跨网络配对码需登录，持码加入无需账号。",
     cta: "开始传输",
   },
@@ -67,7 +67,7 @@ const zh = {
       },
       {
         title: "对比 WeTransfer / 网盘",
-        body: "WeTransfer 与网盘异步方便，但免费版通常有 2GB 上限，且文件要先上传到它们的服务器。Relayium 实时模式没有大小上限，文件零服务器存储。",
+        body: "WeTransfer 的下载链接适合稍后取件。双方同时在线时，Relayium 实时传输没有服务端文件大小上限，也不在服务器存储文件。",
       },
     ],
   },
@@ -109,6 +109,7 @@ const zh = {
 };
 
 const ja = {
+  updated: "2026-12-25",
   title: "Relayium — エンドツーエンド暗号化のP2Pファイル・テキスト転送",
   description: "Relayiumはオープンソースでインストール不要の、エンドツーエンド暗号化されたファイル・テキスト転送ツールです。同じネットワークではファイルを直接転送し、ネットワークをまたぐブラウザは設計どおりTURNリレーを使います。リレーが見るのはエンドツーエンド暗号化された暗号文だけです。一時テキストは両端末がオンラインである必要があり、Relayiumサーバーは本文やサーバー側履歴を保存しませんが、ブラウザや受信端末はテキストをコピー・保持できます。同じネットワークではアカウント不要です。ネットワークをまたぐペアリングコードの作成にはサインインが必要ですが、コードでの参加には不要です。",
   hero: {
@@ -172,7 +173,7 @@ const ja = {
       },
       {
         title: "WeTransfer / クラウドストレージとの比較",
-        body: "WeTransferやクラウドストレージは非同期で便利ですが、無料枠は通常2GBまでで、ファイルは先方のサーバーへアップロードされます。Relayiumのリアルタイムモードにはサイズ上限がなく、サーバーへの保存もありません。",
+        body: "WeTransferやクラウドストレージは非同期で便利ですが、ファイルは先方のサーバーへアップロードされます。Relayiumのリアルタイムモードにはサイズ上限がなく、サーバーへの保存もありません。",
       },
     ],
   },
@@ -214,6 +215,7 @@ const ja = {
 };
 
 const ko = {
+  updated: "2026-12-25",
   title: "Relayium — 종단간 암호화 P2P 파일·텍스트 전송",
   description: "Relayium은 설치가 필요 없는 오픈 소스 종단간 암호화 파일·텍스트 전송 도구입니다. 같은 네트워크에서는 파일이 직접 전송되고, 네트워크를 넘는 브라우저는 설계상 TURN을 사용해 암호문만 중계합니다. 텍스트는 두 기기가 온라인이어야 하며 서버는 본문이나 기록을 저장하지 않지만 기기는 보관할 수 있습니다.",
   hero: {
@@ -277,7 +279,7 @@ const ko = {
       },
       {
         title: "WeTransfer / 클라우드 드라이브와 비교",
-        body: "WeTransfer와 클라우드 드라이브는 비동기라 편리하지만 무료 요금제는 보통 2GB로 제한되고 파일이 그들의 서버에 업로드됩니다. Relayium 실시간 모드는 크기 제한이 없고 서버 저장도 없습니다.",
+        body: "WeTransfer와 클라우드 드라이브는 비동기라 편리하지만 파일이 그들의 서버에 업로드됩니다. Relayium 실시간 모드는 크기 제한이 없고 서버 저장도 없습니다.",
       },
     ],
   },
@@ -319,6 +321,7 @@ const ko = {
 };
 
 const de = {
+  updated: "2026-12-25",
   title: "Relayium — Ende-zu-Ende-verschlüsselte P2P-Datei- und Textübertragung",
   description: "Relayium ist quelloffen und installationsfrei. Dateien laufen im selben Netz direkt; netzwerkübergreifende Browser nutzen TURN bewusst und das Relay sieht nur Chiffretext. Text verlangt beide Geräte online. Server speichern weder Nachrichtentexte noch Verlauf, Endgeräte können Text behalten.",
   hero: {
@@ -382,7 +385,7 @@ const de = {
       },
       {
         title: "Gegenüber WeTransfer / Cloud-Speicher",
-        body: "WeTransfer und Cloud-Speicher sind asynchron und bequem, doch das kostenlose Kontingent liegt meist bei 2 GB und Dateien werden auf deren Server hochgeladen. Der Echtzeitmodus von Relayium hat keine Größengrenze und speichert nichts auf dem Server.",
+        body: "WeTransfer und Cloud-Speicher sind asynchron und bequem, doch die Dateien werden auf deren Server hochgeladen. Der Echtzeitmodus von Relayium hat keine Größengrenze und speichert nichts auf dem Server.",
       },
     ],
   },
@@ -424,6 +427,7 @@ const de = {
 };
 
 const fr = {
+  updated: "2026-12-25",
   title: "Relayium — Transfert P2P de fichiers et de texte chiffré de bout en bout",
   description:
     "Relayium est open source et sans installation. Sur le même réseau, les fichiers passent directement ; entre réseaux, le navigateur utilise TURN par conception et le relais ne voit que du chiffré. Le texte exige les deux appareils en ligne. Relayium ne conserve ni corps de message ni historique serveur, mais les appareils peuvent garder le texte.",
@@ -489,7 +493,7 @@ const fr = {
       },
       {
         title: "Face à WeTransfer / stockage en ligne",
-        body: "WeTransfer et les stockages en ligne sont asynchrones et pratiques, mais l'offre gratuite plafonne souvent à 2 Go et les fichiers sont téléversés sur leurs serveurs. Le mode temps réel de Relayium n'a aucune limite de taille et ne stocke rien sur le serveur.",
+        body: "WeTransfer et les stockages en ligne sont asynchrones et pratiques, mais les fichiers sont téléversés sur leurs serveurs. Le mode temps réel de Relayium n'a aucune limite de taille et ne stocke rien sur le serveur.",
       },
     ],
   },
@@ -531,6 +535,7 @@ const fr = {
 };
 
 const ar = {
+  updated: "2026-12-25",
   title: "‏Relayium — نقل ملفات ونصوص P2P مُشفَّر من الطرف إلى الطرف",
   description:
     "‏Relayium مفتوح المصدر ولا يتطلب تثبيتًا. تنتقل الملفات مباشرةً محليًا؛ وعبر الشبكات يستخدم المتصفح TURN بحكم التصميم ولا يرى المُرحِّل سوى النص المشفَّر. يتطلب النص اتصال الجهازين. لا تحفظ خوادم Relayium أجسام الرسائل أو سجلها، لكن يمكن للطرفين الاحتفاظ بالنص.",
@@ -596,7 +601,7 @@ const ar = {
       },
       {
         title: "مقابل WeTransfer / التخزين السحابي",
-        body: "WeTransfer والتخزين السحابي غير متزامنة ومريحة، لكن الباقة المجانية غالبًا ما تتوقف عند 2 غيغابايت وتُرفع الملفات إلى خوادمها. أما الوضع الفوري في Relayium فلا حدّ لحجمه ولا يخزّن شيئًا على الخادم.",
+        body: "WeTransfer والتخزين السحابي غير متزامنة ومريحة، لكن الملفات تُرفع إلى خوادمها. أما الوضع الفوري في Relayium فلا حدّ لحجمه ولا يخزّن شيئًا على الخادم.",
       },
     ],
   },
@@ -638,6 +643,7 @@ const ar = {
 };
 
 const es = {
+  updated: "2026-12-25",
   title: "Relayium — Transferencia P2P de archivos y texto cifrada de extremo a extremo",
   description:
     "Relayium es de código abierto y no requiere instalación. En la red local los archivos van directos; entre redes el navegador usa TURN por diseño y el retransmisor solo ve datos cifrados. El texto exige ambos dispositivos conectados. Relayium no guarda cuerpos ni historial, pero los extremos pueden conservar texto.",
@@ -703,7 +709,7 @@ const es = {
       },
       {
         title: "Frente a WeTransfer / almacenamiento en la nube",
-        body: "WeTransfer y el almacenamiento en la nube son asíncronos y cómodos, pero el plan gratuito suele toparse en 2 GB y los archivos se suben a sus servidores. El modo en tiempo real de Relayium no tiene límite de tamaño y no almacena nada en el servidor.",
+        body: "WeTransfer y el almacenamiento en la nube son asíncronos y cómodos, pero los archivos se suben a sus servidores. El modo en tiempo real de Relayium no tiene límite de tamaño y no almacena nada en el servidor.",
       },
     ],
   },
@@ -745,6 +751,7 @@ const es = {
 };
 
 const pt = {
+  updated: "2026-12-25",
   title: "Relayium — Transferência P2P de arquivos e texto com criptografia de ponta a ponta",
   description:
     "O Relayium é uma ferramenta de código aberto, sem instalação, para transferir arquivos e texto com criptografia de ponta a ponta. Na mesma rede os arquivos vão direto; entre redes o navegador usa TURN por projeto e o retransmissor só vê dados cifrados. O texto exige os dois dispositivos online. O Relayium não guarda corpo nem histórico no servidor, mas as pontas podem reter o texto. Criar um código entre redes exige login; entrar com ele não.",
@@ -810,7 +817,7 @@ const pt = {
       },
       {
         title: "Comparado ao WeTransfer / armazenamento na nuvem",
-        body: "WeTransfer e o armazenamento na nuvem são assíncronos e práticos, mas o plano gratuito costuma parar em 2 GB e os arquivos são enviados aos servidores deles. O modo em tempo real do Relayium não tem limite de tamanho e não armazena nada no servidor.",
+        body: "WeTransfer e o armazenamento na nuvem são assíncronos e práticos, mas os arquivos são enviados aos servidores deles. O modo em tempo real do Relayium não tem limite de tamanho e não armazena nada no servidor.",
       },
     ],
   },

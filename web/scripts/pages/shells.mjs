@@ -125,7 +125,7 @@ function noindexHead(doc) {
 }
 
 // Exported so the generated-page tests can assert BOTH renderers. The English
-// /apps route has no localized twin, so this function is the only thing a
+// /apps route is a SPA, so this function supplies the HTML that a
 // non-rendering client sees there — and a test that only covered
 // `mode-template.mjs` would report the English page as fine while it carried no
 // download anchor at all.
@@ -246,24 +246,20 @@ export function buildShells({ modes = [], pricing, cli, deviceInbox, cliArticles
       body: proseBody(doc, { langSlug: slug }),
     });
   }
-  // /pricing, /cli and /device-inbox exist only in English, so they get a
-  // self-referential canonical and no hreflang cluster — pointing an alternate
-  // at a page that doesn't exist is worse than having none.
+  // The three standalone Chinese guides point back to these interactive routes.
   out.push({
     file: "pricing.html",
-    head: indexableHead(pricing, { route: "/pricing" }),
+    head: indexableHead(pricing, { route: "/pricing", slug: "pricing" }),
     body: proseBody(pricing),
   });
   out.push({
     file: "cli.html",
-    head: indexableHead(cli, { route: "/cli" }),
+    head: indexableHead(cli, { route: "/cli", slug: "cli" }),
     body: proseBody(cli, { links: cliArticles }),
   });
-  // /device-inbox is the sixth primary destination and English-only for the same
-  // reason: there is no /zh/device-inbox/ directory to point an alternate at.
   out.push({
     file: "device-inbox.html",
-    head: indexableHead(deviceInbox, { route: "/device-inbox" }),
+    head: indexableHead(deviceInbox, { route: "/device-inbox", slug: "device-inbox" }),
     body: proseBody(deviceInbox),
   });
   for (const r of NOINDEX_ROUTES) {

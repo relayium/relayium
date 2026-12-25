@@ -1,5 +1,5 @@
 // web/scripts/pages/content/spa-pages.mjs — English copy for the SPA routes
-// that have no localized static twin: /pricing, /cli and /device-inbox. All are
+// with separate Chinese guides: /pricing, /cli and /device-inbox. All are
 // public pages (the router calls /pricing "public marketing"), all were
 // invisible to any crawler that doesn't run JavaScript, and none was in the
 // sitemap before it was added here.

@@ -51,7 +51,7 @@ export const GUIDES_LABELS = {
 export const APPS_LABELS = {
   en: "Apps", zh: "应用", ja: "アプリ", ko: "앱", de: "Apps", fr: "Applis", ar: "التطبيقات", es: "Apps", pt: "Apps",
 };
-// Footer link label for /pricing. The page itself is English-only (the plan
+// Footer link label for /pricing. The interactive route uses /pricing (the plan
 // tiers come from the billing API), but the label is localized like every other
 // footer link — and the link has to exist somewhere in the static graph at all:
 // /pricing was in the sitemap while literally no page linked to it, which is the
@@ -60,7 +60,7 @@ export const APPS_LABELS = {
 export const PRICING_LABELS = {
   en: "Pricing", zh: "定价", ja: "料金", ko: "요금제", de: "Preise", fr: "Tarifs", ar: "الأسعار", es: "Precios", pt: "Preços",
 };
-/** The /pricing URL. English-only, an SPA route, so no trailing slash. */
+/** The /pricing URL. Interactive SPA route, so no trailing slash. */
 export const PRICING_URL = "/pricing";
 /**
  * The label for the /pricing link.
@@ -154,27 +154,11 @@ export function pagePath(slug, lang) {
 // static twin for every LANDING_LANGS language (/zh/apps/, …).
 export const MODE_SLUGS = new Set(["cross-network", "offline-transfer", "apps"]);
 
-// Kind 2: English-only SPA pages. This is about generated PAGES, not
-// about translation: the SPA itself renders /pricing and /cli in all nine
-// languages from src/lib/i18n/*.ts (see the pricingLabel note above). What these
-// three lack is a localized static twin — buildModePages generates /<lang>/apps/
-// et al. for LANDING_LANGS, but nothing generates /<lang>/pricing/. So
-// /zh/pricing/ is a 404, and asking urlPath() for one is a bug, not a URL:
-// hreflang or an internal link built from it would point at nothing. Throwing
-// keeps that unrepresentable instead of silently emitting a dead URL — which is
-// the same class of mistake as the trailing-slash one above.
-export const NO_LOCALIZED_TWIN_SLUGS = new Set(["pricing", "cli", "device-inbox"]);
+// These SPA pages also have a Simplified Chinese guide, but no archived twins.
+export const SPA_GUIDE_SLUGS = new Set(["pricing", "cli", "device-inbox"]);
 
-// The union: every slug whose ENGLISH URL must not carry a trailing slash. Keep
-// MODE_SLUGS in sync with the `modes` list in gen-pages.mjs and NO_LOCALIZED_TWIN_SLUGS
-// with its `SPA_PAGES` list; buildSitemap asserts both.
-//
-// NO_LOCALIZED_TWIN_SLUGS was missing here until 2026-08-10. urlPath() therefore reported
-// /pricing/ — a URL the origin 301s away — and the sitemap escaped emitting it
-// only because gen-pages.mjs passed a hardcoded literal path that never went
-// through urlPath() at all. That is the same duplicate-source-of-truth shape
-// that put ~390 URLs in Search Console's "Page with redirect" bucket.
-export const SPA_ONLY_EN_SLUGS = new Set([...MODE_SLUGS, ...NO_LOCALIZED_TWIN_SLUGS]);
+// All six English routes use the slash-less SPA URL.
+export const SPA_ONLY_EN_SLUGS = new Set([...MODE_SLUGS, ...SPA_GUIDE_SLUGS]);
 
 // Every generated page is written to <slug>/index.html, and the origin 301s the
 // slash-less form to the slashed one. So generated URLs MUST carry the trailing
@@ -184,11 +168,11 @@ export const SPA_ONLY_EN_SLUGS = new Set([...MODE_SLUGS, ...NO_LOCALIZED_TWIN_SL
 // and would 404-to-SPA-shell if we invented a slashed form for them.
 export function urlPath(slug, lang) {
   if (lang === DEFAULT_LANG) return SPA_ONLY_EN_SLUGS.has(slug) ? `/${slug}` : `/${slug}/`;
-  if (NO_LOCALIZED_TWIN_SLUGS.has(slug)) {
+  if (SPA_GUIDE_SLUGS.has(slug) && !isMaintained(lang)) {
     throw new Error(
       `urlPath: "${slug}" has no localized static page, so /${lang}/${slug}/ is a 404. ` +
         `(The SPA itself does render it in all nine languages — this is about generated pages, not translation.) ` +
-        `Link to /${slug} instead, or generate a localized page first and drop the slug from NO_LOCALIZED_TWIN_SLUGS.`
+        `Link to /${slug} instead, or generate a localized page first and register its language.`
     );
   }
   return `/${lang}/${slug}/`;

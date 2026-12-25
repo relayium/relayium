@@ -4,6 +4,7 @@
 // Terminology mirrors src/lib/i18n.svelte.ts and content/landing.mjs.
 
 const en = {
+  updated: "2026-12-25",
   title: "Relayium vs WeTransfer: encrypted links and live handoffs",
   description:
     "An honest comparison of Relayium and WeTransfer. WeTransfer is great for asynchronous link sharing; Relayium adds realtime transfers with no server-side file copy or history, plus zero-knowledge stored links.",
@@ -23,7 +24,7 @@ const en = {
     {
       heading: "Where they differ: the file lives on a server",
       body: [
-        "With WeTransfer, your file is uploaded to its servers, stored there for a while, and downloaded from there. The free tier caps each transfer at 2 GB, and the link points at a copy sitting on infrastructure you do not control. The transfer is encrypted in transit and at rest, but it is not zero-knowledge: the service holds the keys and could, in principle, read the file.",
+        "With WeTransfer, your file is uploaded to its servers, stored there for a while, and downloaded from there. The free tier allows up to 10 transfers and 3 GB in total per rolling 30 days, and the link points at a copy sitting on infrastructure you do not control. The transfer is encrypted in transit and at rest, but it is not zero-knowledge: the service holds the keys and could, in principle, read the file.",
         "Relayium's realtime mode does not keep a server-side file copy or transfer history, so there is no server-side size cap to hit. On the same LAN the browsers connect directly; across networks they use a TURN relay by design, which carries end-to-end encrypted ciphertext but cannot read or decrypt the plaintext. On top of WebRTC, Relayium adds its own layer: an X25519 key exchange derives a key for per-chunk AES-256-GCM, both devices compare a matching 6-digit verification code (SAS) out of band to detect substituted endpoint public keys or endpoint impersonation, and each file is checked end-to-end with a SHA-256 hash.",
       ],
     },
@@ -47,7 +48,7 @@ const en = {
         "The differences that matter most, side by side:",
       ],
       bullets: [
-        "Size limit: WeTransfer's free tier caps transfers at 2 GB; Relayium realtime has no server-side cap (Chrome/Edge stream to disk; when the browser has to buffer in memory instead, Relayium warns above roughly 256 MB).",
+        "Size limit: WeTransfer Free allows 3 GB total and up to 10 transfers per rolling 30 days; Relayium realtime has no server-side cap (Chrome/Edge stream to disk; when the browser has to buffer in memory instead, Relayium warns above roughly 256 MB).",
         "Where files live: WeTransfer stores your file on its servers; Relayium realtime keeps no server-side file copy or history. Same-LAN browsers connect directly, while cross-network browser sessions use TURN by design to carry end-to-end encrypted ciphertext it cannot read or decrypt.",
         "Encryption: WeTransfer encrypts in transit and at rest but holds the keys; Relayium is end-to-end with a 6-digit SAS code, and stored links are zero-knowledge with the key only in the URL fragment.",
         "Offline recipient: both handle it — WeTransfer via its stored link, Relayium via a zero-knowledge stored download link with expiry or burn-after-download.",
@@ -81,6 +82,7 @@ const en = {
 };
 
 const zh = {
+  updated: "2026-12-25",
   title: "Relayium 对比 WeTransfer：加密下载链接与实时递送",
   description:
     "客观对比 Relayium 与 WeTransfer。WeTransfer 擅长异步链接分享；Relayium 的实时模式不在服务端保留文件副本或传输历史，另有零知识加密的存储下载链接。",
@@ -100,7 +102,7 @@ const zh = {
     {
       heading: "差异所在：文件存在服务器上",
       body: [
-        "用 WeTransfer 时，你的文件会上传到它的服务器、在那里存放一段时间，再从那里下载。免费档每次传输上限 2 GB，链接指向的是放在你无法掌控的基础设施上的一份副本。传输在通道内和静态存储时都有加密，但它不是零知识的：服务方持有密钥，原则上可以读取文件。",
+        "用 WeTransfer 时，你的文件会上传到它的服务器、在那里存放一段时间，再从那里下载。免费档在滚动 30 天内最多传输 10 次，合计上限 3 GB，链接指向的是放在你无法掌控的基础设施上的一份副本。传输在通道内和静态存储时都有加密，但它不是零知识的：服务方持有密钥，原则上可以读取文件。",
         "Relayium 的实时模式不在服务端保留文件副本或传输历史，因此不存在服务端大小上限。同一局域网内浏览器直连；跨网络浏览器按设计使用 TURN 中继，TURN 承载端到端加密的密文，但无法读取或解密明文。在 WebRTC 传输之上，Relayium 再加一层：用 X25519 密钥交换协商出密钥，对每个数据块做 AES-256-GCM 加密；两台设备通过带外渠道核对一致的 6 位校验码（SAS），以检测端点公钥替换或端点冒充；每个文件都用 SHA-256 做端到端校验。",
       ],
     },
@@ -124,7 +126,7 @@ const zh = {
         "把最关键的差别并排列出：",
       ],
       bullets: [
-        "大小上限：WeTransfer 免费档每次传输上限 2 GB；Relayium 实时模式无服务器端上限（Chrome/Edge 流式写盘；浏览器只能攒内存时，Relayium 会在超过约 256 MB 时给出提示）。",
+        "大小上限：WeTransfer 免费档在滚动 30 天内最多传输 10 次，合计上限 3 GB；Relayium 实时模式无服务器端上限（Chrome/Edge 流式写盘；浏览器只能攒内存时，Relayium 会在超过约 256 MB 时给出提示）。",
         "文件存放：WeTransfer 把文件存在它的服务器上；Relayium 实时模式不在服务端保留文件副本或传输历史。同一局域网内浏览器直连，跨网络浏览器按设计使用 TURN 承载其无法读取或解密的端到端密文。",
         "加密：WeTransfer 在传输与静态存储时加密，但密钥由它持有；Relayium 端到端加密并带 6 位 SAS 校验码，存储链接为零知识，密钥只在 URL 片段里。",
         "收件方离线：两者都能应对——WeTransfer 靠它的存储链接，Relayium 靠零知识存储下载链接，可设到期或下载后即焚。",
@@ -158,6 +160,7 @@ const zh = {
 };
 
 const ja = {
+  updated: "2026-12-25",
   title: "Relayium と WeTransfer の比較：暗号化リンクとリアルタイム受け渡し",
   description:
     "Relayium と WeTransfer を公平に比較。WeTransfer は非同期のリンク共有が得意です。Relayium はサーバー側にファイルのコピーや転送履歴を残さないリアルタイム転送と、ゼロ知識の保存リンクを備えます。",
@@ -177,7 +180,7 @@ const ja = {
     {
       heading: "違いはどこか：ファイルはサーバー上に置かれる",
       body: [
-        "WeTransfer では、ファイルはそのサーバーにアップロードされ、しばらく保存され、そこからダウンロードされます。無料枠は1回の転送を 2 GB に制限し、リンクは管理下にないインフラ上のコピーを指します。転送は通信中も保存時も暗号化されますが、ゼロ知識ではありません。サービス側が鍵を持ち、原理的にはファイルを読めます。",
+        "WeTransfer では、ファイルはそのサーバーにアップロードされ、しばらく保存され、そこからダウンロードされます。無料枠は直近30日間に合計3 GB、最大10回に制限され、リンクは管理下にないインフラ上のコピーを指します。転送は通信中も保存時も暗号化されますが、ゼロ知識ではありません。サービス側が鍵を持ち、原理的にはファイルを読めます。",
         "Relayium のリアルタイムモードはサーバー側にファイルのコピーや転送履歴を残さないため、サーバー側のサイズ上限がありません。同一 LAN ではブラウザ同士が直接接続し、ネットワークをまたぐ場合は設計上 TURN リレーを使います。TURN はエンドツーエンド暗号化された暗号文を運びますが、平文を読んだり復号したりできません。WebRTC の上に、Relayium は X25519 鍵交換、チャンクごとの AES-256-GCM、6桁の検証コード（SAS）、ファイルごとの SHA-256 検証を重ねます。",
       ],
     },
@@ -201,7 +204,7 @@ const ja = {
         "最も重要な違いを並べて示します。",
       ],
       bullets: [
-        "サイズ上限：WeTransfer の無料枠は転送を 2 GB に制限します。Relayium のリアルタイムはサーバー側の上限がありません（Chrome/Edge はディスクへストリーミング。ブラウザがメモリに溜めるしかない場合は約 256 MB を超えると警告します）。",
+        "サイズ上限：WeTransfer の無料枠は直近30日間に合計3 GB、最大10回です。Relayium のリアルタイムはサーバー側の上限がありません（Chrome/Edge はディスクへストリーミング。ブラウザがメモリに溜めるしかない場合は約 256 MB を超えると警告します）。",
         "ファイルの置き場所：WeTransfer はファイルをサーバーに保存します。Relayium のリアルタイムはサーバー側にファイルのコピーや転送履歴を残しません。同一 LAN では直接接続し、ネットワークをまたぐ場合は設計上 TURN が読取・復号不能なエンドツーエンド暗号文を運びます。",
         "暗号化：WeTransfer は通信中も保存時も暗号化しますが、鍵はサービス側が保持します。Relayium は6桁の SAS コード付きのエンドツーエンド暗号化で、保存リンクは鍵が URL フラグメントだけにあるゼロ知識です。",
         "受信側がオフライン：どちらも対応します。WeTransfer は保存リンクで、Relayium は有効期限や閲覧後削除を設定できるゼロ知識の保存ダウンロードリンクで対応します。",
@@ -235,6 +238,7 @@ const ja = {
 };
 
 const ko = {
+  updated: "2026-12-25",
   title: "Relayium vs WeTransfer: 암호화 링크와 실시간 전달",
   description:
     "Relayium과 WeTransfer를 공정하게 비교합니다. WeTransfer는 비동기 링크 공유에 강하고, Relayium은 서버 측에 파일 사본이나 전송 기록을 남기지 않는 실시간 전송과 영지식 저장 링크를 제공합니다.",
@@ -254,7 +258,7 @@ const ko = {
     {
       heading: "차이가 나는 지점: 파일이 서버에 놓인다",
       body: [
-        "WeTransfer에서는 파일이 그 서버에 업로드되어 한동안 저장되고 거기서 다운로드됩니다. 무료 등급은 전송 한 건을 2 GB로 제한하며, 링크는 직접 통제할 수 없는 인프라 위의 사본을 가리킵니다. 전송은 전송 중과 저장 시 모두 암호화되지만 영지식은 아닙니다. 서비스가 키를 쥐고 있어 원칙적으로 파일을 읽을 수 있습니다.",
+        "WeTransfer에서는 파일이 그 서버에 업로드되어 한동안 저장되고 거기서 다운로드됩니다. 무료 등급은 최근 30일간 전송을 합계 3 GB, 최대 10회로 제한하며, 링크는 직접 통제할 수 없는 인프라 위의 사본을 가리킵니다. 전송은 전송 중과 저장 시 모두 암호화되지만 영지식은 아닙니다. 서비스가 키를 쥐고 있어 원칙적으로 파일을 읽을 수 있습니다.",
         "Relayium의 실시간 모드는 서버 측에 파일 사본이나 전송 기록을 남기지 않으므로 서버 측 크기 제한이 없습니다. 같은 LAN에서는 브라우저끼리 직접 연결하고, 네트워크를 넘을 때는 설계상 TURN 릴레이를 사용합니다. TURN은 종단간 암호화된 암호문을 운반하지만 평문을 읽거나 복호화할 수 없습니다. WebRTC 위에 Relayium은 X25519 키 교환, 청크별 AES-256-GCM, 일치하는 6자리 검증 코드(SAS), 파일별 SHA-256 검증을 더합니다.",
       ],
     },
@@ -278,7 +282,7 @@ const ko = {
         "가장 중요한 차이를 나란히 정리하면:",
       ],
       bullets: [
-        "크기 제한: WeTransfer 무료 등급은 전송을 2 GB로 제한합니다. Relayium 실시간은 서버 측 제한이 없습니다(Chrome/Edge는 디스크로 스트리밍하고, 브라우저가 메모리에 담을 수밖에 없을 때는 약 256 MB를 넘으면 경고합니다).",
+        "크기 제한: WeTransfer 무료 등급은 최근 30일간 전송을 합계 3 GB, 최대 10회로 제한합니다. Relayium 실시간은 서버 측 제한이 없습니다(Chrome/Edge는 디스크로 스트리밍하고, 브라우저가 메모리에 담을 수밖에 없을 때는 약 256 MB를 넘으면 경고합니다).",
         "파일이 놓이는 곳: WeTransfer는 파일을 서버에 저장합니다. Relayium 실시간은 서버 측에 파일 사본이나 전송 기록을 남기지 않습니다. 같은 LAN에서는 직접 연결하고, 네트워크를 넘을 때는 설계상 TURN이 읽거나 복호화할 수 없는 종단간 암호문을 운반합니다.",
         "암호화: WeTransfer는 전송 중과 저장 시 암호화하지만 키를 보유합니다. Relayium은 6자리 SAS 코드가 있는 종단간 암호화이고, 저장 링크는 키가 URL 프래그먼트에만 있는 영지식입니다.",
         "받는 쪽 오프라인: 둘 다 대응합니다. WeTransfer는 저장 링크로, Relayium은 만료나 열람 후 삭제를 설정할 수 있는 영지식 저장 다운로드 링크로 대응합니다.",
@@ -312,6 +316,7 @@ const ko = {
 };
 
 const de = {
+  updated: "2026-12-25",
   title: "Relayium vs. WeTransfer: verschlüsselte Links und Live-Übergaben",
   description:
     "Ein ehrlicher Vergleich von Relayium und WeTransfer. WeTransfer glänzt beim asynchronen Teilen per Link; Relayium bietet Echtzeitübertragungen ohne serverseitige Dateikopie oder Übertragungsverlauf, plus Zero-Knowledge-Speicherlinks.",
@@ -331,7 +336,7 @@ const de = {
     {
       heading: "Worin sie sich unterscheiden: die Datei liegt auf einem Server",
       body: [
-        "Bei WeTransfer wird deine Datei auf dessen Server hochgeladen, dort eine Weile gespeichert und von dort heruntergeladen. Der kostenlose Tarif begrenzt jede Übertragung auf 2 GB, und der Link verweist auf eine Kopie auf einer Infrastruktur, die du nicht kontrollierst. Die Übertragung ist beim Transport und im Ruhezustand verschlüsselt, aber nicht Zero-Knowledge: Der Dienst hält die Schlüssel und könnte die Datei im Prinzip lesen.",
+        "Bei WeTransfer wird deine Datei auf dessen Server hochgeladen, dort eine Weile gespeichert und von dort heruntergeladen. Der kostenlose Tarif erlaubt innerhalb von jeweils 30 Tagen bis zu 10 Übertragungen mit insgesamt 3 GB, und der Link verweist auf eine Kopie auf einer Infrastruktur, die du nicht kontrollierst. Die Übertragung ist beim Transport und im Ruhezustand verschlüsselt, aber nicht Zero-Knowledge: Der Dienst hält die Schlüssel und könnte die Datei im Prinzip lesen.",
         "Relayiums Echtzeitmodus behält keine serverseitige Dateikopie und keinen Übertragungsverlauf, daher gibt es kein serverseitiges Größenlimit. Im selben LAN verbinden sich die Browser direkt; über Netzwerkgrenzen hinweg nutzen sie planmäßig ein TURN-Relay. TURN transportiert Ende-zu-Ende-verschlüsselten Chiffretext, kann den Klartext aber weder lesen noch entschlüsseln. Über WebRTC fügt Relayium X25519-Schlüsselaustausch, AES-256-GCM pro Block, einen sechsstelligen SAS-Code und eine Ende-zu-Ende-Prüfung per SHA-256 hinzu.",
       ],
     },
@@ -355,7 +360,7 @@ const de = {
         "Die wichtigsten Unterschiede nebeneinander:",
       ],
       bullets: [
-        "Größenlimit: WeTransfers kostenloser Tarif begrenzt Übertragungen auf 2 GB; Relayium-Echtzeit hat kein serverseitiges Limit (Chrome/Edge streamen auf die Festplatte; muss der Browser stattdessen im Speicher puffern, warnt Relayium oberhalb von rund 256 MB).",
+        "Größenlimit: WeTransfers kostenloser Tarif erlaubt innerhalb von jeweils 30 Tagen bis zu 10 Übertragungen mit insgesamt 3 GB; Relayium-Echtzeit hat kein serverseitiges Limit (Chrome/Edge streamen auf die Festplatte; muss der Browser stattdessen im Speicher puffern, warnt Relayium oberhalb von rund 256 MB).",
         "Wo Dateien liegen: WeTransfer speichert deine Datei auf seinen Servern; Relayium-Echtzeit behält keine serverseitige Dateikopie und keinen Übertragungsverlauf. Im selben LAN verbinden sich die Browser direkt, über Netzwerkgrenzen hinweg transportiert TURN planmäßig Ende-zu-Ende-Chiffretext, den es weder lesen noch entschlüsseln kann.",
         "Verschlüsselung: WeTransfer verschlüsselt beim Transport und im Ruhezustand, hält aber die Schlüssel; Relayium ist Ende-zu-Ende mit sechsstelligem SAS-Code, und Speicherlinks sind Zero-Knowledge mit dem Schlüssel nur im URL-Fragment.",
         "Empfänger offline: beide schaffen das — WeTransfer über seinen Speicherlink, Relayium über einen Zero-Knowledge-Download-Link mit Ablauf oder Burn-after-read.",
@@ -389,6 +394,7 @@ const de = {
 };
 
 const fr = {
+  updated: "2026-12-25",
   title: "Relayium vs WeTransfer : liens chiffrés et remises en direct",
   description:
     "Un comparatif honnête de Relayium et WeTransfer. WeTransfer excelle au partage asynchrone par lien ; Relayium ajoute des transferts en temps réel sans copie de fichier ni historique côté serveur, et des liens stockés à divulgation nulle.",
@@ -408,7 +414,7 @@ const fr = {
     {
       heading: "Là où ils diffèrent : le fichier réside sur un serveur",
       body: [
-        "Avec WeTransfer, votre fichier est téléversé sur ses serveurs, y est stocké un moment, puis téléchargé depuis là. L'offre gratuite plafonne chaque transfert à 2 Go, et le lien pointe vers une copie posée sur une infrastructure que vous ne contrôlez pas. Le transfert est chiffré en transit et au repos, mais il n'est pas à divulgation nulle : le service détient les clés et pourrait, en principe, lire le fichier.",
+        "Avec WeTransfer, votre fichier est téléversé sur ses serveurs, y est stocké un moment, puis téléchargé depuis là. L'offre gratuite permet au maximum 10 transferts et 3 Go au total sur 30 jours glissants, et le lien pointe vers une copie posée sur une infrastructure que vous ne contrôlez pas. Le transfert est chiffré en transit et au repos, mais il n'est pas à divulgation nulle : le service détient les clés et pourrait, en principe, lire le fichier.",
         "Le mode temps réel de Relayium ne conserve ni copie du fichier ni historique côté serveur, il n'y a donc aucune limite de taille côté serveur. Sur le même LAN, les navigateurs se connectent directement ; entre réseaux, ils utilisent un relais TURN par conception. TURN transporte le chiffré de bout en bout, mais ne peut ni lire ni déchiffrer le contenu en clair. Par-dessus WebRTC, Relayium ajoute X25519, AES-256-GCM par bloc, un code SAS à 6 chiffres et une vérification SHA-256 de bout en bout.",
       ],
     },
@@ -432,7 +438,7 @@ const fr = {
         "Les différences qui comptent le plus, côte à côte :",
       ],
       bullets: [
-        "Limite de taille : l'offre gratuite de WeTransfer plafonne les transferts à 2 Go ; le temps réel de Relayium n'a aucune limite côté serveur (Chrome/Edge écrivent sur le disque ; quand le navigateur doit mettre en mémoire tampon, Relayium prévient au-delà d'environ 256 Mo).",
+        "Limite de taille : l'offre gratuite de WeTransfer permet au maximum 10 transferts et 3 Go au total sur 30 jours glissants ; le temps réel de Relayium n'a aucune limite côté serveur (Chrome/Edge écrivent sur le disque ; quand le navigateur doit mettre en mémoire tampon, Relayium prévient au-delà d'environ 256 Mo).",
         "Où résident les fichiers : WeTransfer stocke votre fichier sur ses serveurs ; le temps réel de Relayium ne conserve ni copie du fichier ni historique côté serveur. Sur le même LAN, les navigateurs se connectent directement ; entre réseaux, TURN transporte par conception du chiffré de bout en bout qu'il ne peut ni lire ni déchiffrer.",
         "Chiffrement : WeTransfer chiffre en transit et au repos mais détient les clés ; Relayium est de bout en bout avec un code SAS à 6 chiffres, et les liens stockés sont à divulgation nulle avec la clé uniquement dans le fragment de l'URL.",
         "Destinataire hors ligne : les deux gèrent le cas — WeTransfer via son lien stocké, Relayium via un lien de téléchargement stocké à divulgation nulle avec autodestruction après lecture.",
@@ -466,6 +472,7 @@ const fr = {
 };
 
 const ar = {
+  updated: "2026-12-25",
   title: "Relayium مقابل WeTransfer: روابط مشفّرة وتسليم فوري",
   description:
     "مقارنة صادقة بين Relayium وWeTransfer. WeTransfer رائع للمشاركة اللامتزامنة بالروابط؛ ويضيف Relayium نقلًا فوريًا بلا نسخة ملف أو سجل نقل على الخادم، وروابط مُخزَّنة بمعرفة صفرية.",
@@ -485,7 +492,7 @@ const ar = {
     {
       heading: "أين يختلفان: الملف يعيش على خادم",
       body: [
-        "مع WeTransfer، يُرفع ملفك إلى خوادمه، ويُخزَّن هناك مدة، ويُنزَّل من هناك. تحدّ الفئة المجانية كل نقل عند 2 GB، ويشير الرابط إلى نسخة موجودة على بنية تحتية لا تتحكم بها. النقل مُشفَّر أثناء العبور وفي حالة السكون، لكنه ليس بمعرفة صفرية: تحتفظ الخدمة بالمفاتيح ويمكنها، من حيث المبدأ، قراءة الملف.",
+        "مع WeTransfer، يُرفع ملفك إلى خوادمه، ويُخزَّن هناك مدة، ويُنزَّل من هناك. تحدّ الفئة المجانية النقل بعشر عمليات وبإجمالي 3 غيغابايت خلال أي فترة من 30 يومًا، ويشير الرابط إلى نسخة موجودة على بنية تحتية لا تتحكم بها. النقل مُشفَّر أثناء العبور وفي حالة السكون، لكنه ليس بمعرفة صفرية: تحتفظ الخدمة بالمفاتيح ويمكنها، من حيث المبدأ، قراءة الملف.",
         "لا يحتفظ الوضع الفوري في Relayium بنسخة من الملف أو سجل نقل على الخادم، لذلك لا يوجد سقف حجم من جانب الخادم. تتصل المتصفحات مباشرةً على شبكة LAN نفسها؛ وعبر الشبكات تستخدم مُرحِّل TURN بحكم التصميم. يحمل TURN النص المشفَّر من الطرف إلى الطرف، لكنه لا يستطيع قراءة المحتوى الصريح أو فك تشفيره. وفوق WebRTC يضيف Relayium تبادل مفاتيح X25519 وAES-256-GCM لكل كتلة ورمز SAS من 6 أرقام وتحقق SHA-256 من الطرف إلى الطرف.",
       ],
     },
@@ -509,7 +516,7 @@ const ar = {
         "أهم الفروق، جنبًا إلى جنب:",
       ],
       bullets: [
-        "حد الحجم: تحدّ الفئة المجانية في WeTransfer النقلات عند 2 GB؛ بينما لا سقف من جانب الخادم للوضع الفوري في Relayium (يبثّ Chrome/Edge إلى القرص؛ وحين يضطر المتصفح إلى التخزين في الذاكرة يحذّر Relayium فوق نحو 256 MB).",
+        "حد الحجم: تحدّ الفئة المجانية في WeTransfer النقل بعشر عمليات وبإجمالي 3 غيغابايت خلال أي فترة من 30 يومًا؛ بينما لا سقف من جانب الخادم للوضع الفوري في Relayium (يبثّ Chrome/Edge إلى القرص؛ وحين يضطر المتصفح إلى التخزين في الذاكرة يحذّر Relayium فوق نحو 256 MB).",
         "أين تعيش الملفات: يخزّن WeTransfer ملفك على خوادمه؛ أما الوضع الفوري في Relayium فلا يحتفظ بنسخة من الملف أو سجل نقل على الخادم. تتصل المتصفحات مباشرةً على شبكة LAN نفسها، وعبر الشبكات يحمل TURN بحكم التصميم نصًا مشفّرًا من الطرف إلى الطرف لا يستطيع قراءته أو فك تشفيره.",
         "التشفير: يشفّر WeTransfer أثناء العبور وفي حالة السكون لكنه يحتفظ بالمفاتيح؛ بينما Relayium من الطرف إلى الطرف برمز SAS من 6 أرقام، والروابط المُخزَّنة بمعرفة صفرية والمفتاح في جزء الـ URL فقط.",
         "المُستقبِل غير متصل: كلاهما يتعامل معها — WeTransfer عبر رابطه المُخزَّن، وRelayium عبر رابط تنزيل مُخزَّن بمعرفة صفرية مع انتهاء صلاحية أو حرق بعد التنزيل.",
@@ -543,6 +550,7 @@ const ar = {
 };
 
 const es = {
+  updated: "2026-12-25",
   title: "Relayium vs WeTransfer: enlaces cifrados y entregas en vivo",
   description:
     "Una comparación honesta de Relayium y WeTransfer. WeTransfer es excelente para compartir enlaces de forma asíncrona; Relayium añade transferencias en tiempo real sin copia del archivo ni historial en el servidor, y enlaces almacenados de conocimiento cero.",
@@ -562,7 +570,7 @@ const es = {
     {
       heading: "En qué se diferencian: el archivo vive en un servidor",
       body: [
-        "Con WeTransfer, tu archivo se sube a sus servidores, se almacena allí un tiempo y se descarga desde allí. El nivel gratuito limita cada transferencia a 2 GB, y el enlace apunta a una copia alojada en una infraestructura que no controlas. La transferencia está cifrada en tránsito y en reposo, pero no es de conocimiento cero: el servicio guarda las claves y podría, en principio, leer el archivo.",
+        "Con WeTransfer, tu archivo se sube a sus servidores, se almacena allí un tiempo y se descarga desde allí. El nivel gratuito permite hasta 10 transferencias y 3 GB en total en cualquier periodo de 30 días, y el enlace apunta a una copia alojada en una infraestructura que no controlas. La transferencia está cifrada en tránsito y en reposo, pero no es de conocimiento cero: el servicio guarda las claves y podría, en principio, leer el archivo.",
         "El modo en tiempo real de Relayium no conserva copia del archivo ni historial en el servidor, así que no hay un límite de tamaño del lado del servidor. En la misma LAN los navegadores se conectan directamente; entre redes usan un retransmisor TURN por diseño. TURN transporta texto cifrado de extremo a extremo, pero no puede leer ni descifrar el contenido en claro. Sobre WebRTC, Relayium añade X25519, AES-256-GCM por bloque, un código SAS de 6 dígitos y verificación SHA-256 de extremo a extremo.",
       ],
     },
@@ -586,7 +594,7 @@ const es = {
         "Las diferencias que más importan, una al lado de la otra:",
       ],
       bullets: [
-        "Límite de tamaño: el nivel gratuito de WeTransfer limita las transferencias a 2 GB; el tiempo real de Relayium no tiene límite del lado del servidor (Chrome/Edge escriben al disco; cuando el navegador tiene que almacenar en memoria, Relayium avisa por encima de unos 256 MB).",
+        "Límite de tamaño: el nivel gratuito de WeTransfer permite hasta 10 transferencias y 3 GB en total en cualquier periodo de 30 días; el tiempo real de Relayium no tiene límite del lado del servidor (Chrome/Edge escriben al disco; cuando el navegador tiene que almacenar en memoria, Relayium avisa por encima de unos 256 MB).",
         "Dónde viven los archivos: WeTransfer almacena tu archivo en sus servidores; el tiempo real de Relayium no conserva copia del archivo ni historial en el servidor. En la misma LAN los navegadores se conectan directamente; entre redes TURN transporta por diseño texto cifrado de extremo a extremo que no puede leer ni descifrar.",
         "Cifrado: WeTransfer cifra en tránsito y en reposo pero guarda las claves; Relayium es de extremo a extremo con un código SAS de 6 dígitos, y los enlaces almacenados son de conocimiento cero con la clave solo en el fragmento de la URL.",
         "Destinatario desconectado: ambos lo resuelven: WeTransfer con su enlace almacenado, Relayium con un enlace de descarga almacenado de conocimiento cero con destrucción tras la lectura o caducidad.",
@@ -620,6 +628,7 @@ const es = {
 };
 
 const pt = {
+  updated: "2026-12-25",
   title: "Relayium vs WeTransfer: links criptografados e entregas ao vivo",
   description:
     "Uma comparação honesta de Relayium e WeTransfer. O WeTransfer é ótimo para compartilhar links de forma assíncrona; o Relayium adiciona transferências em tempo real sem cópia do arquivo nem histórico no servidor, e links armazenados de conhecimento zero.",
@@ -639,7 +648,7 @@ const pt = {
     {
       heading: "Onde eles diferem: o arquivo vive num servidor",
       body: [
-        "Com o WeTransfer, seu arquivo é enviado para os servidores dele, armazenado ali por um tempo e baixado de lá. O nível gratuito limita cada transferência a 2 GB, e o link aponta para uma cópia hospedada numa infraestrutura que você não controla. A transferência é criptografada em trânsito e em repouso, mas não é de conhecimento zero: o serviço guarda as chaves e poderia, em princípio, ler o arquivo.",
+        "Com o WeTransfer, seu arquivo é enviado para os servidores dele, armazenado ali por um tempo e baixado de lá. O nível gratuito permite até 10 transferências e 3 GB no total em qualquer período de 30 dias, e o link aponta para uma cópia hospedada numa infraestrutura que você não controla. A transferência é criptografada em trânsito e em repouso, mas não é de conhecimento zero: o serviço guarda as chaves e poderia, em princípio, ler o arquivo.",
         "O modo em tempo real do Relayium não mantém cópia do arquivo nem histórico no servidor, então não há limite de tamanho do lado do servidor. Na mesma LAN os navegadores se conectam diretamente; entre redes usam um retransmissor TURN por projeto. O TURN transporta texto cifrado de ponta a ponta, mas não consegue ler nem descriptografar o conteúdo em claro. Sobre o WebRTC, o Relayium adiciona X25519, AES-256-GCM por bloco, código SAS de 6 dígitos e verificação SHA-256 de ponta a ponta.",
       ],
     },
@@ -663,7 +672,7 @@ const pt = {
         "As diferenças que mais importam, lado a lado:",
       ],
       bullets: [
-        "Limite de tamanho: o nível gratuito do WeTransfer limita as transferências a 2 GB; o tempo real do Relayium não tem limite do lado do servidor (Chrome/Edge gravam no disco; quando o navegador precisa armazenar na memória, o Relayium avisa acima de cerca de 256 MB).",
+        "Limite de tamanho: o nível gratuito do WeTransfer permite até 10 transferências e 3 GB no total em qualquer período de 30 dias; o tempo real do Relayium não tem limite do lado do servidor (Chrome/Edge gravam no disco; quando o navegador precisa armazenar na memória, o Relayium avisa acima de cerca de 256 MB).",
         "Onde os arquivos vivem: o WeTransfer armazena seu arquivo nos servidores dele; o tempo real do Relayium não mantém cópia do arquivo nem histórico no servidor. Na mesma LAN os navegadores se conectam diretamente; entre redes o TURN transporta por projeto texto cifrado de ponta a ponta que não consegue ler nem descriptografar.",
         "Criptografia: o WeTransfer criptografa em trânsito e em repouso, mas guarda as chaves; o Relayium é de ponta a ponta com um código SAS de 6 dígitos, e os links armazenados são de conhecimento zero com a chave só no fragmento da URL.",
         "Destinatário offline: os dois lidam com isso — o WeTransfer via seu link armazenado, o Relayium via um link de download armazenado de conhecimento zero com expiração ou autodestruição após a leitura.",

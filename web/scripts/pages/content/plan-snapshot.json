@@ -1,0 +1,46 @@
+[
+  {
+    "id": "free",
+    "name": "Free",
+    "priceMonthly": 0,
+    "priceYearly": 0,
+    "storageBytes": 104857600,
+    "trafficBytes": 1073741824,
+    "retentionSecs": 86400,
+    "purchasableMonthly": false,
+    "purchasableYearly": false
+  },
+  {
+    "id": "plus",
+    "name": "Plus",
+    "priceMonthly": 199,
+    "priceYearly": 1990,
+    "storageBytes": 1073741824,
+    "trafficBytes": 21474836480,
+    "retentionSecs": 259200,
+    "purchasableMonthly": true,
+    "purchasableYearly": true
+  },
+  {
+    "id": "pro",
+    "name": "Pro",
+    "priceMonthly": 499,
+    "priceYearly": 4990,
+    "storageBytes": 5368709120,
+    "trafficBytes": 107374182400,
+    "retentionSecs": 604800,
+    "purchasableMonthly": true,
+    "purchasableYearly": true
+  },
+  {
+    "id": "max",
+    "name": "Max",
+    "priceMonthly": 990,
+    "priceYearly": 9900,
+    "storageBytes": 10737418240,
+    "trafficBytes": 858993459200,
+    "retentionSecs": 1209600,
+    "purchasableMonthly": true,
+    "purchasableYearly": true
+  }
+]

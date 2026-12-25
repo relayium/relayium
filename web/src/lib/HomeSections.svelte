@@ -24,6 +24,15 @@
   const t = $derived<Messages>(messages[lang()]);
 </script>
 
+<section class="textsec" aria-labelledby="handoff-title">
+  <div class="head">
+    <h2 id="handoff-title">{lang() === "zh" ? "在你的设备之间安全传输文件和消息" : "Secure file and text transfer between your devices"}</h2>
+    <p class="sub">{lang() === "zh" ? "同网直传、跨网配对、加密链接或投递到自己的手机、电脑和服务器。" : "Use a live session, send an encrypted link or deliver a file to your own phone, computer or server."}
+      <a href={lang() === "zh" ? "/zh/transfer-modes/" : "/transfer-modes/"}>{lang() === "zh" ? "选择传输方式" : "Compare modes"}</a>
+    </p>
+  </div>
+</section>
+
 <HowToSteps {maxFiles} />
 
 <!-- 文本是与文件并列的一等传输方式，但入口只在传输面板里，读首页的人看不到它存在。

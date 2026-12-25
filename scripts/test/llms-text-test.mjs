@@ -6,7 +6,18 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const llms = readFileSync(new URL("../../web/public/llms.txt", import.meta.url), "utf8");
+// Detailed protocol and legacy compatibility claims live in the full reference.
+const llms = readFileSync(new URL("../../web/public/llms-full.txt", import.meta.url), "utf8");
+const summary = readFileSync(new URL("../../web/public/llms.txt", import.meta.url), "utf8");
+it("checks the search summary and technical reference independently", () => {
+  assert.ok(summary.trim().split(/\s+/).length < 1500);
+  assert.ok(summary.includes("https://relayium.com/llms-full.txt"));
+  for (const text of [summary, llms]) {
+    for (const fact of ["IPv6 /64","1,000", "1 hour, 1 day, 3 days, 7 days", "14 days", "Device Inbox", "256 MB", "https://relayium.com/pricing", "no offline delivery or server-side message history", "My Devices", "65,536 UTF-8 bytes", "CLI v0.29.1", "https://apps.apple.com/app/id6801142976"]) assert.ok(text.includes(fact),fact);
+    assert.ok(text.includes("published CLI (" + PUBLISHED_CLI + ")"));
+    assert.doesNotMatch(text, /1\/3\/7 days/);
+  }
+});
 const homepage = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
 const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
 const billing = readFileSync(new URL("../../docs/billing-transparency.md", import.meta.url), "utf8");

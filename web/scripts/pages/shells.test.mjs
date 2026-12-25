@@ -140,11 +140,11 @@ describe("buildShells", () => {
     }
   });
 
-  it("gives the English-only routes no hreflang cluster", () => {
-    // /pricing, /cli and /device-inbox have no localized page; an alternate
-    // pointing at a URL that 404s is worse than none.
-    for (const f of ["pricing.html", "cli.html", "device-inbox.html"]) {
-      expect(byFile[f].head, f).not.toContain("hreflang=");
+  it("links maintained Chinese guide pages from each public shell", () => {
+    for (const slug of ["pricing", "cli", "device-inbox"]) {
+      const head = byFile[slug + ".html"].head;
+      expect(head).toContain(`hreflang="zh-Hans" href="https://relayium.com/zh/${slug}/"`);
+      expect(head.match(/hreflang=/g)).toHaveLength(3);
     }
   });
 

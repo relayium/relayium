@@ -5,7 +5,7 @@ import terms from "./content/legal/terms.mjs";
 // it is not in `docs`: that array pins buildLegalPages' 18-page count.
 import support from "./content/legal/support.mjs";
 import { buildLegalPages, buildSitemap, articleGroupsByLang, buildGuidesIndexPages } from "./build-pages.mjs";
-import { landingUrl, landingPath, ctaHref, validateLangs, LANDING_LANGS, SPA_ONLY_EN_SLUGS, NO_LOCALIZED_TWIN_SLUGS, urlPath, LANGS, MAINTAINED_LANGS, FROZEN_LANGS } from "./shared.mjs";
+import { landingUrl, landingPath, ctaHref, validateLangs, LANDING_LANGS, SPA_ONLY_EN_SLUGS, SPA_GUIDE_SLUGS, urlPath, LANGS, MAINTAINED_LANGS, FROZEN_LANGS } from "./shared.mjs";
 import guidesIndex from "./content/guides-index.mjs";
 
 import androidIphone from "./content/articles/howto-android-to-iphone.mjs";
@@ -255,10 +255,10 @@ describe("SEO URL forms", () => {
 
   // Only the mode slugs have a localized static twin. Asserting the zh form for
   // every SPA_ONLY_EN_SLUGS member would bless /zh/pricing/ — a 404 — as the
-  // right answer; see the NO_LOCALIZED_TWIN_SLUGS case below.
+  // right answer; see the SPA_GUIDE_SLUGS case below.
   it("gives the mode routes a slashed localized twin", () => {
     for (const slug of SPA_ONLY_EN_SLUGS) {
-      if (NO_LOCALIZED_TWIN_SLUGS.has(slug)) continue;
+      if (SPA_GUIDE_SLUGS.has(slug)) continue;
       expect(urlPath(slug, "zh")).toBe(`/zh/${slug}/`);
     }
   });
@@ -304,7 +304,7 @@ describe("English SPA pages are registered, not special-cased", () => {
   it("fails the build when a new SPA page slug is not registered as SPA-only", () => {
     expect(() =>
       buildSitemap(docs, { spaPages: [{ slug: "brand-new-spa-page" }] })
-    ).toThrow(/add to NO_LOCALIZED_TWIN_SLUGS/);
+    ).toThrow(/add to SPA_GUIDE_SLUGS/);
   });
 
   // A caller left on the pre-2026-08-10 { path } shape yields undefined slugs.
@@ -312,13 +312,14 @@ describe("English SPA pages are registered, not special-cased", () => {
   // an empty list.
   it("names the offending entry when a caller still passes the old { path } shape", () => {
     expect(() => buildSitemap(docs, { spaPages: [{ path: "/pricing" }] })).toThrow(
-      /undefined \(add to NO_LOCALIZED_TWIN_SLUGS\)/
+      /undefined \(add to SPA_GUIDE_SLUGS\)/
     );
   });
 
   it("refuses to invent a localized URL for a page with no localized twin", () => {
-    for (const slug of NO_LOCALIZED_TWIN_SLUGS) {
-      expect(() => urlPath(slug, "zh")).toThrow(/no localized static page/);
+    for (const slug of SPA_GUIDE_SLUGS) {
+      expect(urlPath(slug, "zh")).toBe(`/zh/${slug}/`);
+      expect(() => urlPath(slug, "de")).toThrow(/no localized static page/);
       expect(urlPath(slug, "en")).toBe(`/${slug}`);
     }
   });

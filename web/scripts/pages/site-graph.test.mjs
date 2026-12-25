@@ -188,7 +188,7 @@ describe("the English-only SPA routes reach the static graph", () => {
 });
 
 // buildSitemap's guard only proves modes ⊆ MODE_SLUGS and spaPages ⊆
-// NO_LOCALIZED_TWIN_SLUGS. The converse matters just as much: if a registered
+// SPA_GUIDE_SLUGS. The converse matters just as much: if a registered
 // slug ever gains a generated English directory, urlPath() would report /cli
 // while the page lands at cli/index.html, and the origin would 301 the sitemap's
 // own URL — the same bug arriving from the other direction. This lives here

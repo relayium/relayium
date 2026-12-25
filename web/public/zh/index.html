@@ -197,7 +197,7 @@ section.reveal:nth-of-type(5){animation-delay:.32s}
   </head>
   <body>
     <div class="appshell">
-      <header class="rail"><a class="brand" href="/?lang=zh"><svg width="26" height="26" viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#a94bff" /><stop offset="1" stop-color="#635bff" /></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#bm)" /><path d="M16 25h25.5M35 17.5 42.5 25 35 32.5M48 39H22.5M29 31.5 21.5 39l7.5 7.5" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" /></svg><span>Relayium</span></a><a class="row tool account-entry" href="/me">登录 / 个人中心</a><nav class="railnav" aria-label="主导航"><span class="rail-group">实时传输</span><a class="row dest" href="/?lang=zh" aria-label="局域网传输">局域网</a><a class="row dest" href="/zh/cross-network/" aria-label="跨网络传输">跨网络</a><span class="rail-group">链接</span><a class="row dest" href="/zh/offline-transfer/" aria-label="分享链接">链接</a><span class="rail-group">我的设备</span><a class="row dest" href="/device-inbox" aria-label="设备收件箱">收件箱</a><span class="rail-group">下载与工具</span><a class="row tool" href="/cli">CLI</a><a class="row tool" href="/zh/apps/">应用</a><a class="row tool" href="/pricing">定价</a></nav><div class="rail-foot"><nav class="langbar" aria-label="Language"><a href="/">English</a><a href="/zh/" aria-current="true">中文</a></nav></div></header>
+      <header class="rail"><a class="brand" href="/?lang=zh"><svg width="26" height="26" viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#a94bff" /><stop offset="1" stop-color="#635bff" /></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#bm)" /><path d="M16 25h25.5M35 17.5 42.5 25 35 32.5M48 39H22.5M29 31.5 21.5 39l7.5 7.5" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" /></svg><span>Relayium</span></a><a class="row tool account-entry" href="/me">登录 / 个人中心</a><nav class="railnav" aria-label="主导航"><span class="rail-group">实时传输</span><a class="row dest" href="/?lang=zh" aria-label="局域网传输">局域网</a><a class="row dest" href="/zh/cross-network/" aria-label="跨网络传输">跨网络</a><span class="rail-group">链接</span><a class="row dest" href="/zh/offline-transfer/" aria-label="分享链接">链接</a><span class="rail-group">我的设备</span><a class="row dest" href="/zh/device-inbox/" aria-label="设备收件箱">收件箱</a><span class="rail-group">下载与工具</span><a class="row tool" href="/zh/cli/">CLI</a><a class="row tool" href="/zh/apps/">应用</a><a class="row tool" href="/zh/pricing/">定价</a></nav><div class="rail-foot"><nav class="langbar" aria-label="Language"><a href="/">English</a><a href="/zh/" aria-current="true">中文</a></nav></div></header>
       <div class="pane"><div class="wrap">
 
       
@@ -209,7 +209,7 @@ section.reveal:nth-of-type(5){animation-delay:.32s}
            is still reachable by landmark navigation, and it sits above the title
            where a status banner belongs. -->
       <main>
-      <h1>在电脑和手机之间互传文件与文本</h1>
+      <h1>在你的设备之间安全传输文件和消息</h1>
       <p class="pitch">两台设备连上同一 Wi-Fi，打开网页，选中对方即可发送。文件和文本端到端加密，同一网络无需账号；创建跨网络配对码需登录，持码加入无需账号。</p>
       <a class="cta" href="/?lang=zh">开始传输</a>
 
@@ -244,7 +244,7 @@ section.reveal:nth-of-type(5){animation-delay:.32s}
       <h3>对比 Snapdrop / PairDrop</h3>
       <p>Snapdrop 与 PairDrop 是同类先驱。Relayium 在其基础上增加了应用层端到端加密与 SAS 校验码；经带外核对后，SAS 可检测 X25519 端点公钥替换，或恶意信令服务器冒充端点并终止应用层端到端加密，但不证明网络路径中没有服务器或 TURN 中继。</p>
       <h3>对比 WeTransfer / 网盘</h3>
-      <p>WeTransfer 与网盘异步方便，但免费版通常有 2GB 上限，且文件要先上传到它们的服务器。Relayium 实时模式没有大小上限，文件零服务器存储。</p>
+      <p>WeTransfer 的下载链接适合稍后取件。双方同时在线时，Relayium 实时传输没有服务端文件大小上限，也不在服务器存储文件。</p>
       </div>
       </section>
 

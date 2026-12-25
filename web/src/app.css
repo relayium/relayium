@@ -879,3 +879,8 @@ label:has(> .file-pick-input:focus-visible) {
   .appshell.shell .cta,
   .appshell.shell .ui-input { min-block-size: 44px; }
 }
+
+/* Keep public content readable until the interactive app mounts. */
+#public-overview { max-width: 48rem; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); overflow-wrap: anywhere; line-height: 1.6; }
+#public-overview .scroll { overflow-x: auto; }
+#public-overview :is(td, th) { padding: .6rem; min-width: 6rem; text-align: start; }
