@@ -165,6 +165,40 @@ final class InboxSendModelTests: XCTestCase {
         return (model, session)
     }
 
+    private final class PausedSaves: StoredLinkKeyStore, @unchecked Sendable {
+        private let lock = NSLock()
+        private var pending = [CheckedContinuation<Void, Never>]()
+        var count: Int { lock.withLock { pending.count } }
+        func save(id: String, keyB64url: String) async throws {
+            await withCheckedContinuation { waiter in lock.withLock { pending.append(waiter) } }
+            throw CancellationError()
+        }
+        func release() { lock.withLock { pending.isEmpty ? nil : pending.removeFirst() }?.resume() }
+        func key(for id: String) async throws -> String? { nil }
+        func remove(id: String) async throws {}
+    }
+
+    func testCancelledPreparationCannotClearNewAccountSlot() async throws {
+        let held = PausedSaves()
+        let (model, session) = await signedIn(pendingKeys: held)
+        model.selectTarget(deviceID)
+        model.send(files: try selection(), sourceDraftId: nil, token: "one")
+        await waitUntil("first paused save") { held.count == 1 }
+        session.send(ready("acct-2"))
+        model.refreshTargets(token: "two")
+        await waitUntil("second list") { model.directory == .loaded }
+        model.selectTarget(deviceID)
+        model.sendText("hello", token: "two")
+        await waitUntil("second paused save") { held.count == 2 }
+        held.release()
+        await waitUntil("old plan removed") { self.store.deviceSendPlans(for: "acct-1").isEmpty }
+        XCTAssertEqual(model.items.first?.activity, .preparing)
+        model.sendText("another", token: "two")
+        XCTAssertEqual(model.refusal, .alreadySending)
+        held.release()
+        await waitUntil("second save released") { model.items.isEmpty }
+    }
+
     // MARK: - the target list
 
     /// Every device that may be OFFERED, blocked ones included — and never this

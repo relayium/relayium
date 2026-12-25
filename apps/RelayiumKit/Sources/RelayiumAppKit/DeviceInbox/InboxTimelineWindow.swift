@@ -6,6 +6,7 @@ import SwiftUI
 /// neither evict a row someone is reading nor change a deep search location.
 struct InboxTimelineWindow: Hashable {
     private static let pageSize = 30
+    static let capacity = 180
 
     struct Cursor: Hashable, Comparable {
         let date: Date
@@ -62,18 +63,18 @@ struct InboxTimelineWindow: Hashable {
         let start = before?.end(in: entries) ?? 0
         let end = through?.end(in: entries) ?? 0
         guard start < entries.count else { return entries.suffix(Self.pageSize) }
-        return entries[start...].prefix(max(Self.pageSize, end - start))
+        return entries[start...].prefix(max(Self.pageSize, end - start)).suffix(Self.capacity)
     }
 
     func next(in entries: [InboxTimelineEntry]) -> Self? {
         let page = visible(in: entries)
         guard page.endIndex < entries.count else { return nil }
-        return Self(entries[page.startIndex...].prefix(page.count + Self.pageSize), in: entries)
+        return Self(entries[page.startIndex...].prefix(page.count + Self.pageSize).suffix(Self.capacity), in: entries)
     }
 
     func newer(in entries: [InboxTimelineEntry]) -> Self {
         let page = visible(in: entries)
-        return Self(entries[..<page.endIndex].suffix(page.count + Self.pageSize), in: entries)
+        return Self(entries[..<page.endIndex].suffix(page.count + Self.pageSize).prefix(Self.capacity), in: entries)
     }
 }
 
@@ -260,7 +261,12 @@ public struct InboxTimelineList<Row: View>: View {
                     // The macOS 13 overload can capture the previous snapshot.
                     navigation.updateNewest(latest)
                     aligningLatest = navigation.position == .latest ? latest?.id : nil
-                    if navigation.position == .latest { scrollToLatest(latest?.id, proxy) }
+                    if navigation.position == .latest {
+                        if page.startIndex > 0 {
+                            window = InboxTimelineWindow(entries)
+                            jump &+= 1
+                        } else { scrollToLatest(latest?.id, proxy) }
+                    }
                 }
                 .onPreferenceChange(TimelineFrames.self) { layout in
                     let frames = layout.rows
@@ -378,7 +384,11 @@ public struct InboxTimelineList<Row: View>: View {
             anchor = InboxTimelineAnchor(id: top.key, frame: top.value, height: height)
             window = older
         } else if page.startIndex > 0, let frame = frames[last.id], frame.maxY <= height + 80 {
-            window = current.newer(in: entries)
+            let newer = current.newer(in: entries)
+            if newer.visible(in: entries).endIndex != page.endIndex {
+                anchor = InboxTimelineAnchor(id: top.key, frame: top.value, height: height)
+            }
+            window = newer
         }
     }
 }

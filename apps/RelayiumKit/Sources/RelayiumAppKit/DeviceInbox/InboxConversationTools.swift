@@ -69,7 +69,7 @@ public final class InboxLibrary: ObservableObject {
     #endif
 }
 
-public enum InboxFileKind: CaseIterable {
+public enum InboxFileKind: CaseIterable, Sendable {
     case all, image, document, media, other
 
     public func matches(_ name: String) -> Bool {
@@ -87,9 +87,9 @@ public enum InboxFileKind: CaseIterable {
     }
 }
 
-public enum InboxBrowseMode { case search, files, favorites }
+public enum InboxBrowseMode: Sendable { case search, files, favorites }
 
-public struct InboxHistoryHit: Identifiable {
+public struct InboxHistoryHit: Identifiable, Sendable {
     public struct ID: Hashable {
         let entry: String
         let file: Int?
@@ -111,12 +111,12 @@ public struct InboxHistoryHit: Identifiable {
             return (start == value.startIndex ? "" : "…") + String(value[start...].prefix(140))
         }
         if entry.kind == .message {
-            guard mode != .files, let text = message(), let snippet = excerpt(text) else { return [] }
+            guard mode != .files, kind == .all, let text = message(), let snippet = excerpt(text) else { return [] }
             return [Self(entry: entry, file: nil, snippet: snippet)]
         }
         let names = entry.direction == .received ? entry.files.map(\.displayName) : entry.sentFiles.map(\.name)
         return names.enumerated().compactMap { offset, name in
-            guard (mode != .files || kind.matches(name)), excerpt(name) != nil else { return nil }
+            guard kind.matches(name), excerpt(name) != nil else { return nil }
             return Self(entry: entry, file: offset, snippet: name)
         }
     }

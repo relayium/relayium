@@ -273,6 +273,7 @@ public final class InboxSendModel: ObservableObject {
     private var directoryTask: Task<Void, Never>?
     private var renameTasks: [String: Task<Void, Never>] = [:]
     /// The attempt running for one job, if any.
+    private var stagingOwner: UUID?
     private var work: [String: Task<Void, Never>] = [:]
     /// The state poll running for one job, if any.
     private var polls: [String: Task<Void, Never>] = [:]
@@ -355,6 +356,7 @@ public final class InboxSendModel: ObservableObject {
         renameTasks = [:]
         for task in work.values { task.cancel() }
         for task in polls.values { task.cancel() }
+        stagingOwner = nil
         work = [:]
         polls = [:]
         records = [:]
@@ -746,6 +748,8 @@ public final class InboxSendModel: ObservableObject {
         // watches nothing happen for a minute — which is exactly when a second
         // tap, or a swipe out of the app, looks like the reasonable thing to do.
         stagePlaceholder(files: files, target: targetID)
+        let owner = UUID()
+        stagingOwner = owner
         work[Self.stagingKey] = Task { [weak self] in
             var staged: PendingUploadPlan?
             var keyWasSaved = false
@@ -784,6 +788,8 @@ public final class InboxSendModel: ObservableObject {
                 // is tracked under nothing: Stop would report success and stop
                 // nothing, and the card's own Stop button would be the control
                 // that proves it.
+                guard self.stagingOwner == owner else { throw CancellationError() }
+                self.stagingOwner = nil
                 self.work[plan.jobId] = self.work[Self.stagingKey]
                 self.work[Self.stagingKey] = nil
                 self.adopt(plan, g: g)
@@ -803,6 +809,8 @@ public final class InboxSendModel: ObservableObject {
                     if keyWasSaved { try? await keys.remove(id: plan.jobId) }
                     store.purge(plan)
                 }
+                guard self.stagingOwner == owner else { return }
+                self.stagingOwner = nil
                 self.work[Self.stagingKey] = nil
                 // The placeholder describes bytes this branch has just deleted,
                 // or never copied. It goes whether or not the account moved.
@@ -878,6 +886,8 @@ public final class InboxSendModel: ObservableObject {
         let keys = pending.keys
         let durableTarget = PendingUploadTarget(target)
         stageTextPlaceholder(byteCount: bytes.count, target: targetID)
+        let owner = UUID()
+        stagingOwner = owner
         work[Self.stagingKey] = Task { [weak self] in
             var staged: PendingUploadPlan?
             var keyWasSaved = false
@@ -909,6 +919,8 @@ public final class InboxSendModel: ObservableObject {
                     throw InboxSendRefusal.keyStorageFailed
                 }
                 guard let self, g == self.accountGeneration else { throw CancellationError() }
+                guard self.stagingOwner == owner else { throw CancellationError() }
+                self.stagingOwner = nil
                 self.work[plan.jobId] = self.work[Self.stagingKey]
                 self.work[Self.stagingKey] = nil
                 self.adopt(plan, g: g)
@@ -927,6 +939,8 @@ public final class InboxSendModel: ObservableObject {
                     if keyWasSaved { try? await keys.remove(id: plan.jobId) }
                     store.purge(plan)
                 }
+                guard self.stagingOwner == owner else { return }
+                self.stagingOwner = nil
                 self.work[Self.stagingKey] = nil
                 self.records.removeValue(forKey: Self.stagingKey)
                 self.publish()

@@ -405,12 +405,15 @@ struct DeviceConversationPage: View {
                         .accessibilityIdentifier("inbox-send-clear")
                     Button(L10n.t(.inboxSendFilesNow)) { sendFiles() }
                         .buttonStyle(.referencePrimary)
-                        .disabled(selection.files.isEmpty)
+                        .disabled(selection.files.isEmpty || composition.needsReselection)
                         .accessibilityIdentifier("inbox-send-start")
                 }
             }
             if composition.needsReselection {
                 InlineMessage(.warning, L10n.t(.inboxDraftFilesUnavailable))
+                if !selection.isEmpty {
+                    Button(L10n.t(.inboxKeepRemaining)) { composition.acceptRemainingFiles() }
+                }
             }
             if let dropRefusal {
                 InlineMessage(.failure, dropRefusal)

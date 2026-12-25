@@ -97,24 +97,13 @@ struct ConversationBrowser: View {
         if !term.isEmpty {
             do { try await Task.sleep(nanoseconds: 180_000_000) } catch { return }
         }
-        var list = key.conversations.flatMap(\.entries)
-        if mode == .favorites {
-            list = list.filter { library.favorite($0) }.sorted { $0.at > $1.at }
-        }
-        var pending: [InboxHistoryHit] = []
-        for (index, entry) in list.enumerated() {
-            if index.isMultiple(of: 24) {
-                await Task.yield()
-                guard !Task.isCancelled, library === deliveries.library,
-                      library.account == inbox.activeAccountID else { return }
-            }
-            pending += InboxHistoryHit.matches(entry, term: term, mode: mode, kind: key.kind) {
-                (entry.direction == .received ? inbox.message(for: entry) : inbox.sentMessage(for: entry))?.text
-            }
-            if pending.count >= 40 { hits += pending; pending.removeAll() }
+        let rows = key.conversations.flatMap(\.entries)
+        let list = mode == .favorites ? rows.filter { library.favorite($0) } : rows
+        await inbox.searchHistory(list, term: term, mode: mode, kind: key.kind, account: library.account) { batch in
+            guard library === deliveries.library, library.account == inbox.activeAccountID else { return }
+            hits += batch
         }
         guard !Task.isCancelled else { return }
-        hits += pending
         busy = false
     }
 }

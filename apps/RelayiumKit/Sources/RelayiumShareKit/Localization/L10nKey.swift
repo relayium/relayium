@@ -1963,6 +1963,7 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case inboxPickFiles = "inbox.pickFiles"
     case inboxSendFilesNow = "inbox.sendFilesNow"
     case inboxDraftSaveFailed = "inbox.draftSaveFailed"
+    case inboxKeepRemaining = "inbox.keepRemaining"
     case inboxDraftFilesUnavailable = "inbox.draftFilesUnavailable"
     case inboxTimelineNewer = "inbox.timelineNewer"
     case inboxTimelineLatest = "inbox.timelineLatest"

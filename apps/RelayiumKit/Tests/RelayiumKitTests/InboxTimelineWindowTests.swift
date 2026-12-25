@@ -67,15 +67,24 @@ final class InboxTimelineWindowTests: XCTestCase {
             var ids = [String]()
             repeat {
                 let page = window.visible(in: entries)
-                XCTAssertEqual(page.count, min(count, loaded + 30))
-                ids.append(contentsOf: page.dropFirst(loaded).map(\.id))
-                loaded = page.count
+                XCTAssertEqual(page.count, min(180, count, loaded + 30))
+                XCTAssertLessThanOrEqual(page.startIndex, loaded)
+                ids.append(contentsOf: page[loaded...].map(\.id))
+                loaded = page.endIndex
                 guard let next = window.next(in: entries) else { break }
-                XCTAssertGreaterThan(next.visible(in: entries).count, loaded)
+                XCTAssertGreaterThan(next.visible(in: entries).endIndex, loaded)
                 window = next
             } while loaded < count
             XCTAssertNil(window.next(in: entries))
             XCTAssertEqual(ids, entries.map(\.id))
+            while window.visible(in: entries).startIndex > 0 {
+                let old = window.visible(in: entries)
+                window = window.newer(in: entries)
+                let page = window.visible(in: entries)
+                XCTAssertLessThanOrEqual(page.count, 180)
+                XCTAssertEqual(page.startIndex, max(0, old.startIndex - 30))
+                XCTAssertTrue(page.contains(old.first!))
+            }
         }
     }
 

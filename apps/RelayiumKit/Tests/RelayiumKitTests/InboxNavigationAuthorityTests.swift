@@ -443,6 +443,25 @@ extension InboxNavigationAuthorityTests {
         XCTAssertFalse(b.needsReselection)
     }
 
+    func testChangedFileCannotDiscardThePastedImage() async throws {
+        let file = root.appendingPathComponent("changed.txt")
+        let home = root.appendingPathComponent("drafts")
+        try Data("one".utf8).write(to: file)
+        let draft = InboxConversationDraft(root: home, account: "a", peer: deviceID)
+        try draft.paste(files: [file], images: [Data([1, 2, 3])])
+        try Data("replacement".utf8).write(to: file, options: .atomic)
+        XCTAssertFalse(draft.validateFilesForSending())
+        XCTAssertTrue(draft.needsReselection)
+        XCTAssertEqual(draft.selection.fileCount, 1)
+        let screenshot = try XCTUnwrap(draft.selection.files.first?.url)
+        XCTAssertEqual(try Data(contentsOf: screenshot), Data([1, 2, 3]))
+        draft.acceptRemainingFiles()
+        XCTAssertTrue(draft.validateFilesForSending())
+        draft.retire()
+        let restored = InboxConversationDraft(root: home, account: "a", peer: deviceID)
+        XCTAssertEqual(restored.selection.files.first?.url.path, screenshot.path)
+    }
+
     func testLateCommitCannotEraseNewTextOrReplacementFiles() async throws {
         let home = root.appendingPathComponent("drafts")
         let draft = InboxConversationDraft(root: home, account: "a", peer: deviceID)

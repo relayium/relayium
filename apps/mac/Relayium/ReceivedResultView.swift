@@ -15,6 +15,7 @@ import RelayiumAppKit
 /// directory that holds the whole tree, so the hierarchy survives the drag).
 struct ReceivedResultView: View {
     let payload: ReceivedPayload
+    @State private var failed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -48,7 +49,7 @@ struct ReceivedResultView: View {
             }
             HStack {
                 Button(L10n.t(.receivedRevealInFinder)) {
-                    NSWorkspace.shared.activateFileViewerSelecting(payload.revealURLs)
+                    Task { failed = !(await FinderFolders.reveal(payload.revealURLs)) }
                 }
                 .accessibilityIdentifier("received.reveal")
                 ShareLink(items: payload.dragURLs) {
@@ -57,6 +58,7 @@ struct ReceivedResultView: View {
                 .accessibilityIdentifier("received.share")
             }
             .buttonStyle(.referenceSecondary)
+            if failed { InlineMessage(.warning, L10n.t(.inboxUnavailableFile)) }
             Text(L10n.t(.receivedDragHint))
                 .font(.subheadline).foregroundStyle(Palette.textTertiary)
         }
@@ -64,5 +66,39 @@ struct ReceivedResultView: View {
 
     private func isDirectory(_ url: URL) -> Bool {
         (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+    }
+}
+
+/// Send validated directories only. Finder selection can block AppKit
+/// for tens of seconds even when requested outside the main thread.
+@MainActor
+enum FinderFolders {
+    static func reveal(_ urls: [URL]) async -> Bool {
+        var folders = Set<URL>()
+        for url in urls where url.isFileURL {
+            guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey,
+                                                                  .isSymbolicLinkKey]),
+                  values.isSymbolicLink == false else { continue }
+            if values.isRegularFile == true { folders.insert(url.deletingLastPathComponent()) }
+            else if values.isDirectory == true { folders.insert(url) }
+        }
+        return await open(Array(folders))
+    }
+
+    static func open(_ folders: [URL]) async -> Bool {
+        let workspace = NSWorkspace.shared
+        guard !folders.isEmpty,
+              let finder = workspace.urlForApplication(withBundleIdentifier: "com.apple.finder"),
+              folders.allSatisfy({ folder in
+                  guard folder.isFileURL, folder.path != "/",
+                        let values = try? folder.resourceValues(forKeys: [
+                            .isDirectoryKey, .isPackageKey, .isSymbolicLinkKey
+                        ]) else { return false }
+                  return values.isDirectory == true && values.isPackage == false && values.isSymbolicLink == false
+              }) else { return false }
+        do {
+            let app = try await workspace.open(folders, withApplicationAt: finder, configuration: .init())
+            return app.bundleIdentifier == "com.apple.finder"
+        } catch { return false }
     }
 }

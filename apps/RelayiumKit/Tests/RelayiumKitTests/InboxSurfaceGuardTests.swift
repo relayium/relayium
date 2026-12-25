@@ -393,11 +393,11 @@ final class InboxSurfaceGuardTests: XCTestCase {
                            "the send screen consults the RECEIVE folder (\(folderState))")
         }
         // File and folder sending stay available on a device with no text
-        // capability. The file Send is gated on the ONE thing that could make it
-        // meaningless — an empty batch — and never on the message's capability,
+        // capability. The file Send requires a nonempty, reviewed batch
+        // and never depends on the message's capability,
         // its bounds or the receiver's folder.
-        XCTAssertTrue(detail.contains(".disabled(selection.files.isEmpty)"),
-                      "the file Send is gated on something other than having files")
+        XCTAssertTrue(detail.contains(".disabled(selection.files.isEmpty || composition.needsReselection)"),
+                      "the file Send must require a nonempty, reviewed batch")
 
         // The way out exists, and leaving clears the MODEL's selection rather
         // than a flag of the page's own. The page asks its host to leave; the
@@ -683,14 +683,18 @@ final class InboxSurfaceGuardTests: XCTestCase {
     /// is what refuses anything that is not a known completed receipt.
     func testFinderRevealHasExactlyOneCallSiteAndItGoesThroughTheController() throws {
         let all = try macSources()
-        // Two, and each is the ONE site for its own capability:
-        // `ReceivedResultView` reveals a stored-link download the user opened
-        // themselves, and `RelayiumApp` holds the Device Inbox seam. A third
-        // would be a path reaching the Finder from a surface that never checked
-        // where it came from.
-        let sites = all.filter { $0.text.contains("activateFileViewerSelecting") }.map(\.name)
-        XCTAssertEqual(sites, ["ReceivedResultView.swift", "RelayiumApp.swift"],
-                       "a received path reaches the Finder from somewhere other than the two seams")
+        XCTAssertFalse(all.contains { $0.text.contains("activateFileViewerSelecting") })
+        let sites = all.filter { $0.text.contains("workspace.open(folders,") }.map(\.name)
+        XCTAssertEqual(sites, ["ReceivedResultView.swift"])
+        let seam = try macSource("ReceivedResultView.swift")
+        for check in ["values.isDirectory == true", "values.isPackage == false",
+                      "values.isSymbolicLink == false", "com.apple.finder",
+                      "FinderFolders.reveal(payload.revealURLs)"] {
+            XCTAssertTrue(seam.contains(check), check)
+        }
+        let app = try macSource("RelayiumApp.swift")
+        XCTAssertTrue(app.contains("FinderFolders.reveal(urls)"))
+        XCTAssertTrue(app.contains("FinderFolders.open(folders)"))
         XCTAssertTrue(try macSource("MenuBarView.swift").contains("inbox.reveal(latest)"))
         let controller = try packageSource("DeviceInbox/InboxController.swift")
         XCTAssertTrue(controller.contains("guard let known = results.first(where:"),

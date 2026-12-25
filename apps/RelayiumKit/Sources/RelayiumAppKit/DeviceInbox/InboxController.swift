@@ -465,7 +465,10 @@ public final class InboxController: ObservableObject {
     /// A generation whose loop has returned for good — a terminal failure — so
     /// a check requested under it would wait for a pass that is never coming.
     private var endedGeneration: InboxGeneration?
-    public init(runtime: InboxRuntime) {
+    private let backgroundHistory: Bool
+    private var historyRevision = 0
+    public init(runtime: InboxRuntime, backgroundHistory: Bool = false) {
+        self.backgroundHistory = backgroundHistory
         self.runtime = runtime
     }
 
@@ -551,11 +554,16 @@ public final class InboxController: ObservableObject {
         }
         policy = runtime.folder.receivePolicy(account: account)
         refreshFolder()
-        refreshMessages()
-        refreshConversations(importLegacy: true)
+        if !backgroundHistory {
+            refreshConversations(importLegacy: true)
+        }
         state = isPaused ? .paused : .loading
         loop = Task { [weak self] in
             await draining?.value
+            if self?.backgroundHistory == true {
+                await self?.loadHistory(generation)
+            }
+            guard !Task.isCancelled else { return }
             await self?.run(generation, bearer: bearer)
         }
     }
@@ -1032,26 +1040,47 @@ public final class InboxController: ObservableObject {
         messages = store.all()
     }
 
+    private func loadHistory(_ owner: InboxGeneration) async {
+        guard isCurrent(owner) else { return }
+        let runtime = self.runtime
+        let revision = historyRevision
+        do {
+            let snapshot = try await Task.detached(priority: .userInitiated) {
+                let account = owner.account
+                let bodies = runtime.messageStore(account)?.all() ?? []
+                let store = runtime.conversationStore(account)
+                try store?.importLegacy(messages: bodies, receipts: runtime.legacyReceipts(account))
+                return (bodies, try store?.snapshot())
+            }.value
+            guard isCurrent(owner), !Task.isCancelled else { return }
+            if revision != historyRevision {
+                // A local send or deletion completed while the snapshot loaded.
+                refreshMessages()
+                refreshConversations()
+                return
+            }
+            messages = snapshot.0
+            if let state = snapshot.1, let store = runtime.conversationStore(owner.account) {
+                applyHistory(state, store: store, account: owner.account)
+            }
+        } catch {
+            if isCurrent(owner) { conversationStoreIssue = true }
+        }
+    }
+
     public func refreshConversations(importLegacy: Bool = false) {
+        historyRevision &+= 1
+        if importLegacy { refreshMessages() }
         guard let generation, let store = runtime.conversationStore(generation.account) else {
             conversations = []
             deletedTimelineIDs = []
             return
         }
         do {
-            if importLegacy, let legacy = runtime.messageStore(generation.account)?.all() {
-                try store.importLegacy(messages: legacy)
-                try store.importLegacy(receipts: runtime.legacyReceipts(generation.account))
+            if importLegacy {
+                try store.importLegacy(messages: messages, receipts: runtime.legacyReceipts(generation.account))
             }
-            // Before the list is published, finish any unlink a previous
-            // deletion did not get to. The tombstones are already durable, so
-            // this converges a crash between the index write and the file
-            // removal — the one window in which a deleted body could otherwise
-            // stay on disk with nothing on screen able to delete it again.
-            convergePlaintextCleanup(store: store, account: generation.account)
-            conversations = try store.conversations()
-            deletedTimelineIDs = (try? store.deletedIDs()) ?? deletedTimelineIDs
-            conversationStoreIssue = false
+            applyHistory(try store.snapshot(), store: store, account: generation.account)
         } catch {
             conversations = []
             conversationStoreIssue = true
@@ -1105,7 +1134,7 @@ public final class InboxController: ObservableObject {
         do {
             // One locked read-modify-write. The tombstones are durable before
             // this returns; the unlinks below are the caller's half and are
-            // retried by `convergePlaintextCleanup` if this process dies first.
+            // retried by `applyHistory` if this process dies first.
             let cleanup = try store.delete(entryIDs: ids, peerDeviceID: peerDeviceID)
             // Read back rather than assumed: the store refuses an id belonging
             // to another peer, so unioning the REQUESTED set here would hide a
@@ -1116,10 +1145,12 @@ public final class InboxController: ObservableObject {
         } catch { conversationStoreIssue = true }
     }
 
-    private func convergePlaintextCleanup(store: InboxConversationStore,
-                                          account: InboxAccountID) {
-        guard let pending = try? store.pendingPlaintextCleanup(), !pending.isEmpty else { return }
-        unlink(pending, store: store, account: account)
+    private func applyHistory(_ snapshot: InboxConversationStore.Snapshot,
+                              store: InboxConversationStore, account: InboxAccountID) {
+        if !snapshot.cleanup.isEmpty { unlink(snapshot.cleanup, store: store, account: account) }
+        conversations = snapshot.conversations
+        deletedTimelineIDs = snapshot.deleted
+        conversationStoreIssue = false
     }
 
     /// Remove the protected bodies a deletion made this Mac responsible for, and
@@ -1244,6 +1275,43 @@ public final class InboxController: ObservableObject {
         }
     }
 
+    /// Snapshot the account once. Body reads, ordering and matching run on
+    /// a cancellable worker. Only publish batches to the initiating session.
+    public func searchHistory(_ rows: [InboxTimelineEntry], term: String, mode: InboxBrowseMode,
+                              kind: InboxFileKind, account: String?,
+                              receive: @escaping @MainActor @Sendable ([InboxHistoryHit]) -> Void) async {
+        guard let generation, generation.account.value == account else { return }
+        let runtime = self.runtime
+        let publish: @MainActor @Sendable ([InboxHistoryHit]) -> Void = { [weak self] hits in
+            guard !Task.isCancelled, self?.isCurrent(generation) == true else { return }
+            receive(hits)
+        }
+        let worker = Task.detached(priority: .userInitiated) {
+            let received = runtime.messageStore(generation.account)
+            let sent = runtime.sentMessageStore(generation.account)
+            var batch = [InboxHistoryHit]()
+            let ordered = rows.sorted { $0.at == $1.at ? $0.id > $1.id : $0.at > $1.at }
+            for (i, entry) in ordered.enumerated() {
+                guard !Task.isCancelled else { return }
+                batch += InboxHistoryHit.matches(entry, term: term, mode: mode, kind: kind) {
+                    if entry.direction == .received, let id = entry.messageID {
+                        return try? received?.load(id)?.text
+                    }
+                    if entry.direction == .sent, let id = entry.sentMessageID {
+                        return try? sent?.load(id)?.text
+                    }
+                    return nil
+                }
+                if !batch.isEmpty && (batch.count >= 40 || i % 128 == 0) {
+                    await publish(batch)
+                    batch.removeAll(keepingCapacity: true)
+                }
+            }
+            if !batch.isEmpty { await publish(batch) }
+        }
+        await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+    }
+
     /// One received body, read from protected storage.
     public func message(for entry: InboxTimelineEntry) -> InboxMessage? {
         guard let generation, entry.direction == .received,
@@ -1266,16 +1334,18 @@ public final class InboxController: ObservableObject {
         guard let generation,
               let live = conversations.first(where: { $0.id == conversation.id }),
               let access = runtime.folder.openForReading(account: generation.account) else { return false }
-        let candidate = await Task.detached(priority: .userInitiated) { () -> (InboxTimelineEntry, Int)? in
+        let scan = Task.detached(priority: .userInitiated) { () -> (InboxTimelineEntry, Int)? in
             for entry in live.entries where entry.direction == .received && entry.kind == .files {
                 for index in entry.files.indices {
+                    if Task.isCancelled { return nil }
                     if InboxLocalFiles(entry, index: index, access: access) != nil {
                         return (entry, index)
                     }
                 }
             }
             return nil
-        }.value
+        }
+        let candidate = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
         guard !Task.isCancelled, isCurrent(generation), let (entry, index) = candidate,
               let files = localFiles(entry, index: index, account: generation.account.value) else { return false }
         return await reveal(files)

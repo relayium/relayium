@@ -75,6 +75,21 @@ final class InboxConversationStoreTests: XCTestCase {
         """
     }
 
+    func testLargeImportUsesOneDurableSnapshotAndReplaySkipsDeletedIDs() throws {
+        let db = store()
+        let rows = (0..<10_000).map { InboxMessage(id: "m-\($0)", receivedAt: Date(timeIntervalSince1970: Double($0)), text: "fixture") }
+        try db.importLegacy(messages: rows)
+        let url = db.directory.appendingPathComponent("conversations-v2.json")
+        let identifier = try url.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
+        try reopen(db).importLegacy(messages: rows)
+        XCTAssertTrue(identifier?.isEqual(try url.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier) == true)
+        try db.delete(entryIDs: ["r:m-70"], peerDeviceID: InboxConversationStore.legacySenderID)
+        try reopen(db).importLegacy(messages: rows)
+        let loaded = try XCTUnwrap(db.conversations().first)
+        XCTAssertEqual(loaded.entries.count, 9_999)
+        XCTAssertFalse(loaded.entryIDs.contains("r:m-70"))
+    }
+
     func testReopenedConversationResolvesBothTextBodiesAndTheReceivedFileOnDisk() throws {
         let history = store()
         let receivedText = history.directory.appendingPathComponent("messages")

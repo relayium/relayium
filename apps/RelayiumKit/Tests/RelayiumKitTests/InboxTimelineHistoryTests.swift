@@ -36,7 +36,7 @@ final class InboxTimelineHistoryTests: XCTestCase {
         var controller: InboxController!
     }
 
-    private func makeHarness() throws -> Harness {
+    private func makeHarness(background: Bool = false) throws -> Harness {
         let harness = Harness()
         let root = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("relayium-timeline-\(UUID().uuidString)")
@@ -71,9 +71,30 @@ final class InboxTimelineHistoryTests: XCTestCase {
                 harness?.revealed.append(urls)
                 return harness?.finderAccepted == true
             },
-            platform: "macos", appVersion: "test"))
+            platform: "macos", appVersion: "test"), backgroundHistory: background)
         harness.controller = controller
         return harness
+    }
+
+    func testBackgroundLaunchSearchAndSwitch() async throws {
+        let h = try makeHarness(background: true)
+        for i in 0..<100 {
+            try h.received.commit(id: "item-\(i)", text: "find me", receivedAt: Date(timeIntervalSince1970: Double(i)))
+        }
+        signIn(h, accountA)
+        for _ in 0..<300 where h.controller.conversations.isEmpty {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let rows = try XCTUnwrap(h.controller.conversations.first?.entries)
+        XCTAssertEqual(rows.count, 100)
+        var hits = [String]()
+        await h.controller.searchHistory(rows.reversed(), term: "find", mode: .search, kind: .all,
+                                         account: accountA.value) { hits += $0.map { $0.entry.id } }
+        XCTAssertEqual(hits, rows.map(\.id))
+        signIn(h, accountB)
+        await h.controller.searchHistory(rows, term: "find", mode: .search, kind: .all,
+                                         account: accountA.value) { _ in XCTFail("previous account") }
+        h.controller.signedOut()
     }
 
     private func signIn(_ harness: Harness, _ account: InboxAccountID) {

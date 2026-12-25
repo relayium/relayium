@@ -1583,7 +1583,7 @@ public enum AppEnvironment {
             refreshNotificationPermission: refreshNotificationPermission,
             openNotificationSettings: openNotificationSettings,
             platform: inboxPlatform, capabilities: capabilities,
-            appVersion: appVersion))
+            appVersion: appVersion), backgroundHistory: true)
     }
 
     /// The whole iOS receiver, assembled once.
@@ -1687,7 +1687,7 @@ public enum AppEnvironment {
                 try await InboxSenderClient(baseURL: baseURL, token: token, session: session).devices()
             },
             platform: iosInboxPlatform, capabilities: capabilities,
-            appVersion: appVersion))
+            appVersion: appVersion), backgroundHistory: true)
     }
 
     /// The iOS send half: this account's own devices as delivery targets.

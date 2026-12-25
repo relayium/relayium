@@ -1238,6 +1238,7 @@
 "inbox.pickFiles" = "选择文件…";
 "inbox.sendFilesNow" = "发送文件";
 "inbox.draftSaveFailed" = "无法在本机保存草稿，请在离开前另存一份。";
+"inbox.keepRemaining" = "保留其余附件";
 "inbox.draftFilesUnavailable" = "原文件有变动或无法访问，请重新选择。";
 "inbox.timelineNewer" = "有新消息";
 "inbox.timelineLatest" = "回到最新消息";

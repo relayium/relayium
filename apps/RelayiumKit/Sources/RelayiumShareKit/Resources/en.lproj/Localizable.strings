@@ -1262,6 +1262,7 @@
 "inbox.pickFiles" = "Choose Files…";
 "inbox.sendFilesNow" = "Send Files";
 "inbox.draftSaveFailed" = "Couldn’t save this draft on this Mac. Keep a copy before leaving.";
+"inbox.keepRemaining" = "Keep remaining attachments";
 "inbox.draftFilesUnavailable" = "The original selection changed or is unavailable. Select the files again.";
 "inbox.timelineNewer" = "New activity";
 "inbox.timelineLatest" = "Jump to latest";

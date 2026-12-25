@@ -123,12 +123,7 @@ public final class InboxConversationDraft: ObservableObject {
                 snapshot = saved
                 message = saved.text
                 if !saved.sources.isEmpty {
-                    do { try restoreFiles() }
-                    catch {
-                        selection.clear()
-                        grants.removeAll()
-                        needsReselection = true
-                    }
+                    restoreFiles()
                 }
             } catch {
                 unreadable = true
@@ -139,8 +134,8 @@ public final class InboxConversationDraft: ObservableObject {
         changes = selection.$revision.dropFirst().sink { [weak self] _ in self?.filesChanged() }
     }
 
-    private func stamps() throws -> [Stamp] {
-        try selection.files.map { file in
+    private func stamps(_ files: [SelectedFile]? = nil) throws -> [Stamp] {
+        try (files ?? selection.files).map { file in
             let attributes = try FileManager.default.attributesOfItem(atPath: file.url.path)
             guard attributes[.type] as? FileAttributeType == .typeRegular,
                   let device = attributes[.systemNumber] as? NSNumber,
@@ -154,23 +149,33 @@ public final class InboxConversationDraft: ObservableObject {
         }.sorted { $0.relative < $1.relative }
     }
 
-    private func restoreFiles() throws {
+    /// Keep each unchanged root independently. In particular a missing
+    /// document must never make a still-valid pasted bitmap disposable.
+    private func unchanged(_ roots: [URL]) -> [URL] {
+        let expected = Dictionary(grouping: snapshot.files) { String($0.relative.prefix { $0 != "/" }) }
+        return roots.filter { root in
+            guard let prior = expected[root.lastPathComponent],
+                  let expanded = try? expandSelection([root]) else { return false }
+            return (try? stamps(expanded.files)) == prior
+        }
+    }
+
+    private func restoreFiles() {
         let system = SystemInboxFolderBookmarking()
-        let roots = try snapshot.sources.map { source -> URL in
+        let roots = snapshot.sources.compactMap { source -> URL? in
             var stale = false
-            let root = try URL(resolvingBookmarkData: source.bookmark,
-                               options: [.withSecurityScope, .withoutUI, .withoutMounting],
-                               relativeTo: nil, bookmarkDataIsStale: &stale)
-            guard !stale, root.isFileURL, Self.digest(root.standardizedFileURL.path) == source.location else {
-                throw CocoaError(.fileReadNoPermission)
-            }
+            guard let root = try? URL(resolvingBookmarkData: source.bookmark,
+                                      options: [.withSecurityScope, .withoutUI, .withoutMounting],
+                                      relativeTo: nil, bookmarkDataIsStale: &stale),
+                  !stale, root.isFileURL,
+                  Self.digest(root.standardizedFileURL.path) == source.location else { return nil }
             grants.append(InboxFolderAccess(url: root, bookmarking: system, started: system.startAccess(to: root)))
             return root
         }
-        selection.replace(with: roots)
-        guard !selection.isEmpty, selection.error == nil, try stamps() == snapshot.files else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
+        let valid = unchanged(roots)
+        selection.replace(with: valid)
+        needsReselection = valid.count != snapshot.sources.count || selection.error != nil ||
+            (try? stamps()) != snapshot.files
     }
 
     /// Pasted bitmaps are the only draft sources owned by the app.
@@ -261,14 +266,20 @@ public final class InboxConversationDraft: ObservableObject {
     /// Keep the previously enumerated batch. Never replace it with the
     /// current contents of a folder when the user presses Send.
     public func validateFilesForSending() -> Bool {
-        guard !retired, !selection.isEmpty, selection.error == nil else { return false }
+        guard !retired, !needsReselection, !selection.isEmpty, selection.error == nil else { return false }
         guard (try? stamps()) == snapshot.files else {
-            selection.clear()
+            selection.replace(with: unchanged(selection.roots))
             needsReselection = true
             updateIndicator()
             return false
         }
         return true
+    }
+
+    public func acceptRemainingFiles() {
+        guard needsReselection, !selection.isEmpty, selection.error == nil,
+              unchanged(selection.roots) == selection.roots else { return }
+        filesChanged()
     }
 
     public func committedText(edit submitted: Int) {

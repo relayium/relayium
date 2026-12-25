@@ -75,7 +75,8 @@ public final class InboxConversationStore: @unchecked Sendable {
     public static let legacySenderID = "legacy-v2"
 
     public let directory: URL
-    private let lock = NSLock()
+    // Runtime factories can return distinct handles to the same index.
+    private static let lock = NSLock()
     private var indexURL: URL { directory.appendingPathComponent("conversations-v2.json") }
     private var legacyIndexURL: URL { directory.appendingPathComponent("conversations-v1.json") }
 
@@ -90,55 +91,47 @@ public final class InboxConversationStore: @unchecked Sendable {
     /// deleted receive cannot come back through any of them.
     @discardableResult
     public func record(_ entry: InboxTimelineEntry) throws -> Bool {
-        try locked {
-            guard entry.direction == .received, Self.valid(entry) else {
-                throw InboxConversationStoreError.invalidRecord
-            }
-            var entry = entry
-            entry.peerNameSnapshot = Self.safeName(entry.peerNameSnapshot)
+        try recordBatch([entry])
+    }
+
+    /// One validated snapshot, one identity map, at most one durable write.
+    @discardableResult
+    private func recordBatch(_ rows: [InboxTimelineEntry]) throws -> Bool {
+        guard !rows.isEmpty else { return false }
+        return try locked {
             var index = try loadIndex()
-            guard !index.tombstones.contains(where: { $0.id == entry.id }) else { return false }
-            if let existing = index.entries.firstIndex(where: { $0.id == entry.id }) {
-                let previous = index.entries[existing]
-                if previous.peerDeviceID == Self.legacySenderID,
-                   entry.peerDeviceID != Self.legacySenderID {
-                    // A startup import may see the old flat record before the
-                    // retained v3 journal is replayed. Authenticated journal
-                    // attribution upgrades that placeholder; it never lets one
-                    // real sender overwrite another. Preserve the old read mark
-                    // so a restart does not announce the delivery again.
-                    if entry.readAt == nil { entry.readAt = previous.readAt }
-                    index.entries[existing] = entry
-                    try save(index)
-                    return false
+            let deleted = Set(index.tombstones.map(\.id))
+            var positions = Dictionary(uniqueKeysWithValues: index.entries.indices.map { (index.entries[$0].id, $0) })
+            var inserted = false
+            var changed = false
+            for var entry in rows {
+                guard entry.direction == .received, Self.valid(entry) else {
+                    throw InboxConversationStoreError.invalidRecord
                 }
-                guard previous.peerDeviceID == entry.peerDeviceID else {
-                    // **A legacy placeholder losing to real attribution is not
-                    // an error.** `importLegacy(messages:)` replays the whole
-                    // flat message store on every start, so a message already
-                    // upgraded to its authenticated sender comes back through
-                    // here on the next launch. Throwing made that the caller's
-                    // problem — `refreshConversations` catches, blanks the
-                    // published list and raises the history-unreadable banner —
-                    // so one received message plus one restart emptied the whole
-                    // Conversations section. It is already recorded, better
-                    // attributed than this import could manage, so it is a
-                    // no-op. One REAL sender overwriting another still throws,
-                    // which is the forgery this guard exists for.
+                if deleted.contains(entry.id) { continue }
+                entry.peerNameSnapshot = Self.safeName(entry.peerNameSnapshot)
+                guard let position = positions[entry.id] else {
+                    positions[entry.id] = index.entries.count
+                    index.entries.append(entry)
+                    inserted = true
+                    continue
+                }
+                let previous = index.entries[position]
+                if previous.peerDeviceID == Self.legacySenderID, entry.peerDeviceID != Self.legacySenderID {
+                    if entry.readAt == nil { entry.readAt = previous.readAt }
+                    index.entries[position] = entry
+                    changed = true
+                } else if previous.peerDeviceID != entry.peerDeviceID {
                     guard entry.peerDeviceID == Self.legacySenderID else {
                         throw InboxConversationStoreError.invalidRecord
                     }
-                    return false
+                } else if !entry.peerNameSnapshot.isEmpty, previous.peerNameSnapshot != entry.peerNameSnapshot {
+                    index.entries[position].peerNameSnapshot = entry.peerNameSnapshot
+                    changed = true
                 }
-                if !entry.peerNameSnapshot.isEmpty {
-                    index.entries[existing].peerNameSnapshot = entry.peerNameSnapshot
-                    try save(index)
-                }
-                return false
             }
-            index.entries.append(entry)
-            try save(index)
-            return true
+            if inserted || changed { try save(index) }
+            return inserted
         }
     }
 
@@ -268,8 +261,10 @@ public final class InboxConversationStore: @unchecked Sendable {
             var sent: [String] = []
             var removed = Set<String>()
             let now = Date()
+            let existing = Dictionary(uniqueKeysWithValues: index.entries.map { ($0.id, $0) })
+            let tombstones = Dictionary(uniqueKeysWithValues: index.tombstones.indices.map { (index.tombstones[$0].id, $0) })
             for id in entryIDs.sorted() {
-                let entry = index.entries.first { $0.id == id }
+                let entry = existing[id]
                 if let peerDeviceID {
                     guard let entry, entry.peerDeviceID == peerDeviceID else { continue }
                 }
@@ -278,7 +273,7 @@ public final class InboxConversationStore: @unchecked Sendable {
                 let sentMessageID = entry?.direction == .sent ? entry?.sentMessageID : nil
                 if let receivedMessageID { received.append(receivedMessageID) }
                 if let sentMessageID { sent.append(sentMessageID) }
-                if let position = index.tombstones.firstIndex(where: { $0.id == id }) {
+                if let position = tombstones[id] {
                     // Re-deleting an id already tombstoned re-arms its cleanup
                     // rather than dropping it: the entry may have been rewritten
                     // and the unlink may still be owed.
@@ -355,24 +350,37 @@ public final class InboxConversationStore: @unchecked Sendable {
     // MARK: - reading
 
     public func conversations() throws -> [InboxConversation] {
-        try locked {
-            let groups = Dictionary(grouping: try loadIndex().entries, by: \.peerDeviceID)
-            return groups.map { peer, entries in
-                // `(at desc, id desc)`. The id tie-break is not decoration: two
-                // entries worked in the same second compare equal on `at`, and
-                // `sorted(by:)` is not stable, so without it a mixed timeline
-                // would reshuffle between two reads of an unchanged file.
-                let ordered = entries.sorted {
-                    $0.at == $1.at ? $0.id > $1.id : $0.at > $1.at
-                }
-                return InboxConversation(peerDeviceID: peer,
-                    peerNameSnapshot: ordered.first(where: { !$0.peerNameSnapshot.isEmpty })?
-                        .peerNameSnapshot ?? "", entries: ordered)
-            }.sorted {
-                $0.lastActivity == $1.lastActivity ? $0.peerDeviceID < $1.peerDeviceID
-                                                   : $0.lastActivity > $1.lastActivity
+        try snapshot().conversations
+    }
+
+    struct Snapshot: Sendable {
+        let conversations: [InboxConversation]
+        let deleted: Set<String>
+        let cleanup: InboxTimelineCleanup
+    }
+
+    func snapshot() throws -> Snapshot {
+        let index = try locked { try loadIndex() }
+        let groups = Dictionary(grouping: index.entries, by: \.peerDeviceID)
+        let conversations: [InboxConversation] = groups.map { peer, entries -> InboxConversation in
+            // `(at desc, id desc)`. The id tie-break is not decoration: two
+            // entries worked in the same second compare equal on `at`, and
+            // `sorted(by:)` is not stable, so without it a mixed timeline
+            // would reshuffle between two reads of an unchanged file.
+            let ordered = entries.sorted {
+                $0.at == $1.at ? $0.id > $1.id : $0.at > $1.at
             }
+            return InboxConversation(peerDeviceID: peer,
+                peerNameSnapshot: ordered.first(where: { !$0.peerNameSnapshot.isEmpty })?
+                    .peerNameSnapshot ?? "", entries: ordered)
+        }.sorted {
+            $0.lastActivity == $1.lastActivity ? $0.peerDeviceID < $1.peerDeviceID
+                                               : $0.lastActivity > $1.lastActivity
         }
+        return Snapshot(conversations: conversations, deleted: Set(index.tombstones.map(\.id)),
+                        cleanup: InboxTimelineCleanup(
+                            receivedMessageIDs: index.tombstones.compactMap(\.receivedMessageID),
+                            sentMessageIDs: index.tombstones.compactMap(\.sentMessageID)))
     }
 
     // MARK: - legacy import
@@ -380,27 +388,26 @@ public final class InboxConversationStore: @unchecked Sendable {
     /// Imports old flat messages without copying plaintext. Repeated imports are
     /// idempotent by the original task id and remain visibly grouped as legacy.
     public func importLegacy(messages: [InboxMessage]) throws {
-        for message in messages {
-            _ = try record(.received(taskID: message.id, peerDeviceID: Self.legacySenderID,
-                                     peerNameSnapshot: "", kind: .message,
-                                     at: message.receivedAt, messageID: message.id,
-                                     byteCount: Int64(message.byteCount),
-                                     readAt: message.receivedAt))
-        }
+        try importLegacy(messages: messages, receipts: [])
     }
 
     public func importLegacy(receipts: [InboxReceipt]) throws {
-        for receipt in receipts {
-            _ = try record(.received(taskID: receipt.taskID,
-                // v3 journals carry authenticated sender identity. Only an old
-                // journal whose field was absent belongs in Legacy.
-                peerDeviceID: receipt.senderDeviceID, peerNameSnapshot: "",
-                kind: receipt.kind == .message ? .message : .files,
-                at: receipt.savedAt,
+        try importLegacy(messages: [], receipts: receipts)
+    }
+
+    func importLegacy(messages: [InboxMessage], receipts: [InboxReceipt]) throws {
+        let legacy = messages.map { message in
+            InboxTimelineEntry.received(taskID: message.id, peerDeviceID: Self.legacySenderID,
+                peerNameSnapshot: "", kind: .message, at: message.receivedAt, messageID: message.id,
+                byteCount: Int64(message.byteCount), readAt: message.receivedAt)
+        }
+        try recordBatch(legacy + receipts.map { receipt in
+            .received(taskID: receipt.taskID, peerDeviceID: receipt.senderDeviceID, peerNameSnapshot: "",
+                kind: receipt.kind == .message ? .message : .files, at: receipt.savedAt,
                 messageID: receipt.kind == .message ? receipt.taskID : nil,
                 files: receipt.urls.map(InboxTimelineEntry.FileReference.init),
-                byteCount: receipt.byteCount, readAt: receipt.savedAt))
-        }
+                byteCount: receipt.byteCount, readAt: receipt.savedAt)
+        })
     }
 
     // MARK: - validation
@@ -499,7 +506,7 @@ public final class InboxConversationStore: @unchecked Sendable {
     // MARK: - storage
 
     private func locked<T>(_ body: () throws -> T) throws -> T {
-        lock.lock(); defer { lock.unlock() }
+        Self.lock.lock(); defer { Self.lock.unlock() }
         do { return try body() }
         catch let error as InboxConversationStoreError { throw error }
         catch let error as InboxJournalError {

@@ -682,33 +682,16 @@ struct RelayiumApp: App {
         let notifier = InboxNotifier()
         let receiving = AppEnvironment.makeInboxController(
             notifier: notifier,
-            // The only path in the product that hands a received path to the
-            // OS, and the controller refuses anything that is not in its own
-            // completed-result list before it gets here.
             reveal: { urls in
                 Task { @MainActor in
-                    NSWorkspace.shared.activateFileViewerSelecting(urls)
+                    if !(await FinderFolders.reveal(urls)) {
+                        let alert = NSAlert()
+                        alert.messageText = L10n.t(.inboxUnavailableFile)
+                        alert.runModal()
+                    }
                 }
             },
-            // Finder's selection service can block AppKit for over 30 seconds
-            // before returning a false success. Open only validated containing
-            // directories directly in Finder, without sending it a file to open.
-            showFolders: { folders in
-                let workspace = NSWorkspace.shared
-                guard !folders.isEmpty,
-                      let finder = workspace.urlForApplication(withBundleIdentifier: "com.apple.finder"),
-                      folders.allSatisfy({ folder in
-                          guard folder.isFileURL, folder.path != "/",
-                                let values = try? folder.resourceValues(forKeys: [
-                                    .isDirectoryKey, .isPackageKey, .isSymbolicLinkKey
-                                ]) else { return false }
-                          return values.isDirectory == true && values.isPackage == false && values.isSymbolicLink == false
-                      }) else { return false }
-                do {
-                    let app = try await workspace.open(folders, withApplicationAt: finder, configuration: .init())
-                    return app.bundleIdentifier == "com.apple.finder"
-                } catch { return false }
-            },
+            showFolders: { folders in await FinderFolders.open(folders) },
             refreshNotificationPermission: { [weak notifier] in
                 Task { @MainActor in notifier?.refreshPermission() }
             },
