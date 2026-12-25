@@ -144,6 +144,9 @@ public struct InboxTimelineList<Row: View>: View {
     @Binding private var navigation: InboxTimelineNavigation
     @State private var jump = 0
     @State private var aligningLatest: String?
+    #if os(macOS)
+    @State private var measuredLatest: String?
+    #endif
     @State private var aligningFocus: String?
     @State private var previousBottom: CGFloat?
     @State private var measuredViewport: CGSize?
@@ -250,6 +253,9 @@ public struct InboxTimelineList<Row: View>: View {
                 .onChange(of: navigation.revision) { _ in
                     // A deep search may not have the newest row mounted yet.
                     aligningFocus = nil
+                    #if os(macOS)
+                    measuredLatest = nil
+                    #endif
                     aligningLatest = entries.first?.id
                     window = InboxTimelineWindow(entries)
                     jump &+= 1
@@ -260,6 +266,9 @@ public struct InboxTimelineList<Row: View>: View {
                 .onChange(of: newest) { latest in
                     // The macOS 13 overload can capture the previous snapshot.
                     navigation.updateNewest(latest)
+                    #if os(macOS)
+                    measuredLatest = nil
+                    #endif
                     aligningLatest = navigation.position == .latest ? latest?.id : nil
                     if navigation.position == .latest {
                         if page.startIndex > 0 {
@@ -315,7 +324,20 @@ public struct InboxTimelineList<Row: View>: View {
                     if let id = aligningLatest {
                         // Discard measurements from the intermediate layout at
                         // the old offset. It is not a user scroll or a read.
+                        #if os(macOS)
+                        // A lazy stack can settle without another preference after
+                        // scrollTo. Once the target has been measured, scrolling
+                        // it out of the stack must resume history observation.
+                        if frames[id] == nil, measuredLatest == id {
+                            aligningLatest = nil
+                            observe(frames, height: height, current: current, page: page)
+                            return
+                        }
+                        #endif
                         guard let frame = frames[id] else { return }
+                        #if os(macOS)
+                        if measuredLatest != id { measuredLatest = id }
+                        #endif
                         if frame.maxY > height + 3 {
                             // More than one estimated layout can arrive during
                             // a deep jump. Keep the pending target until settled.
