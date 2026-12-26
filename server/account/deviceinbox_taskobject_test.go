@@ -1232,3 +1232,24 @@ func TestMigrationTreatsPreExistingObjectsAsShares(t *testing.T) {
 		t.Fatalf("public meta after migration: got %d, want 200", resp.StatusCode)
 	}
 }
+
+func TestLateCancellationPreservesSavedDelivery(t *testing.T) {
+	h := newTaskObjectHarness(t)
+	u := h.user(t, "late-cancel@example.test")
+	tg := h.enrolTarget(t, u, "server", inbox.AutoAcceptAuto, true)
+	fileID, task := h.bindTask(t, tg, "late-cancel", []byte("ciphertext"))
+	id := task["ID"].(string)
+	_, token := h.claimOne(t, tg)
+	for _, state := range []string{inbox.TaskVerifying, inbox.TaskSaved} {
+		if resp := h.report(t, tg, id, token, state, "", state == inbox.TaskSaved); resp.StatusCode != 200 {
+			t.Fatalf("%s: %d", state, resp.StatusCode)
+		}
+	}
+	resp := h.do(t, "DELETE", "/api/devices/"+tg.deviceID+"/inbox/tasks/"+id, withBearer(tg.token))
+	if resp.StatusCode != 409 || decodeJSONBody(t, resp)["error"] != "task_terminal" {
+		t.Fatalf("late cancellation: %d", resp.StatusCode)
+	}
+	if h.taskState(t, tg, id)["State"] != inbox.TaskSaved || !h.fileExists(t, fileID) {
+		t.Fatal("saved delivery lost")
+	}
+}

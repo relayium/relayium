@@ -58,6 +58,8 @@ class FakeInboxTransport(
     private var nextKeyOrdinal = 1
 
     var pending: List<InboxTaskRow> = emptyList()
+    var pendingLimit = 0
+    var claimLimit = 0
     var claimResult: InboxClaimResult = InboxClaimResult(emptyList(), 0)
     val reports: MutableList<Triple<String, InboxTaskState, InboxDeviceErrorCode>> =
         Collections.synchronizedList(ArrayList())
@@ -188,11 +190,13 @@ class FakeInboxTransport(
 
     override suspend fun pending(limit: Int): List<InboxTaskRow> {
         calls.add("pending")
-        return pending
+        pendingLimit = limit
+        return pending.take(limit)
     }
 
     override suspend fun claim(max: Int): InboxClaimResult {
         calls.add("claim")
+        claimLimit = max
         return claimResult
     }
 

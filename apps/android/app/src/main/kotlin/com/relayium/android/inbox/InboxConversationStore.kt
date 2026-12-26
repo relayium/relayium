@@ -119,6 +119,7 @@ class InboxConversationStore(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val maxEntries: Int = MAX_ENTRIES,
     private val maxTombstones: Int = MAX_TOMBSTONES,
+    private val maxBytes: Long = MAX_BYTES,
 ) {
 
     private val lock = Mutex()
@@ -238,7 +239,7 @@ class InboxConversationStore(
     private suspend fun read(): State = withContext(io) {
         if (!file.exists()) return@withContext State()
         val sealed = try {
-            if (file.length() > MAX_BYTES) {
+            if (file.length() > maxBytes) {
                 throw InboxConversationException(InboxConversationReason.UNREADABLE)
             }
             file.readBytes()
@@ -266,6 +267,11 @@ class InboxConversationStore(
             throw InboxConversationException(InboxConversationReason.STORAGE, e)
         } finally {
             plaintext.fill(0)
+        }
+        // Include the envelope overhead. Never replace the last readable
+        // snapshot with one that the next read would refuse.
+        if (sealed.size.toLong() > maxBytes) {
+            throw InboxConversationException(InboxConversationReason.FULL)
         }
         try {
             files.createDirectories(directory)

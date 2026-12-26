@@ -354,6 +354,7 @@ struct DeviceInboxView: View {
                         .foregroundStyle(Palette.supportingLabel)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(L10n.t(.inboxIOSExplain)).font(.footnote).foregroundStyle(Palette.supportingLabel)
+                        .accessibilityIdentifier("inbox-policy-explanation")
                     PathRail(stops: PathRailPresentation.iosDeviceInbox())
                     TransferAlertSettings()
 

@@ -266,11 +266,16 @@ final class InboxReceiveEngineTests: XCTestCase {
         try FileManager.default.removeItem(at: h.root)   // the grant resolves nowhere
         let parked = InboxTask(id: "parked", state: .attentionRequired,
                                ciphertextBytes: 10, targetKeyID: "key1")
-        h.transport.pendingResults = [.success([parked])]
+        let blocked = InboxTask(id: "blocked", state: .attentionRequired,
+                                errorCode: .device(.directoryUnavailable))
+        h.transport.pendingResults = [.success([blocked, parked])]
         h.transport.claimResult = .success((deliveries: [], leaseSeconds: 300))
 
         _ = try await engine(h).pass()
 
+        XCTAssertTrue(h.transport.calls.contains(.pending(limit: 256)))
+        XCTAssertTrue(h.transport.calls.contains(.claim(max: 1)))
+        XCTAssertFalse(h.transport.calls.contains(.accept(taskID: "blocked", accept: true)))
         XCTAssertTrue(h.transport.calls.contains(.accept(taskID: "parked", accept: true)),
                       "a task parked for the folder was never re-queued, so a message could not land")
     }

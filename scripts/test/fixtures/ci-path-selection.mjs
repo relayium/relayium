@@ -177,6 +177,8 @@ export const PATH_MATRIX = [
     "the isolation library those acceptance runs — Apple and Android alike — are built from"],
   ["scripts/local-transfer-cleanup-test.sh", ["ios-transfer-interop.yml"],
     "the launcher's own failure-path test, run by the iOS job and by nothing else"],
+  ["services/replica/go.mod", ["go.yml"],
+    "the replica gateway is an independently built and exercised Go module"],
   ["scripts/go-race-shard.go", ["go.yml"],
     "a Go helper: it used to start the macOS signing lane through `scripts/**`, and then the "
     + "macOS pairing runner through the same glob in the pairing filter. Both are gone"],

@@ -543,6 +543,11 @@ class InboxSendCoordinator(
      */
     suspend fun releaseSettled(jobId: String, task: InboxTaskRow) {
         if (!task.isTerminal) return
+        releaseTracked(jobId, task.id)
+    }
+
+    /** Only after the exact task is terminal or an authenticated lookup returned 404. */
+    internal suspend fun releaseTracked(jobId: String, taskId: String) {
         InboxSendOperations.withJob(store, jobId) {
             val job = try {
                 store.load(jobId)
@@ -551,7 +556,7 @@ class InboxSendCoordinator(
             } catch (e: InboxSendStoreException) {
                 return@withJob
             } ?: return@withJob
-            if (job.taskId == null || job.taskId != task.id) return@withJob
+            if (job.taskId != taskId) return@withJob
             try {
                 store.release(jobId)
             } catch (e: CancellationException) {

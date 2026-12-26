@@ -47,7 +47,7 @@ import {
   INBOX_MANIFEST_VERSION,
   decodeInboxManifest,
   encodeInboxManifestBytes,
-  fileManifest,
+  portableFileManifest as fileManifest,
   textManifest,
 } from "../../../web/src/lib/inbox-manifest";
 import {

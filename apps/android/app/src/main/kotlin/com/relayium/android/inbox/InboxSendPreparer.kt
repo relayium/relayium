@@ -1,7 +1,9 @@
 package com.relayium.android.inbox
 
 import com.relayium.protocol.inbox.InboxManifest
+import com.relayium.protocol.inbox.InboxManifestException
 import com.relayium.protocol.inbox.InboxManifestKind
+import com.relayium.protocol.inbox.InboxManifestReason
 import com.relayium.protocol.inbox.InboxManifestV3
 import com.relayium.protocol.stored.BytesSource
 import com.relayium.protocol.stored.ChunkEncryptor
@@ -53,6 +55,15 @@ class InboxSendPreparer(
         sources: List<PlaintextSource>,
     ): InboxSendJob {
         require(sources.isNotEmpty()) { "a delivery names at least one file" }
+        // Apple and Android reserve different control files in the receive directory.
+        val reserved = setOf(".relayium-inbox-probe", ".relayium-incoming", ".relayium-delivery", ".relayium-probe")
+        if (sources.any {
+                val top = it.name.substringBefore('/').lowercase()
+                InboxDestinationPlan.checkedRelativePath(it.name) == null || top in reserved
+            }
+        ) {
+            throw InboxManifestException(InboxManifestReason.NAME)
+        }
         val manifest = InboxManifest.files(sources.map { it.name to it.size })
         return stage(targetDeviceId, manifest, sources, InboxManifestKind.FILE)
     }

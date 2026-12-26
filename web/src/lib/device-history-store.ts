@@ -70,18 +70,28 @@ export async function persistRecord(account: string, record: DeviceHistoryRecord
 export async function restoreSavedHistory(account: string) {
   return using(async db => {
     const tx = db.transaction(["keys","records"]);
-    const [key, records]: [KeyRecord | undefined, Envelope[]] = await Promise.all([
-      request(tx.objectStore("keys").get(account)), request(tx.objectStore("records").getAll(range(account))),
+    const store = tx.objectStore("records");
+    const [key, records, keys]: [KeyRecord | undefined, Envelope[], IDBValidKey[]] = await Promise.all([
+      request(tx.objectStore("keys").get(account)), request(store.getAll(range(account))),
+      request(store.getAllKeys(range(account))),
     ]);
-    if (!key) return { enabled: false, records: [] };
     const restored: DeviceHistoryRecord[] = [];
-    for (const row of records) {
-      const raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: row.iv, additionalData: associated(account, row.id) }, key.key, row.ciphertext);
-      const record = JSON.parse(new TextDecoder().decode(raw)) as DeviceHistoryRecord;
-      if (record.id !== row.id || typeof record.device !== "string" || typeof record.peer !== "string" ||
-          !Array.isArray(record.fields) || !record.fields.every(f => typeof f === "string") || !Number.isFinite(record.at)) throw new Error("Unreadable history");
-      restored.push(record);
+    if (!key) return { enabled: false, records: restored, failed: records.length !== 0 };
+    for (const [index, row] of records.entries()) {
+      // Each envelope is authenticated independently. Keep unreadable data on
+      // disk until the owner explicitly erases this account's saved history.
+      try {
+        const id = keys[index];
+        if (!Array.isArray(id) || id.length !== 2 || typeof row?.id !== "string" || !row.id || id[1] !== row.id) continue;
+        const raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: row.iv, additionalData: associated(account, row.id) }, key.key, row.ciphertext);
+        const record = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw)) as DeviceHistoryRecord;
+        if (record.id !== row.id || typeof record.device !== "string" || typeof record.peer !== "string" ||
+            !Array.isArray(record.fields) || !record.fields.every(f => typeof f === "string") || !Number.isFinite(record.at)) continue;
+        restored.push(record);
+      } catch {
+        continue;
+      }
     }
-    return { enabled: true, records: restored };
+    return { enabled: true, records: restored, failed: restored.length !== records.length };
   });
 }

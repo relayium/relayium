@@ -10,6 +10,19 @@ import (
 	"github.com/relayium/relayium/internal/inboxmanifest"
 )
 
+func TestPortableSendNamesFitNativeReceivers(t *testing.T) {
+	for _, name := range []string{"é:1.txt", "x\u0080.txt", "a\u202eb", ".relayium-probe/x", ".relayium-delivery", ".RELAYIUM-INCOMING/x", strings.Repeat("d/", 32) + "x"} {
+		if !errors.Is(CheckPortableName(name), ErrUnsafeName) {
+			t.Errorf("accepted %q", name)
+		}
+	}
+	for _, name := range []string{"é1.txt", "文档/报告.txt", "a/.relayium-delivery", strings.Repeat("d/", 31) + "x"} {
+		if err := CheckPortableName(name); err != nil {
+			t.Errorf("refused %q: %v", name, err)
+		}
+	}
+}
+
 func entries(names ...string) []inboxmanifest.Item {
 	out := make([]inboxmanifest.Item, len(names))
 	for i, n := range names {

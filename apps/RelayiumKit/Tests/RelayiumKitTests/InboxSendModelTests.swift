@@ -861,6 +861,8 @@ final class InboxSendModelTests: XCTestCase {
     /// A cancel central accepts removes the card, and only then.
     func testAnAcceptedCancelRemovesTheDelivery() async throws {
         let (model, _) = await signedIn()
+        let history = HistoryRecorder()
+        history.install(on: model)
         model.selectTarget(deviceID)
         sender.createOutcomes = [
             .success(InboxTaskCreation(task: task(idempotencyKey: "recorded"), created: true)),
@@ -872,6 +874,7 @@ final class InboxSendModelTests: XCTestCase {
 
         model.act(.cancelDelivery, on: job, token: "bearer")
         await waitUntil("the removal") { model.items.isEmpty }
+        XCTAssertEqual(history.states.last?.state, .stopped)
         XCTAssertNil(model.actionError)
         XCTAssertEqual(sender.calls.filter { if case .cancel = $0 { return true }; return false }
                         .count, 1)

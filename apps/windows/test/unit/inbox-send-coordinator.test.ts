@@ -245,9 +245,7 @@ class FakeCentral {
       const row = this.tasks.get(decodeURIComponent(single[1]!));
       if (row === undefined) return json(404, { error: "not_found" });
       if (method === "DELETE") {
-        // The real `DeleteInboxTask` refuses only `downloading`/`verifying` —
-        // a terminal row IS deletable — and answers `{status:"ok"}` with no
-        // task. Both are what the coordinator's cancel path has to handle.
+        if (row.Terminal) return json(409, { error: "task_terminal" });
         if (row.State === "downloading" || row.State === "verifying") {
           return json(409, { error: "invalid_transition" });
         }
@@ -1005,6 +1003,14 @@ describe("send coordinator — cancellation and account change", () => {
     expect(cancelled).toEqual({ kind: "cancelled", task: null });
     expect(h.central.deletedTasks).toEqual(["task-1"]);
     expect(await h.plan("job-1")).toMatchObject({ phase: "settled" });
+  });
+
+  it("cannot infer cancellation from a missing task after retention", async () => {
+    const h = await harness();
+    await h.coordinator.deliver(JOB, feedAll).done;
+    h.central.tasks.clear();
+    expect(await h.coordinator.cancel("job-1")).toEqual({ kind: "unknown", reason: "task-missing" });
+    expect(h.central.deletedTasks).toEqual([]);
   });
 
   it("does not call a delivery cancelled when the receiver already saved it", async () => {

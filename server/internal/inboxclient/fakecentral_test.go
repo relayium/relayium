@@ -377,8 +377,15 @@ func (fc *fakeCentral) pending(w http.ResponseWriter, r *http.Request) {
 	fc.mu.Lock()
 	defer fc.mu.Unlock()
 	fc.pendingHits++
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit <= 0 {
+		limit = 32
+	}
 	out := []Task{}
 	for _, t := range fc.tasks {
+		if len(out) == limit {
+			break
+		}
 		switch t.State {
 		case inbox.TaskQueued:
 			t.State = inbox.TaskNotified // the poll IS the notification

@@ -53,9 +53,9 @@ final class BundleVersionTests: XCTestCase {
 
     /// macOS: two products, each with its Share extension.
     func testTheMacAppAndItsExtensionShipOneVersion() throws {
-        // Both macOS targets build the 1.5.11 (62) candidate.
-        try assertOneVersion("mac", key: "MARKETING_VERSION", expected: "1.5.11", occurrences: 10)
-        try assertOneVersion("mac", key: "CURRENT_PROJECT_VERSION", expected: "62", occurrences: 10)
+        // Both macOS targets build the 1.5.12 (63) candidate.
+        try assertOneVersion("mac", key: "MARKETING_VERSION", expected: "1.5.12", occurrences: 10)
+        try assertOneVersion("mac", key: "CURRENT_PROJECT_VERSION", expected: "63", occurrences: 10)
     }
 
     /// macOS: both shipped products and both Share extensions are Apple Silicon
@@ -131,7 +131,7 @@ final class BundleVersionTests: XCTestCase {
         // provider readback 2026-10-12). The next internal candidate takes a
         // new visible version, 0.5.1 (12); it did not touch that draft.
         // The private iPad candidate consumed 0.5.4 (15).
-        try assertOneVersion("ios", key: "MARKETING_VERSION", expected: "0.6.2", occurrences: 4)
-        try assertOneVersion("ios", key: "CURRENT_PROJECT_VERSION", expected: "23", occurrences: 4)
+        try assertOneVersion("ios", key: "MARKETING_VERSION", expected: "0.6.3", occurrences: 4)
+        try assertOneVersion("ios", key: "CURRENT_PROJECT_VERSION", expected: "24", occurrences: 4)
     }
 }

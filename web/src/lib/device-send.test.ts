@@ -699,8 +699,12 @@ describe("reading and cancelling a task", () => {
     expect(await fetchInboxTask(DEVICE_ID, TASK_ID)).toBeUndefined();
   });
 
-  it("treats an already-deleted task as cancelled", async () => {
-    handlers.push(() => new Response("gone", { status: 404 }));
+  it("only acknowledges cancellation when central confirms the deletion", async () => {
+    for (const response of [json({}, 404), json({ error: "task_terminal" }, 409), json({})]) {
+      handlers = [() => response];
+      expect(await cancelInboxTask(DEVICE_ID, TASK_ID)).toBe(false);
+    }
+    handlers = [() => json({ status: "ok" })];
     expect(await cancelInboxTask(DEVICE_ID, TASK_ID)).toBe(true);
   });
 
@@ -771,7 +775,9 @@ describe("the sealed v2 manifest", () => {
   });
 
   it("refuses a name no receiver would accept, before a byte is uploaded", async () => {
-    for (const name of ["../../etc/passwd", "/etc/passwd", "a\\b.txt", "a/../b"]) {
+    for (const name of ["../../etc/passwd", "/etc/passwd", "a\\b.txt", "a/../b", "é:1.txt", "data/CON.txt",
+      "one./two", "a ", ".relayium-delivery", ".relayium-probe/x", ".relayium-inbox-probe",
+      ".relayium-incoming/x", "a\u202eb", "a\u0080b", "dir/".repeat(32) + "file"]) {
       calls = [];
       await expect(
         sendFilesToDevice(targetSpec(), [{ file: new File(["x"], "x"), path: name }], sendOpts()),

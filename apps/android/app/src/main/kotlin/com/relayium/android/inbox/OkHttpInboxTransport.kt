@@ -561,7 +561,10 @@ class OkHttpInboxTransport private constructor(
         val (status, text, tooLarge) = try {
             withCancellation(call) {
                 call.execute().use { response ->
-                    val read = response.body.bounded(MAX_JSON_BODY)
+                    // Pending summaries can cover all 256 rows. Keep the regular
+                    // body ceiling for every other operation.
+                    val limit = if (url.encodedPath.endsWith("/inbox/pending")) 1024L * 1024 else MAX_JSON_BODY
+                    val read = response.body.bounded(limit)
                     Triple(response.code, read ?: "", read == null)
                 }
             }

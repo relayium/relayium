@@ -1528,7 +1528,7 @@ export const MAX_INBOX_DEVICE_NAME_LENGTH = 64;
 /** The longest vault or task id this boundary will forward. */
 export const MAX_INBOX_ID_LENGTH = 256;
 /** The most pending deliveries one request will ask central for. */
-export const MAX_INBOX_PENDING = 50;
+export const MAX_INBOX_PENDING = 256;
 
 // ---------------------------------------------------------------------------
 // Stored SEND — the shapes the send and history channels carry

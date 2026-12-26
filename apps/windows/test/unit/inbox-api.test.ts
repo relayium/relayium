@@ -601,7 +601,7 @@ describe("lifecycle adapters", () => {
     // And the limit itself is bounded before any request.
     const before = calls.length;
     await expect(api.pending(0, signal)).rejects.toBeInstanceOf(InboxApiError);
-    await expect(api.pending(101, signal)).rejects.toBeInstanceOf(InboxApiError);
+    await expect(api.pending(257, signal)).rejects.toBeInstanceOf(InboxApiError);
     expect(calls.length).toBe(before);
   });
 

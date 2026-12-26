@@ -3,7 +3,9 @@ package com.relayium.android.inbox
 import com.relayium.android.cloud.FakeSecretBox
 import com.relayium.android.cloud.ScriptedDurableFiles
 import com.relayium.protocol.inbox.InboxManifest
+import com.relayium.protocol.inbox.InboxManifestException
 import com.relayium.protocol.inbox.InboxManifestKind
+import com.relayium.protocol.inbox.InboxManifestReason
 import com.relayium.protocol.stored.BytesSource
 import com.relayium.protocol.stored.PlaintextSource
 import com.relayium.protocol.stored.STORE_CHUNK_SIZE
@@ -40,6 +42,17 @@ class InboxSendPreparerTest {
     private val account = InboxAccountId("0000111122223333444455556666aaaa")
     private val store by lazy {
         InboxSendStore(File(folder.root, "send"), account, secrets, files)
+    }
+
+    @Test
+    fun `rejects names a receiver cannot commit before staging any files`() = runBlocking {
+        for (name in listOf("dir/".repeat(32) + "file", "é:1", "sub/CON.txt", ".relayium-inbox-probe")) {
+            val failure = runCatching {
+                preparer().stageFiles(InboxFixtures.OTHER_DEVICE_ID, listOf(BytesSource(name, byteArrayOf(1))))
+            }.exceptionOrNull()
+            assertEquals(InboxManifestReason.NAME, (failure as? InboxManifestException)?.reason)
+        }
+        assertEquals(0, ordinal)
     }
 
     private var ordinal = 0

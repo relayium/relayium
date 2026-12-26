@@ -983,7 +983,12 @@ function owningSuiteFailures(world) {
     );
     const doc = world.docs.get(consumer.workflow);
     const runsIt = Object.values(doc?.jobs ?? {}).some((job) =>
-      realRunLines(job).some((line) => runsConsumerSuite(line, consumer)));
+      (job?.steps ?? []).some((step) => {
+        // Only a test run in the owning module can exercise its Go consumers.
+        const directory = step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? doc.defaults?.run?.["working-directory"];
+        if (consumer.language === "Go" && directory !== consumer.workingDirectory) return false;
+        return realRunLines({ steps: [step] }).some((line) => runsConsumerSuite(line, consumer));
+      }));
     need(
       runsIt,
       `${consumer.workflow} no longer runs \`${consumer.runs}\`, so it starts for a change to `

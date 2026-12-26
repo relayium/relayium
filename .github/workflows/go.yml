@@ -17,6 +17,7 @@ on:
       - main
     paths:
       - 'server/**'
+      - 'services/replica/**'
       - 'scripts/go-race-shard.go'
       # The race shards' timing-evidence tool and the renewal lane's measured
       # weights: both decide what a shard job runs or reports.
@@ -378,6 +379,30 @@ jobs:
         if: needs.evidence.outputs.reuse != 'true'
         working-directory: server
         run: go test -skip '^(TestLinkRenew|TestLDRenew)' ./...
+      - name: Replica gateway, quorum and repair
+        if: needs.evidence.outputs.reuse != 'true'
+        working-directory: services/replica
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$(mktemp -d "$RUNNER_TEMP/replica.XXXXXXXX")"
+          export PATH="$tools/etcd-v3.6.17-linux-amd64:$PATH"
+          curl --fail --location --retry 3 --max-time 90 --proto '=https' \
+            https://github.com/etcd-io/etcd/releases/download/v3.6.17/etcd-v3.6.17-linux-amd64.tar.gz -o "$tools/etcd.tgz"
+          echo "5c6365e03d0c81f605458f3f9a115f6daaebca08d1fb42d3ab0f1a38fd30909c  $tools/etcd.tgz" | sha256sum --check
+          tar -xzf "$tools/etcd.tgz" -C "$tools"
+          go mod verify
+          go vet ./...
+          go test ./...
+          go build -race -o "$tools/gateway" .
+          (cd ../../server && go build -o "$tools/repair" ./cmd/relayium-repair && go build -o "$tools/relayium" ./cmd/relayium)
+          python3 -B -m unittest test_probe
+          python3 -B tests/tls.py "$tools/gateway"
+          python3 -B tests/partition.py "$tools/gateway"
+          python3 -B tests/failover.py "$tools/gateway" "$tools/repair"
+          for count in 5 10; do
+            python3 -B tests/cluster.py "$tools/gateway" --nodes "$count" --relayium "$tools/relayium"
+          done
       # A12: the CLI pairing matrix, by exact name, with the old-version pairs
       # NOT skipping. This checkout is one commit deep, so `ldOldCLI` cannot
       # find 723481c78 and the step above ran every old-version pair as a SKIP;

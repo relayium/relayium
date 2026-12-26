@@ -316,7 +316,7 @@ const WHY = {
 };
 
 const IOS_STATUS_SENTENCE = "The App Store offers iOS 0.6.1.";
-const ROOT_IOS_STATE = "The source in `apps/ios/` is at version `0.6.2`";
+const ROOT_IOS_STATE = "The source in `apps/ios/` is at version `0.6.3`";
 
 const ban = (doc, shape, needle, why) => ({ kind: "ban", doc, shape, needle, why });
 const need = (doc, shape, needle, why) => ({ kind: "require", doc, shape, needle, why });
@@ -348,7 +348,7 @@ const NEEDLE_CLAIMS = [
   // 2026-09-20 incident turned red with nobody watching.
   need(APPS, "flat", IOS_STATUS_SENTENCE, WHY.iosStatus),
   ban(APPS, "flat", "are engineering builds distributed through internal TestFlight", WHY.iosStatus),
-  need(APPS, "flat", "**In development at 0.6.2**", WHY.iosStatus),
+  need(APPS, "flat", "**In development at 0.6.3**", WHY.iosStatus),
   need(APPS, "flat", "**Development resumed 2026-09-01, at version 0.3.0.**", WHY.iosStatus),
   ban(APPS, "flat", "**Development paused", WHY.iosStatus),
   ban(README, "flat", "The iOS app runs its transfer, nearby and account workflows", WHY.iosStatus),
@@ -736,11 +736,11 @@ const realMacBuild = realMac.build;
 const MUTATIONS = [
   // -- the incident, replayed: the document moves and the pin does not
   { name: "INCIDENT: apps/README.md moves the iOS development version without this pin moving",
-    world: () => sub(APPS, "**In development at 0.6.2**",
+    world: () => sub(APPS, "**In development at 0.6.3**",
       "**In development at 0.4.2 and not public**"),
-    expect: [`require|${APPS}|flat|**In development at 0.6.2**`] },
+    expect: [`require|${APPS}|flat|**In development at 0.6.3**`] },
   { name: "INCIDENT: the root README moves the iOS development version without this pin moving",
-    world: () => sub(README, "at version `0.6.2`", "at version `0.4.2`"),
+    world: () => sub(README, "at version `0.6.3`", "at version `0.4.2`"),
     expect: [`require|${README}|flat|${ROOT_IOS_STATE}`, `require|${README}|deliveryFlat|${ROOT_IOS_STATE}`] },
 
   { name: "INCIDENT: 583760be4 — the release bump leaves the headline at 1.4.3 (40) while the manifest says 1.4.4",
@@ -867,7 +867,7 @@ const MUTATIONS = [
       `macOS\n**${realMacVersion}** is\n   published through the direct-download channel.`),
     refuse: /./ },
   { name: "the iOS status sentence is re-wrapped across lines",
-    world: () => sub(APPS, "**In development at 0.6.2**", "**In development\nat 0.6.2**"),
+    world: () => sub(APPS, "**In development at 0.6.3**", "**In development\nat 0.6.3**"),
     refuse: /./ },
   { name: "the affirmative Android sentence stays writable",
     world: () => append(README, "The Relayium app for Android is a public preview."),

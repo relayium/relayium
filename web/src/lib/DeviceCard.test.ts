@@ -612,6 +612,25 @@ describe("cancelling a queued delivery", () => {
     expect(statusText()).toContain("Cancelled");
   });
 
+  it("does not delete a task saved while the confirmation was open", async () => {
+    render();
+    await settle();
+    q(".sendzone")!.dispatchEvent(dropEvent([new File(["x"], "a.bin")]));
+    await settle();
+    const button = [...target.querySelectorAll<HTMLButtonElement>(".sendactions button")]
+      .find(b => /Cancel delivery/i.test(b.textContent ?? ""));
+    button!.click();
+    await settle();
+    fetchTaskSpy.mockResolvedValue(task({ State: "saved", SavedAt: 1_700_000_500, Terminal: true }));
+    await vi.advanceTimersByTimeAsync(2_500);
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+      .find(b => /confirm/i.test(b.textContent ?? ""));
+    confirm!.click();
+    await settle();
+    expect(cancelTaskSpy).not.toHaveBeenCalled();
+    expect(statusText()).not.toContain("Cancelled");
+  });
+
   it("is NOT offered while the device holds a live lease", async () => {
     for (const state of ["downloading", "verifying"]) {
       sendSpy.mockResolvedValue(task({ State: state }));
@@ -642,7 +661,7 @@ describe("cancelling a queued delivery", () => {
       /confirm/i.test(b.textContent ?? ""),
     ) as HTMLButtonElement).click();
     await settle();
-    expect(q(".senderr")!.textContent).toContain("Couldn't cancel");
+    expect(q(".senderr")!.textContent).toContain("Cancellation wasn’t confirmed");
     expect(statusText(), "a failed cancel was reported as cancelled").not.toContain("Cancelled");
   });
 });

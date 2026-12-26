@@ -387,7 +387,8 @@ func (s *Service) handleGetInboxTask(w http.ResponseWriter, r *http.Request, u U
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"task": newInboxTaskView(t)})
 }
 
-// handleDeleteInboxTask cancels/removes one task.
+// handleDeleteInboxTask cancels an unleased, unfinished delivery. Terminal
+// history belongs to the normal retention sweep, never a stale cancel request.
 //
 // A task that merely REFERENCED a share deletes the task row only: the object
 // is the account's own transfer, with its own link and delete control, and

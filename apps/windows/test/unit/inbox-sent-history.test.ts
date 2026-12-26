@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { captureAccount } from "../../src/main/inbox/account.js";
+import { importAtRestKey, seal } from "../../src/main/inbox/atrest.js";
 import { InboxFiles } from "../../src/main/inbox/files.js";
 import { SentHistoryStore } from "../../src/main/inbox/sent-history.js";
 import type { InboxSentHistoryView } from "../../src/shared/ipc-contract.js";
@@ -71,4 +72,22 @@ it("serialises simultaneous record/update/delete and validates text byte counts"
   await Promise.all([f.store.record(entry()), f.store.record(entry("job-cd"))]);
   await Promise.all([f.store.update("job-ab", { state: "saved" }), f.store.remove(["job-cd"])]);
   expect(await f.store.list()).toEqual([{ ...entry(), state: "saved" }]);
+});
+
+it("can delete past the legacy limit, preserving old markers after restart and refusing missing pages", async () => {
+  const f = await fixture();
+  const deleted = Array.from({ length: 10000 }, (_, i) => "job-" + i.toString(16));
+  const current = entry("job-abcde");
+  const raw = new TextEncoder().encode(JSON.stringify({ v: 1, entries: [current], deleted }));
+  await f.files.mkdirp(f.context.directory);
+  await f.files.writeAtomic(join(f.context.directory, "sent-history.enc"),
+    await seal(await importAtRestKey(f.key), f.context.accountKey, "sent-history", raw));
+  await f.store.remove([current.id]);
+  const reopen = () => new SentHistoryStore(f.context, f.files, async () => f.key);
+  const next = reopen();
+  await next.record(entry("job-0")); await next.record(current);
+  await next.record(entry("job-feed"));
+  expect(await next.list()).toEqual([entry("job-feed")]);
+  await rm(join(f.context.directory, "sent-deletions-0.enc"));
+  await expect(reopen().record(entry("job-0"))).rejects.toThrow();
 });

@@ -167,6 +167,7 @@ unusable() {
 lane_paths() {
   cat <<'PATHS'
 server
+services/replica
 scripts/go-race-shard.go
 scripts/go-race-timings.go
 scripts/go-race-timings-renewal.json

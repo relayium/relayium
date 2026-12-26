@@ -22,7 +22,7 @@ async function restore(account: string, epoch: number) {
     const combined = new Map(saved.records.map(row => [row.id, row]));
     for (const row of records) combined.set(row.id, row);
     records = [...combined.values()].sort((a, b) => b.at - a.at);
-    storage = { enabled: saved.enabled, busy: false, failed: false };
+    storage = { enabled: saved.enabled, busy: false, failed: saved.failed };
   } catch {
     if (epoch === generation) storage = { enabled: false, busy: false, failed: true };
   }

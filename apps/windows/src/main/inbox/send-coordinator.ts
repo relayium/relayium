@@ -1643,13 +1643,12 @@ export class SendCoordinator {
           before = await this.options.tasks.task(plan.targetDeviceID, plan.taskID, this.teardownSignal(job));
         } catch (error) {
           if (error instanceof SendApiError && error.code === "server-refused" && error.status === 404) {
-            // Central no longer holds it, and `handleDeleteInboxTask` takes a
-            // task-purpose object's ciphertext with the row. Already stopped —
-            // reporting that as a failed cancel would invite a pointless retry.
+            // Retention can sweep a saved delivery too. Stop polling but never
+            // turn a missing receipt into a confirmation of cancellation.
             if (plan.phase === "created") {
               await this.options.plans.advance(jobID, "settled", {}, this.now());
             }
-            return { kind: "cancelled", task: null };
+            return { kind: "unknown", reason: "task-missing" };
           }
           throw error;
         }

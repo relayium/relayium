@@ -320,7 +320,8 @@ func (w *Worker) pass(ctx context.Context) (bool, error) {
 		w.recovered = false
 	}
 
-	pending, err := w.opt.Client.Pending(ctx, claimBatch)
+	// Inspect every parked task for recovery. The lease still covers just one.
+	pending, err := w.opt.Client.Pending(ctx, inbox.MaxPendingTasksPerDevice)
 	if err != nil {
 		return false, err
 	}
@@ -471,7 +472,7 @@ func (w *Worker) markReported(journals *JournalStore, taskID string) {
 // directory, and a task held under the `ask` policy carries no error code at
 // all, so neither is touched automatically.
 func (w *Worker) requeueLocallyBlocked(ctx context.Context) {
-	tasks, err := w.opt.Client.Pending(ctx, 0)
+	tasks, err := w.opt.Client.Pending(ctx, inbox.MaxPendingTasksPerDevice)
 	if err != nil {
 		return
 	}

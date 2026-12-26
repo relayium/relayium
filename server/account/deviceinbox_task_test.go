@@ -2436,3 +2436,38 @@ func TestSchemaStateCheckCoversExactlyThePRDSet(t *testing.T) {
 		}
 	}
 }
+
+func TestPendingWindowOnlyNotifiesVisibleTasks(t *testing.T) {
+	h := newTaskHarness(t)
+	u := h.user(t, "window@example.test")
+	tg := h.enrolTarget(t, u, "server", inbox.AutoAcceptAuto, true)
+	for i := 0; i <= inbox.MaxClaimBatch; i++ {
+		h.queueTask(t, tg, fmt.Sprintf("window-%d", i))
+	}
+	pending := func(limit int) []any {
+		resp := h.do(t, "GET", "/api/devices/"+tg.deviceID+"/inbox/pending?limit="+fmt.Sprint(limit), withBearer(tg.token))
+		if resp.StatusCode != 200 {
+			t.Fatalf("pending %d", resp.StatusCode)
+		}
+		return decodeJSONBody(t, resp)["tasks"].([]any)
+	}
+	if len(pending(1)) != 1 {
+		t.Fatal("wrong window")
+	}
+	rows, err := h.store.ListInboxTasks(context.Background(), tg.deviceID, u, h.nowUnix(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notified := 0
+	for _, r := range rows {
+		if r.State == inbox.TaskNotified {
+			notified++
+		}
+	}
+	if notified != 1 {
+		t.Errorf("notified %d tasks for a single row", notified)
+	}
+	if n := len(pending(inbox.MaxPendingTasksPerDevice)); n != inbox.MaxClaimBatch+1 {
+		t.Errorf("only saw %d pending", n)
+	}
+}

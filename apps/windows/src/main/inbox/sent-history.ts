@@ -2,6 +2,7 @@
 // a row never cancels a task or releases ciphertext. Updates only edit existing
 // rows, so a late delivery result cannot resurrect a row the user deleted.
 import type { AccountContext } from "./account.js";
+import { loadDeleted, stageDeleted } from "./deletions.js";
 import { importAtRestKey, open, seal } from "./atrest.js";
 import { validateRecord, type PresentationFiles } from "../features/inbox-presentation.js";
 import { TASK_STATES, type InboxSentHistoryView, type InboxSentState } from "../../shared/ipc-contract.js";
@@ -41,6 +42,7 @@ export class SentHistoryStore {
   private tail: Promise<unknown> = Promise.resolve();
   private key: Promise<CryptoKey> | null = null;
   private records: readonly InboxSentHistoryView[] | null = null;
+  private pages = 0;
   private deleted = new Set<string>();
   private peers: Record<string, string> = {};
   constructor(private readonly context: AccountContext, private readonly files: PresentationFiles,
@@ -72,21 +74,25 @@ export class SentHistoryStore {
     let doc: { v?: unknown; entries?: unknown; deleted?: unknown; peers?: unknown };
     try { doc = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plaintext)) as typeof doc; }
     catch { throw new Error("inbox history: malformed"); }
-    if (!doc || doc.v !== 1 || !Array.isArray(doc.entries) || doc.entries.length > MAX_SENT_HISTORY) throw new Error("inbox history: malformed");
+    if (!doc || !Array.isArray(doc.entries) || doc.entries.length > MAX_SENT_HISTORY) throw new Error("inbox history: malformed");
     const records = doc.entries.map(validate);
-    const deleted = doc.deleted ?? [];
-    if (!Array.isArray(deleted) || deleted.length > 10000 || deleted.some((id) => typeof id !== "string" || !/^job-[a-f0-9]{1,60}$/.test(id))) throw new Error("inbox history: malformed");
-    this.deleted = new Set(deleted as string[]);
+    const { deleted, pages } = await loadDeleted(this.context, this.files, await this.cryptoKey(), "sent", doc,
+      id => /^job-[a-f0-9]{1,60}$/.test(id));
+    this.deleted = deleted;
+    this.pages = pages;
     if (records.some((entry) => this.deleted.has(entry.id))) throw new Error("inbox history: malformed");
     if (new Set(records.map((entry) => entry.id)).size !== records.length) throw new Error("inbox history: duplicate");
     this.peers = names(doc.peers ?? {});
     return this.records = records;
   }
   private async persist(records: readonly InboxSentHistoryView[], deleted = this.deleted, peers = this.peers): Promise<void> {
-    const raw = new TextEncoder().encode(JSON.stringify({ v: 1, entries: records, deleted: [...deleted], peers }));
+    await this.files.mkdirp(this.context.directory);
+    const archive = await stageDeleted(this.context, this.files, await this.cryptoKey(), "sent", this.pages, deleted);
+    const raw = new TextEncoder().encode(JSON.stringify({ ...archive, entries: records, peers }));
     if (raw.byteLength > MAX_SENT_HISTORY_BYTES) throw new Error("inbox history: too large");
     const bytes = await seal(await this.cryptoKey(), this.context.accountKey, "sent-history", raw);
-    await this.files.mkdirp(this.context.directory); await this.files.writeAtomic(this.path, bytes);
+    await this.files.writeAtomic(this.path, bytes);
+    this.pages = archive.pages;
     this.records = records;
     this.deleted = new Set(deleted);
     this.peers = peers;
@@ -131,7 +137,6 @@ export class SentHistoryStore {
     return this.serial(async () => {
       const records = await this.load(); const next = records.filter((entry) => !snapshot.has(entry.id));
       const deleted = new Set([...this.deleted, ...records.filter((entry) => snapshot.has(entry.id)).map((entry) => entry.id)]);
-      if (deleted.size > 10000) throw new Error("inbox history: too large");
       if (next.length !== records.length) await this.persist(next, deleted);
     });
   }

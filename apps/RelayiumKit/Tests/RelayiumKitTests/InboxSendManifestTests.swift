@@ -337,6 +337,21 @@ final class InboxSendManifestTests: XCTestCase {
 
     /// A name no receiver would accept fails the SEND rather than being sealed
     /// and left for the receiver to refuse after the upload.
+    func testNonPortableFileNamesAreRefusedBeforeUpload() async throws {
+        for name in [String(repeating: "a/", count: 32) + "file", "é:1.txt", "data/CON.txt",
+                     ".relayium-inbox-probe", ".relayium-probe/file", ".relayium-delivery"] {
+            let plan = try await stagedFiles([(name: name, bytes: [1])])
+            do {
+                _ = try await coordinator().deliver(plan, token: "bearer")
+                XCTFail("a nonportable name was sealed")
+            } catch {
+                XCTAssertEqual(error as? InboxSendFailure, .unsendableContent)
+            }
+        }
+        XCTAssertTrue(transport.purposes.isEmpty)
+        XCTAssertEqual(sender.creates.count, 0)
+    }
+
     func testATraversalNameIsRefusedAtTheSenderAndNothingIsUploaded() async throws {
         let plan = try await stagedFiles([(name: "../../etc/passwd", bytes: [1])])
         do {

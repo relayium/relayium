@@ -1318,7 +1318,7 @@ public final class InboxSendModel: ObservableObject {
                 do {
                     task = try await coordinator.state(of: live)
                 } catch let error as InboxError where error.status == 404 {
-                    guard g == self.accountGeneration, let accountId = self.accountId else { return }
+                    guard !Task.isCancelled, g == self.accountGeneration, let accountId = self.accountId else { return }
                     if self.set(.stopped(.noLongerQueryable), for: job, g: g) {
                         self.tracking.remove(jobID: job, accountID: accountId)
                     }
@@ -1327,7 +1327,7 @@ public final class InboxSendModel: ObservableObject {
                 } catch {
                     continue
                 }
-                guard g == self.accountGeneration else { return }
+                guard !Task.isCancelled, g == self.accountGeneration else { return }
                 self.adopt(InboxSendResult(targetDeviceID: live.targetDeviceID, task: task,
                                            created: false, resealed: live.resealed),
                            for: job, g: g)
@@ -1372,11 +1372,7 @@ public final class InboxSendModel: ObservableObject {
             do {
                 try await coordinator.cancel(result)
                 guard let self, g == self.accountGeneration else { return }
-                if let accountId = self.accountId {
-                    self.tracking.remove(jobID: job, accountID: accountId)
-                }
-                self.work[job] = nil
-                self.forget(job)
+                self.finishRemoval(job, taskID: result.task.id)
             } catch {
                 guard let self, g == self.accountGeneration else { return }
                 self.work[job] = nil
@@ -1399,8 +1395,7 @@ public final class InboxSendModel: ObservableObject {
             do {
                 try await coordinator.discard(plan)
                 guard let self, g == self.accountGeneration else { return }
-                self.work[job] = nil
-                self.forget(job)
+                self.finishRemoval(job, taskID: plan.deviceTaskId)
             } catch {
                 guard let self, g == self.accountGeneration else { return }
                 self.work[job] = nil
@@ -1411,6 +1406,22 @@ public final class InboxSendModel: ObservableObject {
                 self.reloadPlan(for: job, g: g)
             }
         }
+    }
+
+    // Only a confirmed cancellation/discard may retire the live row. Preserve
+    // tracking on a failed history write so a restart can reconcile the task.
+    private func finishRemoval(_ job: String, taskID: String?) {
+        work[job] = nil
+        polls[job]?.cancel()
+        polls[job] = nil
+        if let onSentStateChanged, let accountId,
+           !onSentStateChanged(accountId, job, .stopped, taskID) {
+            records[job]?.plan = nil
+            records[job]?.activity = .stopped(.recoveryStateWriteFailed)
+            publish()
+            return
+        }
+        forget(job)
     }
 
     /// Stop showing a send. Removes nothing anywhere — not on disk, not on

@@ -113,6 +113,22 @@ export function fileManifest(items: { name: string; size: number }[]): InboxMani
   return m;
 }
 
+/** Browser and desktop sends must also fit the narrower set of names that
+ * native receivers can commit to disk. Keep the wire decoder compatible. */
+export function portableFileManifest(items: { name: string; size: number }[]): InboxManifest {
+  const manifest = fileManifest(items);
+  for (const [i, { name }] of items.entries()) {
+    const parts = name.split("/");
+    if (parts.length > 32 || /^.:/u.test(name) ||
+        /[\u0080-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(name) ||
+        /^\.relayium-(incoming|inbox-probe|probe|delivery)$/i.test(parts[0]) ||
+        parts.some(p => /[. ]$/.test(p) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(p))) {
+      fail("name", "non-portable receive path at index " + i);
+    }
+  }
+  return manifest;
+}
+
 /** Build the one-item manifest for a message of `size` UTF-8 bytes. */
 export function textManifest(size: number): InboxManifest {
   const m: InboxManifest = { v: INBOX_MANIFEST_VERSION, items: [{ kind: "text", size }] };

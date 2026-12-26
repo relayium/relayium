@@ -46,7 +46,7 @@ describe("public repository status", () => {
     // development version separate from the version users can install.
     assert.equal(statusRows.iOS, undefined, "iOS is back in the delivery-status table");
     const delivery = readme.split("## Delivery status")[1]?.split("\n## ")[0] ?? "";
-    assert.match(delivery, /`apps\/ios\/` is at version `0\.6\.2`/, "the delivery section no longer explains what apps/ios is");
+    assert.match(delivery, /`apps\/ios\/` is at version `0\.6\.3`/, "the delivery section no longer explains what apps/ios is");
     assert.match(delivery, /The App Store offers iOS 0\.6\.1\./);
     assert.doesNotMatch(delivery, /no App Store listing|never been publicly released/i);
     const browserRow = statusRows["iPhone and iPad"] ?? "";
@@ -101,7 +101,7 @@ describe("public repository status", () => {
     assert.deepEqual(new Set([...readme.matchAll(/macos-v[0-9][0-9.]*/g)].map((m) => m[0])), new Set([`macos-v${macos.version}`]));
     assert.doesNotMatch(readme, /realtime and nearby transfer[^.]*still to be built/);
     assert.doesNotMatch(readme, /no public native app is offered for these platforms/i);
-    assert.match(delivery, /Version 0\.6\.2 is a release candidate\./);
+    assert.match(delivery, /Version 0\.6\.3 is a release candidate\./);
     assert.ok(!readme.includes("status-M0%20MVP"));
     assert.ok(!readme.includes("This repository is **M0**"));
     assert.ok(!readme.includes("This is an early MVP"));

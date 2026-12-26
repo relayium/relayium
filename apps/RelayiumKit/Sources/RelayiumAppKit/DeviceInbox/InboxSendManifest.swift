@@ -46,6 +46,15 @@ public enum InboxSendManifest {
         }
         switch plan.effectiveDeliveryKind {
         case .file:
+            // The wire format accepts more names than a receiving filesystem.
+            for file in plan.files {
+                guard let path = InboxDestinationPlan.checkedRelativePath(file.name),
+                      let top = path.split(separator: "/").first,
+                      !InboxDestinationPlan.reservedTopLevelNames.contains(String(top).lowercased()),
+                      ![".relayium-delivery", ".relayium-probe"].contains(String(top).lowercased()) else {
+                    throw InboxManifestError.name
+                }
+            }
             return try InboxManifest.files(plan.files.map { (name: $0.name, size: $0.size) })
         case .text:
             // ONE item, and its size only. The message's bytes are the payload

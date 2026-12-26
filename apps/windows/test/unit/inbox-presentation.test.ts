@@ -72,9 +72,29 @@ describe("the named history store", () => {
     const reopened = new InboxPresentationStore(context, files, async () => key);
     await reopened.record(ENTRY()); // late receiver capture must not resurrect it
     expect((await reopened.list()).map((record) => record.taskID)).toEqual(["task-2"]);
-    expect(await reopened.state()).toEqual({ readAt: { "task-1": 100 }, deleted: ["task-1"] });
+    await reopened.markRead(["task-1"], 120); // late snapshot cannot grow obsolete read markers
+    expect(await reopened.state()).toEqual({ readAt: {}, deleted: ["task-1"] });
     await reopened.markRead(["task-2"], 200); await reopened.markRead(["task-2"], 300);
     expect((await reopened.state()).readAt["task-2"]).toBe(200);
+  });
+  it("archives legacy deletions and drops their obsolete read times without replay", async () => {
+    const { context, key, store: first } = await store();
+    const deleted = Array.from({ length: 10000 }, (_, i) => "old-" + i);
+    const readAt = Object.fromEntries(deleted.map(id => [id, 123]));
+    const raw = new TextEncoder().encode(JSON.stringify({ v: 1, records: [ENTRY()], deleted, readAt }));
+    await files.writeAtomic(join(context.directory, "presentation.enc"),
+      await seal(key, context.accountKey, "presentation", raw));
+    await first.remove("task-1");
+    const reopened = new InboxPresentationStore(context, files, async () => key);
+    await reopened.record(ENTRY()); await reopened.record(ENTRY({ taskID: "old-0" }));
+    await reopened.record(ENTRY({ taskID: "fresh" })); await reopened.markRead(["fresh"], 124);
+    expect((await reopened.list()).map(r => r.taskID)).toEqual(["fresh"]);
+    expect((await reopened.state()).readAt).toEqual({ fresh: 124 });
+    expect((await reopened.state()).deleted).toHaveLength(10001);
+    // Even a correctly encrypted page from the same account cannot be reordered.
+    await files.writeAtomic(join(context.directory, "received-deletions-0.enc"),
+      await files.readFile(join(context.directory, "received-deletions-1.enc")));
+    await expect(new InboxPresentationStore(context, files, async () => key).list()).rejects.toMatchObject({ code: "malformed" });
   });
   it("keeps names and sizes, newest first, and survives a reload", async () => {
     const { context, key, store: first } = await store();

@@ -57,11 +57,10 @@
 //     treatment as a caller's record, because "written by an older build" and
 //     "tampered with" are indistinguishable and neither is a licence to guess.
 
+import { loadDeleted, stageDeleted } from "../inbox/deletions.js";
 import { open as openRecord, seal as sealRecord } from "../inbox/atrest.js";
 import type { AccountContext } from "../inbox/account.js";
 
-/** The record's own version, so a later shape is refused rather than guessed. */
-const PRESENTATION_VERSION = 1;
 
 /**
  * Bounds, refused rather than evicted.
@@ -128,6 +127,7 @@ export interface PresentationRecord {
 
 interface PresentationDocument {
   readonly v: number;
+  readonly pages: number;
   readonly records: readonly PresentationRecord[];
   readonly deleted?: readonly string[];
   readonly readAt?: Readonly<Record<string, number>>;
@@ -175,6 +175,7 @@ export class InboxPresentationStore {
   private key: CryptoKey | null = null;
   /** Deep-frozen. Nothing inside it is reachable for mutation by a caller. */
   private cache: readonly PresentationRecord[] | null = null;
+  private pages = 0;
   private deleted = new Set<string>();
   private readAt: Readonly<Record<string, number>> = {};
   /** Serialises the whole read-modify-write, which `writeAtomic` does not. */
@@ -233,8 +234,10 @@ export class InboxPresentationStore {
       const records = await this.load();
       const next = records.filter((record) => record.taskID !== taskID);
       if (this.deleted.has(taskID)) return;
-      if (!taskID || taskID.length > MAX_TASK_ID_LENGTH || this.deleted.size >= 10000) throw new PresentationError("too-large");
-      await this.persist(next, this.readAt, new Set([...this.deleted, taskID]));
+      if (!taskID || taskID.length > MAX_TASK_ID_LENGTH) throw new PresentationError("too-large");
+      const readAt = { ...this.readAt };
+      delete readAt[taskID];
+      await this.persist(next, readAt, new Set([...this.deleted, taskID]));
     });
   }
 
@@ -246,21 +249,23 @@ export class InboxPresentationStore {
     return this.update(async () => {
       const records = await this.load(); const next = { ...this.readAt };
       if (!Number.isSafeInteger(at) || at < 0 || snapshot.some((id) => !id || id.length > MAX_TASK_ID_LENGTH)) throw new PresentationError("invalid");
-      for (const id of snapshot) if (!Object.hasOwn(next, id)) Object.defineProperty(next, id, { value: at, enumerable: true, configurable: true, writable: true });
+      for (const id of snapshot) if (!this.deleted.has(id) && !Object.hasOwn(next, id)) Object.defineProperty(next, id, { value: at, enumerable: true, configurable: true, writable: true });
       if (Object.keys(next).length > 10000) throw new PresentationError("too-large");
-      if (snapshot.some((id) => !Object.hasOwn(this.readAt, id))) await this.persist(records, next);
+      if (snapshot.some((id) => !this.deleted.has(id) && !Object.hasOwn(this.readAt, id))) await this.persist(records, next);
     });
   }
 
   private async persist(records: readonly PresentationRecord[], readAt = this.readAt, deleted = this.deleted): Promise<void> {
-    const document: PresentationDocument = { v: PRESENTATION_VERSION, records, readAt, deleted: [...deleted] };
+    await this.files.mkdirp(this.context.directory);
+    const archive = await stageDeleted(this.context, this.files, await this.cryptoKey(), "received", this.pages, deleted);
+    const document: PresentationDocument = { ...archive, records, readAt };
     const plaintext = new TextEncoder().encode(JSON.stringify(document));
     if (plaintext.byteLength > MAX_PRESENTATION_BYTES) {
       throw new PresentationError("too-large", `${plaintext.byteLength} bytes`);
     }
     const sealed = await sealRecord(await this.cryptoKey(), this.context.accountKey, "presentation", plaintext);
-    await this.files.mkdirp(this.context.directory);
     await this.files.writeAtomic(this.path, sealed);
+    this.pages = archive.pages;
     this.cache = freezeAll(records);
     this.readAt = { ...readAt }; this.deleted = new Set(deleted);
   }
@@ -312,7 +317,6 @@ export class InboxPresentationStore {
       throw new PresentationError("malformed");
     }
     const document = parsed as { v?: unknown; records?: unknown; deleted?: unknown; readAt?: unknown };
-    if (document.v !== PRESENTATION_VERSION) throw new PresentationError("malformed");
     if (!Array.isArray(document.records)) throw new PresentationError("malformed");
     // The count bound applies to what is READ as well as to what is written. A
     // document with more records than this store would ever write is not one it
@@ -327,12 +331,19 @@ export class InboxPresentationStore {
     const records = (document.records as readonly unknown[]).map((record) =>
       validateRecord(record as PresentationRecord, "malformed"),
     );
-    const deleted = document.deleted ?? [];
-    if (!Array.isArray(deleted) || deleted.length > 10000 || deleted.some((id) => typeof id !== "string" || !id || id.length > MAX_TASK_ID_LENGTH)) throw new PresentationError("malformed");
+    let archive;
+    try {
+      archive = await loadDeleted(this.context, this.files, await this.cryptoKey(), "received", document,
+        id => id.length > 0 && id.length <= MAX_TASK_ID_LENGTH);
+    } catch {
+      throw new PresentationError("malformed");
+    }
     const readAt = document.readAt ?? {};
     if (!readAt || typeof readAt !== "object" || Array.isArray(readAt) || Object.keys(readAt).length > 10000 ||
       Object.entries(readAt).some(([id, at]) => !id || id.length > MAX_TASK_ID_LENGTH || !Number.isSafeInteger(at) || (at as number) < 0)) throw new PresentationError("malformed");
-    this.deleted = new Set(deleted as string[]); this.readAt = { ...readAt } as Record<string, number>;
+    this.deleted = archive.deleted;
+    this.pages = archive.pages;
+    this.readAt = Object.fromEntries(Object.entries(readAt).filter(([id]) => !this.deleted.has(id)));
     if (records.some((record) => this.deleted.has(record.taskID))) throw new PresentationError("malformed");
     this.cache = freezeAll(records);
     return this.cache;

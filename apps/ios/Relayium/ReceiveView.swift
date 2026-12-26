@@ -56,45 +56,35 @@ struct ReceiveView: View {
 
     var body: some View {
         NavigationStack {
-            DestinationPage {
-                if !model.isComplete {
-                    linkField
-                }
-                if let destinationError {
-                    failure(destinationError)
-                }
-                stateSection
-            }
-            // The same rule as SendView: the sheet is titled with the name the
-            // shell uses for this surface (`RootView.title(for:)` answers
-            // `nav.storedReceive`), not with the action heading of a card
-            // inside it.
-            .navigationTitle(L10n.t(.navStoredReceive))
-            // **In the content layer, not the navigation bar — because of a
-            // measured Dynamic Type failure, not taste.** The system audit of
-            // this screen's PRESENTED form — the only form users now meet,
-            // since `storedReceive` stopped being a tab — rejected a toolbar
-            // Done with "Dynamic Type font sizes are partially unsupported",
-            // and it was right: this platform's toolbar draws its buttons at a
-            // fixed size and discards a `.font` given to the item or to its
-            // label, which three instrumented runs confirmed pixel-identical.
-            // This is the sheet's only explicit exit; a reader at an
-            // accessibility text size would have found every word on the
-            // screen scaled except the one that closes it. A safe-area inset
-            // keeps it above the scrolled content — reachable however far the
-            // page is scrolled, exactly the property the bar gave it — while
-            // letting it scale like every other word on the screen.
-            .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
+            // Keep Done in the content layer so Dynamic Type scales it. Its
+            // own row stays outside the scroller: a scrolled link field can
+            // otherwise draw through the inset and take the button's taps.
+            VStack(spacing: 0) {
                 if let onDismiss {
                     Button(action: onDismiss) {
-                        Text(L10n.t(.commonDone)).font(.body.weight(.semibold))
+                        Text(L10n.t(.commonDone))
+                            .font(.body.weight(.semibold))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .textAction()
+                    .accessibilityIdentifier("stored-receive-done")
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.horizontal)
                     .padding(.bottom, Metrics.tight)
-                    .accessibilityIdentifier("stored-receive-done")
+                }
+                DestinationPage {
+                    if !model.isComplete {
+                        linkField
+                    }
+                    if let destinationError {
+                        failure(destinationError)
+                    }
+                    stateSection
                 }
             }
+            .background(Palette.pageBackground)
+            .navigationTitle(L10n.t(.navStoredReceive))
         }
     }
 

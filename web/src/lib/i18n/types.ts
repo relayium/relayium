@@ -1123,6 +1123,8 @@ export interface Messages {
     historySave: string;
     historyRetention: string;
     historyFailed: string;
+    historyErase: string;
+    historyEraseConfirm: string;
     historyTitle: string;
     historySearch: string;
     historyEmpty: string;

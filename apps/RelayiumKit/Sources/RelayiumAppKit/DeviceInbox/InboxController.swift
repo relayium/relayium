@@ -716,7 +716,7 @@ public final class InboxController: ObservableObject {
                 // directory and disk probing keep their original cadence.
                 if prepared, inboxVisible, !manualCheckPending,
                    let maintainedAt, runtime.uptime() - maintainedAt < runtime.backoff.idle {
-                    let pending = try await engine.transport.pending(limit: InboxProtocol.claimBatch)
+                    let pending = try await engine.transport.pending(limit: InboxProtocol.pendingLimit)
                     guard isCurrent(generation), !Task.isCancelled else { return }
                     if isPaused || !isForeground || runtime.folder.receivePolicy(account: generation.account) == .off {
                         continue

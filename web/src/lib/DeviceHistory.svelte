@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmDialog } from "./confirm-dialog.svelte";
   import { tick } from "svelte";
   import { changeSavedHistory, historyStorage, deviceRecords, matchRecord, type DeviceHistoryRecord } from "./device-history.svelte";
   import { lang, messages } from "./i18n.svelte";
@@ -13,6 +14,12 @@
     const snippet = matchRecord(row, query, names.get(row.peer) || row.device);
     return snippet === null ? [] : [{ row, snippet }];
   }));
+  async function eraseHistory() {
+    const current = account;
+    if (!(await confirmDialog(copy.historyEraseConfirm, copy.historyErase)) || account !== current) return;
+    focus = null;
+    await changeSavedHistory(current, false);
+  }
   async function locate(row: DeviceHistoryRecord) {
     focus = row;
     onSelect(row.peer);
@@ -24,9 +31,18 @@
 </script>
 <section aria-label={copy.historyTitle}>
   <label class="preference"><input type="checkbox" checked={historyStorage().enabled} disabled={historyStorage().busy}
-    onchange={event => void changeSavedHistory(account, event.currentTarget.checked)} /> {copy.historySave}</label>
+    onchange={event => {
+      if (event.currentTarget.checked) void changeSavedHistory(account, true);
+      else {
+        event.currentTarget.checked = historyStorage().enabled;
+        void eraseHistory();
+      }
+    }} /> {copy.historySave}</label>
   <p>{copy.historyRetention}</p>
-  {#if historyStorage().failed}<p role="status">{copy.historyFailed}</p>{/if}
+  {#if historyStorage().failed}
+    <p role="status">{copy.historyFailed}</p>
+    <button type="button" disabled={historyStorage().busy} onclick={() => void eraseHistory()}>{copy.historyErase}</button>
+  {/if}
   <label>{copy.historySearch}<input type="search" bind:value={query} /></label>
   {#if query.trim()}
     {#if !matches.length}<p role="status">{copy.historyEmpty}</p>{/if}

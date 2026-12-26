@@ -490,6 +490,16 @@ class InboxRuntime(
                 services.sender.task(job.targetDeviceId, taskId)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: InboxApiException) {
+                if (e.status != 404) continue
+                // Retention or another cancellation removed the task. Never
+                // infer successful receipt. Preserve the sender's own copy.
+                model.ensureCurrent(session.authority)
+                services.conversations.updateSent(job.jobId, InboxConversationEntry.SentState.STOPPED, nowSeconds())
+                services.coordinator.releaseTracked(job.jobId, taskId)
+                forget(job.jobId)
+                changed = true
+                continue
             } catch (e: Throwable) {
                 // Not knowing is not a state change. The row keeps what it had.
                 continue

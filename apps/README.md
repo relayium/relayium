@@ -19,7 +19,7 @@ The separately
 versioned Mac App Store channel is public at [1.4.10](https://apps.apple.com/app/id6801142976), released
 by Apple on 2026-10-21. Its version and publication date are recorded separately
 from the direct release in `web/mac-app-store-release.json`. Android **0.3.9 (18)** is the signed direct APK preview (`android-v0.3.9`), built from `d4dea9b2d`. [Relayium for iPhone and iPad][ios-app] is public.
-The iOS 0.6.2 line is a release candidate. See the [Device Inbox guide](../docs/device-inbox-guide.md) for platform differences.
+The iOS 0.6.3 line is a release candidate. See the [Device Inbox guide](../docs/device-inbox-guide.md) for platform differences.
 Earlier **0.5.3 (14)** introduced faster foreground Inbox checks and Copy above
 and below received text. The website and Sparkle feed have their own deployment and public verification;
 the public URLs determine the version currently offered.
@@ -111,7 +111,7 @@ the public URLs determine the version currently offered.
   outstanding gap are tracked in `windows/DURABLE-PARITY.md`.
 - `ios/RelayiumShare/` — the iOS Share Extension (`com.relayium.mac.ShareIOS`),
   embedded in the app at `PlugIns/RelayiumShare.appex`. Links `RelayiumShareKit`
-  only. **In development at 0.6.2.** Its identifier is *not*
+  only. **In development at 0.6.3.** Its identifier is *not*
   `com.relayium.mac.Share` — that is the macOS extension. The target record's
   iOS TestFlight build metadata reports extension application identifier
   `7PVYUG4YQS.com.relayium.mac.ShareIOS`, so that is what this project must
@@ -1287,7 +1287,7 @@ Developer ID identity.
 
 `apps/ios/Relayium.xcodeproj` (bundle id `com.relayium.mac`,
 `IPHONEOS_DEPLOYMENT_TARGET = 16.0`, iPhone + iPad) is a SwiftUI app over the
-same local `RelayiumKit` package. **In development at 0.6.2** with 0.6.1 available on the App Store.
+same local `RelayiumKit` package. **In development at 0.6.3** with 0.6.1 available on the App Store.
 
 The bundle id is shared with macOS because iOS is the second platform of one
 universal-purchase App Store record (Apple ID `6801142976`), which Apple

@@ -323,6 +323,7 @@
         // Only transport failures back off; hidden tabs do not poll.
         pollAttempt = 0;
         task = next;
+        if (!CANCELLABLE_STATES.has(next.State)) cancelFailed = false;
       } else {
         pollAttempt += 1; // transient failure: keep what we have, back off
       }
@@ -514,11 +515,12 @@
     if (!current || !CANCELLABLE_STATES.has(current.State)) return;
     const mine = gen;
     if (!(await confirmDialog(t.deviceInbox.cancelTaskConfirm(device.Name)))) return;
-    if (mine !== gen || task?.ID !== current.ID) return;
+    if (mine !== gen || task?.ID !== current.ID || !CANCELLABLE_STATES.has(task.State)) return;
     const okDone = await cancelInboxTask(device.ID, current.ID);
-    if (mine !== gen || task?.ID !== current.ID) return;
+    if (mine !== gen || task?.ID !== current.ID || !CANCELLABLE_STATES.has(task.State)) return;
     if (!okDone) {
       cancelFailed = true;
+      onVisibility(); // Refresh a task that may already have been claimed or saved.
       return;
     }
     clearPoll();

@@ -152,7 +152,7 @@ async function discard(response: Response): Promise<void> {
 /** Bounds on replies that are lists, so a hostile server cannot hand back a heap. */
 export const MAX_KEYS_IN_REPLY = 256;
 export const MAX_DEVICES_IN_REPLY = 512;
-export const MAX_PENDING_LIMIT = 100;
+export const MAX_PENDING_LIMIT = 256;
 /** Matches the shared device-identity ceiling. */
 export const MAX_DEVICE_NAME_LENGTH = 64;
 
@@ -292,6 +292,7 @@ export class InboxApi {
     target: URL,
     body: unknown,
     signal: AbortSignal,
+    maximum = MAX_JSON_RESPONSE_BYTES,
   ): Promise<unknown> {
     const headers = this.headers(body === undefined ? undefined : { "content-type": "application/json" });
     let response: Response;
@@ -324,7 +325,7 @@ export class InboxApi {
         if (done) break;
         if (value === undefined) continue;
         total += value.byteLength;
-        if (total > MAX_JSON_RESPONSE_BYTES) throw new InboxApiError("too-large");
+        if (total > maximum) throw new InboxApiError("too-large");
         chunks.push(value);
       }
     } finally {
@@ -687,7 +688,8 @@ export class InboxApi {
     }
     const target = this.url("/inbox/pending");
     target.searchParams.set("limit", String(limit));
-    const parsed = await this.json("GET", target, undefined, signal);
+    // The full 256-task device queue may exceed the standard response cap.
+    const parsed = await this.json("GET", target, undefined, signal, 1024 * 1024);
     if (!isRecord(parsed)) throw new InboxApiError("malformed");
     const tasks = parsed["tasks"];
     if (!Array.isArray(tasks)) throw new InboxApiError("malformed");

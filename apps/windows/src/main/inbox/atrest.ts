@@ -40,6 +40,8 @@ export type AtRestKind =
   | "send-plan"
   | "stored-upload-recovery"
   | "sent-history"
+  | `sent-deletions:${number}`
+  | `received-deletions:${number}`
   | "inbox-upload-key"
   /**
    * Presentation metadata for a delivery: what arrived, by name.

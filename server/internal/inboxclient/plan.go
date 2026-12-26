@@ -161,7 +161,21 @@ func CheckPortableName(name string) error {
 	if err != nil {
 		return err
 	}
-	if top, _, _ := strings.Cut(rel, "/"); reservedTopLevelNames[top] {
+	// A name accepted by the wire decoder must also be portable to the native
+	// recipients. They check the second character, not just the second byte.
+	_, first := utf8.DecodeRuneInString(rel)
+	if first < len(rel) && rel[first] == ':' {
+		return fmt.Errorf("%w: drive-qualified path", ErrUnsafeName)
+	}
+	for _, r := range rel {
+		if r >= 0x80 && r <= 0x9f || r == 0x200e || r == 0x200f ||
+			r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 {
+			return fmt.Errorf("%w: control character", ErrUnsafeName)
+		}
+	}
+	top, _, _ := strings.Cut(rel, "/")
+	top = strings.ToLower(top)
+	if reservedTopLevelNames[top] || top == ".relayium-delivery" || top == ".relayium-probe" {
 		return fmt.Errorf("%w: names a reserved receive-directory entry", ErrUnsafeName)
 	}
 	return nil

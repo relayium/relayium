@@ -420,8 +420,8 @@ func (s *SQLiteStore) DeleteInboxTask(ctx context.Context, taskID, userID string
 	// underneath it.
 	res, err := tx.ExecContext(ctx,
 		`DELETE FROM inbox_tasks
-		  WHERE id = ? AND user_id = ? AND state NOT IN (?, ?)`,
-		taskID, userID, inbox.TaskDownloading, inbox.TaskVerifying)
+		  WHERE id = ? AND user_id = ? AND state IN (?, ?, ?, ?)`,
+		taskID, userID, inbox.TaskQueued, inbox.TaskNotified, inbox.TaskAttentionRequired, inbox.TaskFailedRetryable)
 	if err != nil {
 		return false, StoredFile{}, err
 	}
@@ -429,7 +429,11 @@ func (s *SQLiteStore) DeleteInboxTask(ctx context.Context, taskID, userID string
 		var state string
 		err := tx.QueryRowContext(ctx,
 			`SELECT state FROM inbox_tasks WHERE id = ? AND user_id = ?`, taskID, userID).Scan(&state)
-		if err == nil && (state == inbox.TaskDownloading || state == inbox.TaskVerifying) {
+		// A stale cancel must never erase the evidence of a completed delivery.
+		if err == nil && inbox.IsTerminalTaskState(state) {
+			return false, StoredFile{}, ErrTaskTerminal
+		}
+		if err == nil {
 			return false, StoredFile{}, ErrInboxTaskInProgress
 		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -480,9 +484,12 @@ func (s *SQLiteStore) CountPendingInboxTasks(ctx context.Context, deviceID, user
 // separate — a device can know about work it has not started, which is exactly
 // what a device deferring to its backoff or its pause state looks like.
 func (s *SQLiteStore) NotifyInboxTasks(ctx context.Context, deviceID, userID string, now int64, limit int) ([]InboxTask, error) {
-	if limit <= 0 || limit > inbox.MaxClaimBatch {
+	// Keep legacy poll sizes, but let receivers inspect every blocker without
+	// leasing more than one payload at a time.
+	if limit <= 0 {
 		limit = inbox.MaxClaimBatch
 	}
+	limit = min(limit, inbox.MaxPendingTasksPerDevice)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -503,8 +510,12 @@ func (s *SQLiteStore) NotifyInboxTasks(ctx context.Context, deviceID, userID str
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE inbox_tasks SET state = ?, notified_at = ?, updated_at = ?
 		  WHERE target_device_id = ? AND user_id = ? AND state = ?
-		    AND expires_at > ? AND next_attempt_at <= ?`,
-		inbox.TaskNotified, now, now, deviceID, userID, inbox.TaskQueued, now, now); err != nil {
+		    AND expires_at > ? AND next_attempt_at <= ?
+              AND id IN (SELECT id FROM inbox_tasks
+                WHERE target_device_id = ? AND user_id = ? AND state NOT IN `+terminalStateSQL+`
+                  AND expires_at > ? ORDER BY created_at ASC, id ASC LIMIT ?)`,
+		inbox.TaskNotified, now, now, deviceID, userID, inbox.TaskQueued, now, now,
+		deviceID, userID, now, limit); err != nil {
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx,

@@ -138,7 +138,7 @@ class InboxReceiveEngine(
         // of permission bits.
         if (announcePresence) transport.heartbeat(state.canReceive)
 
-        val pending = transport.pending(InboxProtocol.CLAIM_BATCH)
+        val pending = transport.pending(InboxProtocol.MAX_PENDING_TASKS_PER_DEVICE)
         onPending(pending)
         if (pending.isEmpty()) {
             // Housekeeping must not end the loop: a journal that cannot be

@@ -299,6 +299,25 @@ class InboxRuntimeTest {
 
     // ── sending ─────────────────────────────────────────────────────────────
 
+    @Test
+    fun `status polling keeps transient failures but retires missing tasks without claiming arrival`() = runTest {
+        val w = world()
+        w.adopt()
+        w.runtime.refresh()?.join()
+        advanceUntilIdle()
+        w.runtime.sendText(w.model.state.value.devices.single(), "keep this copy")?.join()
+        advanceUntilIdle()
+        w.services.server.taskFailure = InboxApiException(503, null)
+        w.runtime.pollSentStates()?.join()
+        assertEquals(1, w.services.sendStore.all().size)
+        w.services.server.taskFailure = InboxApiException(404, null)
+        w.runtime.pollSentStates()?.join()
+        assertTrue(w.services.sendStore.all().isEmpty())
+        val row = w.model.state.value.conversations.single().entries.single()
+        assertEquals(InboxConversationEntry.SentState.STOPPED, row.sentState)
+        assertEquals("keep this copy", w.runtime.message(row))
+    }
+
     /** A text send is a real message end to end, and the sender keeps its own
      *  copy so its history can show what was written. */
     @Test

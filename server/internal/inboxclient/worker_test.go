@@ -675,8 +675,11 @@ func TestWorkerRequeuesOnlyItsOwnLocallyBlockedTasks(t *testing.T) {
 func TestWorkerRequeuesDiskFullTaskWhenItFitsAgain(t *testing.T) {
 	f := newFixture(t)
 	f.enrol()
+	waiting := f.fc.enqueue(t, srcFile{Name: "waiting.txt", Data: []byte("ask")})
 	id := f.fc.enqueue(t, srcFile{Name: "fits-now.txt", Data: []byte("small")})
 	f.fc.mu.Lock()
+	f.fc.find(waiting).State = inbox.TaskAttentionRequired
+	f.fc.find(waiting).ErrorCode = inbox.TaskErrNone
 	f.fc.find(id).State = inbox.TaskAttentionRequired
 	f.fc.find(id).ErrorCode = inbox.TaskErrDiskFull
 	f.fc.mu.Unlock()
@@ -686,6 +689,9 @@ func TestWorkerRequeuesDiskFullTaskWhenItFitsAgain(t *testing.T) {
 	}
 	if state, code := f.fc.taskState(id); state != inbox.TaskSaved || code != inbox.TaskErrNone {
 		t.Fatalf("task = %s/%s, want saved after the size-aware space check", state, code)
+	}
+	if state, _ := f.fc.taskState(waiting); state != inbox.TaskAttentionRequired {
+		t.Fatalf("unrelated confirmation request was answered: %s", state)
 	}
 	if got := read(t, filepath.Join(f.root, "fits-now.txt")); got != "small" {
 		t.Fatalf("delivered content = %q", got)

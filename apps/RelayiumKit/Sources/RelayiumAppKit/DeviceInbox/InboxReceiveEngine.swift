@@ -193,7 +193,7 @@ public struct InboxReceiveEngine: Sendable {
         // nothing else to report.
         let root = opened.state.url
 
-        let pending = try await transport.pending(limit: InboxProtocol.claimBatch)
+        let pending = try await transport.pending(limit: InboxProtocol.pendingLimit)
         onPending?(pending)
         if pending.isEmpty {
             // The JOURNAL is pruned here and the message store is NOT, which is

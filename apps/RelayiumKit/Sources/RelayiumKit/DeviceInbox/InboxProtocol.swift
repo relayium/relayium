@@ -109,6 +109,10 @@ public enum InboxProtocol {
     /// finishes could let the second task's lease expire without ever starting
     /// it (WORKFLOW-LEARNINGS, 2026-08-09).
     public static let claimBatch = 1
+
+    /// Inspect the entire bounded queue, including work behind a blocked file.
+    /// A pending summary grants no lease.
+    public static let pendingLimit = 256
 }
 
 /// Capability tokens the Device Inbox protocol defines.

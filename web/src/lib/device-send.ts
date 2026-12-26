@@ -34,7 +34,7 @@ import { decodeKey } from "./store-crypto";
 import { sealContentKey, UnusableDeviceKeyError } from "./device-seal";
 import {
   encodeInboxManifestBytes,
-  fileManifest,
+  portableFileManifest as fileManifest,
   textManifest,
   InboxManifestError,
   INBOX_MANIFEST_MAX_TEXT_BYTES,
@@ -541,8 +541,8 @@ export async function cancelInboxTask(deviceID: string, taskID: string): Promise
       `/api/devices/${encodeURIComponent(deviceID)}/inbox/tasks/${encodeURIComponent(taskID)}`,
       { method: "DELETE", credentials: "include" },
     );
-    // 404 means it is already gone — the outcome the caller asked for.
-    return res.ok || res.status === 404;
+    // A missing task could have been saved and swept after terminal retention.
+    return res.status === 200 && (await res.json())?.status === "ok";
   } catch {
     return false;
   }

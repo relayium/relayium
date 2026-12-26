@@ -41,6 +41,19 @@ class InboxConversationStoreTest {
         maxEntries = maxEntries, maxTombstones = maxTombstones,
     )
 
+    @Test
+    fun `oversize envelope leaves the previous snapshot readable`() = runBlocking {
+        val limited = InboxConversationStore(
+            File(folder.root, "conversations"), account, secrets, files, maxBytes = 2048L,
+        )
+        val first = received(InboxFixtures.TASK_ID)
+        limited.record(first, now())
+        val second = received(InboxFixtures.STORED_ID).copy(names = List(100) { "a-long-file-name-$it.txt" })
+        val error = runCatching { limited.record(second, now()) }.exceptionOrNull()
+        assertEquals(InboxConversationReason.FULL, (error as InboxConversationException).reason)
+        assertEquals(listOf(first), store().entries().toList())
+    }
+
     private fun received(id: String, at: Long = 1_700_000_100, peer: String = InboxFixtures.OTHER_DEVICE_ID) =
         InboxConversationEntry(
             id = id, peerDeviceId = peer,

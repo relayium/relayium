@@ -132,6 +132,8 @@ class InboxReceiveEngineTest {
 
         assertEquals(InboxReceiveEngine.PassResult.Worked, engine().pass())
         assertEquals(1, transport.count("claim"))
+        assertEquals(256, transport.pendingLimit)
+        assertEquals(1, transport.claimLimit)
         val journal = requireNotNull(journals.load(taskId))
         assertTrue(journal.isCompleted)
         assertEquals("alpha", File(journal.taskDirectory, "a.txt").readText())

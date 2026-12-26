@@ -244,50 +244,36 @@ final class ReferenceLayoutCaptureTests: XCTestCase {
         }
     }
 
-    /// A row's explain control is a real 44pt target that does not sit on top of
-    /// the row's own content, and the explanation it holds is genuinely folded.
-    ///
-    /// The Device Inbox status group is where the folded mechanism lives, so it
-    /// is where the claim is checked rather than in a preview of the primitive.
-    ///
-    /// **Signed in, because the status group does not exist otherwise.**
-    /// `DeviceInboxEntry.entry` sends a device with no account to the
-    /// `.account` arm, which draws the sign-in gate and nothing else — so a
-    /// signed-out launch waits twenty seconds for an `inbox-status` the product
-    /// is correctly not drawing. The first iPhone capture run is the record of
-    /// that: the attached screenshot is the gate.
-    func testTheRowExplainControlIsAContainedTargetOverAFoldedExplanation() throws {
+    /// The inbox now keeps its explanation inside the receiving settings.
+    /// Check the actual disclosure and its row, including the initially open
+    /// state of an unconfigured account.
+    func testReceivingSettingsExplainThePolicyAndFoldAgain() throws {
         launch(language: .english, dark: false, signedIn: true)
         waitForShell(app)
         openSurface(Shell.deviceInbox, titled: Language.english.title(of: Shell.deviceInbox))
-
         let status = app.staticTexts["inbox-status"].firstMatch
-        XCTAssertTrue(status.waitForExistence(timeout: 30),
-                      "the signed-in inbox never rendered the status group that holds the "
-                      + "folded mechanism")
-        let explain = app.buttons["row-explain"].firstMatch
-        XCTAssertTrue(explain.waitForExistence(timeout: 10),
-                      "the status row lost the control that holds its explanation")
-        scrollUntilHittable(explain)
-
-        XCTAssertGreaterThanOrEqual(explain.frame.height, Self.touchFloor,
-                                    "the explain control is \(explain.frame.height)pt tall")
-        XCTAssertGreaterThanOrEqual(explain.frame.width, Self.touchFloor,
-                                    "the explain control is \(explain.frame.width)pt wide")
-        XCTAssertFalse(explain.frame.intersects(status.frame),
-                       "the explain control overlaps the status it belongs to: "
-                       + "\(explain.frame) over \(status.frame)")
-
-        // Folded means folded: absent, then present, then absent again.
-        let explanation = app.staticTexts["row-explanation"].firstMatch
-        XCTAssertFalse(explanation.exists, "the explanation is on the page rather than behind ⓘ")
-        explain.tap()
-        XCTAssertTrue(explanation.waitForExistence(timeout: 5),
-                      "the explain control did not reveal its explanation")
-        attach(name: "row-explain-open")
-        explain.tap()
-        XCTAssertTrue(waitForDisappearance(explanation),
-                      "the explanation cannot be folded away again")
+        XCTAssertTrue(status.waitForExistence(timeout: 30))
+        let settings = app.buttons["inbox-receiving-settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        XCTAssertFalse(settings.frame.intersects(status.frame))
+        settings.tap()
+        let label = app.descendants(matching: .any)["inbox-settings-disclosure"].firstMatch
+        XCTAssertTrue(label.waitForExistence(timeout: 10))
+        scrollUntilHittable(label)
+        let row = app.cells.containing(.any, identifier: "inbox-settings-disclosure").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(row.frame.height, Self.touchFloor)
+        XCTAssertGreaterThanOrEqual(row.frame.width, Self.touchFloor)
+        let explanation = app.staticTexts["inbox-policy-explanation"].firstMatch
+        if explanation.exists {
+            label.tap()
+            XCTAssertTrue(waitForDisappearance(explanation))
+        }
+        label.tap()
+        XCTAssertTrue(explanation.waitForExistence(timeout: 5))
+        attach(name: "receiving-settings-open")
+        label.tap()
+        XCTAssertTrue(waitForDisappearance(explanation))
     }
 
     /// The Conversations caption and its Refresh are STACKED, and the control
@@ -550,14 +536,15 @@ final class ReferenceLayoutCaptureTests: XCTestCase {
         // hosted iOS 18.5 runner the second one dismissed it — `Done` stopped
         // resolving before any upward swipe was made, and the reach loop below
         // then failed searching for a control that was no longer on screen. Done
-        // sits in the page's top safe-area inset, so it stays on screen from the
-        // scrolled position this leaves.
+        // sits above the scroll view and must remain directly reachable.
         captureColumn(name: "\(name)-storedReceive", returnToTop: false)
         XCTAssertTrue(done.exists,
                       "the capture's own scrolling dismissed the stored-link sheet before its Done was tried")
         // Dismissed the way a reader dismisses it, so the capture also records
         // that the sheet's own exit still works over the redesigned page.
-        scrollUntilHittable(done)
+        XCTAssertTrue(done.isHittable, "Done must remain tappable above the scrolled link")
+        XCTAssertGreaterThanOrEqual(done.frame.height, Self.touchFloor)
+        XCTAssertGreaterThanOrEqual(done.frame.width, Self.touchFloor)
         done.tap()
         XCTAssertTrue(waitForDisappearance(done),
                       "the stored-link sheet could not be dismissed")
