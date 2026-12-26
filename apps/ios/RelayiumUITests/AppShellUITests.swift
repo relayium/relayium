@@ -1610,14 +1610,20 @@ final class AppShellUITests: XCTestCase {
                       "Nearby lost its verification setting at the largest text size")
         scrollUntilHittable(verify, maxSwipes: 12)
 
-        // The destination this batch added, and the one with the most content
-        // above its action: the status card, the foreground-only notice, the
-        // explanation and the folder route all sit before it.
+        // Signed-out Inbox readers must be able to reach both the account
+        // action and the help below it, including after text reflows.
         open(Shell.deviceInbox, in: app)
         let inboxAccount = app.buttons["inbox-open-account"]
         XCTAssertTrue(inboxAccount.waitForExistence(timeout: 15),
                       "the Device Inbox lost its account route at the largest text size")
         scrollUntilHittable(inboxAccount, maxSwipes: 12)
+        let help = app.buttons["destination-help"].firstMatch
+        XCTAssertTrue(help.waitForExistence(timeout: 10))
+        scrollUntilHittable(help, maxSwipes: 12)
+        XCTAssertEqual(help.value as? String, "Collapsed")
+        help.tap()
+        XCTAssertTrue(Self.wait(for: help, "value == 'Expanded'", timeout: 5),
+                      "Inbox help must still open at the largest text size")
 
         open(Shell.account, in: app)
         let create = app.buttons["New to Relayium? Create an account"]

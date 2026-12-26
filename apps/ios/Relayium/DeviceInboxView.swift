@@ -117,17 +117,23 @@ struct DeviceInboxView: View {
     }
 
     private var devices: some View {
-        ScrollViewReader { proxy in
-            List {
-                content
-                IOSHelpCard(surface: .deviceInbox)
+        let entry = DeviceInboxEntry.entry(gate: gate, isSignedIn: inbox.isSignedIn)
+        return ScrollViewReader { proxy in
+            Group {
+                if case .surface = entry {
+                    List { content(for: entry) }
+                        .listStyle(.insetGrouped)
+                        .buttonStyle(.borderless)
+                } else {
+                    // Self-sizing account and help cards need to reflow at
+                    // every text size. Only the conversation rows need a List.
+                    DestinationPage { content(for: entry) }
+                }
             }
-            .listStyle(.insetGrouped)
-            .buttonStyle(.borderless)
             .navigationTitle(L10n.t(.inboxTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if library.account != nil && library.account == inbox.activeAccountID {
+                if case .surface = entry, library.account != nil, library.account == inbox.activeAccountID {
                     Button { favorites = true } label: {
                         Label(L10n.t(.inboxFavorites), systemImage: "star") // nonlocalized: SF Symbol name
                     }.accessibilityIdentifier("inbox-favorites")
@@ -170,8 +176,8 @@ struct DeviceInboxView: View {
     /// not adopt renders the truthful status and the route to the account,
     /// rather than a policy control whose setter would return immediately.
     @ViewBuilder
-    private var content: some View {
-        switch DeviceInboxEntry.entry(gate: gate, isSignedIn: inbox.isSignedIn) {
+    private func content(for entry: DeviceInboxEntry) -> some View {
+        switch entry {
         case .surface:
             // Put pending questions and recovery first. Receiving settings stay available from the toolbar.
             askSection
@@ -186,6 +192,7 @@ struct DeviceInboxView: View {
         case .account(let gate):
             accountSection(gate)
         }
+        IOSHelpCard(surface: .deviceInbox)
     }
 
     private var gate: AccountGate {

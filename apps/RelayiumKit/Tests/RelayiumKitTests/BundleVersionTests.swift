@@ -132,6 +132,6 @@ final class BundleVersionTests: XCTestCase {
         // new visible version, 0.5.1 (12); it did not touch that draft.
         // The private iPad candidate consumed 0.5.4 (15).
         try assertOneVersion("ios", key: "MARKETING_VERSION", expected: "0.6.3", occurrences: 4)
-        try assertOneVersion("ios", key: "CURRENT_PROJECT_VERSION", expected: "24", occurrences: 4)
+        try assertOneVersion("ios", key: "CURRENT_PROJECT_VERSION", expected: "25", occurrences: 4)
     }
 }

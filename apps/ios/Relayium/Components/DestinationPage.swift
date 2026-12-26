@@ -24,6 +24,16 @@ struct DestinationPage<Content: View>: View {
     }
 
     var body: some View {
+        if #available(iOS 26, *) {
+            // Keep labels immediately above the floating tab bar at full
+            // contrast instead of fading them into its scroll edge.
+            page.scrollEdgeEffectStyle(.hard, for: .bottom)
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.section) {
                 content()

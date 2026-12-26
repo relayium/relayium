@@ -39,6 +39,8 @@ struct AccountTab: View {
                 IOSHelpCard(surface: .account)
             }
             .navigationTitle(L10n.t(.tabAccount))
+            // Leave the form's registration action clear of the tab bar.
+            .navigationBarTitleDisplayMode(SignInPresentation.form(for: session.state) == nil ? .automatic : .inline)
         }
     }
 
