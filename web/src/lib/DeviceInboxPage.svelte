@@ -392,9 +392,6 @@
 
     {#if session().user}
       <p class="lead">{t.deviceInboxPage.signedInLead(session().user!.email)}</p>
-      {#key session().user!.id}
-        <DeviceHistory account={session().user!.id} {devices} selected={selectedDeviceID} onSelect={(peer) => selectedDeviceID = peer} />
-      {/key}
       <p class="next" data-di="next-step">
         {#if step === "unknown"}{t.deviceInboxPage.stateUnknown}
         {:else if step === "checking"}{t.deviceInboxPage.startChecking}
@@ -456,6 +453,9 @@
           </button>
         {/if}
         {#if step !== "ready"}
+          {#each INBOX_PLATFORMS.filter(p => p.id !== "server") as p (p.id)}
+            <a class="btn btn-ghost" href={`#platform-${p.id}`} onclick={(e) => goAnchor(e, "platform-" + p.id)}>{copy(p).name}</a>
+          {/each}
           <a
             class="cta ghost"
             href="#platform-server"
@@ -463,6 +463,9 @@
             onclick={(e) => goAnchor(e, "platform-server")}>{t.deviceInboxPage.setUpServerCta}</a>
         {/if}
       </p>
+      {#key session().user!.id}
+        <DeviceHistory account={session().user!.id} {devices} selected={selectedDeviceID} onSelect={(peer) => selectedDeviceID = peer} />
+      {/key}
     {:else}
       <p class="lead">{t.deviceInboxPage.signedOutLead}</p>
       <p class="actions">

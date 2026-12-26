@@ -725,7 +725,7 @@ public final class InboxController: ObservableObject {
                         adoptPending(pending)
                         if case .asking = state { state = .ready(policy) }
                         failures = 0
-                        await nap(2, generation)
+                        await nap(2, generation, watch: true)
                         continue
                     }
                 }
@@ -754,7 +754,7 @@ public final class InboxController: ObservableObject {
                 if let answering {
                     answerManualCheck(answering, foundNothing ? .nothingNew : .checked)
                 }
-                await nap(delay, generation)
+                await nap(delay, generation, watch: foundNothing)
             } catch {
                 guard isCurrent(generation) else { return }
                 failures += 1
@@ -1280,6 +1280,7 @@ public final class InboxController: ObservableObject {
     public func searchHistory(_ rows: [InboxTimelineEntry], term: String, mode: InboxBrowseMode,
                               kind: InboxFileKind, account: String?,
                               order: InboxHistoryOrder = .newest, day: Date? = nil,
+                              overviewNames: [String: String]? = nil,
                               receive: @escaping @MainActor @Sendable ([InboxHistoryHit]) -> Void) async {
         guard let generation, generation.account.value == account else { return }
         let runtime = self.runtime
@@ -1291,8 +1292,11 @@ public final class InboxController: ObservableObject {
             let received = runtime.messageStore(generation.account)
             let sent = runtime.sentMessageStore(generation.account)
             #if os(macOS)
-            let access = runtime.folder.openForReading(account: generation.account)
+            let access = overviewNames == nil ? runtime.folder.openForReading(account: generation.account) : nil
             #endif
+            let deviceMatches = Set(overviewNames?.compactMap { id, name in
+                name.localizedCaseInsensitiveContains(term) ? id : nil
+            } ?? [])
             var batch = [InboxHistoryHit]()
             let interval = day.flatMap { Calendar.current.dateInterval(of: .day, for: $0) }
             let candidates = rows.filter { row in
@@ -1307,7 +1311,8 @@ public final class InboxController: ObservableObject {
             let sortedByFile = order == .size || order == .name
             for (i, entry) in ordered.enumerated() {
                 guard !Task.isCancelled else { return }
-                let hits = InboxHistoryHit.matches(entry, term: term, mode: mode, kind: kind) {
+                let matchesDevice = deviceMatches.contains(entry.peerDeviceID)
+                var hits = InboxHistoryHit.matches(entry, term: term, mode: mode, kind: kind) {
                     if entry.direction == .received, let id = entry.messageID {
                         return try? received?.load(id)?.text
                     }
@@ -1316,9 +1321,19 @@ public final class InboxController: ObservableObject {
                     }
                     return nil
                 }
+                if overviewNames != nil {
+                    // One result per entry. Avoid opening or statting files while
+                    // the user types, even if a batch has many matching names.
+                    if let first = hits.first {
+                        hits = [first]
+                    } else if matchesDevice {
+                        let preview = entry.sentFiles.first?.name ?? entry.files.first?.displayName ?? ""
+                        hits = [InboxHistoryHit(entry: entry, file: nil, snippet: preview)]
+                    }
+                }
                 for var hit in hits {
                     guard !Task.isCancelled else { return }
-                    if let index = hit.file {
+                    if overviewNames == nil, let index = hit.file {
                         if entry.direction == .sent { hit.fileSize = entry.sentFiles[index].size }
                         #if os(macOS)
                         if entry.direction == .received, let access {
@@ -1516,7 +1531,7 @@ public final class InboxController: ObservableObject {
         state = next
     }
 
-    private func nap(_ seconds: TimeInterval, _ generation: InboxGeneration) async {
+    private func nap(_ seconds: TimeInterval, _ generation: InboxGeneration, watch: Bool = false) async {
         guard isCurrent(generation) else { return }
         // A check is outstanding, so the next pass is now rather than after the
         // interval. Read on the main actor, where `checkNow` sets it.
@@ -1530,7 +1545,23 @@ public final class InboxController: ObservableObject {
         // `checkNow` (or any other wake) that lands in the hop into the sleeper is
         // not lost; a wake from before this point is not replayed.
         let mark = runtime.sleeper.wakeMark()
-        await runtime.sleeper.sleep(seconds, unlessWokenSince: mark)
+        guard watch, isForeground, !isPaused,
+              let client = engine?.transport as? InboxClient, client.pendingWaitSeconds > 0 else {
+            await runtime.sleeper.sleep(seconds, unlessWokenSince: mark)
+            return
+        }
+        let deadline = min(inboxVisible ? 5 : 12, client.pendingWaitSeconds)
+        let sleeper = runtime.sleeper
+        let listener = Task {
+            let ready = await client.waitForPending(seconds: deadline)
+            if !ready, !Task.isCancelled {
+                // Ignore immediate empty pages from downgraded or busy servers.
+                try? await Task.sleep(nanoseconds: UInt64(min(30, max(1, seconds)) * 1e9))
+            }
+            if !Task.isCancelled { sleeper.wake() }
+        }
+        defer { listener.cancel() }
+        await sleeper.sleep(TimeInterval(deadline + 2), unlessWokenSince: mark)
     }
 
     private func answerManualCheck(_ serial: Int, _ outcome: InboxManualCheck) {

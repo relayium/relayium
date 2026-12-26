@@ -167,6 +167,26 @@ final class InboxClientTests: XCTestCase {
                        false)
     }
 
+    func testAdvisoryWaitIsNegotiatedAndBounded() async throws {
+        let c = try client()
+        respond(200, #"{"tasks":[]}"#)
+        _ = try await c.pending(limit: 1)
+        XCTAssertEqual(c.pendingWaitSeconds, 0)
+        respond(200, #"{"tasks":[],"maxWaitSeconds":120}"#)
+        _ = try await c.pending(limit: 1)
+        XCTAssertEqual(c.pendingWaitSeconds, 12)
+        respond(200, #"{"tasks":[],"waited":true,"changed":true}"#)
+        let active = await c.waitForPending(seconds: 5)
+        XCTAssertTrue(active)
+        XCTAssertEqual(StubURLProtocol.lastRequest?.url?.query, "limit=1&wait=5")
+        respond(200, #"{"tasks":[]}"#)
+        let downgraded = await c.waitForPending(seconds: 5)
+        XCTAssertFalse(downgraded)
+        respond(401, "{}")
+        let revoked = await c.waitForPending(seconds: 5)
+        XCTAssertFalse(revoked)
+    }
+
     func testPendingIsAGetWithALimitAndLeasesNothing() async throws {
         respond(200, "{\"tasks\":[\(taskJSON(state: "queued"))]}")
         let tasks = try await client().pending(limit: 1)

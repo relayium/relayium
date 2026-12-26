@@ -649,7 +649,7 @@ struct SendView: View {
 
     // MARK: - actions
 
-    private var busy: Bool { upload.isBusy || selection.isImportingPhotos }
+    private var busy: Bool { upload.isBusy || selection.isImportingPhotos || selection.stagingDraftID != nil }
 
     /// The one place in this app that reads the bearer, and it reads it at the
     /// moment of use.
@@ -661,6 +661,7 @@ struct SendView: View {
     /// button being tapped therefore produces an honest refusal rather than a
     /// request with an empty bearer.
     private func send() {
+        guard selection.stagingDraftID == nil else { return }
         guard let token = session.bearerToken, !token.isEmpty else {
             upload.fail(L10n.t(.errorCloudUnauthorized))
             return

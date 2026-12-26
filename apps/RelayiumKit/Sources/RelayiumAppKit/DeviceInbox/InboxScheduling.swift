@@ -138,7 +138,7 @@ public struct InboxBackoff: Equatable, Sendable {
     /// only so that fixing it is noticed without the user going back to Settings.
     public var blocked: TimeInterval
 
-    public init(idle: TimeInterval = 30, afterWork: TimeInterval = 2,
+    public init(idle: TimeInterval = 30, afterWork: TimeInterval = 0.5,
                 first: TimeInterval = 5, cap: TimeInterval = 300,
                 blocked: TimeInterval = 60) {
         self.idle = idle

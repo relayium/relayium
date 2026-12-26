@@ -72,6 +72,7 @@ struct RootView: View {
     @ObservedObject var download: CloudDownloadModel
     @ObservedObject var upload: CloudUploadModel
     @ObservedObject var send: SendSelectionModel
+    @State private var chooseShareDestination = false
     /// The receive half of the Device Inbox, and the send half. Passed through
     /// for the same reason every other model here is: this file renders none of
     /// it and decides none of it.
@@ -219,7 +220,17 @@ struct RootView: View {
                                             current: navigation.selection,
                                             linkPending: deepLinks.pending != nil) {
                     navigation.select(.storedSend)
+                    chooseShareDestination = send.adoptedDraft != nil
                 }
+            }
+            .confirmationDialog(L10n.t(.inboxChooseTarget), isPresented: $chooseShareDestination) {
+                Button(L10n.t(.tabDeviceInbox)) {
+                    guard send.adoptedDraft != nil else { return }
+                    deliveries.focusPeer(nil)
+                    navigation.select(.deviceInbox)
+                }
+                Button(L10n.t(.navStoredSend)) { navigation.select(.storedSend) }
+                Button(L10n.t(.commonCancel), role: .cancel) {}
             }
     }
 
@@ -430,7 +441,7 @@ struct RootView: View {
             SendView(upload: upload, selection: send,
                      onOpenAccount: { navigation.select(.account) })
         case .deviceInbox:
-            DeviceInboxView(inbox: inbox, deliveries: deliveries, library: deliveries.library,
+            DeviceInboxView(inbox: inbox, deliveries: deliveries, library: deliveries.library, shared: send,
                             onOpenAccount: { navigation.select(.account) })
         case .account:
             AccountTab(onOpenStoredLink: { deepLinkRouting.deliverStoredLink($0) })

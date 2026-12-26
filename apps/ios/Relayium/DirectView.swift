@@ -296,8 +296,13 @@ struct DirectView: View {
                     .accessibilityIdentifier("pairing-code-minting-cancel")
             }
         case .idle, .failed:
-            createCard
-            joinCard
+            if case .signInRequired = gate {
+                joinCard
+                createCard
+            } else {
+                createCard
+                joinCard
+            }
         }
 
         if case let .failed(message) = code.state {

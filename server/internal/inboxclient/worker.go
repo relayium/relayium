@@ -77,10 +77,13 @@ type Options struct {
 
 // Worker is the resident receive loop for one device.
 type Worker struct {
-	opt   Options
-	clock Clock
-	log   Logger
-	rnd   func() float64
+	idleWait int
+	parked   bool
+	burst    int
+	opt      Options
+	clock    Clock
+	log      Logger
+	rnd      func() float64
 
 	// leaseSeconds is what CENTRAL says a lease lasts, learned from the claim
 	// response rather than assumed from the compiled-in constant, so a server
@@ -205,6 +208,8 @@ func (w *Worker) Run(ctx context.Context) error {
 			lastHeartbeat = w.clock.Now()
 		}
 
+		w.idleWait = 0
+		w.parked = false
 		worked, err := w.pass(ctx)
 		if err != nil {
 			if fatal := w.fatalServerError(err); fatal != nil {
@@ -212,6 +217,8 @@ func (w *Worker) Run(ctx context.Context) error {
 			}
 			w.log.logf("inbox: poll failed: %v", redact(err))
 			next = backoff(next, errorBackoffMax)
+		} else if w.parked || w.idleWait > 0 {
+			next = min(backoff(next, pollMax), 10*time.Second)
 		} else if worked {
 			next = pollBase // work found: come back promptly, there may be more
 		} else {
@@ -220,6 +227,31 @@ func (w *Worker) Run(ctx context.Context) error {
 
 		if w.opt.Once {
 			return err
+		}
+		if err == nil && worked && w.burst < 8 {
+			w.burst++
+			continue
+		}
+		w.burst = 0
+		if err == nil && w.idleWait > 0 {
+			left := w.heartbeatInterval - w.clock.Now().Sub(lastHeartbeat)
+			if left < time.Second {
+				if left > 0 {
+					_ = w.clock.Sleep(ctx, left)
+				}
+				continue
+			}
+			start := w.clock.Now()
+			if w.opt.Client.waitPending(ctx, min(int(left/time.Second), w.idleWait)) {
+				continue
+			}
+			// On downgrade or timeout, charge time spent waiting against
+			// backoff. Do not sleep through the next heartbeat.
+			delay := min(left, w.jitter(next)) - w.clock.Now().Sub(start)
+			if delay > 0 {
+				_ = w.clock.Sleep(ctx, delay)
+			}
+			continue
 		}
 		if err := w.clock.Sleep(ctx, w.jitter(next)); err != nil {
 			return nil
@@ -321,11 +353,12 @@ func (w *Worker) pass(ctx context.Context) (bool, error) {
 	}
 
 	// Inspect every parked task for recovery. The lease still covers just one.
-	pending, err := w.opt.Client.Pending(ctx, inbox.MaxPendingTasksPerDevice)
+	pending, wait, err := w.opt.Client.pending(ctx, inbox.MaxPendingTasksPerDevice)
 	if err != nil {
 		return false, err
 	}
 	if len(pending) == 0 {
+		w.idleWait = wait
 		_ = w.opt.Store.Journals().Prune(w.clock.Now())
 		return false, nil
 	}
@@ -344,6 +377,7 @@ func (w *Worker) pass(ctx context.Context) (bool, error) {
 		w.leaseSeconds = leaseSeconds
 	}
 	if len(deliveries) == 0 {
+		w.parked = true
 		// Pending said there was work but the claim leased none: another worker
 		// took it, or it expired between the two calls. Not an error.
 		return false, nil
@@ -357,8 +391,7 @@ func (w *Worker) pass(ctx context.Context) (bool, error) {
 		if ctx.Err() != nil {
 			return worked, nil
 		}
-		w.deliver(ctx, d)
-		worked = true
+		worked = w.deliver(ctx, d)
 	}
 	return worked, nil
 }
@@ -380,7 +413,7 @@ func (w *Worker) requeueRecoveredDiskSpace(ctx context.Context, tasks []Task) {
 }
 
 // deliver runs one task and reports the outcome exactly once.
-func (w *Worker) deliver(ctx context.Context, d Delivery) {
+func (w *Worker) deliver(ctx context.Context, d Delivery) bool {
 	w.log.logf("inbox: task %s claimed (%d ciphertext byte(s))", d.ID, d.CiphertextBytes)
 	r := &Receiver{
 		Client: w.opt.Client, Store: w.opt.Store, Root: w.opt.Config.Dir,
@@ -397,19 +430,18 @@ func (w *Worker) deliver(ctx context.Context, d Delivery) {
 
 	err := r.Deliver(ctx, d)
 	if err == nil {
-		w.reportSaved(ctx, d)
-		return
+		return w.reportSaved(ctx, d)
 	}
 	if errors.Is(err, ErrAbandon) {
 		w.log.logf("inbox: task %s released without a report: %v", d.ID, redact(err))
-		return
+		return false
 	}
 	if ctx.Err() != nil {
 		// A cancelled worker says nothing: the lease lapses and central returns
 		// the task to the queue with its own `lease_expired`, which is the
 		// truthful account of what happened.
 		w.log.logf("inbox: task %s interrupted by shutdown; leaving it to the lease", d.ID)
-		return
+		return false
 	}
 	f := AsFailure(err)
 	if f == nil {
@@ -419,6 +451,7 @@ func (w *Worker) deliver(ctx context.Context, d Delivery) {
 	if _, rerr := w.opt.Client.Report(ctx, d.ID, d.ClaimToken, f.State, f.Code, false); rerr != nil {
 		w.log.logf("inbox: task %s could not report %s: %v", d.ID, f.State, redact(rerr))
 	}
+	return false
 }
 
 // reportSaved asserts the commit, then records that central acknowledged it.
@@ -426,7 +459,7 @@ func (w *Worker) deliver(ctx context.Context, d Delivery) {
 // The journal is what makes this idempotent across a lost response: it already
 // says `completed`, so a re-claimed task skips straight back to here rather than
 // downloading and committing a second time.
-func (w *Worker) reportSaved(ctx context.Context, d Delivery) {
+func (w *Worker) reportSaved(ctx context.Context, d Delivery) bool {
 	journals := w.opt.Store.Journals()
 	// `saved` is reachable only from `verifying`, so assert that first. Reporting
 	// the state a task is already in is an idempotent no-op, which makes this
@@ -434,24 +467,25 @@ func (w *Worker) reportSaved(ctx context.Context, d Delivery) {
 	if _, err := w.opt.Client.Report(ctx, d.ID, d.ClaimToken, inbox.TaskVerifying, inbox.TaskErrNone, false); err != nil {
 		if code := ErrorCode(err); code == "task_terminal" {
 			w.markReported(journals, d.ID)
-			return
+			return false
 		}
 		w.log.logf("inbox: task %s committed locally but could not report verifying: %v", d.ID, redact(err))
-		return
+		return false
 	}
 	if _, err := w.opt.Client.Report(ctx, d.ID, d.ClaimToken, inbox.TaskSaved, inbox.TaskErrNone, true); err != nil {
 		if code := ErrorCode(err); code == "task_terminal" {
 			// Central already recorded the outcome — this is the retry converging.
 			w.markReported(journals, d.ID)
-			return
+			return false
 		}
 		// The files ARE on disk. The report is retried on the next claim from the
 		// journal, never by re-delivering.
 		w.log.logf("inbox: task %s committed locally but the saved report did not land: %v", d.ID, redact(err))
-		return
+		return false
 	}
 	w.log.logf("inbox: task %s saved", d.ID)
 	w.markReported(journals, d.ID)
+	return true
 }
 
 func (w *Worker) markReported(journals *JournalStore, taskID string) {

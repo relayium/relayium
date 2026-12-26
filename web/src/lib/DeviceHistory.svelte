@@ -10,7 +10,8 @@
   const copy = $derived(messages[lang()].deviceInboxPage);
   const rows = $derived(deviceRecords(account));
   const names = $derived(new Map(devices.map(d => [d.ID, d.Name])));
-  const matches = $derived(rows.flatMap(row => {
+  let expanded = $state("");
+  const matches = $derived(!query.trim() ? [] : rows.flatMap(row => {
     const snippet = matchRecord(row, query, names.get(row.peer) || row.device);
     return snippet === null ? [] : [{ row, snippet }];
   }));
@@ -22,6 +23,7 @@
   }
   async function locate(row: DeviceHistoryRecord) {
     focus = row;
+    expanded = row.peer;
     onSelect(row.peer);
     await tick();
     const element = document.getElementById("sent-history-" + row.id);
@@ -50,14 +52,21 @@
   {/if}
   {#if selected || (focus && !names.has(focus.peer))}
     {@const peer = selected || focus?.peer}
-    {#if rows.some(row => row.peer === peer)}
+    {@const history = rows.filter(row => row.peer === peer)}
+    {#if history.length}
       <h3>{copy.historyTitle} · {names.get(peer ?? "") || focus?.device}</h3>
-      {#each rows.filter(row => row.peer === peer) as row (row.id)}
+      {#each (expanded === peer ? history : history.slice(0, 5)) as row (row.id)}
         <article tabindex="-1" id={"sent-history-" + row.id} class:located={focus?.id === row.id}>
           <time>{new Date(row.at * 1000).toLocaleString()}</time>
           {#each row.fields as field}<p>{field}</p>{/each}
         </article>
       {/each}
+      {#if history.length > 5}
+        <button type="button" class="btn btn-ghost" aria-expanded={expanded === peer}
+          onclick={() => expanded = expanded === peer ? "" : peer ?? ""}>
+          {expanded === peer ? copy.collapse : copy.showAll(history.length)}
+        </button>
+      {/if}
     {/if}
   {/if}
 </section>

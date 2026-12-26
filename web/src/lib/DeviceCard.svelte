@@ -215,6 +215,7 @@
   let controller: AbortController | null = null;
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
   let pollAttempt = 0;
+  let quickChecks = 0;
   let fileInput = $state<HTMLInputElement | null>(null);
 
   const busy = $derived(local !== null);
@@ -297,7 +298,8 @@
     clearPoll();
     if (!task || task.Terminal) return;
     if (typeof document !== "undefined" && document.hidden) return;
-    pollTimer = setTimeout(runPoll, pollDelay(pollAttempt));
+    const delay = quickChecks > 0 && !pollAttempt ? 500 : pollDelay(pollAttempt);
+    pollTimer = setTimeout(runPoll, delay);
   }
 
   let pollInFlight = false;
@@ -322,6 +324,7 @@
         // Successful reads stay responsive even while the state is unchanged.
         // Only transport failures back off; hidden tabs do not poll.
         pollAttempt = 0;
+        quickChecks = next.State !== current.State ? 4 : Math.max(0, quickChecks - 1);
         task = next;
         if (!CANCELLABLE_STATES.has(next.State)) cancelFailed = false;
       } else {
@@ -406,6 +409,7 @@
       );
       if (mine !== gen) return;
       recordDeviceSend(sender, { id: created.ID, peer: device.ID, device: device.Name, at: created.CreatedAt, fields: picked.map(item => item.path || item.file.name) });
+      quickChecks = 4;
       task = created;
       local = null;
       armPoll();
@@ -485,6 +489,7 @@
       );
       if (mine !== gen) return;
       recordDeviceSend(sender, { id: created.ID, peer: device.ID, device: device.Name, at: created.CreatedAt, fields: [message] });
+      quickChecks = 4;
       task = created;
       local = null;
       // Emptied ONLY here, and only when central actually holds the task:

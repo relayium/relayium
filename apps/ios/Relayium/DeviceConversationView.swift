@@ -435,6 +435,15 @@ struct DeviceConversationView: View {
     @ViewBuilder
     private var activeSection: some View {
         if let item = InboxSendActions.current(in: deliveries.items, for: peerID) {
+            if !inspectingDelivery {
+                if let error = deliveries.actionError, error.itemID == item.id {
+                    InlineMessage(.warning, InboxSendPresentation.text(for: error))
+                        .accessibilityIdentifier("inbox-delivery-error")
+                }
+                if InboxSendActions.offered(for: item).contains(.retry) || deliveries.actionError?.itemID == item.id {
+                    DeliveryActions(item: item, deliveries: deliveries, onOpenAccount: onOpenAccount)
+                }
+            }
             DisclosureGroup(isExpanded: $inspectingDelivery) {
                 ScrollView {
                     VStack(alignment: .leading) {

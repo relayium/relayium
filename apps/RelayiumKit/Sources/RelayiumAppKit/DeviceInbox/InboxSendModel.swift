@@ -131,6 +131,7 @@ public final class InboxSendModel: ObservableObject {
     /// authority to do that comes entirely from the durable job named here, so
     /// it has to be able to check that the job belongs to the account it is
     /// currently describing rather than to one that has since left.
+    public var onDraftPreparation: (@MainActor (String?) -> Void)?
     public var onSelectionCommitted: (@MainActor (_ accountId: String,
                                                   _ sourceDraftId: String?) -> Void)?
 
@@ -357,6 +358,7 @@ public final class InboxSendModel: ObservableObject {
         for task in work.values { task.cancel() }
         for task in polls.values { task.cancel() }
         stagingOwner = nil
+        onDraftPreparation?(nil)
         work = [:]
         polls = [:]
         records = [:]
@@ -747,6 +749,7 @@ public final class InboxSendModel: ObservableObject {
         // produces no job id to render, so without this the user taps Send and
         // watches nothing happen for a minute — which is exactly when a second
         // tap, or a swipe out of the app, looks like the reasonable thing to do.
+        onDraftPreparation?(sourceDraftId)
         stagePlaceholder(files: files, target: targetID)
         let owner = UUID()
         stagingOwner = owner
@@ -798,6 +801,7 @@ public final class InboxSendModel: ObservableObject {
                 // shared draft stops being the user's only copy, and the only
                 // moment removing it is safe.
                 self.onSelectionCommitted?(accountId, plan.sourceDraftId)
+                self.onDraftPreparation?(nil)
                 // And the same moment the local history may honestly say this
                 // Mac sent something: durable, before any byte leaves.
                 self.announceSentHistory(plan, state: .staged, accountId: accountId)
@@ -812,6 +816,7 @@ public final class InboxSendModel: ObservableObject {
                 guard self.stagingOwner == owner else { return }
                 self.stagingOwner = nil
                 self.work[Self.stagingKey] = nil
+                self.onDraftPreparation?(nil)
                 // The placeholder describes bytes this branch has just deleted,
                 // or never copied. It goes whether or not the account moved.
                 self.records.removeValue(forKey: Self.stagingKey)
@@ -1304,13 +1309,16 @@ public final class InboxSendModel: ObservableObject {
     private func poll(job: String, token: String, g: Int) {
         polls[job]?.cancel()
         polls[job] = Task { [weak self] in
+            var quickChecks = 4
             while !Task.isCancelled {
                 guard let self, g == self.accountGeneration,
                       let current = self.records[job]?.result, !current.task.isTerminal else {
                     self?.polls[job] = nil
                     return
                 }
-                await self.sleeper.sleep(self.inboxVisible ? min(2, self.pollSeconds) : self.pollSeconds)
+                let visibleDelay: TimeInterval = quickChecks > 0 ? 0.5 : 2
+                await self.sleeper.sleep(self.inboxVisible ? min(visibleDelay, self.pollSeconds) : self.pollSeconds)
+                quickChecks = max(0, quickChecks - 1)
                 guard !Task.isCancelled, g == self.accountGeneration,
                       let live = self.records[job]?.result else { return }
                 let coordinator = self.coordinator(token: token)
@@ -1328,6 +1336,7 @@ public final class InboxSendModel: ObservableObject {
                     continue
                 }
                 guard !Task.isCancelled, g == self.accountGeneration else { return }
+                if task.state != live.task.state { quickChecks = 4 }
                 self.adopt(InboxSendResult(targetDeviceID: live.targetDeviceID, task: task,
                                            created: false, resealed: live.resealed),
                            for: job, g: g)

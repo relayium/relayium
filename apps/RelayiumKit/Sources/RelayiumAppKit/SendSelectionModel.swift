@@ -87,6 +87,24 @@ public final class SendSelectionModel: ObservableObject {
     /// silently reassigned to whoever signs in next: it goes back to the inbox
     /// and waits to be chosen again.
     @Published public private(set) var adoptedDraft: SharedDraftSummary?
+    @Published public private(set) var stagingDraftID: String?
+
+    public func preparingSharedDraft(_ id: String?) {
+        stagingDraftID = id
+    }
+
+    /// Re-read staged bytes at confirmation, without replacing the selection
+    /// on the link screen. Never trust URLs from a previously displayed row.
+    public func deviceFiles(for draft: SharedDraftSummary, accountID: String) -> [SelectedFile]? {
+        guard accountUserId == accountID, stagingDraftID == nil, !upload.isBusy,
+              adoptedDraft == draft || sharedDrafts.contains(draft),
+              let drafts, let plan = drafts.draft(id: draft.id), SharedDraftSummary(plan) == draft,
+              let staged = try? drafts.stagedFiles(for: plan), staged.count == plan.files.count else { return nil }
+        return zip(staged, plan.files).map {
+            SelectedFile(url: $0.url, relativePath: $0.name, byteCount: Int64($1.size))
+        }
+    }
+
     /// Why the newest attempt to use a draft was refused, or nil.
     ///
     /// It names the DRAFT as well as the reason, and it has to: the Send tab
@@ -659,7 +677,7 @@ public final class SendSelectionModel: ObservableObject {
     /// Delete a waiting draft. Destructive, explicit, and the only thing in this
     /// app that removes a complete draft the user has not sent.
     public func discardSharedDraft(_ id: String) {
-        guard let drafts, !upload.isBusy else { return }
+        guard let drafts, !upload.isBusy, stagingDraftID != id else { return }
         sharedDraftRefusal = nil
         if adoptedDraft?.id == id {
             // Its bytes are about to go, so the selection describing them must
@@ -739,16 +757,21 @@ public final class SendSelectionModel: ObservableObject {
     /// call has just deleted — so leaving it on screen would offer Send for
     /// bytes that are gone or a second delivery of bytes already on their way.
     public func deviceSendCommitted(accountId: String, sourceDraftId: String?) {
-        guard let accountUserId, accountUserId == accountId else { return }
-        if let sourceDraftId, let drafts {
+        guard let accountUserId, accountUserId == accountId, let sourceDraftId else { return }
+        if let drafts {
             // Idempotent, and it records the retirement durably before deleting
             // anything — so a failed removal is a copy taking up space, not a
             // draft that comes back around as a second send of the same files.
             if !drafts.retire(id: sourceDraftId) {
                 selectionError = L10n.t(.uploadCleanupFailed)
             }
-            if adoptedDraft?.id == sourceDraftId { adoptedDraft = nil }
         }
+        sharedDrafts.removeAll { $0.id == sourceDraftId }
+        guard adoptedDraft?.id == sourceDraftId else {
+            refreshSharedDrafts()
+            return
+        }
+        adoptedDraft = nil
         // Not `clear()`: that hands an adopted draft BACK to the inbox, which is
         // the opposite of what has just happened to it. Everything else it does
         // — superseding an import in flight, releasing the security scopes,
@@ -904,7 +927,7 @@ public final class SendSelectionModel: ObservableObject {
         // Any change of the ready user's id is an account switch, and so is
         // leaving `.ready` at all.
         let accountChanged = context.userId != accountUserId
-        if accountChanged { isolateFromPreviousAccount() }
+        if accountChanged { stagingDraftID = nil; isolateFromPreviousAccount() }
         accountGeneration += 1
         let g = accountGeneration
         accountUserId = context.userId

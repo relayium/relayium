@@ -257,7 +257,9 @@
   // How long a click waits for an answer that has not arrived. Bounded because
   // "the preflight never came back" must not be a button that does nothing; on
   // the cap this falls through to the POST, which is the authority anyway.
-  const PREFLIGHT_CLICK_WAIT_MS = 1500;
+  // Allow a nearly complete advisory response one short grace period.
+  // A slow preflight cannot hold up the authoritative create request.
+  const PREFLIGHT_CLICK_WAIT_MS = 120;
   const preflightWaitCap = (): Promise<PairPreflight> =>
     new Promise((resolve) =>
       setTimeout(() => resolve({ allowed: true, reason: "" }), PREFLIGHT_CLICK_WAIT_MS));
@@ -289,8 +291,13 @@
     if (!e.dataTransfer) return;
     // Same walker the LAN drop zones use, so a dropped FOLDER expands to its
     // files with their relative paths instead of being silently ignored.
-    const picked = await filesFromDataTransfer(e.dataTransfer);
-    if (picked.length) addToOutbox(picked);
+    const generation = preflightGen;
+    try {
+      const picked = await filesFromDataTransfer(e.dataTransfer);
+      if (generation === preflightGen && picked.length) addToOutbox(picked);
+    } catch {
+      if (generation === preflightGen) err = t.stored.errFolder;
+    }
   }
 
   async function send() {
@@ -576,14 +583,10 @@
       <button class="btn btn-ghost" onclick={() => (mode = "receive")}>{t.pair.enterCode}</button>
     </div>
   {:else}
-    <!-- Two ways in, side by side and equal in rank: the sender signs in, the
-         receiver enters a code and never needs an account. The receive control
-         used to sit under the sign-in card as an afterthought, so the page read
-         as a login wall to the one visitor it was open to. -->
     <div class="signin">
       <div class="choices">
-        <button class="btn btn-primary" onclick={() => requireLogin?.()}>{t.account.signIn}</button>
-        <button class="btn btn-ghost" onclick={() => (mode = "receive")}>{t.pair.enterCode}</button>
+        <button class="btn btn-primary" onclick={() => (mode = "receive")}>{t.pair.enterCode}</button>
+        <button class="btn btn-ghost" onclick={() => requireLogin?.()}>{t.account.signIn}</button>
       </div>
       <p class="hint">{t.crossnet.signInToSend}</p>
     </div>

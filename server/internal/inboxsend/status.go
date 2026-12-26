@@ -316,9 +316,9 @@ var ErrWaitTimeout = errors.New("wait timed out")
 // ErrTaskGone is a waited-on task that no longer exists.
 var ErrTaskGone = errors.New("task gone")
 
-// pollDelays is the status-poll cadence: Web's pollDelay (2 s doubling to a
+// pollDelays is the status-poll cadence: 500 ms doubling to a
 // 30 s cap, reset on a state change). Overridable by tests.
-var pollDelays = struct{ min, max time.Duration }{2 * time.Second, 30 * time.Second}
+var pollDelays = struct{ min, max time.Duration }{500 * time.Millisecond, 30 * time.Second}
 
 // Wait polls a task until it is terminal or timeout passes. Only central's
 // "saved" — which only the target device can earn — is reported as saved.
@@ -342,7 +342,15 @@ func (s *Session) Wait(ctx context.Context, targetID, taskID string, timeout tim
 		return cur, ErrWaitTimeout
 	}
 	for {
-		if err := sleepCtx(wctx, delay); err != nil {
+		// Keep a final bounded read before a short wait expires.
+		sleep := delay
+		if deadline, ok := wctx.Deadline(); ok {
+			left := time.Until(deadline)
+			if left > pollDelays.min && delay >= left {
+				sleep = left - pollDelays.min/2
+			}
+		}
+		if err := sleepCtx(wctx, sleep); err != nil {
 			return ended()
 		}
 		t, err := s.client.GetTask(wctx, targetID, taskID)

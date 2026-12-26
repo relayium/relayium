@@ -400,17 +400,41 @@ func (c *Client) Offline(ctx context.Context) error {
 // Pending is the cheap "is there work" poll. It marks queued tasks notified and
 // leases nothing, so it is safe to call on a backoff schedule.
 func (c *Client) Pending(ctx context.Context, limit int) ([]Task, error) {
+	tasks, _, err := c.pending(ctx, limit)
+	return tasks, err
+}
+
+type queuePage struct {
+	Tasks          []Task `json:"tasks"`
+	MaxWaitSeconds int    `json:"maxWaitSeconds"`
+	Waited         bool   `json:"waited"`
+	Changed        bool   `json:"changed"`
+}
+
+func (c *Client) pending(ctx context.Context, limit int) ([]Task, int, error) {
 	u := c.devicePath("/inbox/pending")
 	if limit > 0 {
 		u += "?limit=" + strconv.Itoa(limit)
 	}
-	var out struct {
-		Tasks []Task `json:"tasks"`
+	var out queuePage
+	err := c.do(ctx, "poll pending", http.MethodGet, u, nil, &out)
+	return out.Tasks, min(12, out.MaxWaitSeconds), err
+}
+
+// A wake is advisory. Always go back through the local pause, enrolment and
+// directory gates before reading or claiming work. A legacy or saturated
+// server returns an immediate empty page and keeps the old sleep schedule.
+func (c *Client) waitPending(ctx context.Context, seconds int) bool {
+	if seconds < 1 || seconds > 12 {
+		return false
 	}
-	if err := c.do(ctx, "poll pending", http.MethodGet, u, nil, &out); err != nil {
-		return nil, err
-	}
-	return out.Tasks, nil
+	wctx, cancel := context.WithTimeout(ctx, time.Duration(seconds+2)*time.Second)
+	defer cancel()
+	var out queuePage
+	u := c.devicePath("/inbox/pending") + "?limit=1&wait=" + strconv.Itoa(seconds)
+	start := time.Now()
+	err := c.do(wctx, "wait for inbox", http.MethodGet, u, nil, &out)
+	return err == nil && (len(out.Tasks) > 0 || out.Waited && (out.Changed || time.Since(start) >= time.Duration(seconds)*time.Second))
 }
 
 // Claim leases work and is the ONLY source of delivery material. leaseSeconds is

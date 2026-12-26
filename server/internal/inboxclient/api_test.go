@@ -188,3 +188,31 @@ func TestCurrentDeviceRefusesWhenNoRowIsOurs(t *testing.T) {
 		t.Fatalf("err = %v, want ErrNoCurrentDevice", err)
 	}
 }
+
+func TestWaitPendingCompatibility(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		woke bool
+	}{
+		{`{"tasks":[]}`, false},
+		{`{"tasks":[],"maxWaitSeconds":12}`, false},
+		{`{"tasks":[],"waited":true,"changed":false}`, false},
+		{`{"tasks":[],"waited":true,"changed":true}`, true},
+		{`{"tasks":[{}]}`, true},
+		{`invalid`, false},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("wait") != "2" || r.URL.Query().Get("limit") != "1" || r.Header.Get("Authorization") != "Bearer tok" {
+				t.Error("invalid watch")
+			}
+			_, _ = io.WriteString(w, tc.body)
+		}))
+		c := NewClient(srv.URL, "tok")
+		c.DeviceID = "dev"
+		c.HTTP = srv.Client()
+		if c.waitPending(context.Background(), 2) != tc.woke {
+			t.Error("wrong wake policy", tc.body)
+		}
+		srv.Close()
+	}
+}

@@ -76,6 +76,38 @@ final class InboxTimelineHistoryTests: XCTestCase {
         return harness
     }
 
+    func testOverviewSearchAcrossTenThousandEntries() async throws {
+        let h = try makeHarness()
+        signIn(h, accountA)
+        let url = URL(fileURLWithPath: "/tmp/report.pdf")
+        let rows: [InboxTimelineEntry] = (0..<10_000).map { i in
+            InboxTimelineEntry.received(taskID: "t-\(i)", peerDeviceID: "p", peerNameSnapshot: "Desk",
+                                        kind: .files, at: Date(timeIntervalSince1970: Double(i)),
+                                        files: [.init(url: url), .init(url: url)], byteCount: 10)
+        }
+        var ids: [String] = []
+        var batches = 0
+        await h.controller.searchHistory(rows, term: "report", mode: .search, kind: .all,
+                                         account: accountA.value, overviewNames: ["p":"Desk"]) { batch in
+            XCTAssertLessThanOrEqual(batch.count, 40)
+            batches += 1
+            ids += batch.map { $0.entry.id }
+        }
+        XCTAssertGreaterThan(batches, 1)
+        XCTAssertEqual(ids, rows.reversed().map(\.id))
+        var count = 0
+        let search = Task {
+            await h.controller.searchHistory(rows, term: "Desk", mode: .search, kind: .all,
+                                             account: accountA.value, overviewNames: ["p":"Desk"]) { batch in
+                count += batch.count
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+        }
+        await search.value
+        XCTAssertGreaterThan(count, 0)
+        XCTAssertLessThan(count, 10_000)
+    }
+
     func testBackgroundLaunchSearchAndSwitch() async throws {
         let h = try makeHarness(background: true)
         for i in 0..<100 {

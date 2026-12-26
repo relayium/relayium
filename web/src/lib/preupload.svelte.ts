@@ -221,10 +221,12 @@ let closed = false;
  */
 let running = false;
 let driver: Promise<void> = Promise.resolve();
-/** Two small objects may overlap request latency; a large object runs alone.
+import { currentSpeedPref } from "./transfer-control";
+import { smallFileWindow } from "./small-file-window";
+/** Small objects may overlap request latency. A large object runs alone.
  *  These are local scheduling bounds, not a change to pair_room/1. */
 const SMALL_FILE_BYTES = 256 * 1024;
-const SMALL_FILE_SLOTS = 2;
+const windowSize = smallFileWindow();
 interface UploadJob {
   token: string;
   code: string;
@@ -340,6 +342,7 @@ function leaveRoom(): void {
   deadline = null;
   unconfirmed = "";
   roomEpoch++;
+  windowSize.reset();
   doubtVersion = 0;
   for (const job of inFlight.values()) job.ctl.abort();
   wakeDriver?.();
@@ -380,7 +383,7 @@ async function drive(): Promise<void> {
       // including reset followed by the SAME code string.
       const retired = [...inFlight.values()].some((job) => job.epoch !== roomEpoch);
       if (!retired && activeCode && !held && !closed) {
-        while (inFlight.size < SMALL_FILE_SLOTS) {
+        while (inFlight.size < (currentSpeedPref().mode === "fast" ? windowSize.slots : 1)) {
           const index = nextStaged();
           if (index < 0) break;
           const picked = outbox()[index];
@@ -417,6 +420,7 @@ async function drive(): Promise<void> {
 async function uploadOne(job: UploadJob, file: File): Promise<void> {
   const { token, code, ctl, epoch } = job;
   const currentRoom = () => epoch === roomEpoch && code === activeCode;
+  const started = performance.now();
   let onWire = false;
   try {
     const res = await uploadFileResumable(
@@ -440,13 +444,17 @@ async function uploadOne(job: UploadJob, file: File): Promise<void> {
       failUpload(at);
       return;
     }
+    if (job.small) windowSize.record(performance.now() - started, true);
     markUploaded(at, { id: res.id, key: res.key });
     noteDeadline(code, res.expiresAt, job.doubtVersion === doubtVersion);
   } catch (e) {
     const at = outboxIndexOf(token);
     if (at >= 0) failUpload(at);
     // Late refusal/abort from an old epoch must never close the new room.
-    if (currentRoom()) continueAfter(e, code, onWire);
+    if (currentRoom()) {
+      if (job.small && !ctl.signal.aborted) windowSize.record(performance.now() - started, false);
+      continueAfter(e, code, onWire);
+    }
   } finally {
     inFlight.delete(token);
     showProgress();

@@ -677,13 +677,15 @@ describe("polling lifecycle", () => {
   it("keeps successful unchanged states responsive", async () => {
     await startQueuedSend();
     fetchTaskSpy.mockResolvedValue(task({ State: "queued" }));
-    await vi.advanceTimersByTimeAsync(2_100);
-    expect(fetchTaskSpy).toHaveBeenCalledTimes(1);
-    // Unchanged success still checks every two seconds.
-    await vi.advanceTimersByTimeAsync(2_100);
-    expect(fetchTaskSpy).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(2_100);
-    expect(fetchTaskSpy).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(450);
+    expect(fetchTaskSpy).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1550);
+    expect(fetchTaskSpy).toHaveBeenCalledTimes(4);
+    // Bounded burst, then the original two-second interval.
+    await vi.advanceTimersByTimeAsync(1950);
+    expect(fetchTaskSpy).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(fetchTaskSpy).toHaveBeenCalledTimes(5);
     // a change resets the backoff to the short interval
     fetchTaskSpy.mockResolvedValue(task({ State: "downloading" }));
     await vi.advanceTimersByTimeAsync(8_100);
@@ -710,14 +712,14 @@ describe("polling lifecycle", () => {
   it("backs off failed queries and recovers to the fast cadence", async () => {
     await startQueuedSend();
     fetchTaskSpy.mockResolvedValue(undefined);
-    await vi.advanceTimersByTimeAsync(2_100);
+    await vi.advanceTimersByTimeAsync(500);
     expect(fetchTaskSpy).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(2_100);
+    await vi.advanceTimersByTimeAsync(3950);
     expect(fetchTaskSpy).toHaveBeenCalledTimes(1);
     fetchTaskSpy.mockResolvedValue(task({ State: "queued" }));
-    await vi.advanceTimersByTimeAsync(2_100);
+    await vi.advanceTimersByTimeAsync(50);
     expect(fetchTaskSpy).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(2_100);
+    await vi.advanceTimersByTimeAsync(500);
     expect(fetchTaskSpy).toHaveBeenCalledTimes(3);
   });
 

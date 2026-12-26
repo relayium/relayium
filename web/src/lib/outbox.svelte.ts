@@ -292,11 +292,11 @@ export function setOutbox(next: PickedFile[]): void {
 /** Identity of a picked file for dedupe purposes.
  *
  *  Reference equality is useless here: picking the same file twice hands us two
- *  distinct File objects. Name+size+lastModified is what the browser gives us
+ *  distinct File objects. Relative path+size+lastModified is what the browser gives us
  *  without reading the bytes, and re-picking one file is the case worth
  *  catching — not two genuinely different files that collide on all three. */
 const identity = (p: PickedFile): string =>
-  `${p.file.name}:${p.file.size}:${p.file.lastModified}`;
+  `${p.path ?? p.file.name}:${p.file.size}:${p.file.lastModified}`;
 
 /** Append to the queue, skipping anything already queued.
  *

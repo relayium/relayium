@@ -151,6 +151,7 @@ type Config struct {
 }
 
 type Service struct {
+	inboxWake       inboxWakeHub
 	adminAccess     AdminAccessPolicy
 	store           Store
 	mailer          Mailer

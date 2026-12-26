@@ -125,3 +125,18 @@ it("retains prepared ciphertext when pacing is enabled during an asynchronous fi
   const held=[...result.buffer.subarray(0,result.filled)];for await(const bytes of result.source)held.push(...bytes);
   expect(held).toEqual([0,1,2,3,4,5]);
 });
+
+it("prepares a spare buffer while sending but never dispatches it after a failed first request",async()=>{
+  const prepared=vi.fn();
+  const h=setup({prepared});
+  const running=uploadPipeline(h.options);
+  await vi.waitFor(()=>expect(prepared).toHaveBeenCalledTimes(2));
+  expect(h.requests).toHaveLength(1);
+  h.requests[0].ack.resolve({kind:"fault"});
+  const result=await running;
+  expect(result.highestSent).toBe(4);
+  expect(h.requests).toHaveLength(1);
+  const bytes=[...result.buffer.subarray(0,result.filled)];
+  for await(const part of result.source) bytes.push(...part);
+  expect(bytes).toEqual(Array.from({length:12},(_,i)=>i));
+});

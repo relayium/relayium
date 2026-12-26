@@ -1782,3 +1782,21 @@ describe("pre-upload receive across a dropped connection", () => {
     expect(target.doneCalls, "离开房间之后还收尾了这一批").toBe(0);
   }, 20_000);
 });
+
+it("overlaps up to four metadata requests without changing offer order", async () => {
+  const objects = await Promise.all(Array.from({length: 7}, (_, i) =>
+    makeObject("part"+i, [{ name: i+".txt", body: "data" }])));
+  let release!: () => void;
+  const held = new Promise<void>(resolve => release = resolve);
+  let started = 0;
+  installServer(objects, { gate: () => { started++; return held; } });
+  const receiver = make();
+  receiver.offer(objects.map(o => o.item));
+  try {
+    await until(() => started >= 4);
+    expect(started).toBe(4);
+    expect(receiver.status).toBe("resolving");
+  } finally { release(); }
+  await until(() => receiver.status === "prompt");
+  expect(receiver.files.map(f => f.name)).toEqual(objects.map((_,i)=>i+".txt"));
+});

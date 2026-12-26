@@ -561,6 +561,31 @@ final class InboxSendModelTests: XCTestCase {
                        "a draft a durable job has taken over may never be offered again")
     }
 
+    func testDeviceDraftDoesNotConsumeAnotherSelectionOrCrossAnAccount() async throws {
+        let first = try stageDraft(named: "first.txt")
+        let second = try stageDraft(named: "second.txt")
+        let session = CurrentValueSubject<SessionState, Never>(ready("acct-1"))
+        let upload = makeUploadModel()
+        let selection = makeSelectionModel(upload: upload, session: session)
+        await upload.recoveryTask?.value
+        selection.refreshSharedDrafts()
+        await waitUntil("two drafts") { selection.sharedDrafts.count == 2 }
+        let summary = try XCTUnwrap(selection.sharedDrafts.first { $0.id == first.id })
+        XCTAssertNil(selection.deviceFiles(for: summary, accountID: "other"))
+        XCTAssertEqual(selection.deviceFiles(for: summary, accountID: "acct-1")?.count, 1)
+        selection.preparingSharedDraft(first.id)
+        XCTAssertNil(selection.deviceFiles(for: summary, accountID: "acct-1"))
+        selection.useSharedDraft(second.id)
+        selection.deviceSendCommitted(accountId: "acct-1", sourceDraftId: nil)
+        XCTAssertEqual(selection.adoptedDraft?.id, second.id)
+        selection.deviceSendCommitted(accountId: "acct-1", sourceDraftId: first.id)
+        selection.preparingSharedDraft(nil)
+        XCTAssertEqual(selection.adoptedDraft?.id, second.id)
+        XCTAssertEqual(selection.selectedFiles.count, 1)
+        XCTAssertNil(selection.deviceFiles(for: summary, accountID: "acct-1"))
+        XCTAssertEqual(drafts.drafts().map(\.id), [second.id])
+    }
+
     /// A report from an account that has since left retires nothing.
     func testACommitReportForAnotherAccountRetiresNothing() async throws {
         let plan = try stageDraft()

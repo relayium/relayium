@@ -553,3 +553,19 @@ describe("续传点的范围校验", () => {
     await expect(new Receiver().feed(b, kb)).rejects.toThrow(/malformed resume/);
   });
 });
+
+it("groups tiny reads within the existing prefetch budget without reordering files", async () => {
+  const {ka} = await session();
+  const reads: number[] = [];
+  const files = Array.from({length:12}, (_, i) => {
+    const f = new File([new Uint8Array([i])], i+".dat");
+    const slice=f.slice.bind(f);
+    f.slice=(...args)=>{reads.push(i);return slice(...args);};
+    return f;
+  });
+  const frames = new Sender().dataFrames(files, ka);
+  await frames.next();
+  expect(reads).toEqual([0,1,2,3,4,5,6,7]);
+  while (!(await frames.next()).done) { /* drain */ }
+  expect(reads).toEqual(files.map((_,i)=>i));
+});

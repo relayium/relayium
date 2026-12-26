@@ -77,6 +77,8 @@ export type UploadPurpose = "share" | "device_task" | "pair_room";
 /** A share or Device Inbox upload: the caller chooses the retention the server
  *  then resolves against its settings. */
 export interface RetainedUploadOptions {
+  /** Local only. Used exclusively inside the encrypted share manifest. */
+  shareNames?: readonly string[];
   burnAfterRead: boolean;
   ttl: number;
   /** Omitted means `share`, exactly as the server resolves an absent
@@ -115,6 +117,11 @@ export type UploadOptions = RetainedUploadOptions | PairRoomUploadOptions;
 
 /** Whether these options describe a pre-upload into a pairing room. Narrows the
  *  union for every branch that has to treat one differently. */
+function storedManifest(files: File[], opts: UploadOptions): StoredManifest {
+  const names = !isPairRoom(opts) ? opts.shareNames : undefined;
+  return { files: files.map((file, i) => ({ name: names?.[i] ?? file.name, size: file.size })) };
+}
+
 function isPairRoom(opts: UploadOptions): opts is PairRoomUploadOptions {
   return opts.purpose === "pair_room";
 }
@@ -432,7 +439,7 @@ export async function uploadFile(
   // reach the shared encoder.
   const encManifest = sealed
     ? await sealManifestBytes(sk.key, sealed)
-    : await encryptManifest(sk.key, { files: files.map((f) => ({ name: f.name, size: f.size })) });
+    : await encryptManifest(sk.key, storedManifest(files, opts));
 
   const total = files.reduce((n, f) => n + f.size, 0);
   const header = new Uint8Array(4);
@@ -560,7 +567,7 @@ interface ChunkedStage {
   wire: boolean;
 }
 
-export function uploadRecoverableShare(files: File[], opts: { burnAfterRead: boolean; ttl: number },
+export function uploadRecoverableShare(files: File[], opts: { burnAfterRead: boolean; ttl: number; shareNames?: readonly string[] },
   onProgress: (p: UploadProgress) => void, signal: AbortSignal, owner: string, resumeFile?: string) {
   return withShareLock(async () => {
     signal.throwIfAborted();
@@ -597,7 +604,7 @@ async function chunkedUpload(
   // rather than being merged into it.
   const encManifest = saved ? new Uint8Array(0) : sealed
     ? await sealManifestBytes(sk.key, sealed)
-    : await encryptManifest(sk.key, { files: files.map((f) => ({ name: f.name, size: f.size })) });
+    : await encryptManifest(sk.key, storedManifest(files, opts));
 
   // 密文总长可以在加密之前精确算出来 —— 流式之后没有 Blob 可以问 .size，而 init
   // 的 ?size= 需要它（服务端只拿它做提前拒绝，不入库、finalize 不校验）。

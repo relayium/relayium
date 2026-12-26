@@ -936,6 +936,24 @@ describe("mixed file session", () => {
     a.reject();
   });
 
+  it.each(["write", "close", "finalize"])("never sends COMPLETE on a failed %s", async (phase) => {
+    const fail = (at: string) => { if (phase === at) throw new Error("private local path"); };
+    const { a, b } = await harness({pickB: async () => ({
+      label: "limited",
+      async file() {
+        return { async write() { fail("write"); }, async close() { fail("close"); } };
+      },
+      async done() { fail("finalize"); },
+    })});
+    a.enqueue("b", [{file: new File(["abc"], "sample")}]);
+    await until(() => !!b.incoming);
+    b.accept();
+    await until(() => b.recv?.done === true);
+    expect(b.recv?.status).toBe("saveFail");
+    await until(() => a.send?.done === true);
+    expect(a.send?.ok).toBe(false);
+  });
+
   it("keeps cancellation terminal when it crosses a slow DONE close", async () => {
     let releaseClose!: () => void;
     const closeGate = new Promise<void>((resolve) => { releaseClose = resolve; });
@@ -1847,6 +1865,15 @@ describe("mixed file session transport recovery", () => {
 // transfer must never be able to delay a handoff.
 describe("stored-key handoff on the file lane", () => {
   const item = (id: string, fill = 3): HandoffItem => ({ id, key: encodeKey(new Uint8Array(32).fill(fill)) });
+
+  it.each([256, 257, 1000])("hands over %i objects within the wire bound", async n => {
+    const items = Array.from({length:n}, (_,i) => item("obj"+i, i));
+    const got: HandoffItem[][] = [];
+    await harness({preuploadPeers:["a","b"], storedKeysA: () => items, onStoredKeysB: part => got.push(part)});
+    await until(() => got.length >= Math.ceil(n / 256));
+    expect(got.every(page => page.length <= 256)).toBe(true);
+    expect(got.flat()).toEqual(items);
+  });
 
   it("hands the whole set over the moment the link attaches", async () => {
     const got: HandoffItem[][] = [];
@@ -2949,7 +2976,13 @@ describe("mixed file session transfer samples", () => {
       expect(x.finalizeMs).toBeGreaterThanOrEqual(0);
       expect(x.activeMs).toBeGreaterThanOrEqual(x.finalizeMs);
       // Nothing that names the content.
-      expect(Object.keys(x).sort()).toEqual(["activeMs", "bufferWaitMs", "bytes", "creditWaitMs", "dir", "finalizeMs", "link"]);
+      const fields = ["activeMs", "bufferWaitMs", "bytes", "creditWaitMs", "dir", "finalizeMs", "link"];
+      if (x.dir === "recv") {
+        fields.push("writeMs");
+        expect(x.writeMs).toBeGreaterThanOrEqual(0);
+        expect(x.writeMs! + x.finalizeMs).toBeLessThanOrEqual(x.activeMs);
+      }
+      expect(Object.keys(x).sort()).toEqual(fields);
     }
     expect(sa[0].creditWaitMs + sa[0].bufferWaitMs).toBeLessThanOrEqual(sa[0].activeMs);
   });

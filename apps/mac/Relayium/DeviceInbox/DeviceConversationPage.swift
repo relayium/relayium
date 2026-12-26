@@ -403,25 +403,31 @@ struct DeviceConversationPage: View {
         }
     }
 
+    @ViewBuilder
+    private var attachmentButtons: some View {
+        Button {
+            chooseFilesOrFolders(into: selection)
+        } label: {
+            Label(L10n.t(.inboxPickFiles), systemImage: "doc.badge.plus")
+        }
+        .accessibilityIdentifier("inbox-send-choose-files")
+        Button { chooseFolders(into: selection) } label: {
+            Label(L10n.t(.sendChooseFolders), systemImage: "folder.badge.plus")
+        }
+        .accessibilityIdentifier("inbox-send-choose-folder")
+    }
+
     private var filesSection: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
-                Button {
-                    chooseFilesOrFolders(into: selection)
-                } label: {
-                    Label(L10n.t(.inboxPickFiles), systemImage: "doc.badge.plus")
-                }
-                .accessibilityIdentifier("inbox-send-choose-files")
-                Button { chooseFolders(into: selection) } label: {
-                    Label(L10n.t(.sendChooseFolders), systemImage: "folder.badge.plus")
-                }
-                .accessibilityIdentifier("inbox-send-choose-folder")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { attachmentButtons }
+                VStack(alignment: .leading, spacing: 4) { attachmentButtons }
             }
             .buttonStyle(ConversationPickerStyle())
             if selection.isEmpty {
                 Text(L10n.t(.dropSendHint))
-                    .font(.caption).foregroundStyle(Palette.textTertiary)
-                    .frame(maxWidth: .infinity)
+                    .font(.caption).foregroundStyle(Palette.textSecondary)
+                    .lineLimit(2)
                     .accessibilityIdentifier("inbox-send-drop-hint")
             } else {
                 PendingFileList(files: selection.files)
@@ -473,11 +479,13 @@ struct DeviceConversationPage: View {
 
     private func messageSection(_ target: InboxSendCandidate) -> some View {
         let draftSize = InboxTextDraft(draft)
+        let lines = draft.prefix(400).split(separator: "\n", omittingEmptySubsequences: false)
+        let height = min(88, max(34, lines.reduce(0) { $0 + 18 * (1 + $1.count / 42) }))
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 10) {
                 ZStack(alignment: .topLeading) {
                     editor
-                        .frame(height: 34).padding(6)
+                        .frame(height: CGFloat(height)).padding(6)
                         .disabled(!target.canReceiveText)
                         .accessibilityLabel(L10n.t(.sendMessageLabel))
                         .accessibilityIdentifier("inbox-send-composer")
@@ -494,6 +502,7 @@ struct DeviceConversationPage: View {
                 Button(L10n.t(.sendMessageAction)) { sendMessage() }
                     .buttonStyle(.referencePrimary)
                     .keyboardShortcut(.return, modifiers: .command)
+                    .help(L10n.t(.sendMessageAction) + " (⌘↩)")
                     .disabled(!draftSize.isSendable || !target.canReceiveText)
                     .accessibilityIdentifier("inbox-send-message")
             }
@@ -540,6 +549,7 @@ struct DeviceConversationPage: View {
                         if day { TimelineSeparator(date: entry.at) }
                         if entry.id == unreadStart { TimelineSeparator(date: nil) }
                         TimelineRow(entry: entry, peerName: peerName, liveState: timelineState(entry),
+                                    activity: deliveries.activity(for: entry),
                                     highlighted: entry.id == searchEntry && finishedHighlight != deliveries.searchRevision,
                                     matchedFile: entry.id == searchEntry ? deliveries.focusedFileIndex : nil,
                                     deliveries: deliveries, onAccount: onAccount,
@@ -695,6 +705,7 @@ private struct TimelineRow: View, Equatable {
     let entry: InboxTimelineEntry
     let peerName: String
     let liveState: String?
+    let activity: InboxSendActivity?
     @EnvironmentObject private var actions: InboxActions
     let highlighted: Bool
     let matchedFile: Int?
@@ -710,7 +721,7 @@ private struct TimelineRow: View, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.entry == rhs.entry && lhs.peerName == rhs.peerName
             && lhs.highlighted == rhs.highlighted && lhs.matchedFile == rhs.matchedFile
-            && lhs.liveState == rhs.liveState && lhs.inbox === rhs.inbox
+            && lhs.liveState == rhs.liveState && lhs.activity == rhs.activity && lhs.inbox === rhs.inbox
     }
 
     var body: some View {
@@ -752,6 +763,12 @@ private struct TimelineRow: View, Equatable {
             }
             .foregroundStyle(Palette.textSecondary)
             entryBody(entry, message: message)
+            if case let .uploading(sent, total) = activity, total > 0 {
+                ProgressView(value: Double(max(0, min(sent, total))), total: Double(total))
+                    .accessibilityLabel(L10n.t(.sendActiveHeading))
+                    .accessibilityValue(L10n.percent(done: sent, total: total) ?? L10n.t(.commonStarting))
+                    .accessibilityIdentifier("inbox-entry-progress")
+            }
             if let state = liveState {
                 HStack(spacing: 4) {
                     if let symbol = InboxTimelinePresentation.stateSymbol(of: entry) {

@@ -361,6 +361,16 @@ export class Sender {
     if (resume && !resumePointAligned(resume, files.map((f) => f.size))) {
       throw new Error("relayium: resume point is not on a chunk boundary");
     }
+    const readSlice = (file: File, start: number): Promise<Bytes> => {
+      const pending = file.slice(start, start + CHUNK_SIZE).arrayBuffer()
+        .then((b) => new Uint8Array(b) as Bytes);
+      // Keep a prefetched read's rejection handled if the consumer abandons
+      // this async generator before awaiting it. Awaiting the original promise
+      // still observes and propagates the same error on the normal path.
+      void pending.catch(() => {});
+      return pending;
+    };
+    const tinyReads: Promise<Bytes>[] = [];
     for (let fi = 0; fi < files.length; fi++) {
       if (resume && fi < resume.index) continue; // delivered before the drop
       const file = files[fi];
@@ -371,17 +381,17 @@ export class Sender {
       // is deliberately created only one iteration ahead, so memory remains
       // bounded by the current chunk plus one 192 KiB prefetched chunk. Wire
       // order, nonce allocation and the hash chain remain exactly serial.
-      const readPiece = (start: number): Promise<Bytes> => {
-        const pending = file.slice(start, start + CHUNK_SIZE).arrayBuffer()
-          .then((b) => new Uint8Array(b) as Bytes);
-        // Keep a prefetched read's rejection handled if the consumer abandons
-        // this async generator before awaiting it. Awaiting the original promise
-        // still observes and propagates the same error on the normal path.
-        void pending.catch(() => {});
-        return pending;
-      };
+      // For tiny files, group independent reads into one bounded batch.
+      // Frames, hashing, progress and completion remain per file, in order.
+      if (!tinyReads.length && file.size > 0 && file.size <= CHUNK_SIZE / 8) {
+        for (const candidate of files.slice(fi, fi + 8)) {
+          if (!candidate.size || candidate.size > CHUNK_SIZE / 8) break;
+          tinyReads.push(readSlice(candidate, 0));
+        }
+      }
+      const readPiece = (offset: number) => readSlice(file, offset);
       let piecePromise: Promise<Bytes> | undefined = file.size > 0
-        ? readPiece(0)
+        ? tinyReads.shift() ?? readPiece(0)
         : undefined;
       for (let offset = 0; offset < file.size; offset += CHUNK_SIZE) {
         const piece = await piecePromise!;

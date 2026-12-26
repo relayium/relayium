@@ -399,6 +399,9 @@ struct RelayiumApp: App {
         // the receiver can refuse a report that arrives after the account it
         // belongs to has left, which is the case a closure alone could not
         // express. `SendSelectionModel.deviceSendCommitted` owns what it means.
+        delivering.onDraftPreparation = { [weak sending] id in
+            sending?.preparingSharedDraft(id)
+        }
         delivering.onSelectionCommitted = { [weak sending] accountId, draftId in
             sending?.deviceSendCommitted(accountId: accountId, sourceDraftId: draftId)
         }

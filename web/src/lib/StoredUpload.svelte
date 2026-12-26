@@ -6,7 +6,10 @@
   import { canShare, share } from "./share";
   import { lang, legalUrl, messages, type Messages } from "./i18n.svelte";
   import { maxSizeHint } from "./max-size";
-  import { hasFiles, filesFromDataTransfer } from "./drag";
+  import { hasFiles, filesFromDataTransfer, pickedFromInput, type PickedFile } from "./drag";
+  import { folderUploadSupported } from "./platform";
+  import { shareSelection, ShareListTooLong } from "./share-selection";
+  import { MAX_FILES } from "./manifest";
   import { saveShareKey } from "./upload-keys";
   import { progressPercent } from "./progress-percent";
   import { formatSize } from "./format";
@@ -114,7 +117,7 @@
     const input = e.currentTarget as HTMLInputElement;
     const files = input.files ? Array.from(input.files) : [];
     input.value = "";
-    await startUpload(files);
+    if (files.length) await submitSelection(pickedFromInput(files));
   }
 
   async function onDrop(e: DragEvent) {
@@ -122,8 +125,25 @@
     dragOver = false;
     if (busy || !e.dataTransfer) return;
     // Recurse into dropped folders (Chromium/Firefox); otherwise a flat file list.
-    const picked = await filesFromDataTransfer(e.dataTransfer);
-    await startUpload(picked.map((p) => p.file));
+    const owner = session().user?.id;
+    const token = ++selection;
+    try {
+      const picked = await filesFromDataTransfer(e.dataTransfer);
+      if (token === selection && session().user?.id === owner) await submitSelection(picked);
+    } catch {
+      if (token === selection) err = t.stored.errFolder;
+    }
+  }
+
+  let selection = 0;
+  async function submitSelection(picked: PickedFile[]) {
+    if (busy || pending) return;
+    selection++;
+    if (picked.length > MAX_FILES) { err = t.tooManyFiles(MAX_FILES); return; }
+    let batch;
+    try { batch = shareSelection(picked); }
+    catch (e) { err = e instanceof ShareListTooLong ? t.stored.errShareList : t.stored.errFolder; return; }
+    await startUpload(batch.files, undefined, batch.names);
   }
 
   function onDragOver(e: DragEvent) {
@@ -144,6 +164,7 @@
   $effect(() => {
     const owner = accountID;
     return () => {
+      selection++;
       if (owner) {
         controller?.abort();
         link = "";
@@ -185,7 +206,7 @@
     catch { err = t.stored.errUpload; }
   }
 
-  async function startUpload(files: File[], resume?: SavedShare) {
+  async function startUpload(files: File[], resume?: SavedShare, shareNames?: string[]) {
     // Re-entrancy guard: onDrop checks `busy` before awaiting the folder-walk, so
     // a second drop landing during that async gap would otherwise reach here too
     // and start a concurrent upload — overwriting `controller` and orphaning the
@@ -223,7 +244,7 @@
           ? [t.speed.rateLine(formatSize(Math.round(p.rate))), p.etaMs !== undefined ? t.speed.etaLine(Math.round(p.etaMs / 1000)) : ""].filter(Boolean).join(" · ")
           : "";
       };
-      const opts = { burnAfterRead: resume?.burn ?? burn, ttl: resume?.ttl ?? ttl };
+      const opts = { burnAfterRead: resume?.burn ?? burn, ttl: resume?.ttl ?? ttl, shareNames };
       const out = recover
         ? await uploadRecoverableShare(files, opts, progressTick, controller.signal, owner!, resume?.file)
         : await uploadFileResumable(files, opts, progressTick, controller.signal);
@@ -315,6 +336,13 @@
     <span class="drophint">{t.stored.dropHint}</span>
   </label>
   {#if hint}<span class="max-hint">{t.maxSize(hint)}</span>{/if}
+  {#if folderUploadSupported}
+    <label class="btn btn-ghost">
+      <input class="file-pick-input" type="file" multiple webkitdirectory disabled={busy || !!pending} onchange={onPick} />
+      {t.pair.stageAddFolder}
+    </label>
+  {/if}
+
   {#if bigBatch}<p class="bignote">{t.stored.bigNote}</p>{/if}
 
   {#if busy}

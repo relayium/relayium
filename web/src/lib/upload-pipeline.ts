@@ -1,4 +1,4 @@
-// Two owned ciphertext buffers; only their network requests may overlap.
+// Two owned ciphertext buffers. Prepare the successor during the first send.
 // The successor starts after its predecessor's body-sent event. Storage still
 // commits one contiguous prefix. Any uncertain outcome drains both requests
 // before returning the same retained ciphertext to the serial recovery loop.
@@ -86,7 +86,7 @@ export async function uploadPipeline(o: PipelineOptions): Promise<PipelineResult
         if (c.handled && c.start + c.length <= confirmed) { buffers.push(c.buffer); chunks.splice(i, 1); }
       }
       const last = chunks.at(-1);
-      if (frontier < o.total && chunks.length < 2 && (!last || last.sent || last.settled)) {
+      if (frontier < o.total && chunks.length < 2) {
         const buffer = buffers.pop() ?? new Uint8Array(o.buffer.length);
         const preparing = performance.now();
         let filled = 0;
@@ -103,7 +103,14 @@ export async function uploadPipeline(o: PipelineOptions): Promise<PipelineResult
         chunks.push(c);
         peak = Math.max(peak, (chunks.length + buffers.length) * o.buffer.length);
         frontier += filled;
+        // Keep even an unsent buffer in chunks so a predecessor failure
+        // replays the exact prepared bytes. Do not advance highestSent yet.
+        while (last && !last.sent && !last.settled && !o.signal?.aborted) {
+          await new Promise<void>((resolve) => { wake = resolve; });
+        }
         if (o.signal?.aborted) throw abortError();
+        settle();
+        if (fallback) break;
         // File reads/encryption can yield while the speed setting changes.
         // Retain these prepared bytes for the paced path before any dispatch.
         if (!o.enabled()) { fallback = true; break; }

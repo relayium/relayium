@@ -28,6 +28,7 @@
   import { createUnifiedTextOpener } from "./lib/unified-text-open";
   import { createActivityAnnouncer, type ActivityEdge } from "./lib/activity-announcement";
   import { recordTransfer, loadHistory, clearHistory, historyEnabled, setHistoryEnabled, type HistEntry } from "./lib/history";
+  import { relayProbes } from "./lib/relay-probes";
   import { chooseRtcConfig, fetchIceConfig, measureRelays, type IceConfig, type RelayAvailability, type RelayEntry } from "./lib/ice";
   import { createRelaySelection, parseRelayRtt, type RelayGate } from "./lib/relay-selection";
   import { createRelayHistory, HISTORY_STORAGE_KEY, recordTransferSample } from "./lib/relay-history";
@@ -428,6 +429,8 @@
   // of the choice now, which is why `linkRtcConfig` may commit the room unconditionally:
   // there is no second, non-waiting reader left to record as a consumer that never was.
   // No effect on LAN either way (empty pool).
+  let offline = $state(false);
+  const probes = relayProbes();
   let relayMeasureEpoch = 0;
   // The room's exchange, gate and choice. Plain (non-reactive) state on purpose:
   // rtcConfig() must read the value that is true at the instant a connection is
@@ -815,7 +818,7 @@
       if (epoch !== relayMeasureEpoch) return; // room switched mid-probe — discard
       relaySelection.record(id, ms);
       syncRelayMirrors();
-    });
+    }, probes.run);
     if (epoch !== relayMeasureEpoch) return;
     relaySelection.finishMeasurement();
     syncRelayMirrors();
@@ -1072,7 +1075,12 @@
   // A network change moves this device's vantage point: goodput recorded before
   // it is no longer evidence about the path from here.
   onMount(() => {
-    const changed = () => relayHistory.noteNetworkChange();
+    offline = navigator.onLine === false;
+    const changed = () => {
+      offline = navigator.onLine === false;
+      probes.reset();
+      relayHistory.noteNetworkChange();
+    };
     const wake = () => {
       if (!reconnectTimer || navigator.onLine === false) return;
       clearTimeout(reconnectTimer);
@@ -2557,6 +2565,10 @@
            relay-was-available failure, which keeps the generic status line. -->
       {#if xf.done && !xf.ok && xf.status === "connectFail" && relayFailNote(t, relayStatus)}
         <p class="ui-callout quota-note">{relayFailNote(t, relayStatus)}</p>
+      {:else if xf.done && xf.status === "saveFail"}
+        <p class="ui-callout quota-note">{t.shell.saveHelp}</p>
+      {:else if xf.done && ["recvFail", "sendFail", "connectFail"].includes(xf.status)}
+        <p class="ui-callout quota-note">{t.shell.retryHelp}</p>
       {/if}
       <!-- Same rule for the path badge: one link, one path label, and it is in the
            header. The pre-workspace surface keeps its per-direction badge. -->
@@ -2685,7 +2697,11 @@
         <div class="empty">
           <DeviceRadar peers={[]} {selfName} selectedId="" onSelect={selectFromRadar} compact {scanning} />
           <p class="empty-lead">{scanning ? t.emptyPeers : t.shell.notScanning}</p>
-          {#if scanning}<p class="empty-scan">{t.shell.scanning}</p>{/if}
+          {#if scanning}
+            <p class="empty-scan">{t.shell.scanning} {t.shell.rosterMode}</p>
+          {:else if offline}
+            <p class="empty-scan" role="status">{t.shell.offlineRetry}</p>
+          {/if}
           <!-- The instruction the old sentence buried — "open this page on another
                device" — is now the one thing a first visitor can DO here: the
                address to type, a copy control and a QR to scan. Drawn only while

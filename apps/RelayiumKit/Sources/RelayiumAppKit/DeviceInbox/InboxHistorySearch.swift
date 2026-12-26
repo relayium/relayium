@@ -53,29 +53,20 @@ public struct InboxHistorySearch: View {
             let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !term.isEmpty else { return }
             do { try await Task.sleep(nanoseconds: 180_000_000) } catch { return }
-            var found: [Match] = []
-            for peer in inbox.conversations {
-                let device = inbox.displayName(for: peer)
-                for entry in peer.entries {
-                    await Task.yield()
-                    guard !Task.isCancelled else { return }
-                    let values: [String]
-                    if entry.kind == .message {
-                        let message = entry.direction == .sent ? inbox.sentMessage(for: entry) : inbox.message(for: entry)
-                        values = [message?.text ?? ""]
-                    } else {
-                        values = entry.sentFiles.map(\.name) + entry.files.map(\.displayName)
-                    }
-                    let matched = values.first { $0.localizedCaseInsensitiveContains(term) }
-                    guard matched != nil || device.localizedCaseInsensitiveContains(term) else { continue }
-                    let value = matched ?? values.first ?? ""
-                    let start = value.range(of: term, options: [.caseInsensitive])?.lowerBound ?? value.startIndex
-                    found.append(Match(id: entry.id, peer: peer.peerDeviceID, device: device,
-                                       summary: String(value[start...].prefix(120)), date: entry.at))
-                }
+            let account = inbox.activeAccountID
+            var names: [String: String] = [:]
+            for peer in inbox.conversations { names[peer.peerDeviceID] = inbox.displayName(for: peer) }
+            let labels = names
+            await inbox.searchHistory(inbox.conversations.flatMap(\.entries), term: term,
+                                      mode: .search, kind: .all, account: account, overviewNames: labels) { batch in
+                guard !Task.isCancelled, account == inbox.activeAccountID else { return }
+                matches.append(contentsOf: batch.map { hit in
+                    let peer = hit.entry.peerDeviceID
+                    return Match(id: hit.entry.id, peer: peer, device: labels[peer] ?? "",
+                                 summary: String(hit.snippet.prefix(120)), date: hit.entry.at)
+                })
             }
-            guard !Task.isCancelled else { return }
-            matches = found.sorted { $0.date > $1.date }
+            guard !Task.isCancelled, account == inbox.activeAccountID else { return }
             complete = true
         }
     }

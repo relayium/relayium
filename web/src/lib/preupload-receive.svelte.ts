@@ -560,22 +560,33 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
     savedCount = 0;
     retryable = false;
     try {
-      const resolved: ResolvedObject[] = [];
-      for (const item of items) {
-        const key = await keyFromFragment(item.key);
-        if (mine !== epoch) return;
-        const manifest = await fetchStoredManifest(item.id, key, signal);
-        // Checked before the result is kept, not merely before the next request:
-        // `resolved` holds live CryptoKeys for a room that may already be over.
-        if (mine !== epoch) return;
-        resolved.push({
-          item,
-          key,
-          manifest,
-          specs: storedSaveSpecs(manifest),
-          bytes: storedTotalBytes(manifest),
-        });
+      // Only overlap encrypted metadata. Bytes still require an explicit
+      // accept, and the original item order determines save and receipt order.
+      const resolved = new Array<ResolvedObject>(items.length);
+      const group = new AbortController();
+      const stop = () => group.abort();
+      signal.addEventListener("abort", stop, { once: true });
+      let next = 0;
+      const resolveNext = async () => {
+        while (!group.signal.aborted && mine === epoch && next < items.length) {
+          const index = next++;
+          const item = items[index];
+          const key = await keyFromFragment(item.key);
+          if (mine !== epoch || group.signal.aborted) return;
+          const manifest = await fetchStoredManifest(item.id, key, group.signal);
+          if (mine !== epoch || group.signal.aborted) return;
+          resolved[index] = { item, key, manifest, specs: storedSaveSpecs(manifest), bytes: storedTotalBytes(manifest) };
+        }
+      };
+      try {
+        await Promise.all(Array.from({ length: Math.min(4, items.length) }, resolveNext));
+      } catch (error) {
+        stop();
+        throw error;
+      } finally {
+        signal.removeEventListener("abort", stop);
       }
+      if (mine !== epoch || signal.aborted) return;
       batch = resolved;
       publishBatch();
       // No empty-batch branch, and none is needed: `decryptManifest` runs

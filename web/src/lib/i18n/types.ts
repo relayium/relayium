@@ -969,6 +969,10 @@ export interface Messages {
      *  accompanies a live sweep; `notScanning` replaces it — and the sweep —
      *  whenever there is no signalling connection to be discovering over. */
     scanning: string;
+    rosterMode: string;
+    offlineRetry: string;
+    saveHelp: string;
+    retryHelp: string;
     notScanning: string;
   };
   // Full page headings for the cross/offline pages. `shell.*Short` carries the
@@ -1126,6 +1130,8 @@ export interface Messages {
     historyFailed: string;
     historyErase: string;
     historyEraseConfirm: string;
+    showAll: (count: number) => string;
+    collapse: string;
     historyTitle: string;
     historySearch: string;
     historyEmpty: string;
@@ -1557,6 +1563,8 @@ export interface Messages {
     cliCopy: string; // copy button for the full `relayium down …` command
     errTooLarge: string;
     errQuota: string;
+    errShareList: string;
+    errFolder: string;
     errUpload: string;
     // The finalize answer never arrived in a form this browser could confirm
     // (UploadFinalizeError "unconfirmed"): the share may exist, keyless, in My files.
@@ -1565,6 +1573,7 @@ export interface Messages {
     bigNote: string;
   };
   download: {
+    saving: string;
     title: string; // private download route title source
     loading: string;
     files: string;

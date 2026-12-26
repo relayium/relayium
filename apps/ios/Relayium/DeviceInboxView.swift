@@ -42,6 +42,7 @@ struct DeviceInboxView: View {
     /// Selects the Account destination. A closure rather than a session read, so
     /// the shell above stays ignorant of the account.
     @ObservedObject var library: InboxLibrary
+    @ObservedObject var shared: SendSelectionModel
     @Environment(\.horizontalSizeClass) private var width
     @State private var favorites = false
     @State private var showingInbox = false
@@ -181,6 +182,7 @@ struct DeviceInboxView: View {
         case .surface:
             // Put pending questions and recovery first. Receiving settings stay available from the toolbar.
             askSection
+            SharedDraftSection(inbox: inbox, deliveries: deliveries, shared: shared)
             statusSection
             conversationsSection
             DeviceDeliveryList(deliveries: deliveries, onOpenAccount: onOpenAccount)

@@ -45,6 +45,9 @@
    * 用 $state 而不是普通 let：重试按钮的显示条件要读它。
    */
   let fragKey = $state("");
+  let rate = $state(0);
+  let remaining = $state(0);
+  let saving = $state(false);
   let progress = $state(0); // 0..100
   /**
    * 正在重连的那一段。null = 字节在正常流动。
@@ -334,6 +337,11 @@
     if (destroyed || ac.signal.aborted) return;
     pageState = "downloading";
     progress = 0;
+    rate = 0;
+    saving = false;
+    let sampledAt = performance.now();
+    let sampledBytes = 0;
+    let latest = 0;
     recovery = null;
     try {
       // The whole "plaintext is the concatenation, split it by the manifest"
@@ -352,6 +360,16 @@
           // 最后一块交付完、这两件事还没做的那一瞬间，四舍五入出来的 100% 就是一句
           // 提前说出口的"好了"——这时候失败，用户会以为文件已经到手。100% 只由
           // pageState = "done" 那一屏来说。
+          latest = received;
+          saving = received === totalBytes;
+          const now = performance.now();
+          const elapsed = now - sampledAt;
+          if (elapsed >= 500 && received > sampledBytes) {
+            rate = Math.round((received - sampledBytes) * 1000 / elapsed);
+            remaining = rate ? Math.ceil((totalBytes - received) / rate) : 0;
+            sampledAt = now;
+            sampledBytes = received;
+          }
           progress = totalBytes > 0 ? Math.min(99, Math.floor((received / totalBytes) * 100)) : 0;
         },
         // 页面被拆掉时真的停下来，包括还卡在退避里的那次重连。
@@ -360,6 +378,11 @@
         // 到达，沉默和"这次下载已经死了"在界面上完全一样。
         onRecovery: (r) => {
           if (destroyed) return;
+          if (r.phase !== "streaming" || recovery) {
+            sampledAt = performance.now();
+            sampledBytes = latest;
+            rate = 0;
+          }
           recovery = r.phase === "streaming" ? null : { attempt: r.attempt, max: r.max };
         },
       });
@@ -437,11 +460,21 @@
         <span class="summary">{t.download.summary(manifest.files.length, formatSize(totalBytes))}</span>
       {/if}
     </div>
-    <ul class="filelist">
-      {#each manifest?.files ?? [] as f}
-        <li><span class="fname">{f.name}</span><span class="fsize">{formatSize(f.size)}</span></li>
-      {/each}
-    </ul>
+    {#snippet listing()}
+      <ul class="filelist">
+        {#each manifest?.files ?? [] as f}
+          <li><span class="fname">{f.name}</span><span class="fsize">{formatSize(f.size)}</span></li>
+        {/each}
+      </ul>
+    {/snippet}
+    {#if manifest && manifest.files.length > 4}
+      <details class="all-files">
+        <summary>{t.deviceInboxPage.showAll(manifest.files.length)}</summary>
+        {@render listing()}
+      </details>
+    {:else}
+      {@render listing()}
+    {/if}
 
     {#if secLeft > 0}
       <p class="expiry" class:soon={secLeft < 3600}>
@@ -463,7 +496,10 @@
              的 progressbar 传达，不会被读屏刷屏）。 -->
         <p class="recovering" role="status">{t.download.resuming(recovery.attempt, recovery.max)} {progress}%</p>
       {:else}
-        <p>{t.download.downloading} {progress}%</p>
+        <p>{saving ? t.download.saving : t.download.downloading} {progress}%</p>
+        {#if rate > 0 && !saving}
+          <p class="summary">{formatSize(rate)}/s · {t.speed.etaLine(remaining)}</p>
+        {/if}
       {/if}
     {:else if pageState === "done"}
       <p class="ok">{t.download.done}</p>
@@ -584,6 +620,9 @@
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin: var(--space-2) 0 var(--space-3); }
   .dl h2 { font-size: var(--fs-h3); margin: 0; }
   .summary { font-size: var(--fs-xs); color: var(--text); white-space: nowrap; }
+  .all-files { margin-block-end: var(--space-3); }
+  .all-files summary { cursor: pointer; padding-block: .6rem; }
+  .all-files .filelist { max-block-size: 30dvh; overflow: auto; }
   .filelist { list-style: none; margin: 0 0 var(--space-4); padding: 0; }
   .filelist li { display: flex; justify-content: space-between; gap: var(--space-3); padding: 7px 0; border-bottom: 1px dashed var(--border); }
   .fname { color: var(--text-h); word-break: break-all; }

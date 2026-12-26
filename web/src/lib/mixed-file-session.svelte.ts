@@ -37,7 +37,7 @@ import {
   type ResumePoint,
 } from "./transfer";
 import { wouldExceedDeclared } from "./transfer-model";
-import { isStoredKeysFrame, sameHandoffSet, type HandoffItem } from "./preupload-handoff";
+import { isStoredKeysFrame, MAX_HANDOFF_ITEMS, sameHandoffSet, type HandoffItem } from "./preupload-handoff";
 import { peerSupportsPreupload as defaultSupportsPreupload } from "./peer-caps.svelte";
 
 export const MIXED_FILE_CONSENT_TIMEOUT_MS = 10 * 60_000;
@@ -173,6 +173,8 @@ interface Inbound {
   startedAt: number;
   lastUiAt: number;
   lastAckSent: number;
+  lastAckAt: number;
+  writeMs: number;
   speedBase: number;
   checkpoint: ReceiveCheckpoint;
   targetFinalized: boolean;
@@ -276,6 +278,7 @@ export interface TransferSample {
   readonly bufferWaitMs: number;
   /** Sender: last byte queued to COMPLETE. Receiver: save-target finalize. */
   readonly finalizeMs: number;
+  readonly writeMs?: number;
 }
 
 export interface MixedFileSession {
@@ -743,33 +746,39 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       // which is what "re-send the WHOLE current set" actually asks for.
       const items = pull(candidate.peerId);
       if (!items.length) return;
-      const frame = await candidate.storedKeysSender.frame(items, candidate.keys.preuploadSend);
-      if (candidate !== link || expectedGeneration !== generation) return;
-      if (suspended || candidate.fileChannel.readyState !== "open") return;
-      // Asked ONE more time, immediately before the send, and compared as a SET
-      // rather than counted. The pull above is late, but the seal after it is
-      // not instant, and what the pull answers moves in two ways inside that
-      // window:
-      //
-      //   - the sender-side authorization ("the user compared this link's code
-      //     with this peer") can be withdrawn by a Disconnect, a room switch or
-      //     the preference changing, and
-      //   - the SET itself can change: an entry released to the live link, a
-      //     re-upload replacing the key that opens an id, an entry removed.
-      //
-      // A frame carries the set it was sealed from, so only the second question
-      // makes sending it honest — and "is the answer still non-empty" cannot ask
-      // it. One item sealed, that item released, a different one finalized: the
-      // count is 1 before and 1 after, and the frame that goes out hands the peer
-      // a key to ciphertext the live lane is now delivering itself.
-      //
-      // Dropping the frame spends a seq the peer never sees, which it absorbs as
-      // a forward gap exactly like a transport that died mid-seal; the whole
-      // current set is still deliverable by the next pull, which is what the
-      // protocol's whole-set retry rule is for.
-      if (!sameHandoffSet(items, pull(candidate.peerId))) return;
-      candidate.fileChannel.send(frame);
-      deps.onActivity?.();
+      // A room can stage more than one wire page. Each page has its
+      // own sequence. Replays are deduplicated by object id on receipt.
+      for (let i = 0; i < items.length; i += MAX_HANDOFF_ITEMS) {
+        const frame = await candidate.storedKeysSender.frame(
+          items.slice(i, i + MAX_HANDOFF_ITEMS), candidate.keys.preuploadSend,
+        );
+        if (candidate !== link || expectedGeneration !== generation) return;
+        if (suspended || candidate.fileChannel.readyState !== "open") return;
+        // Asked ONE more time, immediately before the send, and compared as a SET
+        // rather than counted. The pull above is late, but the seal after it is
+        // not instant, and what the pull answers moves in two ways inside that
+        // window:
+        //
+        //   - the sender-side authorization ("the user compared this link's code
+        //     with this peer") can be withdrawn by a Disconnect, a room switch or
+        //     the preference changing, and
+        //   - the SET itself can change: an entry released to the live link, a
+        //     re-upload replacing the key that opens an id, an entry removed.
+        //
+        // A frame carries the set it was sealed from, so only the second question
+        // makes sending it honest — and "is the answer still non-empty" cannot ask
+        // it. One item sealed, that item released, a different one finalized: the
+        // count is 1 before and 1 after, and the frame that goes out hands the peer
+        // a key to ciphertext the live lane is now delivering itself.
+        //
+        // Dropping the frame spends a seq the peer never sees, which it absorbs as
+        // a forward gap exactly like a transport that died mid-seal; the whole
+        // current set is still deliverable by the next pull, which is what the
+        // protocol's whole-set retry rule is for.
+        if (!sameHandoffSet(items, pull(candidate.peerId))) return;
+        candidate.fileChannel.send(frame);
+        deps.onActivity?.();
+      }
     }).catch((err) => {
       // A failed handoff is never a lane failure. The live link is still exactly
       // what it was, the receiver is told nothing it must act on, and the next
@@ -1116,6 +1125,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
           current.fileOffset = checkpoint.offset;
           current.got = batchOffset(current.files, checkpoint);
           current.lastAckSent = current.got;
+          current.lastAckAt = now();
           current.speedBase = current.got;
           current.startedAt = now();
           current.phase = "receiving";
@@ -1167,7 +1177,11 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         if (isDraining(current)) recordDrained(current, out.chunk.length);
         return;
       }
-      await current.sink.write(out.chunk);
+      const writeStart = now();
+      try { await current.sink.write(out.chunk); }
+      catch { saveFailed(current); return; }
+      const writtenAt = now();
+      current.writeMs += writtenAt - writeStart;
       // The write may have crossed a transport replacement. It is nevertheless
       // durable and was already authenticated in the old FIFO chain, so commit
       // it to the checkpoint before deciding whether the old generation may
@@ -1184,9 +1198,13 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         publishReceive(current);
         return;
       }
-      if (current.got - current.lastAckSent >= FLOW_ACK_INTERVAL) {
+      // A slow writer may take a minute to reach the byte threshold.
+      // Report newly committed bytes without waiting for a whole interval.
+      if (current.got > current.lastAckSent &&
+          (current.got - current.lastAckSent >= FLOW_ACK_INTERVAL || writtenAt - current.lastAckAt >= 1000)) {
+        if (!sendControl(ackFrame(current.got), candidate, current.generation)) return;
         current.lastAckSent = current.got;
-        sendControl(ackFrame(current.got), candidate, current.generation);
+        current.lastAckAt = writtenAt;
       }
       refreshReceiveWatchdog(current);
       publishReceive(current);
@@ -1200,7 +1218,9 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         beginDrain(current, "integrityFail");
         return;
       }
-      await closeSink(current);
+      const closeStart = now();
+      if (!await closeSink(current)) { saveFailed(current); return; }
+      current.finalizeMs += now() - closeStart;
       if (!stillReceiving(current)) return;
       current.allOk = current.allOk && out.done.ok;
       current.senderLimited ||= out.done.paced === true;
@@ -1238,7 +1258,8 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       }
       if (!current.targetFinalized) {
         const finalizeStart = now();
-        await current.target?.done?.();
+        try { await current.target?.done?.(); }
+        catch { saveFailed(current); return; }
         current.finalizeMs += now() - finalizeStart;
         current.targetFinalized = true;
       }
@@ -1270,6 +1291,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
           creditWaitMs: 0,
           bufferWaitMs: 0,
           finalizeMs: current.finalizeMs,
+          writeMs: current.writeMs,
         });
       }
       finishInbound(true);
@@ -1330,6 +1352,8 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       startedAt: 0,
       lastUiAt: 0,
       lastAckSent: 0,
+      lastAckAt: now(),
+      writeMs: 0,
       speedBase: 0,
       checkpoint: { index: 0, offset: 0, chain: new Uint8Array(32) },
       targetFinalized: false,
@@ -1465,7 +1489,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
 
   function beginDrain(
     current: Inbound,
-    status: "recvFail" | "integrityFail",
+    status: "recvFail" | "integrityFail" | "saveFail",
     closeAfterPendingWrites = false,
   ) {
     if (inbound !== current || current.phase === "draining") return;
@@ -1492,7 +1516,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
     // admitted receive chain. Calls already running inside that chain close the
     // sink themselves before entering drain.
     if (closeAfterPendingWrites) {
-      const closeTask = recvChain.then(() => closeSink(current));
+      const closeTask = recvChain.then(async () => { await closeSink(current); });
       recvChain = closeTask.catch((err) => {
         console.error("relayium mixed file sink close error", err);
         if (inbound === current) markLaneFailed(current.link, "recvFail", current.generation);
@@ -1501,12 +1525,24 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
     refreshDrainWatchdog(current);
   }
 
+  function saveFailed(current: Inbound) {
+    if (!stillOwned(current)) return;
+    if (stillReceiving(current)) {
+      beginDrain(current, "saveFail", true);
+    } else {
+      // A failed destination cannot be reused after a transport gap.
+      if (recv && !recv.done) recv = { ...recv, status: "saveFail", done: true, ok: false, speed: 0 };
+      markLaneFailed(current.link, "recvFail", current.generation);
+    }
+  }
+
   async function closeSink(current: Inbound) {
     const sink = current.sink;
     current.sink = undefined;
     if (sink) {
-      try { await sink.close(); } catch { /* failing path already owns status */ }
+      try { await sink.close(); } catch { return false; }
     }
+    return true;
   }
 
   let transferObserver: ((sample: TransferSample) => void) | null = deps.onTransferSample ?? null;

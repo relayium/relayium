@@ -1080,6 +1080,7 @@ private struct ConversationSidebar: View {
 
     var body: some View {
         let matches = library.ordered(peers).filter { $0.matches(query, name: name($0)) }
+        let counts = Dictionary(grouping: peers) { name($0).lowercased() }.mapValues(\.count)
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(L10n.t(.sendMyDevicesHeading)).font(.headline).accessibilityAddTraits(.isHeader)
@@ -1117,6 +1118,8 @@ private struct ConversationSidebar: View {
                         }
                         ForEach(matches) { peer in
                             ConversationShortcut(peer: peer, name: name(peer), selected: peer.id == current,
+                                                 duplicate: (counts[name(peer).lowercased()] ?? 0) > 1,
+                                                 activity: peer.conversation?.entries.first.flatMap { deliveries.activity(for: $0) },
                                                  draft: deliveries.draftIndicator(for: peer.id)) {
                                 query = ""
                                 library.remind(peer.id, false)
@@ -1185,6 +1188,8 @@ private struct ConversationShortcut: View {
     let peer: InboxConversationPeer
     let name: String
     let selected: Bool
+    let duplicate: Bool
+    let activity: InboxSendActivity?
     @ObservedObject var draft: InboxDraftIndicator
     let open: () -> Void
     @EnvironmentObject private var inbox: InboxController
@@ -1223,6 +1228,9 @@ private struct ConversationShortcut: View {
                             .lineLimit(1).minimumScaleFactor(0.85).truncationMode(.middle)
                             .foregroundStyle(Palette.text)
                         Spacer(minLength: 0)
+                        if duplicate {
+                            Text(String(peer.id.suffix(6))).font(.caption.monospaced()).fixedSize()
+                        }
                         if unread == 0 && library.reminder(peer.id) {
                             Circle().fill(Palette.actionLabel).frame(width: 8, height: 8)
                                 .accessibilityLabel(L10n.t(.inboxUnread))
@@ -1256,7 +1264,7 @@ private struct ConversationShortcut: View {
                     if let entry {
                         HStack(spacing: 4) {
                             Image(systemName: InboxTimelinePresentation.stateSymbol(of: entry) ?? "tray.and.arrow.down")
-                            Text(InboxTimelinePresentation.state(of: entry) ?? L10n.t(.textReceived))
+                            Text(activity.map { InboxSendPresentation.status(for: $0) } ?? InboxTimelinePresentation.state(of: entry) ?? L10n.t(.textReceived))
                                 .lineLimit(1)
                             Text(L10n.date(entry.at, dateStyle: Calendar.current.isDateInToday(entry.at) ? .none : .short,
                                        timeStyle: .short)).fixedSize()
@@ -1270,7 +1278,8 @@ private struct ConversationShortcut: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(name)
+        .help([name, peer.candidate.map { InboxSendPresentation.detail(for: $0) }]
+            .compactMap { $0 }.joined(separator: "\n"))
         .onHover { hovering = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("inbox-switch.\(peer.id)")

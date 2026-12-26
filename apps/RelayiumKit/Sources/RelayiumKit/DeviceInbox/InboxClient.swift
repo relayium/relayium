@@ -205,14 +205,37 @@ public final class InboxClient: InboxTransport, @unchecked Sendable {
 
     // MARK: - queue
 
+    private let waitLock = NSLock()
+    private var advertisedWait = 0
+    public var pendingWaitSeconds: Int { waitLock.withLock { advertisedWait } }
+
+    /// A hint only. The caller must recheck account, pause and folder policy,
+    /// then read the queue again. Old or saturated servers keep normal polling.
+    public func waitForPending(seconds: Int) async -> Bool {
+        struct Body: Decodable { let tasks: [InboxTask]; let waited: Bool? }
+        guard seconds > 0, seconds <= pendingWaitSeconds,
+              var parts = URLComponents(url: devicePath("inbox/pending"), resolvingAgainstBaseURL: false) else {
+            return false
+        }
+        parts.queryItems = [.init(name: "limit", value: "1"), .init(name: "wait", value: String(seconds))]
+        guard let url = parts.url else { return false }
+        var req = request(.get, url: url)
+        req.timeoutInterval = TimeInterval(seconds + 2)
+        guard let reply: Body = try? await send(req), !Task.isCancelled else { return false }
+        return reply.waited == true || !reply.tasks.isEmpty
+    }
+
     public func pending(limit: Int) async throws -> [InboxTask] {
-        struct Body: Decodable { let tasks: [InboxTask] }
+        struct Body: Decodable { let tasks: [InboxTask]; let maxWaitSeconds: Int? }
         var url = devicePath("inbox/pending")
         if limit > 0, var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
             comps.queryItems = [URLQueryItem(name: "limit", value: String(limit))]
             url = comps.url ?? url
         }
         let body: Body = try await send(request(.get, url: url))
+        waitLock.withLock {
+            advertisedWait = body.tasks.isEmpty ? min(12, max(0, body.maxWaitSeconds ?? 0)) : 0
+        }
         return body.tasks
     }
 

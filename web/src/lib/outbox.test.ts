@@ -519,3 +519,11 @@ describe("the uploaded-set fingerprint", () => {
     probe.stop();
   });
 });
+
+it("deduplicates a repeated path without dropping an identical basename in a different directory", () => {
+  clearOutbox();
+  const file = new File(["foo"], "x", {lastModified: 10});
+  addToOutbox(["a/x","b/x","a/x"].map(path=>({file,path})));
+  expect(outbox().map(p=>p.path)).toEqual(["a/x","b/x"]);
+  clearOutbox();
+});

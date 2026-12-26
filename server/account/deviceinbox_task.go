@@ -343,6 +343,7 @@ func (s *Service) handleCreateInboxTask(w http.ResponseWriter, r *http.Request, 
 	}
 	code := http.StatusOK // a converged retry is 200; a new task is 201
 	if created {
+		s.inboxWake.notify(inboxWakeKey{u.ID, deviceID})
 		code = http.StatusCreated
 	}
 	httpx.WriteJSON(w, code, map[string]any{
@@ -474,6 +475,34 @@ func (s *Service) handleInboxPending(w http.ResponseWriter, r *http.Request, u U
 		return
 	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	// Register before the authoritative read to close the read/sleep race.
+	// Never return a task, credential or a lease from a deferred response.
+	seconds, _ := strconv.Atoi(r.URL.Query().Get("wait"))
+	var wake <-chan struct{}
+	if seconds > 0 && seconds <= inboxWaitLimit {
+		var release func()
+		wake, release = s.inboxWake.subscribe(inboxWakeKey{u.ID, deviceID})
+		defer release()
+	}
+	if wake != nil {
+		// This advisory read does not mark, claim or sweep. The ordinary
+		// authenticated poll still owns every state transition.
+		count, err := s.store.CountPendingInboxTasks(r.Context(), deviceID, u.ID)
+		if err != nil {
+			s.writeInboxTaskError(w, err)
+			return
+		}
+		changed := count > 0 || awaitInboxChange(r.Context(), wake, seconds)
+		if r.Context().Err() != nil {
+			return
+		}
+		if !s.deviceSelf(r, u.ID, deviceID) {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"tasks": []inboxTaskView{}, "waited": true, "changed": changed})
+		return
+	}
 	tasks, err := s.store.NotifyInboxTasks(r.Context(), deviceID, u.ID, s.now().Unix(), limit)
 	if err != nil {
 		s.writeInboxTaskError(w, err)
@@ -489,6 +518,7 @@ func (s *Service) handleInboxPending(w http.ResponseWriter, r *http.Request, u U
 		"maxClaimBatch":          inbox.MaxClaimBatch,
 		"heartbeatIntervalSecs":  int(inbox.HeartbeatInterval.Seconds()),
 		"maxPendingPerDeviceRow": inbox.MaxPendingTasksPerDevice,
+		"maxWaitSeconds":         inboxWaitLimit,
 	})
 }
 

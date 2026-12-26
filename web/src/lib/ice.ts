@@ -749,10 +749,11 @@ export async function measureRelay(entry: RelayEntry, timeoutMs = 9000): Promise
 export async function measureRelays(
   pool: RelayEntry[],
   onResult?: (id: string, rttMs: number) => void,
+  probe = measureRelay,
 ): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
   await Promise.all(pool.map(async (e) => {
-    const rtt = await measureRelay(e);
+    const rtt = await probe(e);
     if (rtt === null) return;
     out[e.id] = rtt;
     onResult?.(e.id, rtt);

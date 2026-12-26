@@ -131,3 +131,104 @@ struct ConversationForwardSheet: View {
         }
     }
 }
+
+struct SharedDraftSection: View {
+    @ObservedObject var inbox: InboxController
+    @ObservedObject var deliveries: InboxSendModel
+    @ObservedObject var shared: SendSelectionModel
+    @State private var chosenDraft: SharedDraftSummary?
+
+    var body: some View {
+        let drafts = [shared.adoptedDraft].compactMap { $0 } + shared.sharedDrafts
+        if !drafts.isEmpty, let account = inbox.activeAccountID {
+            Section {
+                ForEach(drafts) { draft in
+                    VStack(alignment: .leading, spacing: Metrics.inner) {
+                        PendingFileList(sessionFiles: draft.files)
+                        Button(L10n.t(.inboxChooseTarget)) { chosenDraft = draft }
+                            .disabled(shared.stagingDraftID != nil)
+                            .accessibilityIdentifier("inbox-shared-draft")
+                    }
+                }
+                if let refusal = deliveries.refusal {
+                    InlineMessage(.warning, InboxSendPresentation.text(for: refusal))
+                }
+            }
+            .id(account)
+            .sheet(item: $chosenDraft) { draft in
+                SharedDraftDeliverySheet(draft: draft, account: account, shared: shared,
+                                         deliveries: deliveries, inbox: inbox)
+            }
+            .onChange(of: inbox.activeAccountID) { _ in chosenDraft = nil }
+        }
+    }
+}
+
+/// Confirmation is scoped to the account, draft and destination shown here.
+/// Cancel and failed staging leave the shared originals available for retry.
+private struct SharedDraftDeliverySheet: View {
+    let draft: SharedDraftSummary
+    let account: String
+    @ObservedObject var shared: SendSelectionModel
+    @ObservedObject var deliveries: InboxSendModel
+    @ObservedObject var inbox: InboxController
+    @EnvironmentObject private var session: AccountSession
+    @Environment(\.dismiss) private var dismiss
+    @State private var target: InboxSendCandidate?
+    @State private var issue: String?
+
+    private var options: [InboxSendCandidate] {
+        deliveries.candidates
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                PendingFileList(sessionFiles: draft.files)
+                Section(L10n.t(.inboxChooseTarget)) {
+                    if options.isEmpty { Text(L10n.t(.sendDeviceNoneHelp)) }
+                    ForEach(options, id: \.id) { device in
+                        Button { target = device } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(InboxSendPresentation.name(of: device))
+                                    Text(InboxSendPresentation.detail(for: device))
+                                        .font(.footnote).foregroundStyle(Palette.supportingLabel)
+                                }
+                                Spacer()
+                                if target == device {
+                                    Image(systemName: "checkmark") // nonlocalized: SF Symbol name
+                                }
+                            }
+                        }.disabled(!device.isSendable).accessibilityIdentifier("inbox-draft-recipient")
+                    }
+                }
+                if let issue { InlineMessage(.warning, issue) }
+                if let target {
+                    Button(L10n.t(.inboxSendTarget, [L10n.token(InboxSendPresentation.name(of: target))])) {
+                        confirm(target)
+                    }
+                    .disabled(!target.isSendable || !options.contains(target) || deliveries.directory != .loaded ||
+                              shared.stagingDraftID != nil || inbox.activeAccountID != account)
+                    .accessibilityIdentifier("inbox-draft-confirm")
+                }
+            }
+            .navigationTitle(L10n.t(.tabDeviceInbox))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button(L10n.t(.commonCancel)) { dismiss() } }
+            .onChange(of: inbox.activeAccountID) { if $0 != account { dismiss() } }
+        }
+    }
+
+    private func confirm(_ recipient: InboxSendCandidate) {
+        guard inbox.activeAccountID == account, let token = session.bearerToken, !token.isEmpty,
+              deliveries.directory == .loaded, recipient.isSendable, options.contains(recipient),
+              let files = shared.deviceFiles(for: draft, accountID: account) else {
+            issue = L10n.t(.inboxUnavailableFile)
+            return
+        }
+        deliveries.send(files: files, sourceDraftId: draft.id, token: token, forwardingTo: recipient.id)
+        if let refusal = deliveries.refusal { issue = InboxSendPresentation.text(for: refusal) }
+        else { dismiss() }
+    }
+}
