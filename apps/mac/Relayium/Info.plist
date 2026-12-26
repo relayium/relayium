@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Relayium uses the local network to find nearby apps, make this Mac’s name visible while local discovery is on, and connect to devices you choose.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_relayium._tcp</string>
+	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<!-- The two languages this app ships. The catalogs live in the

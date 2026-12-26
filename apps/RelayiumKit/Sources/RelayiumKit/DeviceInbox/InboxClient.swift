@@ -212,7 +212,7 @@ public final class InboxClient: InboxTransport, @unchecked Sendable {
     /// A hint only. The caller must recheck account, pause and folder policy,
     /// then read the queue again. Old or saturated servers keep normal polling.
     public func waitForPending(seconds: Int) async -> Bool {
-        struct Body: Decodable { let tasks: [InboxTask]; let waited: Bool? }
+        struct Body: Decodable { let tasks: [InboxTask]; let waited: Bool?; let changed: Bool? }
         guard seconds > 0, seconds <= pendingWaitSeconds,
               var parts = URLComponents(url: devicePath("inbox/pending"), resolvingAgainstBaseURL: false) else {
             return false
@@ -220,9 +220,11 @@ public final class InboxClient: InboxTransport, @unchecked Sendable {
         parts.queryItems = [.init(name: "limit", value: "1"), .init(name: "wait", value: String(seconds))]
         guard let url = parts.url else { return false }
         var req = request(.get, url: url)
+        let start = ContinuousClock.now
         req.timeoutInterval = TimeInterval(seconds + 2)
         guard let reply: Body = try? await send(req), !Task.isCancelled else { return false }
-        return reply.waited == true || !reply.tasks.isEmpty
+        return !reply.tasks.isEmpty ||
+            (reply.waited == true && (reply.changed == true || start.duration(to: .now) >= .seconds(seconds)))
     }
 
     public func pending(limit: Int) async throws -> [InboxTask] {

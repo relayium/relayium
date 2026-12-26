@@ -78,7 +78,9 @@
            role="status" 只播报这一次状态切换，百分比本身仍由下面的 progress 传达。 -->
       {#if receiver.recovery}
         <p class="si-lead si-recovering" role="status">
-          {t.storedRecv.reconnecting(receiver.recovery.attempt, receiver.recovery.max)}
+          {receiver.recovery.rateWait
+            ? t.storedRecv.rateWait(receiver.recovery.rateWait)
+            : t.storedRecv.reconnecting(receiver.recovery.attempt, receiver.recovery.max)}
         </p>
       {:else}
         <p class="si-lead">{t.storedRecv.receiving}</p>

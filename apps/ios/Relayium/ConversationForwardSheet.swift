@@ -136,6 +136,7 @@ struct SharedDraftSection: View {
     @ObservedObject var inbox: InboxController
     @ObservedObject var deliveries: InboxSendModel
     @ObservedObject var shared: SendSelectionModel
+    let send: (SharedDraftSummary, String, InboxSendCandidate) -> String?
     @State private var chosenDraft: SharedDraftSummary?
 
     var body: some View {
@@ -157,7 +158,7 @@ struct SharedDraftSection: View {
             .id(account)
             .sheet(item: $chosenDraft) { draft in
                 SharedDraftDeliverySheet(draft: draft, account: account, shared: shared,
-                                         deliveries: deliveries, inbox: inbox)
+                                         deliveries: deliveries, inbox: inbox, send: send)
             }
             .onChange(of: inbox.activeAccountID) { _ in chosenDraft = nil }
         }
@@ -172,7 +173,7 @@ private struct SharedDraftDeliverySheet: View {
     @ObservedObject var shared: SendSelectionModel
     @ObservedObject var deliveries: InboxSendModel
     @ObservedObject var inbox: InboxController
-    @EnvironmentObject private var session: AccountSession
+    let send: (SharedDraftSummary, String, InboxSendCandidate) -> String?
     @Environment(\.dismiss) private var dismiss
     @State private var target: InboxSendCandidate?
     @State private var issue: String?
@@ -191,7 +192,7 @@ private struct SharedDraftDeliverySheet: View {
                         Button { target = device } label: {
                             HStack {
                                 VStack(alignment: .leading) {
-                                    Text(InboxSendPresentation.name(of: device))
+                                    Text(InboxSendPresentation.recipientName(device, among: options))
                                     Text(InboxSendPresentation.detail(for: device))
                                         .font(.footnote).foregroundStyle(Palette.supportingLabel)
                                 }
@@ -205,7 +206,7 @@ private struct SharedDraftDeliverySheet: View {
                 }
                 if let issue { InlineMessage(.warning, issue) }
                 if let target {
-                    Button(L10n.t(.inboxSendTarget, [L10n.token(InboxSendPresentation.name(of: target))])) {
+                    Button(L10n.t(.inboxSendTarget, [L10n.token(InboxSendPresentation.recipientName(target, among: options))])) {
                         confirm(target)
                     }
                     .disabled(!target.isSendable || !options.contains(target) || deliveries.directory != .loaded ||
@@ -221,14 +222,7 @@ private struct SharedDraftDeliverySheet: View {
     }
 
     private func confirm(_ recipient: InboxSendCandidate) {
-        guard inbox.activeAccountID == account, let token = session.bearerToken, !token.isEmpty,
-              deliveries.directory == .loaded, recipient.isSendable, options.contains(recipient),
-              let files = shared.deviceFiles(for: draft, accountID: account) else {
-            issue = L10n.t(.inboxUnavailableFile)
-            return
-        }
-        deliveries.send(files: files, sourceDraftId: draft.id, token: token, forwardingTo: recipient.id)
-        if let refusal = deliveries.refusal { issue = InboxSendPresentation.text(for: refusal) }
-        else { dismiss() }
+        issue = send(draft, account, recipient)
+        if issue == nil { dismiss() }
     }
 }

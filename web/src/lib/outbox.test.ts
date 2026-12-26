@@ -143,6 +143,19 @@ describe("per-entry transport state", () => {
     expect(outbox()).toEqual([]);
   });
 
+  it("withholds the second upload until its earlier peer settles", () => {
+    clearOutbox();
+    addToOutbox([pf("a.bin"), pf("b.bin")]);
+    markUploading(0);
+    markUploading(1);
+    markUploaded(1, ref("obj-b"));
+    expect(uploadedRefs()).toEqual([]);
+    expect(uploadedFingerprint()).toBe("");
+    markUploaded(0, ref("obj-a"));
+    expect(uploadedRefs()).toEqual([ref("obj-a"), ref("obj-b")]);
+    expect(uploadedFingerprint()).toBe("obj-a,obj-b,");
+  });
+
   it("exposes uploaded entries as the handoff set, in queue order", () => {
     clearOutbox();
     addToOutbox([pf("a.bin"), pf("b.bin")]);

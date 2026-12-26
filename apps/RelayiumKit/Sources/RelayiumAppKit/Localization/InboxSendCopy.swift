@@ -241,6 +241,21 @@ public enum InboxSendPresentation {
         return L10n.token(name, language: language)
     }
 
+    /// Use the same distinguishing suffix in the picker and its confirmation.
+    public static func recipientName(_ device: InboxSendCandidate, among choices: [InboxSendCandidate],
+                                     language: AppLanguage? = nil) -> String {
+        let label = name(of: device, language: language)
+        let others = choices.filter {
+            $0.id != device.id && name(of: $0, language: language).lowercased() == label.lowercased()
+        }
+        guard !others.isEmpty else { return label }
+        var count = 6
+        while count < device.id.count && others.contains(where: { $0.id.suffix(count) == device.id.suffix(count) }) {
+            count += 1
+        }
+        return label + " · " + L10n.token(String(device.id.suffix(count)), language: language)
+    }
+
     /// Central's own label for what a device IS, in the account tab's words.
     ///
     /// Shared with `AccountPresentation.deviceDetail` deliberately: the same

@@ -140,3 +140,24 @@ it("prepares a spare buffer while sending but never dispatches it after a failed
   for await(const part of result.source) bytes.push(...part);
   expect(bytes).toEqual(Array.from({length:12},(_,i)=>i));
 });
+
+it("stops preparing at the first frame boundary after a fatal rejection", async () => {
+  const gate = deferred<void>();
+  let reads = 0;
+  async function* slow() {
+    for await (const part of source()) {
+      if (++reads === 3) await gate.promise;
+      yield part;
+    }
+  }
+  const h = setup({source: slow()});
+  const task = uploadPipeline(h.options);
+  await vi.waitFor(() => expect(reads).toBe(3));
+  const denied = new Error("refused");
+  h.requests[0].ack.reject(denied);
+  await vi.waitFor(() => expect(h.active()).toBe(0));
+  gate.resolve();
+  await expect(task).rejects.toBe(denied);
+  expect(reads).toBe(3);
+  expect(h.requests).toHaveLength(1);
+});

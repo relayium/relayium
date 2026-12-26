@@ -1566,7 +1566,31 @@ export interface DownloadRecovery {
   at: number;
 }
 
+// Only the short-lived per-IP budget advertises a retry window. Do not
+// retry quota denials, ambiguous responses, redirects or partial downloads.
+async function withBudgetWait(
+  request: () => Promise<Response>, signal?: AbortSignal, waiting?: (seconds: number) => void,
+): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    throwIfAborted(signal);
+    const res = await request();
+    if (!waiting || res.redirected || res.status !== 429 || attempt >= 2) return res;
+    const raw = res.headers?.get?.("Retry-After") ?? "";
+    if (!/^[1-9][0-9]?$/.test(raw) || Number(raw) > 60) return res;
+    await discard(res);
+    throwIfAborted(signal);
+    waiting(Number(raw));
+    try {
+      await abortableSleep(Number(raw) * 1000, signal);
+    } finally {
+      waiting(0);
+    }
+  }
+}
+
 export interface DownloadBlobOptions {
+  /** Pre-upload batches only. Zero clears the temporary waiting indicator. */
+  onRateWait?: (seconds: number) => void;
   onRecovery?: (r: DownloadRecovery) => void;
 }
 
@@ -1748,7 +1772,7 @@ export async function downloadBlob(
     // not be the reason central mints another token.
     throwIfAborted(signal);
     try {
-      res = await fetch(url, { signal });
+      res = await withBudgetWait(() => fetch(url, { signal }), signal, opts?.onRateWait);
     } catch (e) {
       throwIfAborted(signal); // cancelled, not a transport fault — see fetchMetaChecked
       throw new DownloadNetworkError(e); // offline / DNS / connection refused
@@ -2031,12 +2055,12 @@ export async function completeStoredObject(
   throwIfAborted(signal);
   let res: Response;
   try {
-    res = await fetch(`/api/files/${encodeURIComponent(checked)}/complete`, {
+    res = await withBudgetWait(() => fetch(`/api/files/${encodeURIComponent(checked)}/complete`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ proof: encodeKey(proof) }),
       signal,
-    });
+    }), signal, () => {});
   } catch {
     // A cancelled request rejects here too, and it is not a network fault: the
     // caller pulled the plug. Telling it "retry" would queue an attempt for a

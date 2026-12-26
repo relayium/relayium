@@ -1236,10 +1236,12 @@ const zh: Messages = {
     copied: "已复制",
     copyLink: "复制链接",
     errExpired: "配对码无效或已过期",
+    joining: "正在连接配对房间…",
     mintFailed: "无法生成配对码，请检查网络后重试。",
     back: "返回",
   },
   storedRecv: {
+    rateWait: (seconds) => `下载请求较多，等待 ${seconds} 秒后自动继续…`,
     lead: (count, size) => `在你加入之前，对方已经把 ${count} 个文件（${size}）上传好了，可以直接下载。`,
     note: "文件在离开对方设备之前就已加密，Relayium 读不到内容。",
     accept: "保存这些文件",
@@ -1303,6 +1305,7 @@ const zh: Messages = {
     bigNote: "这批文件较大：接收方如果在手机上、或用 Firefox、Safari 打开链接，浏览器必须把整个文件读进内存，下载可能失败。建议对方用电脑上的 Chrome/Edge，或者命令行工具。",
   },
   download: {
+    stalled: "进度暂时没有变化。请检查网络和可用空间，保持页面打开，等待下一次进度更新。",
     saving: "正在校验并保存",
     title: "加密下载链接",
     loading: "正在读取链接…",

@@ -21,8 +21,8 @@
   import Group from "./ui/Group.svelte";
   import Help from "./ui/Help.svelte";
 
-  let { roomCode = "", linkDead = false, showTransfer = false, relayStatus = "ok", transferSurface }:
-    { roomCode?: string; linkDead?: boolean; showTransfer?: boolean; relayStatus?: RelayAvailability; transferSurface?: Snippet } = $props();
+  let { roomCode = "", linkDead = false, joining = false, showTransfer = false, relayStatus = "ok", transferSurface }:
+    { roomCode?: string; linkDead?: boolean; joining?: boolean; showTransfer?: boolean; relayStatus?: RelayAvailability; transferSurface?: Snippet } = $props();
 
   const t = $derived<Messages>(messages[lang()]);
   const inRoom = $derived(!!roomCode);
@@ -120,7 +120,7 @@
       <Group title={t.shell.pairGroup} note={t.methods.realtime.badge} flush>
         {#snippet icon()}<Icon name="bolt" size={15} />{/snippet}
         <div class="op">
-          <CodePairing {roomCode} expired={linkDead} {relayStatus} />
+          <CodePairing {roomCode} {joining} expired={linkDead} {relayStatus} />
           <button class="btn btn-ghost btn-sm startover" onclick={startOver}>{t.startOver}</button>
         </div>
       </Group>

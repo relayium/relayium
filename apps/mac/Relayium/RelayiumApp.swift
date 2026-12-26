@@ -1,4 +1,5 @@
 import SwiftUI
+import RelayiumLocalPeerKit
 import RelayiumAppKit
 // For the two protocol values the pairing-code fallback carries — the room's
 // deterministic `Role` and the `ICEConfig` its code was issued — which reach
@@ -316,6 +317,7 @@ struct RelayiumApp: App {
         // built here against one shared instance of each.
         let prefs = VerificationPreference(defaults: AppEnvironment.persistentDefaults)
         let nearby = AppEnvironment.makeLanDiscoveryModel()
+        LocalNearbyEnvironment.installMacOption(on: nearby, defaults: AppEnvironment.persistentDefaults)
         // Holds the exact socket an inbound attempt is being built on, so the
         // NEARBY model's inbound builder cannot reach for a room the offer never
         // came from. Owned by the receive model; the session models only read it.

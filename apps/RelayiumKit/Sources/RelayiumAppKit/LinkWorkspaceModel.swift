@@ -684,6 +684,7 @@ public final class LinkWorkspaceModel: ObservableObject, NearbyRoomObserver {
     /// bound. That is why this batch needs no equivalent of the Web's
     /// `relay-deadline.ts` — and precisely why a pairing-code link would.
     private var iceSnapshot: [ICEServerConfig] = []
+    private var localDiscoveryOnly = false
     private let iceClient: ICEConfigClient?
     /// Opens the socket for one pairing code. Injected rather than built here
     /// for the reason every other seam in this file is: a unit test cannot have
@@ -1014,6 +1015,18 @@ public final class LinkWorkspaceModel: ObservableObject, NearbyRoomObserver {
 
     // MARK: - the room's socket
 
+    public func roomDidConnect(_ signaling: SignalingClient, mode: NearbyDiscoveryMode) {
+        localDiscoveryOnly = mode == .localNetwork
+        if localDiscoveryOnly {
+            // An HTTP response from an earlier server list must never seed a
+            // local connection, even if that request ignores cancellation.
+            iceTask?.cancel()
+            iceTask = nil
+            iceSnapshot = []
+        }
+        roomDidConnect(signaling)
+    }
+
     public func roomDidConnect(_ signaling: SignalingClient) {
         // An OPEN link belongs to the epoch it was admitted under. Attaching the
         // router here would bump that epoch and end it — see invariant 2 — so
@@ -1036,6 +1049,8 @@ public final class LinkWorkspaceModel: ObservableObject, NearbyRoomObserver {
             return
         }
         pendingSocket = nil
+        iceTask?.cancel()
+        iceTask = nil
         guard !holdsLiveLink else {
             // The lanes are an SCTP association; they do not need the room. What
             // is gone is the ability to recover this link if the transport dies
@@ -2901,11 +2916,12 @@ public final class LinkWorkspaceModel: ObservableObject, NearbyRoomObserver {
     /// link assembled before it lands uses host candidates alone, which is what
     /// actually carries a same-network connection.
     private func loadICEIfNeeded() {
-        guard iceSnapshot.isEmpty, iceTask == nil, let iceClient else { return }
+        guard !localDiscoveryOnly, iceSnapshot.isEmpty, iceTask == nil, let iceClient else { return }
         iceTask = Task { [weak self] in
+            guard !Task.isCancelled else { return }
             let config = try? await iceClient.fetch(code: "")
             await MainActor.run {
-                guard let self else { return }
+                guard !Task.isCancelled, let self, !self.localDiscoveryOnly else { return }
                 self.iceTask = nil
                 guard let config else { return }
                 self.iceSnapshot = RealtimeConnectionFactory.nearbyICEServers(config.iceServers)

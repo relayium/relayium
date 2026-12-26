@@ -316,6 +316,9 @@ func (s *Service) handleFileComplete(w http.ResponseWriter, r *http.Request) {
 	// spend the server's request budget while doing it. nil = unlimited
 	// (tests / self-host), exactly as on the download path.
 	if s.downloadLimiter != nil && !s.downloadLimiter.Allow(s.clientIP(r)) {
+		// Only this rolling one-minute budget refills on a short timer.
+		// Monthly quota refusals must never trigger the same retry.
+		w.Header().Set("Retry-After", "60")
 		http.Error(w, "too many requests, slow down", http.StatusTooManyRequests)
 		return
 	}

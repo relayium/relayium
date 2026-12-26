@@ -178,6 +178,21 @@ final class InboxSendModelTests: XCTestCase {
         func remove(id: String) async throws {}
     }
 
+    func testBackgroundTimeStillAppliesToAHiddenSend() async throws {
+        let held = PausedSaves()
+        let (model, session) = await signedIn(pendingKeys: held)
+        model.isSentHistoryDeleted = { _, _ in true }
+        model.selectTarget(deviceID)
+        model.send(files: try selection(), sourceDraftId: nil, token: "one")
+        await waitUntil("paused save") { held.count == 1 }
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertTrue(model.hasRunningDelivery)
+        session.send(ready("acct-2"))
+        XCTAssertFalse(model.hasRunningDelivery)
+        held.release()
+        await waitUntil("old plan removed") { self.store.deviceSendPlans(for: "acct-1").isEmpty }
+    }
+
     func testCancelledPreparationCannotClearNewAccountSlot() async throws {
         let held = PausedSaves()
         let (model, session) = await signedIn(pendingKeys: held)

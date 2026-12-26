@@ -68,7 +68,8 @@ export function outboxState(index: number): OutboxUploadState {
 }
 
 /**
- * Every already-uploaded entry's stored reference, in queue order.
+ * Settled uploads in queue order. A later upload may finish first, but
+ * handing it over before its predecessor would reverse their delivery.
  *
  * This is the input to the key-handoff message: the sender sends exactly these
  * on every (re)established link, and the receiver dedupes by id
@@ -76,7 +77,10 @@ export function outboxState(index: number): OutboxUploadState {
  */
 export function uploadedRefs(): StoredRef[] {
   const out: StoredRef[] = [];
-  for (const e of states) if (e?.state === "uploaded" && e.ref) out.push(e.ref);
+  for (const e of states) {
+    if (e?.state === "uploading") break;
+    if (e?.state === "uploaded" && e.ref) out.push(e.ref);
+  }
   return out;
 }
 
@@ -98,7 +102,7 @@ export function uploadedRefs(): StoredRef[] {
  */
 export function uploadedFingerprint(): string {
   let fp = "";
-  for (const e of states) if (e?.state === "uploaded" && e.ref) fp += `${e.ref.id},`;
+  for (const ref of uploadedRefs()) fp += `${ref.id},`;
   return fp;
 }
 

@@ -1465,6 +1465,7 @@ export interface Messages {
     copied: string;
     copyLink: string; // copies the full join link for forwarding
     errExpired: string;
+    joining: string;
     mintFailed: string; // minting a fresh code failed (network/server), not expiry
     back: string; // return from code entry to the send/receive choice
   };
@@ -1499,6 +1500,7 @@ export interface Messages {
    * at the end, so a batch that never finished produced no file at all.)
    */
   storedRecv: {
+    rateWait: (seconds: number) => string;
     lead: (count: number, size: string) => string;
     note: string;
     accept: string;
@@ -1573,6 +1575,7 @@ export interface Messages {
     bigNote: string;
   };
   download: {
+    stalled: string;
     saving: string;
     title: string; // private download route title source
     loading: string;

@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// The only Bonjour service iOS Nearby advertises or browses.
+/// The only Bonjour service that local discovery advertises or browses.
 public let LOCAL_PEER_SERVICE_TYPE = "_relayium._tcp"
 public let LOCAL_PEER_SERVICE_DOMAIN = "local."
 

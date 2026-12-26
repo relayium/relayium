@@ -224,6 +224,10 @@ public final class InboxSendModel: ObservableObject {
     }
 
     private var records: [String: Record] = [:]
+    /// Removing a history card does not stop its delivery.
+    public var hasRunningDelivery: Bool {
+        accountId != nil && records.values.contains { $0.activity.isRunning }
+    }
     private var sequence = 0
     /// The ready account these records belong to, or nil. Not `@Published`:
     /// nothing renders an account id and nothing should redraw because one moved.

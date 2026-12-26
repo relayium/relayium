@@ -20,8 +20,8 @@
   import Icon from "./Icon.svelte";
   import PendingFiles from "./PendingFiles.svelte";
 
-  let { roomCode = "", expired = false, relayStatus = "ok", requireLogin }:
-    { roomCode?: string; expired?: boolean; relayStatus?: RelayAvailability; requireLogin?: () => void } = $props();
+  let { roomCode = "", expired = false, joining = false, relayStatus = "ok", requireLogin }:
+    { roomCode?: string; expired?: boolean; joining?: boolean; relayStatus?: RelayAvailability; requireLogin?: () => void } = $props();
 
   const t = $derived<Messages>(messages[lang()]);
   const EXP_KEY = "relayium_pair_exp";
@@ -522,7 +522,7 @@
     {#if cliPeerInRoom(roomCode)}
       <p class="cli-peer">{t.pair.cliPeer}</p>
     {:else}
-      <p class="waiting"><span class="pulse" aria-hidden="true"></span>{t.pair.waiting}</p>
+      <p class="waiting" role="status"><span class="pulse" aria-hidden="true"></span>{joining ? t.pair.joining : t.pair.waiting}</p>
     {/if}
   {:else if mode === "receive"}
     <p class="lead">{t.pair.enterHint}</p>

@@ -37,7 +37,7 @@ import {
   type ResumePoint,
 } from "./transfer";
 import { wouldExceedDeclared } from "./transfer-model";
-import { isStoredKeysFrame, MAX_HANDOFF_ITEMS, sameHandoffSet, type HandoffItem } from "./preupload-handoff";
+import { isStoredKeysFrame, handoffPage, sameHandoffSet, type HandoffItem } from "./preupload-handoff";
 import { peerSupportsPreupload as defaultSupportsPreupload } from "./peer-caps.svelte";
 
 export const MIXED_FILE_CONSENT_TIMEOUT_MS = 10 * 60_000;
@@ -408,7 +408,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
     // On a transport gap the same serialization applies, but a failing sink says
     // nothing about the codec sequence, so it must not poison a reusable one.
     void recvChain.then(() => closeSink(current)).catch((err) => {
-      console.error("relayium mixed file sink retirement error", err);
+      console.error("relayium mixed file sink retirement error");
       if (poisonOnError) poison(current.link);
     });
   }
@@ -748,10 +748,10 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       if (!items.length) return;
       // A room can stage more than one wire page. Each page has its
       // own sequence. Replays are deduplicated by object id on receipt.
-      for (let i = 0; i < items.length; i += MAX_HANDOFF_ITEMS) {
-        const frame = await candidate.storedKeysSender.frame(
-          items.slice(i, i + MAX_HANDOFF_ITEMS), candidate.keys.preuploadSend,
-        );
+      for (let i = 0; i < items.length; ) {
+        const page = handoffPage(items, i, candidate.conn.maxFrameBytes());
+        const frame = await candidate.storedKeysSender.frame(page, candidate.keys.preuploadSend);
+        i += page.length;
         if (candidate !== link || expectedGeneration !== generation) return;
         if (suspended || candidate.fileChannel.readyState !== "open") return;
         // Asked ONE more time, immediately before the send, and compared as a SET
@@ -776,6 +776,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         // current set is still deliverable by the next pull, which is what the
         // protocol's whole-set retry rule is for.
         if (!sameHandoffSet(items, pull(candidate.peerId))) return;
+        if (frame.byteLength > candidate.conn.maxFrameBytes()) return;
         candidate.fileChannel.send(frame);
         deps.onActivity?.();
       }
@@ -784,7 +785,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       // what it was, the receiver is told nothing it must act on, and the next
       // (re)established transport re-sends the whole set — which is the whole
       // reason the message has no incremental form.
-      console.error("relayium stored-keys send error", err);
+      console.error("relayium stored-keys send error");
     });
   }
 
@@ -817,7 +818,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       if (candidate !== link || expectedGeneration !== generation) return;
       deps.onStoredKeys?.(items);
     }).catch((err) => {
-      console.error("relayium stored-keys receive error", err);
+      console.error("relayium stored-keys receive error");
     });
   }
 
@@ -1033,7 +1034,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       }
     });
     recvChain = task.catch((err) => {
-      console.error("relayium mixed file receive error", err);
+      console.error("relayium mixed file receive error");
       failReceive(candidate, expectedGeneration);
     });
   }
@@ -1059,7 +1060,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       }
     });
     recvChain = task.catch((err) => {
-      console.error("relayium mixed file abort error", err);
+      console.error("relayium mixed file abort error");
       failReceive(candidate, expectedGeneration);
     });
   }
@@ -1227,11 +1228,14 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       current.fileIndex++;
       current.fileOffset = 0;
       if (current.fileIndex < current.files.length) {
-        const nextSink = await current.target!.file(
-          current.files[current.fileIndex].name,
-          current.files[current.fileIndex].size,
-          current.files[current.fileIndex].path,
-        );
+        const next = current.files[current.fileIndex];
+        let nextSink: FileSink;
+        try {
+          nextSink = await current.target!.file(next.name, next.size, next.path);
+        } catch {
+          saveFailed(current);
+          return;
+        }
         // A gap crossing this open is not a reason to throw the sink away. The
         // batch still owns it, and `SaveTarget.file()` is not idempotent: closing
         // this one would leave an empty file behind and make the resumed DONE open
@@ -1404,7 +1408,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       } catch (err) {
         // 已经挑好了目标，倒在开第一个文件上（目录分支的 getFileHandle /
         // createWritable）。这是保存失败，不是用户取消——别赖到用户头上。
-        console.error("relayium mixed file save-target error", err);
+        console.error("relayium mixed file save-target error");
         rejectInbound(current, "saveFail");
         return;
       }
@@ -1434,7 +1438,9 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
     }, (err) => {
       // 只有 SaveCancelledError 才是「用户自己取消了保存位置」（桌面独有——手机
       // 那条选择器分支整条关着）。别的 reject 是保存这一段坏了，如实报 saveFail。
-      console.error("relayium mixed file picker error", err);
+      console.error(err instanceof SaveCancelledError
+        ? "relayium mixed file picker cancelled"
+        : "relayium mixed file picker error");
       if (inbound !== current) return;
       // As in the success arm above, once the shared deadline passed we must
       // emit no untagged answer. BATCH_ABORT owns retirement from here.
@@ -1518,7 +1524,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
     if (closeAfterPendingWrites) {
       const closeTask = recvChain.then(async () => { await closeSink(current); });
       recvChain = closeTask.catch((err) => {
-        console.error("relayium mixed file sink close error", err);
+        console.error("relayium mixed file sink close error");
         if (inbound === current) markLaneFailed(current.link, "recvFail", current.generation);
       });
     }
@@ -1530,9 +1536,10 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
     if (stillReceiving(current)) {
       beginDrain(current, "saveFail", true);
     } else {
-      // A failed destination cannot be reused after a transport gap.
+      // The replacement waits for recvChain before it sends a checkpoint.
+      // Reject this batch there instead of poisoning both shared codecs.
+      current.cancelRequested = true;
       if (recv && !recv.done) recv = { ...recv, status: "saveFail", done: true, ok: false, speed: 0 };
-      markLaneFailed(current.link, "recvFail", current.generation);
     }
   }
 
@@ -1902,7 +1909,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         // replacement had moved on). Deliberately nothing here: a consented
         // batch stays owned by `outbound` and resumes after this run unwinds.
       } else {
-        console.error("relayium mixed file send error", err);
+        console.error("relayium mixed file send error");
         if (outbound === current && !lanePoisoned(candidate)) {
           markLaneFailed(candidate, "sendFail", expectedGeneration);
         }
@@ -2002,7 +2009,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       if (send) send = { ...send, status: "sendDone", done: true, ok: true, speed: 0 };
     } catch (err) {
       if (!(err instanceof TransportGapError)) {
-        console.error("relayium mixed file resume error", err);
+        console.error("relayium mixed file resume error");
         if (outbound === current && !lanePoisoned(candidate)) {
           markLaneFailed(candidate, "sendFail", expectedGeneration);
         }
@@ -2104,7 +2111,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       } catch (err) {
         if (expectedPumpToken !== pumpToken) return;
         launching = null;
-        console.error("relayium mixed file link error", err);
+        console.error("relayium mixed file link error");
         errorKey = "failed";
         send = {
           peer: batch.peerId, dir: "send", files: batch.files,
@@ -2248,7 +2255,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
           recvChain = closeTask.then(() => {
             if (inbound === resumingInbound) finishInbound(false);
           }).catch((err) => {
-            console.error("relayium mixed file resumed cancellation error", err);
+            console.error("relayium mixed file resumed cancellation error");
             if (inbound === resumingInbound) markLaneFailed(candidate, "recvFail", expectedGeneration);
           });
           return;

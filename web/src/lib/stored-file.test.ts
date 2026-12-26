@@ -4,6 +4,7 @@ import v8 from "node:v8";
 import vm from "node:vm";
 import {
   uploadFile,
+  uploadRecoverableShare,
   uploadFileResumable,
   fetchMeta,
   buildDownloadLink,
@@ -19,6 +20,7 @@ import {
   DownloadNetworkError,
 } from "./stored-file";
 import {
+  decryptManifest,
   generateStoreKey,
   encryptFiles,
   encryptManifest,
@@ -294,6 +296,72 @@ function multiChunkFixture(chunks = 3): { file: File; bytes: Uint8Array } {
   for (let i = 0; i < bytes.length; i++) bytes[i] = i & 0xff;
   return { file: new File([bytes], "f.bin"), bytes };
 }
+
+describe("encrypted relative paths", () => {
+  const names = ["projects/private-a/x.txt", "projects/private-b/x.txt"];
+  const files = () => names.map((_, i) => new File([String(i)], "x.txt"));
+  const options = { burnAfterRead: false, ttl: 3600, shareNames: names };
+  async function check(body: unknown, key: string) {
+    const bytes = await toBytes(body);
+    expect(new TextDecoder().decode(bytes)).not.toContain("projects/");
+    const size = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0);
+    const manifest = await decryptManifest(await keyFromFragment(key), bytes.slice(4, 4 + size));
+    expect(manifest.files.map(f => f.name)).toEqual(names);
+  }
+  it("keeps directories inside the encrypted single-request body", async () => {
+    const cap = installFakeXHR({ status: 200, response: JSON.stringify({ id: "id1", expiresAt: 123 }), network: false });
+    const out = await uploadFile(files(), options);
+    expect(cap.url).not.toContain("projects");
+    await check(cap.body, out.key);
+  });
+  it("resumes a sealed directory from the checkpoint without reopening or leaking either path", async () => {
+    const { pendingShare, recoverySlot } = await import("./upload-recovery");
+    const chunks: Uint8Array[] = [];
+    const dir = {
+      async *keys() {},
+      async getFileHandle() {
+        return {
+          async createWritable() {
+            return { async write(b: Uint8Array) { chunks.push(b.slice()); }, async close() {}, async abort() {} };
+          },
+          async getFile() { return new Blob([concat(chunks) as BlobPart]); },
+        };
+      },
+    };
+    vi.stubGlobal("navigator", {
+      locks: { request: (_id: string, _opts: unknown, fn: (l: object) => unknown) => fn({}) },
+      storage: { getDirectory: async () => ({ getDirectoryHandle: async () => dir }) },
+    });
+    try {
+      const controller = new AbortController();
+      const server = installFakeUploadFetch({ chunkSize: 100 * 1024 });
+      const real = fetch;
+      const requests = vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "PATCH" && !controller.signal.aborted) {
+          controller.abort();
+          throw controller.signal.reason;
+        }
+        return real(url, init);
+      });
+      vi.stubGlobal("fetch", requests);
+      await expect(uploadRecoverableShare(files(), options, () => {}, controller.signal, "owner")).rejects.toBeDefined();
+      const saved = pendingShare("owner")!;
+      expect(saved).toBeTruthy();
+      expect(pendingShare("other")).toBeNull();
+      expect(localStorage.getItem(recoverySlot)).not.toContain("projects");
+      const result = await uploadRecoverableShare([], { burnAfterRead: false, ttl: 3600 },
+        () => {}, new AbortController().signal, "owner", saved.file);
+      expect(server.finalized).toBe(true);
+      expect(result.key).toBe(saved.key);
+      const starts = requests.mock.calls.filter(([url]) => url.startsWith("/api/uploads?"));
+      expect(starts).toHaveLength(1);
+      expect(requests.mock.calls.every(([url]) => !url.includes("projects"))).toBe(true);
+      await check(starts[0][1]?.body, result.key);
+    } finally {
+      localStorage.removeItem(recoverySlot);
+    }
+  });
+});
 
 describe("uploadFileResumable", () => {
   it("uploads in chunks (init → PATCH×N → finalize) and returns id/key", async () => {

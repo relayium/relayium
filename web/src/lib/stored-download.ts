@@ -13,7 +13,7 @@
 // differs between "the link you opened" and "the device you paired with".
 
 import { downloadBlob, throwIfAborted, type DownloadRecovery } from "./stored-file";
-import { SinkTransportError, type FileSink, type FileMetaLite, type SaveTarget } from "./filesink";
+import { SinkCancelledError, SinkTransportError, type FileSink, type FileMetaLite, type SaveTarget } from "./filesink";
 import { safeSegments } from "./zip";
 import type { StoredManifest } from "./store-crypto";
 
@@ -74,12 +74,25 @@ export function storedTotalBytes(manifest: StoredManifest): number {
  * abandon the stream; that is teardown's job, not this one's.
  */
 async function openSink(target: SaveTarget, specs: FileMetaLite[], i: number): Promise<FileSink> {
+  const spec = specs[i];
+  const sink = await saveStep(() => target.file(spec.name, spec.size, spec.path));
+  return {
+    write: (chunk) => saveStep(() => sink.write(chunk)),
+    close: () => saveStep(() => sink.close()),
+  };
+}
+
+async function saveStep<T>(action: () => Promise<T>): Promise<T> {
   try {
-    const spec = specs[i];
-    return await target.file(spec.name, spec.size, spec.path);
-  } catch (e) {
-    throw new SinkTransportError(`could not open a save sink: ${(e as Error)?.message ?? "unknown"}`);
+    return await action();
+  } catch (error) {
+    if (error instanceof SinkTransportError || error instanceof SinkCancelledError) throw error;
+    throw new SinkTransportError("Local save failed");
   }
+}
+
+export async function finishStoredSave(target: SaveTarget): Promise<void> {
+  if (target.done) await saveStep(() => target.done!());
 }
 
 /**
@@ -147,6 +160,7 @@ export async function writeStoredObject(
      * indistinguishable from a transfer that has quietly died.
      */
     onRecovery?: (r: DownloadRecovery) => void;
+    onRateWait?: (seconds: number) => void;
   },
 ): Promise<void> {
   const { id, key, manifest, target, onProgress, signal } = opts;
@@ -224,7 +238,7 @@ export async function writeStoredObject(
     // object, and one fewer place the transfer can fail after it has started.
     storedTotalBytes(manifest),
     signal,
-    { onRecovery: opts.onRecovery },
+    { onRecovery: opts.onRecovery, onRateWait: opts.onRateWait },
   );
   // Finish the manifest entries the plaintext stream never reached.
   //
@@ -277,5 +291,5 @@ export async function writeStoredObject(
   // prevent. (The pre-upload receiver passes `finalize: false` and owns this
   // call itself — it guards its own.)
   throwIfAborted(signal);
-  if (opts.finalize !== false) await target.done?.();
+  if (opts.finalize !== false) await finishStoredSave(target);
 }

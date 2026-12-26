@@ -93,6 +93,10 @@ export async function uploadPipeline(o: PipelineOptions): Promise<PipelineResult
         while (filled < o.target && frontier + filled < o.total) {
           if (o.signal?.aborted) throw abortError();
           const next = await o.source.next();
+          // A rejected predecessor can finish while a slow file read is
+          // waiting. Stop at this frame, retaining replayable faults below.
+          if (o.signal?.aborted) throw abortError();
+          if (last?.settled && last.error !== undefined && !last.ownedAbort) throw last.error;
           if (next.done) throw invariant();
           if (next.value.length > buffer.length - filled || frontier + filled + next.value.length > o.total) throw invariant();
           buffer.set(next.value, filled); filled += next.value.length;

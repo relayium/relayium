@@ -113,6 +113,15 @@
   // 这一批的总量大到接收方的手机浏览器可能下载不了 —— 提醒发送方，不阻止上传。
   let bigBatch = $state(false);
 
+  function clearPreviousShare() {
+    link = "";
+    expiresAt = 0;
+    qrDataUrl = "";
+    savedKey = false;
+    bigBatch = false;
+    err = "";
+  }
+
   async function onPick(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const files = input.files ? Array.from(input.files) : [];
@@ -123,7 +132,8 @@
   async function onDrop(e: DragEvent) {
     e.preventDefault();
     dragOver = false;
-    if (busy || !e.dataTransfer) return;
+    if (busy || pending || !e.dataTransfer) return;
+    clearPreviousShare();
     // Recurse into dropped folders (Chromium/Firefox); otherwise a flat file list.
     const owner = session().user?.id;
     const token = ++selection;
@@ -139,6 +149,7 @@
   async function submitSelection(picked: PickedFile[]) {
     if (busy || pending) return;
     selection++;
+    clearPreviousShare();
     if (picked.length > MAX_FILES) { err = t.tooManyFiles(MAX_FILES); return; }
     let batch;
     try { batch = shareSelection(picked); }

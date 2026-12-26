@@ -1173,6 +1173,9 @@ func TestCompletionIsRateLimited(t *testing.T) {
 	h.svc.SetDownloadLimiter(&countingLimiter{allow: false})
 
 	resp, _ := h.completeWithKey(t, id, key)
+	if resp.Header.Get("Retry-After") != "60" {
+		t.Fatal("missing retry window on temporary throttling")
+	}
 	if resp.StatusCode != 429 {
 		t.Fatalf("completion under a closed limiter: %d, want 429", resp.StatusCode)
 	}

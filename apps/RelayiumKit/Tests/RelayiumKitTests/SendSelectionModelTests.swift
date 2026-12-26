@@ -1180,9 +1180,9 @@ final class SendSelectionModelTests: XCTestCase {
     /// The internal isolation state is not part of the render surface: nothing
     /// renders an account id, and nothing should redraw because one changed.
     ///
-    /// The share slice adds three, and they belong here for the same reason the
+    /// The share slice adds four, and they belong here for the same reason the
     /// first four do: the Send surface renders what is waiting in the App Group,
-    /// which draft it adopted, and why it refused to adopt one. The internal
+    /// which draft it adopted or is staging, and why it refused to adopt one. The internal
     /// state below stays internal — in particular the `SharedDraftStore` itself,
     /// which a view must never reach past this model to read.
     func testTheSendModelPublishesOnlyItsFourRenderProperties() throws {
@@ -1195,11 +1195,11 @@ final class SendSelectionModelTests: XCTestCase {
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.hasPrefix("@Published") }
-        XCTAssertEqual(declarations.count, 7,
-                       "the four selection properties plus the three shared-draft ones "
+        XCTAssertEqual(declarations.count, 8,
+                       "the four selection properties plus the four shared-draft ones "
                        + "— got \(declarations)")
         for name in ["summary", "selectionError", "isImportingPhotos", "importError",
-                     "sharedDrafts", "adoptedDraft", "sharedDraftRefusal"] {
+                     "sharedDrafts", "adoptedDraft", "sharedDraftRefusal", "stagingDraftID"] {
             XCTAssertTrue(declarations.contains { $0.hasSuffix(" var \(name)") || $0.contains(" var \(name):") },
                           "\(name) is not published: \(declarations)")
         }

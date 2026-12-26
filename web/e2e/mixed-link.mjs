@@ -126,7 +126,7 @@ const HEAD_SAS = ".workspace-head .sas code";
 const TEXT_CONSENT = ".msgpanel .req";
 const SCTP_DEFAULT_MAX_MESSAGE_BYTES = 65_536;
 const EXPECTED_PICKER_CANCEL_ERROR =
-  "relayium mixed file picker error SaveCancelledError: save picker cancelled by the user (showSaveFilePicker)";
+  "relayium mixed file picker cancelled";
 
 /**
  * Make the remote endpoint advertise no SCTP message-size extension. RFC 8841
@@ -1541,14 +1541,9 @@ async function mixedScenario(browser, base) {
     a: a.errors.slice(pickerErrorWindow.a),
     b: b.errors.slice(pickerErrorWindow.b),
   };
-  const pickerErrorLines = pickerWindowErrors.b[0]?.split("\n") ?? [];
-  const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\/$/, "");
-  const builtAssetFrame = new RegExp(
-    `^    at (?:async )?[A-Za-z_$][A-Za-z0-9_$]* \\(${escapedBase}/assets/index-[A-Za-z0-9_-]+\\.js:\\d+:\\d+\\)$`,
-  );
+  // Only a classified message may be logged. Reject exception details and stack traces.
   if (pickerWindowErrors.a.length !== 0 || pickerWindowErrors.b.length !== 1 ||
-      pickerErrorLines.length !== 3 || pickerErrorLines[0] !== EXPECTED_PICKER_CANCEL_ERROR ||
-      !pickerErrorLines.slice(1).every((line) => builtAssetFrame.test(line))) {
+      pickerWindowErrors.b[0] !== EXPECTED_PICKER_CANCEL_ERROR) {
     throw new Error(`picker cancellation logged an unexpected error set: ${JSON.stringify(pickerWindowErrors)}`);
   }
   b.errors.splice(pickerErrorWindow.b, 1);

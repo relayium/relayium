@@ -210,7 +210,7 @@ func (w *Worker) Run(ctx context.Context) error {
 
 		w.idleWait = 0
 		w.parked = false
-		worked, err := w.pass(ctx)
+		result, err := w.pass(ctx)
 		if err != nil {
 			if fatal := w.fatalServerError(err); fatal != nil {
 				return fatal
@@ -219,7 +219,7 @@ func (w *Worker) Run(ctx context.Context) error {
 			next = backoff(next, errorBackoffMax)
 		} else if w.parked || w.idleWait > 0 {
 			next = min(backoff(next, pollMax), 10*time.Second)
-		} else if worked {
+		} else if result != pollEmpty {
 			next = pollBase // work found: come back promptly, there may be more
 		} else {
 			next = backoff(next, pollMax)
@@ -228,7 +228,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		if w.opt.Once {
 			return err
 		}
-		if err == nil && worked && w.burst < 8 {
+		if err == nil && result == pollSaved && w.burst < 8 {
 			w.burst++
 			continue
 		}
@@ -335,13 +335,22 @@ func (w *Worker) sayGoodbye() {
 	}
 }
 
-// pass does one poll/claim/deliver cycle and reports whether it did any work.
-func (w *Worker) pass(ctx context.Context) (bool, error) {
+type pollResult uint8
+
+const (
+	pollEmpty pollResult = iota
+	pollClaimed
+	pollSaved
+)
+
+// A claimed task resets idle backoff. Only a confirmed save earns another
+// immediate claim, so a failing disk or a lost report cannot spin the loop.
+func (w *Worker) pass(ctx context.Context) (pollResult, error) {
 	if !w.dirReady {
 		// Refuse to claim into a directory that just failed its write probe.
 		// Claiming would take a lease this worker cannot honour and would leave
 		// the sender watching a task that is not progressing.
-		return false, nil
+		return pollEmpty, nil
 	}
 	if w.recovered {
 		// The local blocker cleared. Re-queue the tasks THIS device parked for a
@@ -355,12 +364,12 @@ func (w *Worker) pass(ctx context.Context) (bool, error) {
 	// Inspect every parked task for recovery. The lease still covers just one.
 	pending, wait, err := w.opt.Client.pending(ctx, inbox.MaxPendingTasksPerDevice)
 	if err != nil {
-		return false, err
+		return pollEmpty, err
 	}
 	if len(pending) == 0 {
 		w.idleWait = wait
 		_ = w.opt.Store.Journals().Prune(w.clock.Now())
-		return false, nil
+		return pollEmpty, nil
 	}
 	// A write probe says the root is writable; it does not say it now has enough
 	// room for a task that was parked as disk_full. Re-check that task's declared
@@ -371,7 +380,7 @@ func (w *Worker) pass(ctx context.Context) (bool, error) {
 
 	deliveries, leaseSeconds, err := w.opt.Client.Claim(ctx, claimBatch)
 	if err != nil {
-		return false, err
+		return pollEmpty, err
 	}
 	if leaseSeconds > 0 {
 		w.leaseSeconds = leaseSeconds
@@ -380,20 +389,24 @@ func (w *Worker) pass(ctx context.Context) (bool, error) {
 		w.parked = true
 		// Pending said there was work but the claim leased none: another worker
 		// took it, or it expired between the two calls. Not an error.
-		return false, nil
+		return pollEmpty, nil
 	}
 
 	// Deliveries are worked strictly one at a time. Concurrency here would buy
 	// little (one disk, one network path) and would cost the simple invariant
 	// that at most one delivery is touching the receive directory at a time.
-	worked := false
+	result := pollClaimed
 	for _, d := range deliveries {
 		if ctx.Err() != nil {
-			return worked, nil
+			return result, nil
 		}
-		worked = w.deliver(ctx, d)
+		if w.deliver(ctx, d) {
+			result = pollSaved
+		} else {
+			result = pollClaimed
+		}
 	}
-	return worked, nil
+	return result, nil
 }
 
 func (w *Worker) requeueRecoveredDiskSpace(ctx context.Context, tasks []Task) {

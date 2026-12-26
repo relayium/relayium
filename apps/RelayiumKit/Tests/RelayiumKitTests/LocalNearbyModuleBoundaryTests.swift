@@ -16,29 +16,49 @@ final class LocalNearbyModuleBoundaryTests: XCTestCase {
             .contains("import RelayiumLocalPeerKit"))
     }
 
-    func testMacAndShareExtensionDoNotImportOrDeclareLocalDiscovery() throws {
-        for root in ["apps/mac", "apps/ios/RelayiumShare"] {
+    func testNeitherShareExtensionDiscoversOrClaimsNetworkPermission() throws {
+        for root in ["apps/mac/RelayiumShare", "apps/ios/RelayiumShare"] {
             for file in try RepoRoot.swiftFiles(under: root) {
                 XCTAssertFalse(try RepoRoot.text(of: file).contains("RelayiumLocalPeerKit"),
-                               "\(file.path) imports the iOS-only local peer product")
+                               "\(file.path) imports the discovery product")
             }
-        }
-        let extensionData = try RepoRoot.data("apps/ios/RelayiumShare/Info.plist")
-        let plist = try XCTUnwrap(
-            try PropertyListSerialization.propertyList(from: extensionData, format: nil)
+            let data = try RepoRoot.data(root + "/Info.plist")
+            let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil)
                 as? [String: Any])
-        XCTAssertNil(plist["NSBonjourServices"])
+            XCTAssertNil(info["NSBonjourServices"])
+            XCTAssertNil(info["NSLocalNetworkUsageDescription"])
+        }
     }
 
-    /// The invariant the whole batch is bounded by: only the iOS Nearby
-    /// DISCOVERY channel moved. macOS still joins the hub's code-less room, and
-    /// a diff that quietly pointed it at Bonjour would change a shipped
-    /// platform's rendezvous without anything failing.
-    func testMacOSStillBuildsItsRosterFromTheServerRendezvous() throws {
+    func testBothMacProductsKeepServerDiscoveryAndOfferOnlyRelayiumBonjour() throws {
         let app = try RepoRoot.text("apps/mac/Relayium/RelayiumApp.swift")
-        XCTAssertTrue(app.contains("AppEnvironment.makeLanDiscoveryModel("),
-                      "macOS no longer joins the hub's code-less room")
-        XCTAssertFalse(app.contains("LocalNearbyEnvironment"))
+        XCTAssertTrue(app.contains("AppEnvironment.makeLanDiscoveryModel("))
+        XCTAssertTrue(app.contains("LocalNearbyEnvironment.installMacOption(on: nearby"))
+        let project = try RepoRoot.text("apps/mac/Relayium.xcodeproj/project.pbxproj")
+        XCTAssertEqual(project.components(separatedBy: "productName = RelayiumLocalPeerKit;").count - 1, 2)
+        func plist(_ path: String) throws -> [String: Any] {
+            try XCTUnwrap(PropertyListSerialization.propertyList(
+                from: RepoRoot.data("apps/mac/" + path), format: nil) as? [String: Any])
+        }
+        let key = "NSLocalNetworkUsageDescription"
+        let en = try XCTUnwrap(plist("Relayium/en.lproj/InfoPlist.strings")[key] as? String)
+        let zh = try XCTUnwrap(plist("Relayium/zh-Hans.lproj/InfoPlist.strings")[key] as? String)
+        XCTAssertTrue(en.contains("Mac") && en.contains("name"))
+        XCTAssertTrue(zh.contains("本地网络") && zh.contains("名称"))
+        for product in ["Relayium", "RelayiumAppStore"] {
+            let info = try plist(product + "/Info.plist")
+            XCTAssertEqual(info["NSBonjourServices"] as? [String], [LOCAL_PEER_SERVICE_TYPE])
+            XCTAssertEqual(info[key] as? String, en)
+        }
+        let pane = try RepoRoot.text("apps/mac/Relayium/Transfer/LanConnectPane.swift")
+        XCTAssertTrue(pane.contains(".alert(L10n.t(.discoverySwitch)"))
+        XCTAssertTrue(pane.contains("Button(L10n.t(.discoveryApply))"))
+        XCTAssertTrue(pane.contains("changeDiscoveryMode(to: mode, owner: module)"))
+        XCTAssertTrue(pane.contains("body: L10n.t(.discoveryLocalEmpty)"))
+        XCTAssertTrue(pane.contains("localOnly ? .discoveryLocalConnection : .nearbyAcceptanceNote"))
+        XCTAssertTrue(pane.contains("localOnly ? .nearbyIOSExplain : .nearbyExplain"))
+        XCTAssertTrue(pane.contains("ProgressView { Text(L10n.t(.discoveryLocalRetry)) }"))
+        XCTAssertTrue(pane.contains("body: L10n.t(.macNearbyEmptyRosterOpen)"))
     }
 
     /// The narrow scope, asserted against the module that actually holds the

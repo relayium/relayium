@@ -388,7 +388,7 @@
 /* MARK: nearby pane, the iOS transport */
 "nearby.iosSafetySummary" = "同一本地网络上运行 Relayium 的设备。共用网络上可能有陌生人的设备，请自己挑选发给谁。";
 "nearby.iosExplain" = "Relayium 只在本设备已加入的本地网络上查找一个 Bonjour 服务 _relayium._tcp，并在开启接收时发布同一个服务。它不扫描地址，不读取该网络的其他任何信息，也不向这个网络之外的任何地方询问附近有谁。只有运行 Relayium 应用的设备才会出现在这里——网页浏览器不会。在咖啡馆、酒店、办公室这类共用网络上，应答的设备可能属于陌生人。";
-"nearby.iosEmptyRoster" = "还没有其他设备。请在对方设备上打开 Relayium 应用，连接到同一个网络，并让它保持打开。";
+"nearby.iosEmptyRoster" = "还没有其他设备。请在对方设备上打开 Relayium 应用，连接到同一个网络，并让它保持打开。如果对方可以切换查找方式，请选择“仅限本地网络”。与浏览器连接请使用配对码。";
 "nearby.iosListeningBody" = "只要本应用处于打开状态，这个网络上的设备就可以请求连接。在你接受之前不会建立任何连接，它发送的每一批文件也要等你接受。这个网络上任何运行 Relayium 的设备都可以发出请求——如果不希望被询问，请暂停接收。";
 "nearby.iosAcceptanceNote" = "你挑选的设备如果运行的是新版 Relayium 应用，会先询问对方是否接受你的连接，你发送的每一批文件也要等对方接受；之后消息会话会直接打开，不再另行提示，除非任一设备开启了下方的高级验证。只要本设备开启接收并且本应用处于打开状态，它也会以同样方式在接受连接前先询问你。";
 /* A23-A25: an unrequested nearby connection asks first. */
@@ -680,7 +680,7 @@
 "inbox.iosExplain" = "你的其他 Relayium 设备可以把文件和消息直接发到这台设备。这里无需选择文件夹：收到的内容都保存在 Relayium 内，可在“文件”App 中打开。Relayium 永远看不到其中的内容。";
 "inbox.iosSignedOutBody" = "设备收件箱接收的是从你自己账户发来的文件和消息，因此需要你在这台设备上登录。";
 "inbox.iosPolicyExplain" = "“每次询问”会先保留每次投递，等你在这里同意后再保存。“自动接收”则一到达就保存。无论选哪种，都只有在 Relayium 打开时才会收到。";
-"inbox.iosForegroundOnly" = "切到后台后，收件可短暂继续。重新打开 Relayium 可补收。你可以开启本地通知。";
+"inbox.iosForegroundOnly" = "切到后台后，收件可短暂继续。重新打开 Relayium 可补收。你可以开启本地通知。实时传输需要两端保持应用在前台。";
 "inbox.iosFolderExplain" = "发到这台设备的文件保存在 %@，可在“文件”App 中打开。已有文件永远不会被覆盖。";
 "inbox.iosFolderAccessDenied" = "Relayium 目前无法使用自己的接收文件夹。请重试；如果反复出现，请重新启动 Relayium。";
 "inbox.iosFolderUnresolvable" = "无法打开 Relayium 的接收文件夹。可能有一个同名的非文件夹项目占用了它——请在“文件”App 中查看 Relayium。";
@@ -1168,7 +1168,20 @@
 "workspace.joinHeading" = "加入配对码";
 "direct.joinNoAccountShort" = "加入无需账户";
 "nearby.devicesNearby.other" = "附近有 %@ 台设备";
-"nearby.listeningConsentShort" = "共用这个公网地址的设备可以不经询问向这台 Mac 发送——暂停即可停止。";
+"nearby.listeningConsentShort" = "共用这个公网地址的设备可以请求连接。暂停接收即可停止收到请求。";
+"nearby.discoveryTitle" = "查找设备的方式";
+"nearby.discoveryServer" = "通过 relayium.com";
+"nearby.discoveryLocal" = "仅局域网";
+"nearby.discoveryServerHint" = "适用于网页版、Windows 和使用相同公网 IP 地址的应用。";
+"nearby.discoveryLocalHint" = "适用于同一网络上的 iPhone、iPad 和选择局域网发现的应用。";
+"nearby.discoverySwitch" = "切换设备发现方式？";
+"nearby.discoveryApply" = "切换方式";
+"nearby.discoveryLocalNotice" = "接收开启时，Relayium 会查找并发布自己的 Bonjour 服务。同一局域网的设备能看到这台 Mac 的名称和临时标识，关闭窗口后仍然可见。如系统询问，请允许访问本地网络。你可随时暂停接收。应用会记住此选择。切换会清空当前列表。";
+"nearby.discoveryServerNotice" = "接收开启时，relayium.com 会收到你的公网 IP 地址和这台 Mac 的名称。共用这一地址的其他人，包括共享网络或 VPN 中的陌生人，可以看到名称并请求连接。你可随时暂停。应用会记住此选择。切换会清空当前列表。";
+"nearby.discoveryLocalConsent" = "局域网中的设备可以请求连接。接受前请核对对方身份。";
+"nearby.discoveryLocalEmpty" = "请在另一台设备打开“附近设备”。Mac 或 Android 请选择局域网发现。请在系统设置中检查本地网络权限，并确认路由器允许设备互相发现。";
+"nearby.discoveryLocalRetry" = "暂时无法访问局域网，请在系统设置中检查本地网络权限。正在重试…";
+"nearby.discoveryLocalConnection" = "连接前请核对设备。这台 Mac 会在接受连接请求前询问你，每次保存对方发送的文件前也会再次确认。";
 "nearby.addressesPrivacyShort" = "地址只在这里显示——从不存储或记录。";
 "nearby.savedToDownloadsShort" = "收到的文件存入“下载”文件夹。";
 "pairing.shareLinkToggle" = "二维码和链接";

@@ -689,7 +689,14 @@ struct DeviceConversationView: View {
                     .accessibilityIdentifier("inbox-entry-actions")
             }
             entryBody(entry)
-            if let state = InboxTimelinePresentation.state(of: entry) {
+            let activity = deliveries.activity(for: entry)
+            if case let .uploading(sent, total) = activity, total > 0 {
+                ProgressView(value: Double(max(0, min(sent, total))), total: Double(total))
+                    .accessibilityLabel(L10n.t(.sendActiveHeading))
+                    .accessibilityValue(L10n.percent(done: sent, total: total) ?? L10n.t(.commonStarting))
+                    .accessibilityIdentifier("inbox-entry-progress")
+            }
+            if let state = activity.map({ InboxSendPresentation.status(for: $0) }) ?? InboxTimelinePresentation.state(of: entry) {
                 HStack(spacing: Metrics.hairline) {
                     if let symbol = InboxTimelinePresentation.stateSymbol(of: entry) {
                         Image(systemName: symbol).accessibilityHidden(true)

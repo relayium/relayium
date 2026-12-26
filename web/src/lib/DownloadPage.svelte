@@ -46,6 +46,19 @@
    */
   let fragKey = $state("");
   let rate = $state(0);
+  let lastDataAt = 0;
+  let stalled = $state(false);
+  $effect(() => {
+    if (pageState !== "downloading" || saving || recovery) return;
+    const timer = setInterval(() => {
+      if (performance.now() - lastDataAt >= 5000) {
+        stalled = true;
+        rate = 0;
+        remaining = 0;
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  });
   let remaining = $state(0);
   let saving = $state(false);
   let progress = $state(0); // 0..100
@@ -339,7 +352,10 @@
     progress = 0;
     rate = 0;
     saving = false;
-    let sampledAt = performance.now();
+    stalled = false;
+    remaining = 0;
+    lastDataAt = performance.now();
+    let sampledAt = lastDataAt;
     let sampledBytes = 0;
     let latest = 0;
     recovery = null;
@@ -363,6 +379,12 @@
           latest = received;
           saving = received === totalBytes;
           const now = performance.now();
+          if (stalled) {
+            sampledAt = now;
+            sampledBytes = received;
+            stalled = false;
+          }
+          lastDataAt = now;
           const elapsed = now - sampledAt;
           if (elapsed >= 500 && received > sampledBytes) {
             rate = Math.round((received - sampledBytes) * 1000 / elapsed);
@@ -379,7 +401,9 @@
         onRecovery: (r) => {
           if (destroyed) return;
           if (r.phase !== "streaming" || recovery) {
-            sampledAt = performance.now();
+            stalled = false;
+            lastDataAt = performance.now();
+            sampledAt = lastDataAt;
             sampledBytes = latest;
             rate = 0;
           }
@@ -497,6 +521,7 @@
         <p class="recovering" role="status">{t.download.resuming(recovery.attempt, recovery.max)} {progress}%</p>
       {:else}
         <p>{saving ? t.download.saving : t.download.downloading} {progress}%</p>
+        {#if stalled && !saving}<p class="summary" role="status">{t.download.stalled}</p>{/if}
         {#if rate > 0 && !saving}
           <p class="summary">{formatSize(rate)}/s · {t.speed.etaLine(remaining)}</p>
         {/if}

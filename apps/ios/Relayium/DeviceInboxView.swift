@@ -182,7 +182,7 @@ struct DeviceInboxView: View {
         case .surface:
             // Put pending questions and recovery first. Receiving settings stay available from the toolbar.
             askSection
-            SharedDraftSection(inbox: inbox, deliveries: deliveries, shared: shared)
+            SharedDraftSection(inbox: inbox, deliveries: deliveries, shared: shared, send: sendDraft)
             statusSection
             conversationsSection
             DeviceDeliveryList(deliveries: deliveries, onOpenAccount: onOpenAccount)
@@ -753,16 +753,16 @@ struct DeviceInboxView: View {
     private func openAccountCard(title: String, message: String,
                                  actionTitle: String? = nil) -> some View {
         SectionCard(title) {
-            Text(message)
-                .font(.callout)
-                .foregroundStyle(Palette.supportingLabel)
-                .fixedSize(horizontal: false, vertical: true)
             Button(action: onOpenAccount) {
                 Text(actionTitle ?? L10n.t(.gateOpenAccount)).frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .accessibilityIdentifier("inbox-open-account")
+            Text(message)
+                .font(.callout)
+                .foregroundStyle(Palette.supportingLabel)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -774,6 +774,22 @@ struct DeviceInboxView: View {
     /// An empty or unusable credential is reported by the model as an
     /// unauthorized directory rather than as a network failure, and the sentence
     /// that produces names the account. Nothing here is held in `@State`.
+    private func sendDraft(_ draft: SharedDraftSummary, account: String, recipient: InboxSendCandidate) -> String? {
+        guard inbox.activeAccountID == account, let token = session.bearerToken, !token.isEmpty,
+              case .allowed = AccountGate.from(session.state, bearer: token) else {
+            onOpenAccount()
+            return L10n.t(.errorCloudUnauthorized)
+        }
+        guard deliveries.directory == .loaded, recipient.isSendable, deliveries.candidates.contains(recipient) else {
+            return L10n.t(.sendDeviceNoneHelp)
+        }
+        guard let files = shared.deviceFiles(for: draft, accountID: account) else {
+            return L10n.t(.inboxUnavailableFile)
+        }
+        deliveries.send(files: files, sourceDraftId: draft.id, token: token, forwardingTo: recipient.id)
+        return deliveries.refusal.map { InboxSendPresentation.text(for: $0) }
+    }
+
     private func refreshTargets() {
         deliveries.refreshTargets(token: session.bearerToken ?? "")
     }

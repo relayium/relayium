@@ -3,7 +3,7 @@ import UserNotifications
 import RelayiumAppKit
 import RelayiumKit
 
-/// Keep only the existing account-scoped receiver and stored upload alive
+/// Keep existing device transfers and stored uploads alive
 /// during a short system grant. Never restart a paused job or a direct link.
 @MainActor
 final class TransferGrace: ObservableObject {
@@ -11,7 +11,7 @@ final class TransferGrace: ObservableObject {
     private var timer: Task<Void, Never>?
     private var generation = 0
 
-    func transition(background: Bool, inbox: InboxController, upload: CloudUploadModel) {
+    func transition(background: Bool, inbox: InboxController, upload: CloudUploadModel, sending: Bool) {
         generation += 1
         end()
         guard background else {
@@ -19,7 +19,7 @@ final class TransferGrace: ObservableObject {
             return
         }
         let receive = inbox.activeAccountID != nil && inbox.policy != .off && !inbox.isPaused
-        guard receive || upload.isBusy else {
+        guard receive || upload.isBusy || sending else {
             inbox.foreground(false)
             return
         }

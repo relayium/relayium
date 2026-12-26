@@ -820,6 +820,9 @@ func (s *Service) handleFileBlob(w http.ResponseWriter, r *http.Request) {
 	// link to amplify that egress faster than the (eventually-consistent) monthly
 	// traffic gate below can react. nil = unlimited (tests / self-host).
 	if s.downloadLimiter != nil && !s.downloadLimiter.Allow(s.clientIP(r)) {
+		// Only this rolling one-minute budget refills on a short timer.
+		// Monthly quota refusals must never trigger the same retry.
+		w.Header().Set("Retry-After", "60")
 		http.Error(w, "too many download requests, slow down", http.StatusTooManyRequests)
 		return
 	}

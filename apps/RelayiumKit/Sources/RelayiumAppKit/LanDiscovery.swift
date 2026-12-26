@@ -104,6 +104,12 @@ public struct PreparedNearbyConnection {
     }
 }
 
+/// One discovery source owns the list at a time.
+public enum NearbyDiscoveryMode: String, Sendable {
+    case server
+    case localNetwork
+}
+
 /// Notified when the room socket is replaced or lost.
 ///
 /// The reason this is a protocol rather than the discovery model simply owning
@@ -116,6 +122,7 @@ public protocol NearbyRoomObserver: AnyObject {
     /// A new socket is live. Any subscription to the previous one is already
     /// invalid; register again on this one.
     func roomDidConnect(_ signaling: SignalingClient)
+    func roomDidConnect(_ signaling: SignalingClient, mode: NearbyDiscoveryMode)
     /// The socket is gone — dropped, paused or stopped.
     func roomDidDisconnect()
     /// The room's OTHER devices, as this model currently lists them.
@@ -133,6 +140,10 @@ public protocol NearbyRoomObserver: AnyObject {
 }
 
 public extension NearbyRoomObserver {
+    func roomDidConnect(_ signaling: SignalingClient, mode: NearbyDiscoveryMode) {
+        roomDidConnect(signaling)
+    }
+
     /// Defaulted, because the observer this protocol was written for — the
     /// background-receive listener — has no use for either: it answers offers
     /// and owns no per-peer lifecycle. Only the link router does.
@@ -280,9 +291,9 @@ public final class LanDiscoveryModel: ObservableObject {
 
     /// The one place both registries are announced to, in one fixed order.
     private func announceRoomConnected(_ socket: SignalingClient) {
-        observer?.roomDidConnect(socket)
+        observer?.roomDidConnect(socket, mode: discoveryMode)
         additionalObservers.removeAll { $0.value == nil }
-        for entry in additionalObservers { entry.value?.roomDidConnect(socket) }
+        for entry in additionalObservers { entry.value?.roomDidConnect(socket, mode: discoveryMode) }
     }
 
     private func announceRoomDisconnected() {
@@ -373,16 +384,40 @@ public final class LanDiscoveryModel: ObservableObject {
     /// worth trading that for.
     static let reconnectBackoff: [TimeInterval] = [1, 2, 5, 10, 20, 30]
 
+    @Published public private(set) var discoveryMode: NearbyDiscoveryMode = .server
     private let prepare: () -> PreparedNearbyConnection
+    private var prepareLocal: (() -> PreparedNearbyConnection)?
+    private var modeDefaults: UserDefaults?
+    private static let localPreference = "nearby.useLocalNetwork"
+
+    /// Configure once at composition time. Installing the option never
+    /// creates a listener, starts a browser or prompts for permission.
+    public func configureLocalAlternative(defaults: UserDefaults,
+                                           prepare: @escaping () -> PreparedNearbyConnection) {
+        precondition(!isResident && prepareLocal == nil && discoveryMode == .server)
+        prepareLocal = prepare
+        modeDefaults = defaults
+        if defaults.bool(forKey: Self.localPreference) { discoveryMode = .localNetwork }
+    }
+
+    /// Recheck the live owner when confirmation returns. An invitation
+    /// may have arrived while the user was reading the notice.
+    @discardableResult
+    public func changeDiscoveryMode(to mode: NearbyDiscoveryMode, owner: TransferModule) -> Bool {
+        guard mode != discoveryMode, let modeDefaults, owner.route == .nearby,
+              additionalObservers.contains(where: { $0.value === owner.link }),
+              owner.acceptsNewSession, owner.link.inboundAsk == nil,
+              !owner.link.connection.isActive else { return false }
+        discoveryMode = mode
+        modeDefaults.set(mode == .localNetwork, forKey: Self.localPreference)
+        reconnectAttempt = 0
+        // openSocket ends the old epoch before preparing its replacement.
+        if isResident && !isPausedByUser { openSocket() }
+        return true
+    }
+
     private let sleep: @Sendable (UInt64) async -> Void
-    /// What the drop banner says, because the two platforms lose two different
-    /// things. macOS loses the hub's rendezvous socket and keeps the default;
-    /// iOS is composed by `LocalNearbyEnvironment` over a Bonjour transport
-    /// where no rendezvous exists to lose, and passes its own key.
-    ///
-    /// A defaulted parameter rather than a platform conditional: this file is
-    /// one module compiled for both, and `#if os(iOS)` here would silently
-    /// change what the macOS unit tests exercise on a Mac-hosted run.
+    /// Reconnection message for the original source. Bonjour has its own copy.
     private let reconnectingCopy: L10nKey
     private var roster: [Peer] = []
     /// Where the roster this model currently holds sat in DELIVERY order — the
@@ -433,9 +468,12 @@ public final class LanDiscoveryModel: ObservableObject {
     /// For a connection whose transport must not be armed until this model has
     /// installed every callback — see `PreparedNearbyConnection`.
     public init(prepare: @escaping () -> PreparedNearbyConnection,
+                mode: NearbyDiscoveryMode = .server,
                 sleep: (@Sendable (UInt64) async -> Void)? = nil,
                 reconnectingCopy: L10nKey = .nearbyReconnecting) {
         self.prepare = prepare
+        self.discoveryMode = mode
+        if mode == .localNetwork { self.prepareLocal = prepare }
         self.sleep = sleep ?? realSleep
         self.reconnectingCopy = reconnectingCopy
     }
@@ -499,7 +537,14 @@ public final class LanDiscoveryModel: ObservableObject {
         teardown()
         let g = generation
         state = .connecting
-        let prepared = prepare()
+        let prepared: PreparedNearbyConnection
+        switch discoveryMode {
+        case .server:
+            prepared = prepare()
+        case .localNetwork:
+            guard let prepareLocal else { stop(); return }
+            prepared = prepareLocal()
+        }
         let socket = prepared.client
         // The one object that sees both clocks — roster frames and
         // announcements are stamped against each other inside it, under the
@@ -814,7 +859,9 @@ public final class LanDiscoveryModel: ObservableObject {
             state = isPausedByUser ? .paused : .off
             return
         }
-        state = .reconnecting(L10n.t(reconnectingCopy))
+        let copy = discoveryMode == .localNetwork && modeDefaults != nil
+            ? L10nKey.discoveryLocalRetry : reconnectingCopy
+        state = .reconnecting(L10n.t(copy))
         scheduleReconnect()
     }
 

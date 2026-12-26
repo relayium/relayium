@@ -131,6 +131,7 @@ async function harness(opts: {
   onStoredKeysA?: (items: HandoffItem[]) => void;
   /** Which peer ids announced `preupload/1`. Default: neither. */
   preuploadPeers?: string[];
+  handoffLimit?: number;
   receiveStallMs?: number;
   drainTimeoutMs?: number;
   gapTimeoutMs?: number;
@@ -153,7 +154,7 @@ async function harness(opts: {
   const aLink: MixedPeerLink = {
     peerId: "b",
     role: "initiator",
-    conn: { close: vi.fn(), maxFrameBytes: () => CHROME_MAX_MESSAGE_BYTES } as unknown as MixedPeerLink["conn"],
+    conn: { close: vi.fn(), maxFrameBytes: () => opts.handoffLimit ?? CHROME_MAX_MESSAGE_BYTES } as unknown as MixedPeerLink["conn"],
     fileChannel: file.a as unknown as RTCDataChannel,
     textChannel: text.a as unknown as RTCDataChannel,
     keys: aKeys,
@@ -936,6 +937,23 @@ describe("mixed file session", () => {
     a.reject();
   });
 
+  it("treats refusal of the second save target as a local failure", async () => {
+    let index = 0;
+    const { a, b, file } = await harness({pickB: async () => ({
+      label: "limited",
+      async file() {
+        if (++index === 2) throw new DOMException("disk", "QuotaExceededError");
+        return { async write() {}, async close() {} };
+      },
+    })});
+    a.enqueue("b", ["a", "b"].map(name => ({ file: new File(["a"], name) })));
+    await until(() => !!b.incoming);
+    b.accept();
+    await until(() => b.recv?.done === true);
+    expect(b.recv?.status).toBe("saveFail");
+    expect(file.b.readyState).toBe("open");
+  });
+
   it.each(["write", "close", "finalize"])("never sends COMPLETE on a failed %s", async (phase) => {
     const fail = (at: string) => { if (phase === at) throw new Error("private local path"); };
     const { a, b } = await harness({pickB: async () => ({
@@ -1119,6 +1137,34 @@ describe("mixed file session transport recovery", () => {
       h.a.detach(); h.b.detach();
       saveSpeedPref({ mode: "fast", capBytesPerSec: 1048576 }); resetUploadPacingForTests();
     }
+  });
+
+  it("rejects a failed disk write across reattachment and keeps the next batch usable", async () => {
+    let fail!: () => void;
+    let writing = false;
+    const blocked = new Promise<void>((_, reject) => { fail = () => reject(new Error("disk")); });
+    const { a, b, aLink, bLink, links, file } = await harness({pickB: async () => ({
+      label: "disk",
+      async file() {
+        return { async write() { writing = true; await blocked; }, async close() {} };
+      },
+    })});
+    a.enqueue("b", picked("old.txt", "abc"));
+    await until(() => !!b.incoming);
+    b.accept();
+    await until(() => writing);
+    file.a.close();
+    file.b.close();
+    await until(() => a.send?.status === "resuming" && b.recv?.status === "resuming");
+    const { aNext, bNext } = rebuild(aLink, bLink, links);
+    a.attach(aNext);
+    b.attach(bNext);
+    fail();
+    await until(() => b.recv?.status === "saveFail" && !!a.send?.done);
+    expect(a.send?.ok).toBe(false);
+    a.enqueue("b", picked("next.txt", "next"));
+    await until(() => b.incoming?.files[0].name === "next.txt");
+    b.reject();
   });
 
   it("resumes the interrupted batch byte-exactly on a new transport", async () => {
@@ -1865,6 +1911,18 @@ describe("mixed file session transport recovery", () => {
 // transfer must never be able to delay a handoff.
 describe("stored-key handoff on the file lane", () => {
   const item = (id: string, fill = 3): HandoffItem => ({ id, key: encodeKey(new Uint8Array(32).fill(fill)) });
+
+  it("pages a thousand full length references under a negotiated 16 KiB ceiling", async () => {
+    const items = Array.from({ length: 1000 }, (_, i) => item(String(i).padStart(32, "x"), i));
+    const got: HandoffItem[][] = [];
+    const cap = 16 * 1024;
+    await harness({ preuploadPeers: ["a","b"], handoffLimit: cap, storedKeysA: () => items,
+      onStoredKeysB: part => got.push(part) });
+    await until(() => got.flat().length === items.length);
+    expect(got.flat()).toEqual(items);
+    for (const page of got)
+      expect(21 + JSON.stringify({ v: 1, items: page }).length).toBeLessThanOrEqual(cap);
+  });
 
   it.each([256, 257, 1000])("hands over %i objects within the wire bound", async n => {
     const items = Array.from({length:n}, (_,i) => item("obj"+i, i));

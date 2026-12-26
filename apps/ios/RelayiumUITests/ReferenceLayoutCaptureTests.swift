@@ -77,6 +77,24 @@ final class ReferenceLayoutCaptureTests: XCTestCase {
                                 name: "en-light-axxxl")
     }
 
+    func testSignedOutActionsAreReachableWithoutScrollingAtAccessibilityXXXL() throws {
+        launch(language: .english, dark: false, contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        waitForShell(app)
+        for surface in Shell.browseable where ["crossNetworkTransfer", "deviceInbox"].contains(surface.id) {
+            openSurface(surface, titled: Language.english.title(of: surface))
+            let action = surface.id == "deviceInbox"
+                ? app.buttons["inbox-open-account"].firstMatch
+                : app.textFields["pairing-code-field"].firstMatch
+            XCTAssertTrue(action.waitForExistence(timeout: 10))
+            XCTAssertTrue(action.isHittable, "Primary control is offscreen on \(surface.id)")
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "entry-axxxl-\(surface.id)"
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        app.terminate()
+    }
+
     /// The signed-in account and inbox, in both appearances.
     ///
     /// Most of what changed on the Account surface — the identity group, the

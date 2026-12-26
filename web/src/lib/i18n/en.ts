@@ -1276,10 +1276,12 @@ const en: Messages = {
     copied: "Copied",
     copyLink: "Copy link",
     errExpired: "Pairing code is invalid or expired",
+    joining: "Connecting to the pairing room…",
     mintFailed: "Couldn't create a pairing code — check your connection and try again.",
     back: "Back",
   },
   storedRecv: {
+    rateWait: (seconds) => `Download limit reached. Continuing automatically after ${seconds} s…`,
     lead: (count, size) => `The other device uploaded ${count} ${count === 1 ? "file" : "files"} (${size}) before you joined, so they are ready to come straight to you.`,
     note: "They were encrypted on that device before they left it. Relayium cannot read them.",
     accept: "Save these files",
@@ -1343,6 +1345,7 @@ const en: Messages = {
     bigNote: "These files are large: if the recipient opens the link on a phone, or in Firefox or Safari, the browser has to hold the whole file in memory and the download may fail. Suggest Chrome/Edge on a computer, or the command-line tool.",
   },
   download: {
+    stalled: "No progress yet. Check your connection and free space. Keep this page open while the download continues.",
     saving: "Verifying and saving",
     title: "Encrypted download link",
     loading: "Reading the link…",

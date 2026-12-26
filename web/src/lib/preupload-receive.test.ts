@@ -571,6 +571,51 @@ describe("failure is never reported as success", () => {
     expect(r.status).toBe("prompt");
   });
 
+  it.each(["gateWrite", "gateClose", "gateDone"] as const)("keeps disk failures retryable at %s", async gate => {
+    const o = await makeObject("obj1", [{ name: "a.txt", body: "hello" }]);
+    const later = await makeObject("obj2", [{ name: "b.txt", body: "bye" }]);
+    installServer([o, later]);
+    // Only a bundled target commits in done(). A per-file target already
+    // committed at close(), and replaying it would duplicate saved files.
+    target = memoryTarget({ [gate]: async () => { throw new DOMException("disk", "QuotaExceededError"); } },
+      { bundled: gate === "gateDone" });
+    const r = make();
+    r.offer([o.item, later.item]);
+    await until(() => r.status === "prompt");
+    await r.accept();
+    expect(r.errorKey).toBe("saveFail");
+    r.dismiss();
+    target = memoryTarget();
+    r.offer([o.item, later.item]);
+    await until(() => r.status === "prompt");
+    await r.accept();
+    expect(r.status).toBe("done");
+    expect(target.output.has("b.txt")).toBe(true);
+  });
+
+  it.each([false, true])("respects a temporary download budget without replaying saved bytes (exit=%s)", async exit => {
+    const one = await makeObject("obj1", [{ name: "a.txt", body: "a" }]);
+    const two = await makeObject("obj2", [{ name: "b.txt", body: "b" }]);
+    installServer([one, two]);
+    const base = globalThis.fetch;
+    let requests = 0;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (url.endsWith("/obj2/blob") && ++requests === 1)
+        return new Response(null, { status: 429, headers: {"Retry-After":"1"} });
+      return base(url, init);
+    });
+    const r = make();
+    r.offer([one.item, two.item]);
+    await until(() => r.status === "prompt");
+    const work = r.accept();
+    await until(() => r.recovery?.rateWait === 1);
+    if (exit) r.reset();
+    await work;
+    expect(requests).toBe(exit ? 1 : 2);
+    expect(target.opened.filter(name => name === "a.txt")).toHaveLength(1);
+    expect(target.doneCalls).toBe(exit ? 0 : 1);
+  });
+
   it("reports a save target that cannot be opened at all", async () => {
     const o = await makeObject("obj1", [{ name: "a.txt", body: "hello" }]);
     installServer([o]);
@@ -1800,3 +1845,21 @@ it("overlaps up to four metadata requests without changing offer order", async (
   await until(() => receiver.status === "prompt");
   expect(receiver.files.map(f => f.name)).toEqual(objects.map((_,i)=>i+".txt"));
 });
+
+it.each([100, 1000])("bounds metadata work for %i objects even with delayed responses", async count => {
+  const objects = await Promise.all(Array.from({length: count}, (_, i) =>
+    makeObject("batch"+i, [{name: "doc"+i+".txt", body:"a"}])));
+  let running = 0, peak = 0;
+  installServer(objects, {gate: async () => {
+    peak = Math.max(peak, ++running);
+    await new Promise(r => setTimeout(r, 3));
+    running--;
+  }});
+  const receiver = make();
+  receiver.offer(objects.map(o => o.item));
+  await until(() => receiver.status === "prompt", 12000);
+  expect(peak).toBe(4);
+  expect(running).toBe(0);
+  expect(receiver.files.map(f=>f.name)).toEqual(objects.map((_,i) => "doc"+i+".txt"));
+  receiver.reset();
+}, 20000);

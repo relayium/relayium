@@ -1197,6 +1197,13 @@ private struct ConversationShortcut: View {
     @State private var hovering = false
     @State private var preview = ""
 
+    private var lastSeen: String? {
+        guard let device = peer.candidate, device.lastHeartbeatAt > 0 else { return nil }
+        let date = Date(timeIntervalSince1970: TimeInterval(device.lastHeartbeatAt))
+        return L10n.t(.inboxDeviceSeen, [L10n.date(date,
+            dateStyle: Calendar.current.isDateInToday(date) ? .none : .short, timeStyle: .short)])
+    }
+
     private var symbol: String {
         switch peer.candidate?.kind {
         case "mac": return "laptopcomputer"
@@ -1256,9 +1263,8 @@ private struct ConversationShortcut: View {
                                 .font(.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
                         }
                     }
-                    if let device = peer.candidate, device.lastHeartbeatAt > 0 {
-                        let date = Date(timeIntervalSince1970: TimeInterval(device.lastHeartbeatAt))
-                        Text(L10n.t(.inboxDeviceSeen, [L10n.date(date, dateStyle: Calendar.current.isDateInToday(date) ? .none : .short, timeStyle: .short)]))
+                    if entry == nil, let lastSeen {
+                        Text(lastSeen)
                             .font(.caption2).foregroundStyle(Palette.textTertiary).lineLimit(1)
                     }
                     if let entry {
@@ -1278,8 +1284,9 @@ private struct ConversationShortcut: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help([name, peer.candidate.map { InboxSendPresentation.detail(for: $0) }]
+        .help([name, peer.candidate.map { InboxSendPresentation.detail(for: $0) }, lastSeen]
             .compactMap { $0 }.joined(separator: "\n"))
+        .accessibilityHint(lastSeen ?? "")
         .onHover { hovering = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("inbox-switch.\(peer.id)")

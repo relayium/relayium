@@ -1725,6 +1725,42 @@ describe("DownloadPage 的重连提示", () => {
     return cap;
   }
 
+  it("长文件清单默认收起且保留一次性提示、下载操作和完整路径", async () => {
+    const files = Array.from({length: 1000}, (_,i) => ({ name: "docs/" + i + ".txt", size: 1 }));
+    await mountPage({ canStream: true, files, burnAfterRead: true });
+    const details = target.querySelector<HTMLDetailsElement>("details.all-files")!;
+    expect(details.open).toBe(false);
+    expect(details.querySelectorAll("li")).toHaveLength(1000);
+    expect(details.querySelector(".btn-primary")).toBeNull();
+    expect(target.querySelector(".btn-primary")).not.toBeNull();
+    details.querySelector("summary")!.click();
+    expect(details.open).toBe(true);
+    expect(details.textContent).toContain("docs/999.txt");
+  });
+
+  it("停顿后隐藏旧速度，恢复后按新采样计算", async () => {
+    await mountPage({canStream: true, files: [{name:"one",size:1000}]});
+    const cap = runWithRecovery(1000);
+    let clock = 0;
+    const timer = vi.spyOn(performance, "now").mockImplementation(() => clock);
+    try {
+      await clickDownload();
+      clock = 800;
+      cap.progress?.(400);
+      flushSync();
+      expect(target.textContent).toContain("/s");
+      clock = 6800;
+      await new Promise(r => setTimeout(r, 1100));
+      flushSync();
+      expect(target.textContent).toContain(messages.en.download.stalled);
+      expect(target.textContent).not.toContain("/s");
+      cap.progress?.(500);
+      flushSync();
+      expect(target.textContent).not.toContain(messages.en.download.stalled);
+      expect(target.textContent).not.toContain("/s");
+    } finally { timer.mockRestore(); cap.release?.(); }
+  });
+
   it("重连期间说出第几次、共几次，并保留已有进度", async () => {
     const files = [{ name: "a.bin", size: 1000 }];
     await mountPage({ canStream: true, files });

@@ -22,6 +22,7 @@ struct LanConnectPane: View {
     private var link: LinkWorkspaceModel { module.link }
     private var presence: TransferPresence { module.presence }
 
+    @State private var proposedMode: NearbyDiscoveryMode?
     @State private var actionError: String?
     @State private var showsThisMacDetails = false
     /// Read while listening and emptied otherwise, so a stopped screen cannot
@@ -48,6 +49,7 @@ struct LanConnectPane: View {
                     .accessibilityIdentifier("transfer-busy-elsewhere")
             }
             receiving
+            discoveryPicker
             if case let .reconnecting(message) = discovery.state {
                 InlineMessage(.warning, message)
                     .frame(maxWidth: Metrics.readingMeasure, alignment: .leading)
@@ -72,7 +74,8 @@ struct LanConnectPane: View {
         // have to tear down the room socket, so reconnect alone can leave a
         // stale address on screen indefinitely.
         .task(id: LanIdentitySnapshot(listening: isListening,
-                                      socket: discovery.announcedName)) {
+                                      socket: discovery.announcedName,
+                                      mode: discovery.discoveryMode)) {
             await refreshLocalAddressesWhileListening()
         }
     }
@@ -82,6 +85,7 @@ struct LanConnectPane: View {
     private struct LanIdentitySnapshot: Equatable {
         let listening: Bool
         let socket: String?
+        let mode: NearbyDiscoveryMode
     }
 
     private func refreshLocalAddressesWhileListening() async {
@@ -105,8 +109,7 @@ struct LanConnectPane: View {
     /// The roster, and the one way onto a device in it.
     ///
     /// The names caveat sits on the caption line, visible without pressing
-    /// anything. What the list IS — which devices arrive from this public
-    /// address and why — is the explanation, and that folds.
+    /// anything. The explanation follows the active discovery mode.
     ///
     /// **Drawn only when it holds something**, which is `hasRosterContent`. The
     /// card's three arms are a roster while this Mac is scanning, the reconnect
@@ -141,12 +144,51 @@ struct LanConnectPane: View {
         return false
     }
 
+    private var localOnly: Bool { discovery.discoveryMode == .localNetwork }
+
+    private var discoveryPicker: some View {
+        VStack(alignment: .leading, spacing: Metrics.tight) {
+            HStack {
+                Text(L10n.t(.discoveryTitle)).font(.headline)
+                Spacer(minLength: Metrics.tight)
+                Menu(L10n.t(localOnly ? .discoveryLocal : .discoveryServer)) {
+                    Button(L10n.t(.discoveryServer)) { proposedMode = .server }
+                        .disabled(!localOnly)
+                    Button(L10n.t(.discoveryLocal)) { proposedMode = .localNetwork }
+                        .disabled(localOnly)
+                }
+                .fixedSize()
+                .disabled(sessionLocked || link.inboundAsk != nil || link.connection.isActive)
+                .accessibilityIdentifier("nearby-discovery-mode")
+            }
+            Text(L10n.t(localOnly ? .discoveryLocalHint : .discoveryServerHint))
+                .font(.subheadline)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: Metrics.readingMeasure, alignment: .leading)
+        .alert(L10n.t(.discoverySwitch), isPresented: Binding(
+            get: { proposedMode != nil },
+            set: { if !$0 { proposedMode = nil } }
+        ), presenting: proposedMode) { mode in
+            Button(L10n.t(.commonCancel), role: .cancel) {}
+            Button(L10n.t(.discoveryApply)) {
+                guard discovery.changeDiscoveryMode(to: mode, owner: module) else { return }
+                actionError = nil
+                copiedAddressID = nil
+                localAddresses = []
+            }
+        } message: { mode in
+            Text(L10n.t(mode == .localNetwork ? .discoveryLocalNotice : .discoveryServerNotice))
+        }
+    }
+
     private var rosterCard: some View {
         // The names caveat sits on the caption line, where the reference puts
         // it: visible without pressing anything, beside the list it is about.
         SectionCard(title: L10n.t(.workspaceSameNetworkHeading),
                     note: L10n.t(.nearbyNamesDisclaimerShort),
-                    explanation: L10n.t(.nearbyExplain),
+                    explanation: L10n.t(localOnly ? .nearbyIOSExplain : .nearbyExplain),
                     rows: true) {
             CardRows {
                 if discovery.isScanning {
@@ -159,8 +201,13 @@ struct LanConnectPane: View {
                     // dropped resident socket — which really is retrying in the
                     // background — says so here.
                     CardBlockRow {
-                        ProgressView { Text(L10n.t(.nearbyReconnecting)) }
-                            .controlSize(.small)
+                        if localOnly {
+                            ProgressView { Text(L10n.t(.discoveryLocalRetry)) }
+                                .controlSize(.small)
+                        } else {
+                            ProgressView { Text(L10n.t(.nearbyReconnecting)) }
+                                .controlSize(.small)
+                        }
                     }
                 }
                 if let device = discovery.selectedDevice {
@@ -237,9 +284,7 @@ struct LanConnectPane: View {
     /// Whether this Mac can be reached right now, and the one control that
     /// changes it: the single status head this screen is allowed.
     ///
-    /// The state sentence stays on the page rather than folding — a listening
-    /// Mac accepts a stranger's transfer without asking first, and that is a
-    /// consent a reader must not have to press for.
+    /// Show who can ask to connect before the user makes a choice.
     private var receiving: some View {
         VStack(alignment: .leading, spacing: Metrics.tight) {
             StatusHero(symbol: "dot.radiowaves.left.and.right",
@@ -248,19 +293,17 @@ struct LanConnectPane: View {
                        isActive: isListening) {
                 receivingSwitch
             }
-            // The consent stays on the page rather than folding: a listening
-            // Mac accepts a stranger's transfer without asking first, and a
-            // reader must not have to press anything to learn that.
+            // Keep the scope and the consent boundary visible while listening.
             if !(receive.state == .paused || receive.state == .off) {
                 // Short and on the page; the full sentence is its tooltip and
                 // its VoiceOver hint, and Help below explains it at length.
-                Text(L10n.t(.nearbyListeningConsentShort))
+                Text(L10n.t(localOnly ? .discoveryLocalConsent : .nearbyListeningConsentShort))
                     .font(.subheadline)
                     .foregroundStyle(Palette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Metrics.caption)
-                    .help(L10n.t(.nearbyListeningBody))
-                    .accessibilityHint(L10n.t(.nearbyListeningBody))
+                    .help(L10n.t(localOnly ? .discoveryLocalNotice : .nearbyListeningBody))
+                    .accessibilityHint(L10n.t(localOnly ? .discoveryLocalNotice : .nearbyListeningBody))
                     .accessibilityIdentifier("lan-listening-consent")
             }
             if let failure = receive.lastFailure {
@@ -459,7 +502,13 @@ struct LanConnectPane: View {
     /// follows a position instead of a device.
     @ViewBuilder
     private var roster: some View {
-        if discovery.devices.isEmpty {
+        if discovery.devices.isEmpty && localOnly {
+            CardBlockRow {
+                EmptyStateView(symbol: "dot.radiowaves.left.and.right",
+                               title: L10n.t(.nearbyEmptyRosterTitle),
+                               body: L10n.t(.discoveryLocalEmpty))
+            }
+        } else if discovery.devices.isEmpty {
             CardBlockRow {
                 EmptyStateView(symbol: "dot.radiowaves.left.and.right",
                                title: L10n.t(.nearbyEmptyRosterTitle),
@@ -549,7 +598,7 @@ struct LanConnectPane: View {
                         .disabled(sessionLocked)
                         .accessibilityIdentifier("lan-connect-device")
                 }
-                Text(L10n.t(.nearbyAcceptanceNote))
+                Text(L10n.t(localOnly ? .discoveryLocalConnection : .nearbyAcceptanceNote))
                     .font(.subheadline).foregroundStyle(Palette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
                 InlineMessage(.info, L10n.t(.linkOneConnectionNote))

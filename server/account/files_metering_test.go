@@ -130,6 +130,9 @@ func TestDownloadLimiterBlocks429(t *testing.T) {
 		t.Fatalf("download: %v", err)
 	}
 	defer dl.Body.Close()
+	if dl.Header.Get("Retry-After") != "60" {
+		t.Fatal("missing retry window on temporary throttling")
+	}
 	if dl.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("download with a denying limiter must be 429, got %d", dl.StatusCode)
 	}

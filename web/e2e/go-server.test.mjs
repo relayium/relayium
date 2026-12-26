@@ -1079,17 +1079,13 @@ describe("mixed-link retries a cancelled desktop save picker on the same consent
     expect(consume).toBeGreaterThan(firstClick);
     expect(secondClick).toBeGreaterThan(consume);
     expect(src).toContain(
-      '"relayium mixed file picker error SaveCancelledError: save picker cancelled by the user (showSaveFilePicker)"',
+      '"relayium mixed file picker cancelled"',
     );
     expect(src).toContain("pickerWindowErrors.a.length !== 0");
     expect(src).toContain("pickerWindowErrors.b.length !== 1");
-    expect(src).toContain('pickerWindowErrors.b[0]?.split("\\n") ?? []');
-    expect(src).toContain("pickerErrorLines.length !== 3");
-    expect(src).toContain("pickerErrorLines[0] !== EXPECTED_PICKER_CANCEL_ERROR");
-    expect(src).toContain("pickerErrorLines.slice(1).every((line) => builtAssetFrame.test(line))");
-    expect(src).toContain("const escapedBase = base.replace");
-    const normalizedEscapes = src.replaceAll("\\\\", "\\");
-    expect(normalizedEscapes).toContain("/assets/index-[A-Za-z0-9_-]+\\.js:\\d+:\\d+");
+    expect(src).toContain("pickerWindowErrors.b[0] !== EXPECTED_PICKER_CANCEL_ERROR");
+    expect(src).not.toContain("pickerErrorLines");
+    expect(src).not.toContain("builtAssetFrame");
     expect(src).toContain("b.errors.splice(pickerErrorWindow.b, 1)");
     expect(src, "the final sweep was weakened instead of consuming one exact windowed entry")
       .toContain('const errs = [...a.errors, ...b.errors].filter((e) => !/401|Failed to load resource/.test(e));');

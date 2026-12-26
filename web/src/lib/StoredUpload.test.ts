@@ -52,6 +52,16 @@ async function pick(sizes: number[]) {
   flushSync();
 }
 
+it("retires the previous link even if the next selection fails validation", async () => {
+  await mountUpload();
+  await pick([1024]);
+  expect(target.querySelector(".receipt")).toBeTruthy();
+  await pick(Array(1001).fill(1));
+  expect(uploadFileResumable).toHaveBeenCalledTimes(1);
+  expect(target.querySelector(".receipt")).toBeNull();
+  expect(target.textContent).not.toContain("zzz");
+});
+
 beforeEach(() => {
   uploadFileResumable.mockReset();
   uploadFileResumable.mockResolvedValue({ id: "abc", key: "zzz", expiresAt: 0 });

@@ -240,9 +240,24 @@ final class InboxSendComposerTests: XCTestCase {
                       taskID: nil, savedAt: 0, expiresAt: 0, isRecoverable: isRecoverable)
     }
 
-    private func candidate(name: String = "Studio",
+    func testDuplicateTargetsStayDistinctEvenWithTheSameLastSixCharacters() {
+        let a = candidate(name: " iPad ", id: "aa123456")
+        let b = candidate(name: "iPad", id: "ab123456")
+        for lang in [AppLanguage.en, .zh] {
+            let label = { (d: InboxSendCandidate) in
+                InboxSendPresentation.recipientName(d, among: [a, b], language: lang)
+            }
+            XCTAssertNotEqual(label(a), label(b))
+            XCTAssertTrue(label(a).contains("a123456"))
+            XCTAssertTrue(label(b).contains("b123456"))
+            XCTAssertEqual(InboxSendPresentation.recipientName(a, among: [a], language: lang),
+                           InboxSendPresentation.name(of: a, language: lang))
+        }
+    }
+
+    private func candidate(name: String = "Studio", id: String = "DEVICE-A",
                            canReceiveText: Bool = true) -> InboxSendCandidate {
-        InboxSendCandidate(id: "DEVICE-A", name: name, kind: "mac",
+        InboxSendCandidate(id: id, name: name, kind: "mac",
                            availability: InboxTargetAvailability(
                                sendable: true, block: nil, caveats: [], online: true,
                                policy: .auto, isCurrentDevice: false),

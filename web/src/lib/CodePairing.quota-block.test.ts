@@ -414,6 +414,24 @@ describe("the preflight is advisory, never a blocker in its own right", () => {
   // Clicked before the advisory answer arrived. The click waits for the answer
   // that is already in flight rather than firing a mint the screen is about to
   // say is impossible — and when that answer is a block, no POST is sent.
+  it("sends exactly one authoritative mint after the short preflight grace", async () => {
+    const held = deferred<unknown>();
+    const calls = await serve({ preflight: () => held.promise, pair: () => json({}, 403) });
+    render();
+    await settle();
+    vi.useFakeTimers();
+    try {
+      mintButton()!.click();
+      await vi.advanceTimersByTimeAsync(119);
+      expect(calls.mock.calls.filter(([u]) => u === "/api/pair")).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(calls.mock.calls.filter(([u]) => u === "/api/pair")).toHaveLength(1);
+      held.resolve(json({ allowed: true }));
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(calls.mock.calls.filter(([u]) => u === "/api/pair")).toHaveLength(1);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("a click while the answer is still in flight waits for it", async () => {
     const held = deferred<unknown>();
     const fetchMock = await serve({ preflight: () => held.promise });

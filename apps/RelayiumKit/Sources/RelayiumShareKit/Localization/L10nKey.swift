@@ -16,6 +16,20 @@ import Foundation
 /// `"account.filesHedaing"` compiles, ships, and renders the typo.
 public enum L10nKey: String, CaseIterable, Sendable {
 
+    case discoveryTitle = "nearby.discoveryTitle"
+    case discoveryServer = "nearby.discoveryServer"
+    case discoveryLocal = "nearby.discoveryLocal"
+    case discoveryServerHint = "nearby.discoveryServerHint"
+    case discoveryLocalHint = "nearby.discoveryLocalHint"
+    case discoverySwitch = "nearby.discoverySwitch"
+    case discoveryApply = "nearby.discoveryApply"
+    case discoveryLocalNotice = "nearby.discoveryLocalNotice"
+    case discoveryServerNotice = "nearby.discoveryServerNotice"
+    case discoveryLocalConnection = "nearby.discoveryLocalConnection"
+    case discoveryLocalConsent = "nearby.discoveryLocalConsent"
+    case discoveryLocalEmpty = "nearby.discoveryLocalEmpty"
+    case discoveryLocalRetry = "nearby.discoveryLocalRetry"
+
     // MARK: - Shared controls
 
     case commonCancel = "common.cancel"
@@ -1229,10 +1243,8 @@ public enum L10nKey: String, CaseIterable, Sendable {
     // is how a Release screenshot of the shipped tab came to state four things
     // the binary does not do.
     //
-    // These are per-platform keys rather than a correction in place for the
-    // reason the platform split exists at all: macOS still runs the hub-backed
-    // room, and its sentences are still true there. One shared paragraph would
-    // have to be false on one of the two platforms.
+    // The Mac server list keeps its own copy. Local Mac discovery can reuse
+    // the Bonjour explanation without promising access to a browser.
     //
     // Maintained in English and Simplified Chinese only, per the supported-
     // language policy; the frozen locales fall back to English rather than

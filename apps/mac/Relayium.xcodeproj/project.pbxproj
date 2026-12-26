@@ -7,10 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A100000000000000000001A9 /* RelayiumLocalPeerKit in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000001A8 /* RelayiumLocalPeerKit */; };
 		A100000000000000000000B2 /* RelayiumKit in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000B1 /* RelayiumKit */; };
 		A100000000000000000000C2 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000C1 /* Sparkle */; };
 		A100000000000000000000D6 /* RelayiumShareKit in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000D5 /* RelayiumShareKit */; };
 		A100000000000000000000D7 /* RelayiumShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A100000000000000000000D1 /* RelayiumShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1000000000000000000018B /* RelayiumLocalPeerKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000018A /* RelayiumLocalPeerKit */; };
 		A10000000000000000000102 /* RelayiumKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000101 /* RelayiumKit */; };
 		A10000000000000000000104 /* RelayiumStoreKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000103 /* RelayiumStoreKit */; };
 		A10000000000000000000106 /* RelayiumShareKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000105 /* RelayiumShareKit */; };
@@ -123,6 +125,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A100000000000000000000B2 /* RelayiumKit in Frameworks */,
+				A100000000000000000001A9 /* RelayiumLocalPeerKit in Frameworks */,
 				A100000000000000000000C2 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -140,6 +143,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000102 /* RelayiumKit in Frameworks */,
+				A1000000000000000000018B /* RelayiumLocalPeerKit in Frameworks */,
 				A10000000000000000000104 /* RelayiumStoreKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -210,6 +214,7 @@
 			name = Relayium;
 			packageProductDependencies = (
 				A100000000000000000000B1 /* RelayiumKit */,
+				A100000000000000000001A8 /* RelayiumLocalPeerKit */,
 				A100000000000000000000C1 /* Sparkle */,
 			);
 			productName = Relayium;
@@ -282,6 +287,7 @@
 			name = RelayiumAppStore;
 			packageProductDependencies = (
 				A10000000000000000000101 /* RelayiumKit */,
+				A1000000000000000000018A /* RelayiumLocalPeerKit */,
 				A10000000000000000000103 /* RelayiumStoreKit */,
 			);
 			productName = Relayium;
@@ -955,6 +961,10 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		A100000000000000000001A8 /* RelayiumLocalPeerKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = RelayiumLocalPeerKit;
+		};
 		A100000000000000000000B1 /* RelayiumKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = RelayiumKit;
@@ -967,6 +977,10 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A100000000000000000000C0 /* XCRemoteSwiftPackageReference "Sparkle" */;
 			productName = Sparkle;
+		};
+		A1000000000000000000018A /* RelayiumLocalPeerKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = RelayiumLocalPeerKit;
 		};
 		A10000000000000000000101 /* RelayiumKit */ = {
 			isa = XCSwiftPackageProductDependency;

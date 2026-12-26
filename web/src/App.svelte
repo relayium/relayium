@@ -2816,7 +2816,7 @@
     {/await}
   {:else if currentRoute() === "cross"}
     {#await routePage("cross") then { default: CrossPage }}
-      <CrossPage {roomCode} {linkDead} {showTransfer} {relayStatus} {transferSurface} />
+      <CrossPage {roomCode} {linkDead} joining={!!roomCode && !joinedRoom} {showTransfer} {relayStatus} {transferSurface} />
     {/await}
   {:else if currentRoute() === "offline"}
     {#await routePage("offline") then { default: OfflinePage }}

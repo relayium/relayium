@@ -62,9 +62,6 @@
   function stateText(m: Messages, s: LinkStatus): string {
     switch (s) {
       case "requesting": return m.workspace.stateRequesting;
-      // A held link is rebuilding its transport under the SAME authentication
-      // step, so it must not read as a new connection or as a failure. A state
-      // of its own is stage-4 work; reusing this string adds no locale churn.
       case "connecting": return m.workspace.stateConnecting;
       case "interrupted": return m.status.resuming;
       case "open": return m.workspace.stateOpen;
@@ -114,7 +111,7 @@
     <!-- An ended link's REASON is its state. The raw status underneath is
          "idle" or "failed" depending on which teardown path got there first,
          and neither of those tells anyone what to do next. -->
-    <span class="wh-state">{endReason ? endText(t, endReason) : stateText(t, status)}</span>
+    <span class="wh-state" role="status" aria-live="polite">{endReason ? endText(t, endReason) : stateText(t, status)}</span>
     {#if path && !terminal}
       <span class="path path-{path}"><i class="dot" aria-hidden="true"></i>{pathLabel(t, path)}</span>
     {/if}

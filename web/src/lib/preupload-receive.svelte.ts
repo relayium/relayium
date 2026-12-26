@@ -39,7 +39,7 @@ import {
   type CompletionOutcome,
 } from "./stored-file";
 import { completionProof, decodeKey } from "./store-crypto";
-import { storedSaveSpecs, storedTotalBytes, writeStoredObject } from "./stored-download";
+import { storedSaveSpecs, storedTotalBytes, finishStoredSave, writeStoredObject } from "./stored-download";
 import {
   pickSaveTarget as defaultPickSaveTarget,
   SaveCancelledError,
@@ -217,7 +217,7 @@ export interface StoredReceiver {
    * is per-generation state — cleared when the batch ends and when the epoch is
    * invalidated — so a new room never inherits an old room's "reconnecting".
    */
-  readonly recovery: { attempt: number; max: number } | null;
+  readonly recovery: { attempt: number; max: number; rateWait?: number } | null;
   /** Fold a freshly received handoff in. Ids already settled are no-ops. */
   offer(items: readonly HandoffItem[]): void;
   /** MUST be called from the user's own click: the save picker needs the gesture. */
@@ -245,7 +245,7 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
   let waitingCount = $state(0);
   let savedCount = $state(0);
   let retryable = $state(false);
-  let recovery = $state<{ attempt: number; max: number } | null>(null);
+  let recovery = $state<{ attempt: number; max: number; rateWait?: number } | null>(null);
 
   /** What has been decided about each id this room offered. See Disposition. */
   const decided = new Map<string, Disposition>();
@@ -600,7 +600,7 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
       // All or nothing. Prompting for the subset that resolved would offer a
       // batch the sender never sent, and completing it would report success for
       // a transfer that lost a file on the way in.
-      console.error("relayium stored handoff resolve error", e);
+      console.error("relayium stored handoff resolve error");
       clearBatch();
       // `savedCount` is not re-zeroed here: this pass set it to 0 above, and
       // nothing between there and here can write it — a resolve only ever runs
@@ -691,6 +691,9 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
             onProgress: (n) => { if (mine === epoch) received = base + n; },
             // Same epoch gate as progress: a reconnect belonging to a room the
             // user has already left must not put "reconnecting" on the new one.
+            onRateWait: (seconds) => {
+              if (mine === epoch) recovery = seconds ? { attempt: 0, max: 0, rateWait: seconds } : null;
+            },
             onRecovery: (r) => {
               if (mine !== epoch) return;
               recovery = r.phase === "streaming" ? null : { attempt: r.attempt, max: r.max };
@@ -716,7 +719,7 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
         // (an await slipped in after the loop, an empty-batch early path) breaks
         // without noticing. Stated where it matters, so it cannot be lost.
         if (mine !== epoch) return;
-        await target.done?.();
+        await finishStoredSave(target);
         if (mine !== epoch) return;
         for (const it of runningItems) decided.set(it.id, "done");
         savedCount = 0;
@@ -740,7 +743,7 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
         if (target.delivery === "localCommit") void queueCompletions(runningItems);
       } catch (e) {
         if (mine !== epoch) return;
-        console.error("relayium stored handoff receive error", e);
+        console.error("relayium stored handoff receive error");
         // `bundled` targets hand the user nothing until done() runs, so a batch
         // that failed before it produced no file at all — and every object in it
         // is still worth retrying, including the ones that "finished".

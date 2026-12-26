@@ -837,3 +837,63 @@ func assertReceiveDirEmpty(t *testing.T, root string) {
 		t.Fatalf("the receive directory contains %q after a failed delivery; nothing may be left behind", e.Name())
 	}
 }
+
+func TestWorkerFastDrainRequiresASavedAcknowledgment(t *testing.T) {
+	for _, lost := range []bool{false, true} {
+		t.Run(fmt.Sprint(lost), func(t *testing.T) {
+			f := newFixture(t)
+			f.enrol()
+			f.fc.dropSavedReport = lost
+			for i := 0; i < 20; i++ {
+				f.fc.enqueue(t, srcFile{Name: fmt.Sprintf("queued-%02d.txt", i), Data: []byte("ok")})
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			f.clock.cancel, f.clock.cancelAfter = cancel, 1
+			w := f.worker(func(o *Options) { o.Once = false })
+			if err := w.Run(ctx); err != nil {
+				t.Fatal(err)
+			}
+			_, _, claimed, _ := f.fc.counts()
+			want := 9
+			if lost {
+				want = 1
+			}
+			if claimed != want {
+				t.Fatalf("before first sleep claimed %d, want %d", claimed, want)
+			}
+			for _, n := range f.fc.requestedClaimMaxes() {
+				if n != 1 {
+					t.Fatal("speculative claim")
+				}
+			}
+		})
+	}
+}
+
+func TestRejectedTasksDoNotDelayLaterFilesLikeAnIdleQueue(t *testing.T) {
+	f := newFixture(t)
+	f.enrol()
+	const rejected = 14
+	for i := 0; i < rejected; i++ {
+		f.fc.enqueueHostile(t, "../rejected.txt")
+	}
+	f.fc.enqueue(t, srcFile{Name: "valid.txt", Data: []byte("ok")})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.clock.cancel, f.clock.cancelAfter = cancel, rejected+1
+	w := f.worker(func(o *Options) { o.Once = false })
+	if err := w.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertDirContains(t, f.root, "valid.txt")
+	sleeps := f.clock.sleeps()
+	if len(sleeps) < rejected {
+		t.Fatalf("missing delays after rejections: %v", sleeps)
+	}
+	for _, d := range sleeps[:rejected] {
+		if d != pollBase {
+			t.Fatalf("expected normal polling after rejection, got %v", sleeps)
+		}
+	}
+}

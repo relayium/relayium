@@ -104,6 +104,7 @@ private struct PairingCodeInput: UIViewRepresentable {
         )
         field.adjustsFontForContentSizeCategory = true
         field.accessibilityLabel = label
+        field.accessibilityIdentifier = "pairing-code-field"
         return field
     }
 
@@ -263,12 +264,6 @@ struct DirectView: View {
     /// and whatever the last attempt left to read.
     @ViewBuilder
     private var connectPhase: some View {
-        // Only while there is still a choice to make. It says what a
-        // cross-network transfer IS, which is advice about a decision — so once
-        // a code is being minted or is waiting for a peer it is preamble above
-        // the thing the user is actually watching.
-        if !isLocked { positioning }
-
         // **The peer turned up and could not speak `link/1`.** Above the
         // controls, because it is the answer to the action the user just took
         // and the controls below are how they try again. It is a statement about
@@ -319,16 +314,13 @@ struct DirectView: View {
         }
         if let destinationError { failureLine(destinationError) }
 
+        // Keep the primary action above the explanation at every text size.
+        if !isLocked { positioning }
         if !isLocked { largeFileRoute }
         VerificationSettingCard(isLocked: isLocked)
     }
 
-    /// **What a cross-network transfer is, stated once, above both halves that
-    /// use it.**
-    ///
-    /// Outside a card and above the two task cards, because it belongs to
-    /// neither of them: create and join are the two ends of the SAME route. The
-    /// rail is `iosPairingCode` — never a Mac rail, which says "This Mac".
+    /// Explain the shared route once, below both actions.
     private var positioning: some View {
         StatusHero(symbol: "globe", // nonlocalized: SF Symbol name
                    detail: L10n.t(.navPairingCodeSubtitle),
@@ -574,10 +566,7 @@ struct DirectView: View {
             get: { code.joinCode },
             set: { code.updateJoinCode($0) }
         )
-        // Its own card, beside the create card and never inside it. The two are
-        // gated differently and that asymmetry is the destination's whole point,
-        // so a signed-out user sees an account card above a Join card that
-        // works, rather than one screen that appears to need signing in.
+        // Joining stays available even when creating a code needs sign-in.
         return SectionCard(L10n.t(.workspaceJoinHeading)) {
             PairingCodeInput(text: typed, label: L10n.t(.commonCode))
             // **The camera is offered beside the field, never instead of it.**

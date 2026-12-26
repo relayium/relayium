@@ -822,8 +822,13 @@ struct RelayiumApp: App {
                     // `SharedDraftAdoptionTests`/`SharedDraftArrivalTests`
                     // drive it. Nothing here or there ever sends.
                     send.phaseChanged(to: lifecycle(phase))
-                    grace.transition(background: lifecycle(phase) == .background,
-                                     inbox: inbox, upload: upload)
+                    // Returning from the background passes through inactive.
+                    // Leave the grant and the receiver alone until truly active.
+                    if lifecycle(phase) != .inactive {
+                        grace.transition(background: lifecycle(phase) == .background,
+                                         inbox: inbox, upload: upload,
+                                         sending: deliveries.hasRunningDelivery)
+                    }
                 }
                 .onChange(of: upload.state) { state in
                     if #available(iOS 26.0, *) {

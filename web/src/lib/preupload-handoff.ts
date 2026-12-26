@@ -246,6 +246,22 @@ const enc = new TextEncoder();
 // to U+FFFD and then fail the JSON parse with a misleading reason.
 const dec = new TextDecoder("utf-8", { fatal: true });
 
+/** Cap the plaintext before sealing. Validation still runs on each page.
+ * The envelope, item separators, header and tag all count on the wire. */
+export function handoffPage(items: readonly HandoffItem[], start: number, limit: number) {
+  const empty = JSON.stringify({ v: HANDOFF_VERSION, items: [] });
+  let used = HANDOFF_FRAME_OVERHEAD + enc.encode(empty).length;
+  let end = start;
+  while (end < items.length && end - start < MAX_HANDOFF_ITEMS) {
+    const { id, key } = items[end];
+    used += enc.encode(JSON.stringify({ id, key })).length + Number(end !== start);
+    if (used > limit) break;
+    end++;
+  }
+  if (end === start) throw new InvalidHandoffError("frame limit too small");
+  return items.slice(start, end);
+}
+
 /**
  * Seals one handoff for one direction of one link.
  *

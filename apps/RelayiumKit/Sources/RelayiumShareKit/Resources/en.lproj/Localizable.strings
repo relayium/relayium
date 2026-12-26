@@ -394,7 +394,7 @@
    and Simplified Chinese only; the frozen locales fall back to this file. */
 "nearby.iosSafetySummary" = "Devices on your local network running Relayium. A shared network can include strangers — choose who you send to.";
 "nearby.iosExplain" = "Relayium looks for one Bonjour service, _relayium._tcp, on the local network this device has joined, and publishes the same service while receiving is on. It does not scan addresses, read anything else about the network, or ask anything outside this network who is nearby. Only devices running the Relayium app can appear here — a web browser cannot. On a shared network such as a café, hotel or office, the devices that answer can belong to strangers.";
-"nearby.iosEmptyRoster" = "No other devices yet. Open the Relayium app on the other device, connected to this same network, and leave it open.";
+"nearby.iosEmptyRoster" = "No other devices yet. Open the Relayium app on the other device, connected to this same network, and leave it open. If available, select Local network only there. Use a pairing code to connect to a browser.";
 "nearby.iosListeningBody" = "While this app is open, a device on this network can ask to connect. Nothing connects until you accept, and each set of files it sends waits for your accept too. Anything on this network running Relayium can ask — pause receiving if you do not want to be asked.";
 "nearby.iosAcceptanceNote" = "A current Relayium app on the device you pick asks its user before accepting your connection, and each set of files you send waits for their accept; a message session then opens without a further prompt unless advanced verification is on for either device (below). This device asks you the same way before accepting a connection while receiving is on and this app is open.";
 /* A23-A25: an unrequested nearby connection asks first. */
@@ -694,7 +694,7 @@
 "inbox.iosExplain" = "Your other Relayium devices can send files and messages straight to this one. There is no folder to choose: everything that arrives is saved inside Relayium, where the Files app can reach it. Relayium never sees what is inside.";
 "inbox.iosSignedOutBody" = "Device Inbox delivers files and messages sent from your own account, so it needs you signed in on this device.";
 "inbox.iosPolicyExplain" = "Ask every time holds each delivery until you accept it here. Automatically saves it as soon as it arrives. Either way, nothing arrives unless Relayium is open.";
-"inbox.iosForegroundOnly" = "Receiving may continue briefly in the background. Reopen Relayium to catch up. You can enable local notifications.";
+"inbox.iosForegroundOnly" = "Receiving may continue briefly in the background. Reopen Relayium to catch up. You can enable local notifications. Keep both apps open for live transfers.";
 "inbox.iosFolderExplain" = "Files sent to this device are saved in %@, which you can open in the Files app. Existing files are never replaced.";
 "inbox.iosFolderAccessDenied" = "Relayium can't use its own receive folder right now. Try again, and if it keeps happening, restart Relayium.";
 "inbox.iosFolderUnresolvable" = "Relayium's receive folder can't be opened. Something that isn't a folder may be using its name — check Relayium in the Files app.";
@@ -1192,7 +1192,20 @@
 "direct.joinNoAccountShort" = "No account needed to join";
 "nearby.devicesNearby.one" = "%@ device nearby";
 "nearby.devicesNearby.other" = "%@ devices nearby";
-"nearby.listeningConsentShort" = "Devices sharing this public address can send to this Mac without asking — pause to stop.";
+"nearby.listeningConsentShort" = "Devices sharing this public address can ask to connect. Pause receiving to stop requests.";
+"nearby.discoveryTitle" = "Find devices using";
+"nearby.discoveryServer" = "Via relayium.com";
+"nearby.discoveryLocal" = "Local network only";
+"nearby.discoveryServerHint" = "For the website, Windows, and apps using the same public IP address.";
+"nearby.discoveryLocalHint" = "For iPhone, iPad, and apps using local discovery on this network.";
+"nearby.discoverySwitch" = "Switch discovery mode?";
+"nearby.discoveryApply" = "Switch mode";
+"nearby.discoveryLocalNotice" = "While receiving is on, Relayium browses and advertises its Bonjour service. Devices on this network can see this Mac’s name and a temporary ID, even when the window is closed. Allow Local Network access if prompted. You can pause receiving at any time. This choice is remembered. Switching clears the list.";
+"nearby.discoveryServerNotice" = "When receiving is on, relayium.com sees your public IP address and this Mac’s name. Others sharing that address, including strangers on a shared network or VPN, can see the name and ask to connect. You can pause at any time. This choice is remembered. Switching clears the list.";
+"nearby.discoveryLocalConsent" = "Devices on this network can ask to connect. Check the recipient before accepting.";
+"nearby.discoveryLocalEmpty" = "Open Nearby on the other device. On Mac or Android, select local discovery. Check Local Network access in System Settings and make sure the network allows devices to see each other.";
+"nearby.discoveryLocalRetry" = "Cannot reach the local network. Check Local Network access in System Settings. Retrying…";
+"nearby.discoveryLocalConnection" = "Check the device before connecting. This Mac asks before accepting an incoming connection and again before saving each set of files.";
 "nearby.addressesPrivacyShort" = "Addresses are shown only here — never stored or logged.";
 "nearby.savedToDownloadsShort" = "Incoming files go to Downloads.";
 "pairing.shareLinkToggle" = "QR code and link";
