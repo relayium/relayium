@@ -448,12 +448,10 @@ class InboxSendCoordinator(
         /** Nothing had been created. The staged copy is gone and nothing will arrive. */
         REMOVED,
 
-        /** Central held a delivery and has cancelled it, or no longer has it.
-         *  The staged copy is gone and nothing will arrive. */
+        /** Central confirmed cancellation of this delivery. */
         CANCELLED,
 
-        /** Whether a delivery exists was never settled and cannot be asked by
-         *  id. The staged copy is gone; the delivery MAY still arrive. */
+        /** The staged copy is gone. A missing receipt cannot exclude delivery. */
         REMOVED_UNSETTLED,
 
         /** Central refused the cancel or could not be reached. NOTHING was
@@ -481,8 +479,8 @@ class InboxSendCoordinator(
      * A delivery that exists is cancelled at central BEFORE anything local is
      * touched, and a failed cancel keeps everything: deleting the record of a
      * live delivery would leave a file arriving that nothing here can name,
-     * track or stop. 404 counts as cancelled — central no longer holds the
-     * task, which is the fact the user asked for.
+     * track or stop. A missing task may already have been saved and swept.
+     * Retire the job in that case, without confirming cancellation.
      *
      * Central is NOT asked to delete an uploaded-but-unbound object: it refuses
      * that for every task-purpose object and reclaims them itself within its
@@ -498,6 +496,7 @@ class InboxSendCoordinator(
         } ?: return@withJob Discard.ABSENT
 
         val taskId = job.taskId
+        var missing = false
         if (taskId != null) {
             try {
                 sender.cancelTask(job.targetDeviceId, taskId)
@@ -505,11 +504,12 @@ class InboxSendCoordinator(
                 throw e
             } catch (e: InboxApiException) {
                 if (e.status != 404) return@withJob Discard.CANCEL_FAILED
+                missing = true
             } catch (e: Exception) {
                 return@withJob Discard.CANCEL_FAILED
             }
         }
-        // UNSETTLED is decided by the durable record alone. An outstanding
+        // For jobs without a task id, use the durable record. An outstanding
         // create may have made a task; an attempted publish (a finalize or the
         // single-shot empty publish) with no object id and no definitive
         // central outcome may have left a live, billed object. Either way the
@@ -525,8 +525,8 @@ class InboxSendCoordinator(
             return@withJob Discard.STORAGE
         }
         when {
+            missing || unsettled -> Discard.REMOVED_UNSETTLED
             taskId != null -> Discard.CANCELLED
-            unsettled -> Discard.REMOVED_UNSETTLED
             else -> Discard.REMOVED
         }
     }

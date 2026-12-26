@@ -246,8 +246,12 @@ public final class InboxSenderClient: InboxSenderTransport, @unchecked Sendable 
     /// downloading or verifying, so this is not a way to delete ciphertext out
     /// from under a live receiver.
     public func cancelTask(targetDeviceID: String, taskID: String) async throws {
-        try await sendDiscardingBody(request(.delete,
-                                             url: try taskPath(targetDeviceID, taskID)))
+        struct Receipt: Decodable { let status: String }
+        let req = try request(.delete, url: taskPath(targetDeviceID, taskID))
+        let (receipt, status): (Receipt, Int) = try await sendWithStatus(req)
+        guard status == 200, receipt.status == "ok" else {
+            throw InboxError.malformedResponse
+        }
     }
 
     // MARK: - request plumbing

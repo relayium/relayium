@@ -491,5 +491,11 @@ func (c *Client) DeleteTask(ctx context.Context, deviceID, taskID string) error 
 	if r.status != http.StatusOK {
 		return asAPIError("cancel delivery", r)
 	}
+	var receipt struct {
+		Status string `json:"status"`
+	}
+	if json.Unmarshal(r.body, &receipt) != nil || receipt.Status != "ok" {
+		return &TransportError{Op: "cancel delivery", err: errors.New("unusable response")}
+	}
 	return nil
 }

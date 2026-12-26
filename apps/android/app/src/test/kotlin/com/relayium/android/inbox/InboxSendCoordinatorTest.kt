@@ -148,6 +148,18 @@ class InboxSendCoordinatorTest {
         assertTrue("no second create", sender.requests.isEmpty())
     }
 
+    @Test
+    fun `a missing task can be retired but cannot confirm cancellation`() = runBlocking {
+        val start = job()
+        assertTrue(coordinator().deliver(start.jobId) is InboxSendCoordinator.Result.Delivered)
+        sender.cancelFailure = InboxApiException(409, null)
+        assertEquals(InboxSendCoordinator.Discard.CANCEL_FAILED, coordinator().discard(start.jobId))
+        assertNotNull(store.load(start.jobId))
+        sender.cancelFailure = InboxApiException(404, null)
+        assertEquals(InboxSendCoordinator.Discard.REMOVED_UNSETTLED, coordinator().discard(start.jobId))
+        assertNull(store.load(start.jobId))
+    }
+
     // ── definitive versus ambiguous ─────────────────────────────────────────
 
     @Test
@@ -1109,6 +1121,9 @@ class InboxSendCoordinatorTest {
         override suspend fun tasks(targetDeviceId: String, limit: Int): List<InboxTaskRow> =
             emptyList()
 
-        override suspend fun cancelTask(targetDeviceId: String, taskId: String) = Unit
+        var cancelFailure: InboxApiException? = null
+        override suspend fun cancelTask(targetDeviceId: String, taskId: String) {
+            cancelFailure?.let { throw it }
+        }
     }
 }

@@ -104,6 +104,19 @@ final class InboxSenderClientTests: XCTestCase {
         XCTAssertTrue(StubURLProtocol.observed.isEmpty)
     }
 
+    func testCancellationRequiresAnAcknowledgedDelete() async throws {
+        for (status, body) in [(200, "{}"), (200, #"{"status":"error"}"#), (202, #"{"status":"ok"}"#)] {
+            StubURLProtocol.reset()
+            StubURLProtocol.stub = .init(status: status, body: Data(body.utf8))
+            do {
+                try await client().cancelTask(targetDeviceID: device, taskID: task)
+                XCTFail("A missing cancellation receipt cannot confirm a cancellation")
+            } catch {
+                XCTAssertEqual(error as? InboxError, .malformedResponse)
+            }
+        }
+    }
+
     func testEachTaskRouteIsTheExactAccountScopedURLAndMethod() async throws {
         let cases: [(String, String, () async throws -> Void)] = [
             ("POST", "https://relayium.test/api/devices/\(device)/inbox/tasks", {

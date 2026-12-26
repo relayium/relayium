@@ -410,6 +410,36 @@ func TestResolveTargetIsExactAndRefusesAmbiguity(t *testing.T) {
 
 // ---------------------------------------------------------------- client
 
+func TestCancelRequiresSuccessReceipt(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		body   string
+		ok     bool
+	}{
+		{200, "{\"status\":\"ok\"}", true},
+		{200, "", false},
+		{200, "{}", false},
+		{200, "{\"status\":\"error\"}", false},
+		{202, "{\"status\":\"ok\"}", false},
+		{409, "{\"error\":\"task_terminal\"}", false},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(tc.status)
+			_, _ = w.Write([]byte(tc.body))
+		}))
+		c, err := NewClient(srv.URL, "tok", nil)
+		if err != nil {
+			srv.Close()
+			t.Fatal(err)
+		}
+		err = c.DeleteTask(context.Background(), "device", "task")
+		srv.Close()
+		if (err == nil) != tc.ok {
+			t.Errorf("DELETE %d %q: got %v, want success %v", tc.status, tc.body, err, tc.ok)
+		}
+	}
+}
+
 func TestClientBoundsBodiesAndNeverEchoesServerText(t *testing.T) {
 	var mode string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

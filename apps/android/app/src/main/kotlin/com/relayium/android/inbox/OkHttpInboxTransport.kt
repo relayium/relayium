@@ -470,12 +470,15 @@ class OkHttpInboxTransport private constructor(
     }
 
     override suspend fun cancelTask(targetDeviceId: String, taskId: String) {
-        exchange(
+        val (status, body) = exchange(
             "DELETE",
             targetPath(InboxId.checked(targetDeviceId, "targetDeviceId"), "inbox/tasks")
                 .newBuilder().addPathSegment(InboxId.checked(taskId, "taskId")).build(),
             null,
         )
+        if (status != 200 || (body["status"] as? Json.Str)?.value != "ok") {
+            throw InboxWireException(InboxWireReason.MALFORMED, "status")
+        }
     }
 
     // ── answer identity ─────────────────────────────────────────────────────

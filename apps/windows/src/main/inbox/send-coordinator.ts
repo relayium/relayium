@@ -1630,14 +1630,8 @@ export class SendCoordinator {
     // abort the cancellation.
     if (plan.taskID.length > 0) {
       try {
-        // Read the state FIRST. `DeleteInboxTask` refuses a task that is being
-        // received, but it does NOT refuse a terminal one — a `saved` row is
-        // deleted like any other. So "the receiver already wrote the files" is a
-        // fact only this side can check before asking, and calling that outcome
-        // a cancellation would tell the user their transfer was stopped when it
-        // had already landed. The window between this read and the delete is
-        // real and cannot be closed from here; what can be avoided is reporting
-        // a delivery that was ALREADY terminal as cancelled.
+        // Return the known terminal outcome without sending a delete. Central
+        // also guards the transition atomically if the state changes in flight.
         let before: SenderTask;
         try {
           before = await this.options.tasks.task(plan.targetDeviceID, plan.taskID, this.teardownSignal(job));

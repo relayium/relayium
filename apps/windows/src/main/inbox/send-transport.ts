@@ -360,13 +360,16 @@ export class SendTransport {
     signal: AbortSignal,
   ): Promise<{ readonly outcome: "cancelled" | "terminal" | "in-progress"; readonly task: SenderTask | null }> {
     try {
-      const { parsed } = await this.json(
+      const { status, parsed } = await this.json(
         "DELETE",
         this.deviceURL(targetDeviceID, `/inbox/tasks/${encodeURIComponent(taskID)}`),
         undefined,
         signal,
       );
-      return { outcome: "cancelled", task: this.parseTask(isRecord(parsed) ? parsed["task"] : null) };
+      if (status !== 200 || !isRecord(parsed) || parsed["status"] !== "ok") {
+        throw new SendApiError("malformed");
+      }
+      return { outcome: "cancelled", task: null };
     } catch (error) {
       if (error instanceof SendApiError && error.serverCode === "task_terminal") {
         return { outcome: "terminal", task: error.task ?? null };

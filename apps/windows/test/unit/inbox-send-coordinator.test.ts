@@ -147,6 +147,7 @@ class FakeCentral {
   /** Consumed in order; when empty, creates are served idempotently. */
   createScript: CreateStep[] = [];
   deletedTasks: string[] = [];
+  deleteReply: Response | null = null;
   /** A create currently held open, so a test can cancel mid-await. */
   onCreateEntered: (() => void) | null = null;
   holdCreate: Promise<void> | null = null;
@@ -245,6 +246,7 @@ class FakeCentral {
       const row = this.tasks.get(decodeURIComponent(single[1]!));
       if (row === undefined) return json(404, { error: "not_found" });
       if (method === "DELETE") {
+        if (this.deleteReply !== null) return this.deleteReply;
         if (row.Terminal) return json(409, { error: "task_terminal" });
         if (row.State === "downloading" || row.State === "verifying") {
           return json(409, { error: "invalid_transition" });
@@ -1011,6 +1013,7 @@ describe("send coordinator — cancellation and account change", () => {
     h.central.tasks.clear();
     expect(await h.coordinator.cancel("job-1")).toEqual({ kind: "unknown", reason: "task-missing" });
     expect(h.central.deletedTasks).toEqual([]);
+    expect(await h.plan("job-1")).toMatchObject({ phase: "settled" });
   });
 
   it("does not call a delivery cancelled when the receiver already saved it", async () => {
@@ -1022,10 +1025,7 @@ describe("send coordinator — cancellation and account change", () => {
 
     const cancelled = await h.coordinator.cancel("job-1");
 
-    // Central would happily DELETE a terminal row — it refuses only a live
-    // lease — so reading the state first is the ONLY thing standing between the
-    // user and "your transfer was cancelled" about files already on the far
-    // device. The row is left alone.
+    // A known save is reported directly, without mutating the remote receipt.
     expect(cancelled).toMatchObject({ kind: "delivered", created: false });
     expect((cancelled as { task: { State: string } }).task.State).toBe("saved");
     expect(h.central.deletedTasks).toEqual([]);
@@ -1366,18 +1366,23 @@ describe("send coordinator — review findings from this pass", () => {
     });
   });
 
-  it("treats a task central no longer holds as already cancelled", async () => {
+  it("does not claim a cancellation if the receiver finished between GET and DELETE", async () => {
     const h = await harness();
     await h.coordinator.deliver(JOB, feedAll).done;
-    // Deleted from under us — by another client, or by a cancel whose answer was
-    // lost. Its ciphertext went with the row.
-    h.central.tasks.clear();
-
-    const cancelled = await h.coordinator.cancel("job-1");
-
-    expect(cancelled).toEqual({ kind: "cancelled", task: null });
+    h.central.deleteReply = json(409, { error: "task_terminal" });
+    expect(await h.coordinator.cancel("job-1")).toEqual({ kind: "unknown", reason: "cancel-raced-terminal" });
     expect(h.central.deletedTasks).toEqual([]);
     expect(await h.plan("job-1")).toMatchObject({ phase: "settled" });
+  });
+
+  it("keeps tracking until DELETE returns the exact success receipt", async () => {
+    for (const response of [json(200, {}), json(200, { status: "error" }), json(202, { status: "ok" })]) {
+      const h = await harness();
+      await h.coordinator.deliver(JOB, feedAll).done;
+      h.central.deleteReply = response;
+      expect(await h.coordinator.cancel("job-1")).toEqual({ kind: "unknown", reason: "cancel-failed" });
+      expect(await h.plan("job-1")).toMatchObject({ phase: "created" });
+    }
   });
 });
 
