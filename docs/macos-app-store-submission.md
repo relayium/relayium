@@ -631,24 +631,21 @@ record. It intentionally separates facts that are already fixed in code or App
 Store Connect from declarations that still require the owner, legal review, or
 an authenticated Apple session.
 
-Nothing in this document authorizes enabling sales, adding an item for review,
-or releasing a version. The release type is set per App Store version: the
-current `1.4.10` version is "after approval" (App Store Connect
-`AFTER_APPROVAL`, read back on 2026-10-22), so Apple's approval
-released it; earlier versions recorded below used manual release. This record
-states what each version used and sets no standing policy for the next one.
+Apple determines availability separately for each version. This record
+does not authorize enabling sales, submitting an item for review or releasing
+a version. Always check the release method for the version being submitted.
 
 ## App record
 
 | Field | Value |
 | --- | --- |
-| App name | Relayium for Mac |
+| App name | Relayium: File & Text Transfer |
 | Apple ID | `6801142976` |
-| Platforms | macOS only |
+| Platforms | macOS and iOS share this record. This table covers macOS. |
 | Bundle ID | `com.relayium.mac` |
 | SKU | `relayium-macos` |
-| Current published version | `1.4.10` (build `47`), public since 2026-10-21 — from `web/mac-app-store-release.json` |
-| Release method | After approval (`AFTER_APPROVAL`) for the current `1.4.10` version; set per version |
+| Current published version | `1.5.6` (build `56`), public since 2026-11-30 — from `web/mac-app-store-release.json` |
+| Release method | After approval (`AFTER_APPROVAL`) for the current `1.5.6` version; set per version |
 | Primary category | Utilities |
 | Secondary category | Productivity |
 | Subtitle | End-to-end encrypted transfer |
@@ -657,21 +654,21 @@ states what each version used and sets no standing policy for the next one.
 
 ### Current release state
 
-**`1.4.10` is PUBLISHED on the Mac App Store, public since 2026-10-21.**
-It is not a pending submission. Fresh public Apple lookup on 2026-10-22 returned
-version `1.4.10`, bundle `com.relayium.mac`, and publication timestamp
-`2026-10-21T23:02:02Z`. A separate authenticated App Store Connect read returned
-version `e366b610-cda7-4bb8-871d-12e6b9e561a6` in `READY_FOR_SALE`, release type
-`AFTER_APPROVAL`, selecting build `00ac1109-f56f-4487-8d3e-72b25b360ddd`,
-version `47`, processing state `VALID`. The build number comes from that build
-relationship, not from the public lookup or the independently signed DMG.
-This metadata correction made no Apple write, upload or release action.
+**`1.5.6` is PUBLISHED on the Mac App Store, public since 2026-11-30.**
+The [Mac listing](https://apps.apple.com/us/app/relayium-file-text-transfer/id6801142976?platform=mac)
+reports `2026-11-30T17:18:56Z`. A read of App Store Connect on 2026-12-26
+confirmed `READY_FOR_SALE` and `AFTER_APPROVAL` for macOS 1.5.6, with
+build `56` selected and validated. The shared Apple ID also serves the iOS
+listing. Check the Mac platform explicitly when verifying a Mac release.
 
-StoreKit sandbox acceptance (C03) remains the owner's confirmed 2026-10-08
-result; this correction adds no purchase execution. Build `47` is issued for
-Store 1.4.10 and build `48` for the Developer ID 1.5.0 release. Any future archive
-must consult current Apple/public and privately issued tuples again; at this
-checkpoint a different new candidate requires a build above `48`.
+The direct download and internal TestFlight are at 1.5.12 (63). Neither
+changes the Mac App Store selection. Before making another archive, check
+the latest builds on all channels. This record update made no Apple changes.
+The last recorded owner StoreKit sandbox acceptance (C03) was 2026-10-08.
+
+The previous Mac releases include `1.5.2` on 2026-11-19 and `1.4.10`
+(build `47`) on 2026-10-21. Build `48` was issued for the Developer ID
+1.5.0 release.
 
 An earlier published version, `1.4.0` (build `38`), public since
 2026-09-17, is recorded below for continuity. The canonical record is `web/mac-app-store-release.json`

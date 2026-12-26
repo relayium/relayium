@@ -16,8 +16,8 @@ macOS **1.5.12** is published through the direct-download channel.
 GitHub Release `macos-v1.5.12` carries the signed DMG; its version, build and
 download URL are recorded in [`web/native-releases.json`](../web/native-releases.json).
 The separately
-versioned Mac App Store channel is public at [1.4.10](https://apps.apple.com/app/id6801142976), released
-by Apple on 2026-10-21. Its version and publication date are recorded separately
+versioned Mac App Store channel is public at [1.5.6](https://apps.apple.com/app/id6801142976), released
+by Apple on 2026-11-30. Its version and publication date are recorded separately
 from the direct release in `web/mac-app-store-release.json`. Android **0.3.9 (18)** is the signed direct APK preview (`android-v0.3.9`), built from `d4dea9b2d`. [Relayium for iPhone and iPad][ios-app] is public.
 iOS 0.6.3 (25) is available to internal TestFlight testers. See the [Device Inbox guide](../docs/device-inbox-guide.md) for platform differences.
 Earlier **0.5.3 (14)** introduced faster foreground Inbox checks and Copy above
@@ -175,7 +175,7 @@ Store and private candidates — is Apple silicon (`arm64`) only, and its Sparkl
 feed item carries `<sparkle:hardwareRequirements>arm64` so an Intel Mac is never
 offered it. Distribution is that direct download and Sparkle
 updates from it. The separately versioned Mac App Store channel is also public,
-currently at [1.4.10](https://apps.apple.com/app/id6801142976) under App Apple ID
+currently at [1.5.6](https://apps.apple.com/app/id6801142976) under App Apple ID
 `6801142976`. [`web/mac-app-store-release.json`](../web/mac-app-store-release.json)
 is the record of that version and the day Apple published it. The generated
 release pages interpolate it; the two READMEs state it in prose, and the macOS
