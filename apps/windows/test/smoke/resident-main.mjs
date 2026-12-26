@@ -2038,7 +2038,14 @@ async function scenarioStoredSendCancelAndNavigation(win) {
     `document.querySelector('[data-test="send-interrupted"]') !== null`,
   );
   check("stopping a prepared upload preserves resumable ciphertext", cancelled === true);
-  check("the paused upload offers resume", (await present(win, "send-recovery-resume")) === true);
+  // cancel() publishes the outcome before the history and recovery IPC reads
+  // finish. Wait for the usable action on this upload, even after navigation.
+  const resumeReady = await waitInbox(win, "the paused upload's resume action", `(() => {
+    const buttons = document.querySelectorAll('[data-test="send-recovery-resume"]:enabled');
+    return document.querySelector('[data-test="send-interrupted"]') !== null
+      && Array.from(buttons).some(button => button.closest(".recovery-item")?.textContent.includes("held.bin"));
+  })()`);
+  check("the paused upload offers resume", resumeReady === true);
 
   sendHeld.hold = null;
   release?.();
