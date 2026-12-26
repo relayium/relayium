@@ -4,18 +4,18 @@
 
 ## 0. 安装并核对版本
 
-本教程以 [CLI v0.29.3](https://github.com/relayium/relayium/releases/tag/v0.29.3) 为准。两端分别执行下面的命令。使用普通账号，确认有 curl、OpenSSL 和 tar。测试目录用完后可以保留此独立安装。若已有同版本，直接检查版本即可。
+本教程以 [CLI v0.29.4](https://github.com/relayium/relayium/releases/tag/v0.29.4) 为准。两端分别执行下面的命令。使用普通账号，确认有 curl、OpenSSL 和 tar。测试目录用完后可以保留此独立安装。若已有同版本，直接检查版本即可。
 
 ```bash
 mkdir -p "$HOME/.local/relayium-lab/bin"
 curl -fsSL https://relayium.com/install.sh -o "$HOME/.local/relayium-lab/install.sh" &&
   RELAYIUM_INSTALL_DIR="$HOME/.local/relayium-lab/bin" \
-  RELAYIUM_BASE_URL=https://github.com/relayium/relayium/releases/download/v0.29.3 sh "$HOME/.local/relayium-lab/install.sh"
+  RELAYIUM_BASE_URL=https://github.com/relayium/relayium/releases/download/v0.29.4 sh "$HOME/.local/relayium-lab/install.sh"
 export PATH="$HOME/.local/relayium-lab/bin:$PATH"
 relayium version
 ```
 
-安装器应显示 Verified release signature，版本应为 0.29.3（可能带 v 前缀）。签名失败就停止。对端需要将安装目录加入该账号的非交互 PATH，单次 export 只影响当前终端。若 NAS 架构没有对应安装包，请勿强行运行其他架构的二进制。
+安装器应显示 Verified release signature，版本应为 0.29.4（可能带 v 前缀）。签名失败就停止。对端需要将安装目录加入该账号的非交互 PATH，单次 export 只影响当前终端。若 NAS 架构没有对应安装包，请勿强行运行其他架构的二进制。
 
 ## 1. 准备两个独立目录
 

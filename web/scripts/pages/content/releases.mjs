@@ -124,6 +124,7 @@ const ANDROID_TAG = ANDROID_AVAILABLE ? `android-v${ANDROID.versionName}` : null
  * 2026-08-03 needs no translation and cannot be read as 2026-03-08.
  */
 export const RELEASES = [
+  { version: "v0.29.4", date: "2026-12-26" },
   { version: "v0.29.3", date: "2026-12-24" },
   { version: "v0.29.2", date: "2026-12-23" },
   { version: "v0.29.1", date: "2026-12-22" },

@@ -1,9 +1,9 @@
 # Relayium native apps
 
-**Internal TestFlight, read back 2026-12-20.** The current internal TestFlight build is `1.5.7 (57)`: App Store Connect build
-`24bf9de9-0b2e-4c93-8155-a4023b97872c`, built from source
-`d4dea9b2ddc2be59c245e208c43106b7efc030c8`. Apple reports
-`VALID` and `IN_BETA_TESTING` in the existing Relayium Internal group.
+**Internal TestFlight, read back 2026-12-26.** The current internal TestFlight build is `1.5.12 (63)`: App Store Connect build
+`85a45e88-615c-4b40-833a-6da3c0453bb5`, built from source
+`0137f48775fec288aacad715726cbc5c68cf21c9`. Apple reports
+`VALID` and `IN_BETA_TESTING` in the existing internal group.
 The direct Mac download has a separate release process.
 
 Since TestFlight `1.4.9 (46)`, Share a link can send the next encrypted part
@@ -19,7 +19,7 @@ The separately
 versioned Mac App Store channel is public at [1.4.10](https://apps.apple.com/app/id6801142976), released
 by Apple on 2026-10-21. Its version and publication date are recorded separately
 from the direct release in `web/mac-app-store-release.json`. Android **0.3.9 (18)** is the signed direct APK preview (`android-v0.3.9`), built from `d4dea9b2d`. [Relayium for iPhone and iPad][ios-app] is public.
-The iOS 0.6.3 line is a release candidate. See the [Device Inbox guide](../docs/device-inbox-guide.md) for platform differences.
+iOS 0.6.3 (25) is available to internal TestFlight testers. See the [Device Inbox guide](../docs/device-inbox-guide.md) for platform differences.
 Earlier **0.5.3 (14)** introduced faster foreground Inbox checks and Copy above
 and below received text. The website and Sparkle feed have their own deployment and public verification;
 the public URLs determine the version currently offered.
@@ -241,7 +241,11 @@ refuse it. **No physical-device, WAN or transfer-speed result is claimed for any
 of them**, and the public Mac App Store release is unchanged and out of scope.
 
 The macOS status above covers macOS only. The App Store offers iOS 0.6.1.
-The earlier internal TestFlight build was **`0.5.6 (17)`**, from source
+On 2026-12-26 Apple confirmed that iOS `0.6.3 (25)`, built from
+`137394a5051609dc372a710db324d083a14793c0`, was `VALID` and `IN_BETA_TESTING`
+in the existing internal TestFlight group. External testing and the public
+App Store selection were unchanged.
+An earlier internal TestFlight build was **`0.5.6 (17)`**, from source
 `7409f16e9f6885169ac881e8f8c50dde1b3a908f`. Apple build `32885198-9872-41b8-aadb-e6096f80ccb8` reports
 `VALID` and `IN_BETA_TESTING` in the internal group. The build folds long
 Device Inbox texts individually and keeps Copy available for the full text.
