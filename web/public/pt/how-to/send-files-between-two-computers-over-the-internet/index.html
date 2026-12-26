@@ -157,6 +157,8 @@ pre code{background:none;padding:0;border-radius:0}
    what says "this is an aside", and it is the only thing the block needs. */
 .sheet .cbox,.sheet pre,.sheet .tw,.sheet .builder{background:var(--bg)}
 @media(min-width:1180px){.sheet{margin-block:16px}}
+/* Long option names and paths in prose may wrap. Code blocks scroll independently. */
+.sheet li,.sheet p{overflow-wrap:anywhere}
 .ctacard{margin:40px 0 8px;padding:22px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card)}
 .ctacard p{margin:0 0 14px}
 /* Related reading is a row of destinations, not a paragraph of links: each one

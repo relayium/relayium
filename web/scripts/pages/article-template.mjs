@@ -18,6 +18,8 @@ const PRIVACY_LABELS = {
 // the header band, the footer, `.cta`, `.langbar`, `.crumbs`, `pre`/`code` —
 // comes from page-chrome.mjs, which all six templates share.
 const STYLE = pageStyle(`
+/* Long option names and paths in prose may wrap. Code blocks scroll independently. */
+.sheet li,.sheet p{overflow-wrap:anywhere}
 .ctacard{margin:40px 0 8px;padding:22px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card)}
 .ctacard p{margin:0 0 14px}
 /* Related reading is a row of destinations, not a paragraph of links: each one

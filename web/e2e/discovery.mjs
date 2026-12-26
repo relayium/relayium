@@ -15,6 +15,8 @@ try {
       "/zh/",
       "/faq/",
       "/zh/large-file-transfer/",
+      "/guides/bring-your-own-node/",
+      "/zh/guides/bring-your-own-node/",
       "/zh/pricing/",
       "/zh/device-inbox/",
       "/benchmarks/",
