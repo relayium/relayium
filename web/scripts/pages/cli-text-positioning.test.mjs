@@ -11,8 +11,8 @@
 // to the SPA's meta, and the i18n guard cannot see .mjs content modules at all.
 //
 // The macOS and iOS cards carry files AND text too, since R3-D/E/F: the second
-// describe below asserts that positively, and guards the claim that is still
-// untrue there — store distribution. The iOS Share Extension used to be on that
+// describe below asserts that positively, and guards the bounds of the published
+// Apple distribution channels. The iOS Share Extension used to be on that
 // list; it has shipped in `apps/ios/RelayiumShare`, so the guard is now split by
 // language set: the two maintained locales must NAME it, and the seven archived
 // ones must not have gained it, because they were preserved rather than
@@ -95,7 +95,7 @@ const FILE_WORD = {
 //
 // Allow the Apple store only on the published Mac and iOS entries.
 const storeClaim = (text, index, lang) => {
-  const apple = MAINTAINED_LANGS.includes(lang) && index === IOS_CARD;
+  const apple = index === (MAINTAINED_LANGS.includes(lang) ? IOS_CARD : FOURTH_CARD);
   return text.replace(apple ? /\bApp Store\b/gi : /\bMac App Store\b/gi, " ");
 };
 const STORE_CLAIM = /app\s*store/i;
@@ -139,7 +139,7 @@ describe("/apps native copy matches what the native apps actually do", () => {
     }
   });
 
-  it("promises no store distribution beyond the one listing that exists", () => {
+  it("allows only the published Apple distribution channels", () => {
     for (const lang of LANGS) {
       const doc = apps.langs[lang];
       for (const [i, step] of doc.how.steps.entries()) {
@@ -162,15 +162,10 @@ describe("/apps native copy matches what the native apps actually do", () => {
     }
   });
 
-  it("leaves the archived locales the iOS copy they were published with", () => {
-    // The seven are preserved, not retranslated: back-filling one sentence into
-    // a page whose surrounding paragraphs are frozen produces a page that is
-    // current in one place and stale everywhere else, which reads as current
-    // throughout. The archived-translation notice the template renders is the
-    // only thing these pages gain. They were never given the maintained pair's
-    // Share-Extension sentence, and they keep not having it.
+  it("corrects iOS availability without translating new features in archived locales", () => {
     for (const lang of FROZEN_LANGS) {
       const doc = apps.langs[lang];
+      expect(doc.how.steps[FOURTH_CARD]).toContain("App Store");
       expect(doc.how.steps[FOURTH_CARD], `${lang} archive was given the maintained iOS bullet`)
         .not.toMatch(SHARE_SHEET[lang]);
       expect(doc.why.items[FOURTH_CARD].desc, `${lang} archive was given the maintained iOS card`)

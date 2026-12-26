@@ -4,6 +4,7 @@
 // Terminology mirrors src/lib/i18n.svelte.ts and content/landing.mjs.
 
 const en = {
+  updated: "2026-12-26",
   title: "Relayium vs Nextcloud for sending files",
   description:
     "An honest comparison of Relayium and Nextcloud. Nextcloud is a full self-hosted cloud platform for durable storage; Relayium is a focused transfer tool with no server-side realtime content copy — LAN direct, cross-network browser TURN with unreadable end-to-end ciphertext — or a zero-knowledge expiring link.",
@@ -39,7 +40,7 @@ const en = {
       heading: "When the recipient is offline: zero-knowledge stored links",
       body: [
         "Realtime transfer needs both people online at once, which is where Nextcloud's always-on server has a real edge. Relayium covers that case too, without giving up privacy: your browser generates a random AES-256-GCM key, encrypts the files with it before anything leaves your device, and the key lives only in the URL fragment — the part after the # that browsers never send to a server. The server stores ciphertext it cannot decrypt.",
-        "Creating a stored link requires the sender to sign in; the recipient needs no account to download. Each link can be set to expire after 1 hour, 1 day, 3 days, 7 days, or up to 14 days depending on your plan, or to burn after the first complete download — it isn't meant to be a permanent home for the file like a Nextcloud share, it's meant to disappear.",
+        "Creating a stored link requires the sender to sign in; the recipient needs no account to download. Each link can be set to expire after 1 hour, 1 day, 3 days, 7 days, or up to 14 days depending on your plan, or limited to one download (the first ciphertext bytes use that slot, even if interrupted) — it isn't meant to be a permanent home for the file like a Nextcloud share, it's meant to disappear.",
       ],
     },
     {
@@ -88,6 +89,7 @@ const en = {
 };
 
 const zh = {
+  updated: "2026-12-26",
   title: "Relayium 对比 Nextcloud：发送文件该选谁",
   description:
     "客观对比 Relayium 与 Nextcloud。Nextcloud 是适合长期存储的完整自托管云平台；Relayium 专注传输，不保存实时内容的服务端副本——局域网直连，跨网浏览器 TURN 只承载不可读的端到端密文——或使用零知识到期链接。",
@@ -123,7 +125,7 @@ const zh = {
       heading: "对方不在线时：零知识存储链接",
       body: [
         "实时传输需要双方同时在线，这正是 Nextcloud 那台常驻服务器真正占优的地方。Relayium 同样能应对这种情况，且不牺牲隐私：你的浏览器会生成一个随机的 AES-256-GCM 密钥，在任何数据离开你的设备之前就用它加密文件，密钥只存在于 URL 片段里——也就是 # 之后、浏览器从不发送给服务器的那部分。服务器只保存它无法解密的密文。",
-        "生成这样的存储链接需要发送方登录；收件方下载无需任何账号。每个链接都可设为 1 小时、1 天、3 天、7 天或最长 14 天后过期（上限取决于套餐），或者首次完整下载后即焚——它不是像 Nextcloud 分享那样的永久归宿，它本来就是为了消失而存在的。",
+        "生成这样的存储链接需要发送方登录；收件方下载无需任何账号。每个链接都可设为 1 小时、1 天、3 天、7 天或最长 14 天后过期（上限取决于套餐），或者一次性下载（开始发送密文即消耗次数，中途断线也算）——它不是像 Nextcloud 分享那样的永久归宿，它本来就是为了消失而存在的。",
       ],
     },
     {

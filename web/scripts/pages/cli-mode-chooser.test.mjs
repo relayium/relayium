@@ -60,6 +60,7 @@ const SYNC_UPDATED = new Set([
   "howto-automate-server-backups",
 ]);
 const expectedDate = (name) => {
+  if (["cli-getting-started", "cli-backup-server-ssh", "cli-server-to-server"].includes(name)) return "2026-12-26";
   if (name === "cli-sync-large-folder") return "2026-11-27";
   return SYNC_UPDATED.has(name) ? SYNC_REVISION : REWRITTEN_ON;
 };

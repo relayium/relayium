@@ -443,6 +443,11 @@ jobs:
         if: needs.evidence.outputs.reuse != 'true'
       - run: npm run build
         if: needs.evidence.outputs.reuse != 'true'
+      # Verify the built public pages without relying on production or live prices.
+      - run: npm run check:discovery
+        if: needs.evidence.outputs.reuse != 'true'
+      - run: npm run test:discovery
+        if: needs.evidence.outputs.reuse != 'true'
       # Every executable inline script in the BUILT dist must be one
       # scripts/pages/csp-inline-scripts-v1.json allows, and every hash there
       # must still be shipped — the bytes nginx will serve, not the generator's

@@ -4,19 +4,20 @@
 // Terminology mirrors src/lib/i18n.svelte.ts and content/landing.mjs.
 
 const en = {
+  updated: "2026-12-26",
   title: "Relayium vs Snapdrop & PairDrop: which secure P2P file transfer?",
   description:
-    "An honest look at Relayium, Snapdrop and PairDrop. All three do browser-based peer-to-peer transfer; the real difference is Relayium's application-layer end-to-end encryption and cross-network reach.",
+    "Compare Relayium, Snapdrop.net and PairDrop for direct file transfers, cross-network pairing, encrypted links and verification.",
   updatedLabel: "Last updated",
   lead: [
-    "Snapdrop and its actively maintained fork PairDrop are pioneers of browser-based, install-free file sharing. They are polished, familiar, and genuinely good tools — Relayium builds on the same idea rather than dismissing it.",
+    "Snapdrop.net offers direct transfers and a Share a Link option through LimeWire. PairDrop is a separate open-source project with rooms and persistent pairing.",
     "This article compares the three fairly: what they share, where Snapdrop and PairDrop are stronger, and where Relayium is different. The short version is that Relayium's focus is encryption strength and reaching across networks, not replacing what already works well on your LAN.",
   ],
   sections: [
     {
       heading: "What they have in common",
       body: [
-        "All three run entirely in a modern web browser with nothing to install. On the same LAN, all three use WebRTC to move file bytes directly between two devices instead of parking them on a server.",
+        "All three can run in a modern browser without an installation. Choose a direct transfer on the same local network to avoid uploading a stored copy.",
         "On the same local network they can discover nearby devices automatically, so sending a photo from a laptop to a phone in the same room is a couple of taps in any of them.",
       ],
     },
@@ -27,7 +28,7 @@ const en = {
       ],
       bullets: [
         "PairDrop adds rooms and persistent device pairing, so you can connect specific devices even across different networks by pairing code.",
-        "Both are simple to self-host — the server code is small and well understood, which matters if you want to run your own instance.",
+        "PairDrop publishes its code and self-hosting instructions. Check the deployment you use before sharing sensitive files.",
         "Years of real-world use mean broad device coverage, plenty of documentation, and a mature, predictable experience.",
       ],
     },
@@ -42,7 +43,7 @@ const en = {
       heading: "Beyond the LAN",
       body: [
         "Relayium is designed to work across networks, not only on the same Wi-Fi. Browser transfers connect directly on the same LAN; a cross-network pairing-code session uses a TURN relay by design while remaining end-to-end encrypted from browser to browser.",
-        "Across networks the TURN relay carries only ciphertext that it cannot read or decrypt, and Relayium keeps no server-side copy or history of the realtime content. There is also an optional stored download-link mode: your browser encrypts the files with AES-256-GCM and the decryption key lives only in the URL fragment, so the server stores zero-knowledge ciphertext it cannot read. On the same network, no account is needed; creating a cross-network pairing code requires the creator to sign in, while the person joining never needs an account. Creating a stored download link also requires sign-in. Transfers that drop mid-way can resume instead of restarting.",
+        "Across networks the TURN relay carries only ciphertext that it cannot read or decrypt, and Relayium keeps no server-side copy or history of the realtime content. There is also an optional stored download-link mode: your browser encrypts the files with AES-256-GCM and the decryption key lives only in the URL fragment, so the server stores zero-knowledge ciphertext it cannot read. On the same network, no account is needed; creating a cross-network pairing code requires the creator to sign in, while the person joining never needs an account. Creating a stored download link also requires sign-in. Keep both tabs open during a short interruption so the session can reconnect.",
       ],
     },
     {
@@ -53,9 +54,9 @@ const en = {
       bullets: [
         "Encryption layer: plain WebRTC relies on DTLS alone; Relayium adds application-layer X25519 + AES-256-GCM on top.",
         "MITM defense: Relayium offers an optional 6-digit SAS code (advanced verification, off by default) that both sides can verify; plain WebRTC has no equivalent check against a malicious signaling server.",
-        "Across networks: Relayium connects by pairing code (or the join link it generates) over an encrypted TURN relay; LAN discovery is the primary path for Snapdrop.",
-        "Storage mode: Relayium offers optional zero-knowledge stored download links; the others are realtime-only.",
-        "Resume: Relayium can resume an interrupted transfer instead of starting over.",
+        "Across networks: Relayium connects by pairing code (or the join link it generates) over an encrypted TURN relay.",
+        "Snapdrop.net supports direct transfers and codes across networks. Share a Link uploads to LimeWire. PairDrop is a separate project. Relayium encrypts stored links before upload.",
+        "Reconnection: keep both tabs open during a short network interruption.",
         "Batch: Relayium sends up to 1,000 files per batch with a per-file SHA-256 integrity check.",
       ],
     },
@@ -85,9 +86,10 @@ const en = {
 };
 
 const zh = {
+  updated: "2026-12-26",
   title: "Relayium 对比 Snapdrop 与 PairDrop：哪个点对点传输更安全？",
   description:
-    "客观对比 Relayium、Snapdrop 与 PairDrop。三者都在浏览器里做点对点传输，真正的差别在于 Relayium 的应用层端到端加密与跨网络能力。",
+    "从直传、跨网配对、链接存储和身份校验比较 Relayium、Snapdrop.net 与 PairDrop。",
   updatedLabel: "最近更新",
   lead: [
     "Snapdrop 及其活跃维护的分支 PairDrop 是浏览器免安装文件分享的先驱，成熟、好用、体验优秀——Relayium 是在同样的思路上继续深化，而不是否定它们。",
@@ -134,8 +136,8 @@ const zh = {
       bullets: [
         "加密层级：裸用 WebRTC 只依赖 DTLS；Relayium 在其之上再加应用层 X25519 + AES-256-GCM。",
         "防中间人：Relayium 提供可选的 6 位 SAS 校验码（「高级验证」，默认关闭）供两边核对；裸用 WebRTC 对恶意信令服务器没有对应的核验手段。",
-        "跨网络：Relayium 可用配对码（或它生成的加入链接）连接，数据经加密 TURN 中继转发；Snapdrop 主要依赖局域网发现。",
-        "存储模式：Relayium 提供可选的零知识存储下载链接；另两者只有实时模式。",
+        "跨网络：Relayium 可用配对码（或它生成的加入链接）连接，数据经加密 TURN 中继转发。",
+        "Snapdrop.net 支持直传和跨网配对码，分享链接时会上传至 LimeWire。PairDrop 是独立项目。Relayium 的存储链接在上传前加密。",
         "断点续传：Relayium 可在传输中断后续传，而非重来。",
         "批量：Relayium 每批最多发送 1,000 个文件，并对每个文件做 SHA-256 完整性校验。",
       ],
@@ -166,6 +168,7 @@ const zh = {
 };
 
 const ja = {
+  updated: "2026-12-26",
   title: "Relayium と Snapdrop・PairDrop の比較：安全な P2P 転送はどれ？",
   description:
     "Relayium、Snapdrop、PairDrop を公平に比較。3つともブラウザで P2P 転送を行いますが、本当の違いは Relayium のアプリケーション層エンドツーエンド暗号化とネットワークをまたぐ到達性です。",
@@ -215,8 +218,8 @@ const ja = {
       bullets: [
         "暗号化層：素の WebRTC は DTLS だけに依存。Relayium はその上にアプリケーション層の X25519 + AES-256-GCM を加える。",
         "中間者対策：Relayium は双方で照合できる6桁の SAS コードを任意で表示（「高度な検証」、既定はオフ）。素の WebRTC には悪意あるシグナリングサーバーへの相当する確認手段がない。",
-        "ネットワーク越え：Relayium はペアリングコード（またはその参加リンク）で接続し、暗号化された TURN リレーを経由する。Snapdrop は主に LAN 発見に依存。",
-        "保存モード：Relayium は任意のゼロ知識保存ダウンロードリンクを提供。他はリアルタイムのみ。",
+        "ネットワーク越え：Relayium はペアリングコード（またはその参加リンク）で接続し、暗号化された TURN リレーを経由する。",
+        "Snapdrop.net は直接転送と別ネットワーク間のコード接続に対応し、リンク共有には LimeWire を使います。PairDrop は別のプロジェクトです。",
         "再開：Relayium は中断した転送を最初からやり直さずに再開できる。",
         "バッチ：Relayium は1バッチ最大1,000ファイルを送り、ファイルごとに SHA-256 整合性チェックを行う。",
       ],
@@ -247,6 +250,7 @@ const ja = {
 };
 
 const ko = {
+  updated: "2026-12-26",
   title: "Relayium vs Snapdrop·PairDrop: 어떤 P2P 파일 전송이 더 안전할까?",
   description:
     "Relayium, Snapdrop, PairDrop을 공정하게 비교합니다. 셋 다 브라우저 기반 P2P 전송을 하지만, 진짜 차이는 Relayium의 애플리케이션 계층 종단간 암호화와 네트워크를 넘나드는 도달성입니다.",
@@ -296,8 +300,8 @@ const ko = {
       bullets: [
         "암호화 계층: 순수 WebRTC는 DTLS에만 의존합니다. Relayium은 그 위에 애플리케이션 계층 X25519 + AES-256-GCM을 더합니다.",
         "중간자 방어: Relayium은 양쪽이 대조할 수 있는 6자리 SAS 코드를 선택적으로 표시합니다(고급 검증, 기본값 꺼짐). 순수 WebRTC는 악의적 시그널링 서버에 대한 상응하는 확인 수단이 없습니다.",
-        "네트워크 넘기: Relayium은 페어링 코드(또는 그 참여 링크)로 연결하며 암호화된 TURN 릴레이를 거칩니다. Snapdrop은 주로 LAN 탐색에 의존합니다.",
-        "저장 모드: Relayium은 선택적 영지식 저장 다운로드 링크를 제공합니다. 나머지는 실시간 전용입니다.",
+        "네트워크 넘기: Relayium은 페어링 코드(또는 그 참여 링크)로 연결하며 암호화된 TURN 릴레이를 거칩니다.",
+        "Snapdrop.net은 직접 전송과 네트워크 간 코드 연결을 지원하며 링크 공유 시 LimeWire에 업로드합니다. PairDrop은 별도 프로젝트입니다.",
         "재개: Relayium은 중단된 전송을 처음부터 다시 하지 않고 이어받을 수 있음.",
         "일괄: Relayium은 배치당 최대 1,000개 파일을 보내며 파일별 SHA-256 무결성 검사를 함.",
       ],
@@ -328,6 +332,7 @@ const ko = {
 };
 
 const de = {
+  updated: "2026-12-26",
   title: "Relayium vs. Snapdrop & PairDrop: welche sichere P2P-Übertragung?",
   description:
     "Ein ehrlicher Vergleich von Relayium, Snapdrop und PairDrop. Alle drei übertragen Peer-to-Peer im Browser; der echte Unterschied ist Relayiums Ende-zu-Ende-Verschlüsselung auf Anwendungsebene und seine netzwerkübergreifende Reichweite.",
@@ -377,8 +382,8 @@ const de = {
       bullets: [
         "Verschlüsselungsschicht: Reines WebRTC verlässt sich allein auf DTLS; Relayium legt X25519 + AES-256-GCM auf Anwendungsebene darüber.",
         "MITM-Schutz: Relayium bietet optional einen sechsstelligen SAS-Code (erweiterte Verifizierung, standardmäßig aus), den beide Seiten prüfen können; reines WebRTC hat keine entsprechende Kontrolle gegen einen bösartigen Signalisierungsserver.",
-        "Netzwerkübergreifend: Relayium verbindet per Pairing-Code (oder dessen Beitrittslink) über ein verschlüsseltes TURN-Relay; bei Snapdrop ist die LAN-Erkennung der Hauptweg.",
-        "Speichermodus: Relayium bietet optionale Zero-Knowledge-Download-Links; die anderen sind nur Echtzeit.",
+        "Netzwerkübergreifend: Relayium verbindet per Pairing-Code (oder dessen Beitrittslink) über ein verschlüsseltes TURN-Relay.",
+        "Snapdrop.net unterstützt Direkttransfer und Codes über Netzgrenzen hinweg. Für Links lädt es zu LimeWire hoch. PairDrop ist ein eigenes Projekt.",
         "Fortsetzen: Relayium kann eine unterbrochene Übertragung fortsetzen, statt neu zu beginnen.",
         "Stapel: Relayium sendet bis zu 1.000 Dateien pro Stapel mit einer SHA-256-Integritätsprüfung je Datei.",
       ],
@@ -409,6 +414,7 @@ const de = {
 };
 
 const fr = {
+  updated: "2026-12-26",
   title: "Relayium vs Snapdrop et PairDrop : quel transfert P2P sécurisé ?",
   description:
     "Un comparatif honnête de Relayium, Snapdrop et PairDrop. Les trois font du transfert pair-à-pair dans le navigateur ; la vraie différence est le chiffrement de bout en bout au niveau applicatif de Relayium et sa portée entre réseaux.",
@@ -458,8 +464,8 @@ const fr = {
       bullets: [
         "Couche de chiffrement : le WebRTC brut ne repose que sur DTLS ; Relayium ajoute par-dessus X25519 + AES-256-GCM au niveau applicatif.",
         "Défense MITM : Relayium propose en option un code SAS à 6 chiffres (vérification avancée, désactivée par défaut) que les deux parties peuvent vérifier ; le WebRTC brut n'a aucun contrôle équivalent contre un serveur de signalisation malveillant.",
-        "Entre réseaux : Relayium se connecte par code d'appairage (ou son lien de participation) via un relais TURN chiffré ; pour Snapdrop, la découverte sur le réseau local est la voie principale.",
-        "Mode de stockage : Relayium propose des liens de téléchargement stockés à divulgation nulle en option ; les autres sont uniquement en temps réel.",
+        "Entre réseaux : Relayium se connecte par code d'appairage (ou son lien de participation) via un relais TURN chiffré.",
+        "Snapdrop.net propose le transfert direct et des codes entre réseaux. Le partage par lien passe par un envoi sur LimeWire. PairDrop est un projet distinct.",
         "Reprise : Relayium peut reprendre un transfert interrompu au lieu de recommencer.",
         "Lot : Relayium envoie jusqu'à 1 000 fichiers par lot avec une vérification d'intégrité SHA-256 par fichier.",
       ],
@@ -490,6 +496,7 @@ const fr = {
 };
 
 const ar = {
+  updated: "2026-12-26",
   title: "Relayium مقابل Snapdrop وPairDrop: أي نقل ملفات P2P آمن؟",
   description:
     "نظرة صادقة إلى Relayium وSnapdrop وPairDrop. الثلاثة جميعًا تقوم بنقل من الند للند عبر المتصفح؛ والفرق الحقيقي هو التشفير من الطرف إلى الطرف على طبقة التطبيق في Relayium ووصوله عبر الشبكات.",
@@ -539,8 +546,8 @@ const ar = {
       bullets: [
         "طبقة التشفير: WebRTC العادي يعتمد على DTLS وحده؛ بينما يضيف Relayium فوقه X25519 + AES-256-GCM على طبقة التطبيق.",
         "الدفاع ضد الوسيط: يوفّر Relayium اختياريًا رمز SAS من 6 أرقام («التحقّق المتقدّم»، معطَّل افتراضيًا) يمكن للطرفين التحقق منه؛ بينما لا يملك WebRTC العادي فحصًا مكافئًا ضد خادم إشارة خبيث.",
-        "عبر الشبكات: يتصل Relayium برمز اقتران (أو برابط الانضمام الذي يولّده) عبر مُرحِّل TURN مُشفَّر؛ بينما اكتشاف الشبكة المحلية هو المسار الأساسي لـ Snapdrop.",
-        "وضع التخزين: يقدّم Relayium روابط تنزيل مُخزَّنة بمعرفة صفرية اختيارية؛ بينما الأخريان فوريتان فقط.",
+        "عبر الشبكات: يتصل Relayium برمز اقتران (أو برابط الانضمام الذي يولّده) عبر مُرحِّل TURN مُشفَّر.",
+        "يدعم Snapdrop.net النقل المباشر والرموز عبر الشبكات ويرفع الملفات إلى LimeWire لمشاركة الروابط. PairDrop مشروع منفصل.",
         "الاستئناف: يستطيع Relayium استئناف نقل منقطع بدلًا من البدء من جديد.",
         "الدُّفعات: يرسل Relayium حتى 1,000 ملف لكل دفعة مع فحص سلامة SHA-256 لكل ملف.",
       ],
@@ -571,6 +578,7 @@ const ar = {
 };
 
 const es = {
+  updated: "2026-12-26",
   title: "Relayium vs Snapdrop y PairDrop: ¿qué transferencia P2P segura?",
   description:
     "Una mirada honesta a Relayium, Snapdrop y PairDrop. Los tres hacen transferencia de igual a igual en el navegador; la diferencia real es el cifrado de extremo a extremo en la capa de aplicación de Relayium y su alcance entre redes.",
@@ -620,8 +628,8 @@ const es = {
       bullets: [
         "Capa de cifrado: el WebRTC simple depende solo de DTLS; Relayium añade encima X25519 + AES-256-GCM en la capa de aplicación.",
         "Defensa contra intermediarios: Relayium ofrece de forma opcional un código SAS de 6 dígitos (verificación avanzada, desactivada por omisión) que ambos lados pueden verificar; el WebRTC simple no tiene comprobación equivalente frente a un servidor de señalización malicioso.",
-        "Entre redes: Relayium conecta por código de emparejamiento (o el enlace de unión que genera) a través de un retransmisor TURN cifrado; el descubrimiento en la red local es la vía principal de Snapdrop.",
-        "Modo de almacenamiento: Relayium ofrece enlaces de descarga almacenados de conocimiento cero opcionales; los otros son solo en tiempo real.",
+        "Entre redes: Relayium conecta por código de emparejamiento (o el enlace de unión que genera) a través de un retransmisor TURN cifrado.",
+        "Snapdrop.net permite transferencias directas y códigos entre redes. Para compartir enlaces sube archivos a LimeWire. PairDrop es un proyecto independiente.",
         "Reanudación: Relayium puede reanudar una transferencia interrumpida en lugar de empezar de nuevo.",
         "Lote: Relayium envía hasta 1.000 archivos por lote con una comprobación de integridad SHA-256 por archivo.",
       ],
@@ -652,6 +660,7 @@ const es = {
 };
 
 const pt = {
+  updated: "2026-12-26",
   title: "Relayium vs Snapdrop e PairDrop: qual transferência P2P segura?",
   description:
     "Um olhar honesto sobre Relayium, Snapdrop e PairDrop. Os três fazem transferência ponto a ponto no navegador; a diferença real é a criptografia de ponta a ponta na camada de aplicação do Relayium e seu alcance entre redes.",
@@ -701,8 +710,8 @@ const pt = {
       bullets: [
         "Camada de criptografia: o WebRTC puro depende só do DTLS; o Relayium adiciona por cima X25519 + AES-256-GCM na camada de aplicação.",
         "Defesa contra intermediário: o Relayium oferece opcionalmente um código SAS de 6 dígitos (verificação avançada, desligada por padrão) que os dois lados podem verificar; o WebRTC puro não tem verificação equivalente contra um servidor de sinalização malicioso.",
-        "Entre redes: o Relayium conecta por código de emparelhamento (ou o link de entrada que gera) através de um retransmissor TURN criptografado; a descoberta na rede local é o caminho principal do Snapdrop.",
-        "Modo de armazenamento: o Relayium oferece links de download armazenados de conhecimento zero opcionais; os outros são apenas em tempo real.",
+        "Entre redes: o Relayium conecta por código de emparelhamento (ou o link de entrada que gera) através de um retransmissor TURN criptografado.",
+        "Snapdrop.net aceita transferências diretas e códigos entre redes. Para compartilhar links, envia os arquivos ao LimeWire. PairDrop é um projeto separado.",
         "Retomada: o Relayium pode retomar uma transferência interrompida em vez de começar de novo.",
         "Lote: o Relayium envia até 1.000 arquivos por lote com uma verificação de integridade SHA-256 por arquivo.",
       ],

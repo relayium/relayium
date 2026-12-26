@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>如何不用网盘传输大文件 · Relayium</title>
-    <meta name="description" content="大视频和工程文件建议生成端到端加密下载链接，让接收方稍后再取；只有双方都能保持在线时，才把实时传输作为即时替代方案。" />
+    <meta name="description" content="在同一局域网直接传输视频或工程文件。先核对接收端写盘能力、剩余空间和会话时间，了解加密链接的限制。" />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://relayium.com/zh/how-to/send-large-files-without-cloud/" />
     <link rel="alternate" hreflang="en" href="https://relayium.com/how-to/send-large-files-without-cloud/" />
@@ -22,7 +22,7 @@
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="Relayium" />
     <meta property="og:title" content="如何不用网盘传输大文件" />
-    <meta property="og:description" content="大视频和工程文件建议生成端到端加密下载链接，让接收方稍后再取；只有双方都能保持在线时，才把实时传输作为即时替代方案。" />
+    <meta property="og:description" content="在同一局域网直接传输视频或工程文件。先核对接收端写盘能力、剩余空间和会话时间，了解加密链接的限制。" />
     <meta property="og:url" content="https://relayium.com/zh/how-to/send-large-files-without-cloud/" />
     <meta property="og:image" content="https://relayium.com/og-image.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
@@ -32,9 +32,9 @@
     <meta property="og:locale" content="zh_CN" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="如何不用网盘传输大文件" />
-    <meta name="twitter:description" content="大视频和工程文件建议生成端到端加密下载链接，让接收方稍后再取；只有双方都能保持在线时，才把实时传输作为即时替代方案。" />
+    <meta name="twitter:description" content="在同一局域网直接传输视频或工程文件。先核对接收端写盘能力、剩余空间和会话时间，了解加密链接的限制。" />
     <meta name="twitter:image" content="https://relayium.com/og-image.jpg" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"如何不用网盘传输大文件","description":"大视频和工程文件建议生成端到端加密下载链接，让接收方稍后再取；只有双方都能保持在线时，才把实时传输作为即时替代方案。","inLanguage":"zh-Hans","datePublished":"2026-07-03","dateModified":"2026-08-05","image":"https://relayium.com/og-image.jpg","mainEntityOfPage":"https://relayium.com/zh/how-to/send-large-files-without-cloud/","author":{"@type":"Organization","name":"Relayium","url":"https://relayium.com/","logo":{"@type":"ImageObject","url":"https://relayium.com/icon-512.png","width":512,"height":512}},"publisher":{"@type":"Organization","name":"Relayium","url":"https://relayium.com/","logo":{"@type":"ImageObject","url":"https://relayium.com/icon-512.png","width":512,"height":512}}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Relayium","item":"https://relayium.com/zh/"},{"@type":"ListItem","position":2,"name":"使用指南","item":"https://relayium.com/zh/guides/"},{"@type":"ListItem","position":3,"name":"如何不用网盘传输大文件"}]},{"@type":"FAQPage","inLanguage":"zh-Hans","mainEntity":[{"@type":"Question","name":"最大能传多大的文件？","acceptedAnswer":{"@type":"Answer","text":"大文件请使用下载链接，页面会在上传前显示单文件上限与额度。实时模式没有服务器端上限，桌面版 Chrome 或 Edge 也能流式写盘，但双方页面必须保持在线。Firefox 和 Safari 会把实时接收内容放在内存中，超过约 256 MB 时 Relayium 会提示——这是保守估计而非硬上限。"}},{"@type":"Question","name":"传输中断了怎么办？","acceptedAnswer":{"@type":"Answer","text":"双方页面保持运行时，短暂连接中断可从持久断点续传；关闭或刷新页面、结束 App 会话会结束实时传输。下载链接不要求接收方保持在线，但发送方仍须保持页面打开直到上传完成。"}},{"@type":"Question","name":"传大文件时隐私如何保证？","acceptedAnswer":{"@type":"Answer","text":"实时传输用 X25519 密钥交换加逐块 AES-256-GCM 做端到端加密，密钥从不抵达任何服务器。打开高级验证（默认关闭）后两台设备会显示 6 位校验码；每个文件都用 SHA-256 校验。局域网 WebRTC 直连；跨网络浏览器按设计使用 TURN，中继只承载它无法读取或解密的密文。"}}]}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"如何不用网盘传输大文件","description":"在同一局域网直接传输视频或工程文件。先核对接收端写盘能力、剩余空间和会话时间，了解加密链接的限制。","inLanguage":"zh-Hans","datePublished":"2026-07-03","dateModified":"2026-12-26","image":"https://relayium.com/og-image.jpg","mainEntityOfPage":"https://relayium.com/zh/how-to/send-large-files-without-cloud/","author":{"@type":"Organization","@id":"https://relayium.com/#org","name":"Relayium","url":"https://relayium.com/","logo":{"@type":"ImageObject","url":"https://relayium.com/icon-512.png","width":512,"height":512}},"publisher":{"@type":"Organization","@id":"https://relayium.com/#org","name":"Relayium","url":"https://relayium.com/","logo":{"@type":"ImageObject","url":"https://relayium.com/icon-512.png","width":512,"height":512}}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Relayium","item":"https://relayium.com/zh/"},{"@type":"ListItem","position":2,"name":"使用指南","item":"https://relayium.com/zh/guides/"},{"@type":"ListItem","position":3,"name":"如何不用网盘传输大文件"}]},{"@type":"FAQPage","inLanguage":"zh-Hans","mainEntity":[{"@type":"Question","name":"最大能传多大的文件？","acceptedAnswer":{"@type":"Answer","text":"大文件先查上传页显示的单文件上限与额度，符合条件才可使用下载链接。实时模式没有服务器端上限，桌面版 Chrome 或 Edge 也能流式写盘，但双方页面必须保持在线。Firefox 和 Safari 会把实时接收内容放在内存中，超过约 256 MB 时 Relayium 会提示——这是保守估计而非硬上限。"}},{"@type":"Question","name":"传输中断了怎么办？","acceptedAnswer":{"@type":"Answer","text":"双方页面保持运行时，短暂连接中断可从持久断点续传；关闭或刷新页面、结束 App 会话会结束实时传输。下载链接不要求接收方保持在线，但发送方仍须保持页面打开直到上传完成。"}},{"@type":"Question","name":"传大文件时隐私如何保证？","acceptedAnswer":{"@type":"Answer","text":"实时传输用 X25519 密钥交换加逐块 AES-256-GCM 做端到端加密，密钥从不抵达任何服务器。打开高级验证（默认关闭）后两台设备会显示 6 位校验码；每个文件都用 SHA-256 校验。局域网 WebRTC 直连；跨网络浏览器按设计使用 TURN，中继只承载它无法读取或解密的密文。"}}]}]}</script>
     <style>
 :root{color-scheme:light dark;--text:#6b6375;--text-h:#08060d;--bg:#f8f8fa;--card:#ffffff;--shell-side:#ececed;--border:rgb(0 0 0/.09);--sep:rgb(0 0 0/.075);--row-hover:rgb(0 0 0/.05);--code-bg:#f2f2f5;--accent:#6d45f5;--accent-fg:#6640e6;--accent-action:#6640e6;--accent-border:rgb(109 69 245/.42);--radius:11px;--radius-sm:8px;--shell-side-w:216px;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:24px;--space-6:32px;--space-7:48px;--space-8:64px;--col:720px;--col-wide:1040px;--fs-h1:34px;--fs-hero:42px;--fs-h2:24px;--fs-h3:18px;--fs-body:17px;--fs-sm:14px;--fs-xs:13px}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--text:#9ca3af;--text-h:#f3f4f6;--bg:#232326;--card:#2d2d30;--shell-side:#1a1a1c;--border:rgb(255 255 255/.075);--sep:rgb(255 255 255/.075);--row-hover:rgb(255 255 255/.05);--code-bg:#1e1e20;--accent:#8b6bff;--accent-fg:#bda4ff;--accent-action:#6d45f5;--accent-border:rgb(139 107 255/.42)}}
@@ -192,7 +192,7 @@ ol.steps>li>pre{margin:8px 0 0}
   </head>
   <body>
     <div class="appshell">
-      <header class="rail"><a class="brand" href="/?lang=zh"><svg width="26" height="26" viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#a94bff" /><stop offset="1" stop-color="#635bff" /></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#bm)" /><path d="M16 25h25.5M35 17.5 42.5 25 35 32.5M48 39H22.5M29 31.5 21.5 39l7.5 7.5" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" /></svg><span>Relayium</span></a><a class="row tool account-entry" href="/me">登录 / 个人中心</a><nav class="railnav" aria-label="主导航"><span class="rail-group">实时传输</span><a class="row dest" href="/?lang=zh" aria-label="局域网传输">局域网</a><a class="row dest" href="/zh/cross-network/" aria-label="跨网络传输">跨网络</a><span class="rail-group">链接</span><a class="row dest" href="/zh/offline-transfer/" aria-label="分享链接">链接</a><span class="rail-group">我的设备</span><a class="row dest" href="/device-inbox" aria-label="设备收件箱">收件箱</a><span class="rail-group">下载与工具</span><a class="row tool" href="/cli">CLI</a><a class="row tool" href="/zh/apps/">应用</a><a class="row tool" href="/pricing">定价</a></nav><div class="rail-foot"><nav class="langbar" aria-label="Language"><a href="/how-to/send-large-files-without-cloud/">English</a><a href="/zh/how-to/send-large-files-without-cloud/" aria-current="true">中文</a></nav></div></header>
+      <header class="rail"><a class="brand" href="/?lang=zh"><svg width="26" height="26" viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#a94bff" /><stop offset="1" stop-color="#635bff" /></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#bm)" /><path d="M16 25h25.5M35 17.5 42.5 25 35 32.5M48 39H22.5M29 31.5 21.5 39l7.5 7.5" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" /></svg><span>Relayium</span></a><a class="row tool account-entry" href="/me">登录 / 个人中心</a><nav class="railnav" aria-label="主导航"><span class="rail-group">实时传输</span><a class="row dest" href="/?lang=zh" aria-label="局域网传输">局域网</a><a class="row dest" href="/zh/cross-network/" aria-label="跨网络传输">跨网络</a><span class="rail-group">链接</span><a class="row dest" href="/zh/offline-transfer/" aria-label="分享链接">链接</a><span class="rail-group">我的设备</span><a class="row dest" href="/zh/device-inbox/" aria-label="设备收件箱">收件箱</a><span class="rail-group">下载与工具</span><a class="row tool" href="/zh/cli/">CLI</a><a class="row tool" href="/zh/apps/">应用</a><a class="row tool" href="/zh/pricing/">定价</a></nav><div class="rail-foot"><nav class="langbar" aria-label="Language"><a href="/how-to/send-large-files-without-cloud/">English</a><a href="/zh/how-to/send-large-files-without-cloud/" aria-current="true">中文</a></nav></div></header>
       <div class="pane"><div class="wrap">
 
       <nav class="crumbs" aria-label="Breadcrumb"><a href="/zh/">Relayium</a> <span aria-hidden="true">›</span> <a href="/zh/guides/">使用指南</a> <span aria-hidden="true">›</span> <span aria-current="page">如何不用网盘传输大文件</span></nav>
@@ -212,20 +212,20 @@ ol.steps>li>pre{margin:8px 0 0}
            and disagreeing with the dateModified in this page's own JSON-LD.
            See rtl-head-isolation.test.mjs, which pins every date on every
            generated Arabic page. -->
-      <p class="updated">最近更新: <bdi>2026-08-05</bdi></p>
+      <p class="updated">最近更新: <bdi>2026-12-26</bdi></p>
       
       <p class="lead">一个 20 GB 的视频导出，或者一个体积庞大的工程压缩包，恰恰是网盘最慢的场景：你先把整个文件上传一遍、等待，然后对方再下载一遍——两次完整传输，还要受制于你的存储配额。对一次性的交付来说，只是想把字节从 A 送到 B，却要这样反复复制和等待。</p>
-      <p class="lead">大文件推荐使用 Relayium 的端到端加密下载链接：上传时接收方无需在线，之后可随时来取。发送方须保持页面打开直到上传完成；完成后链接会保留到过期。若双方都能保持在线，实时传输可用于即时交付：局域网 WebRTC 直连，跨网络浏览器经 TURN 承载端到端密文。实时模式不保留服务器端内容副本或历史。</p>
-      <section class="sheet"><h2>为什么大文件默认应使用下载链接</h2>
+      <p class="lead">对方稍后领取时，先核对单文件上限与可用存储，再创建 Relayium 加密链接。截至 2026-12-26，官网上传上限为 512 MiB，需预留加密开销。使用加密下载链接时，上传时接收方无需在线，之后可随时来取。发送方须保持页面打开直到上传完成；完成后链接会保留到过期。若双方都能保持在线，实时传输可用于即时交付：局域网 WebRTC 直连，跨网络浏览器经 TURN 承载端到端密文。实时模式不保留服务器端内容副本或历史。</p>
+      <section class="sheet"><h2>什么情况下可以用下载链接</h2>
       <div class="cbox prereq" data-block="prereqs"><p class="cbox-t">开始之前</p><ul><li>发送这一侧要有已登录的账号。创建下载链接需要账号；打开链接的那个人全程不用登录。</li><li>文件要在两条独立的限制里都还有余量：上传页面选择器旁边印着的单文件上限，以及你套餐的存储额度。这两个数字都从页面上读，不要凭猜。</li><li>一个你能接受的留存时长。有效期列表只会提供你套餐允许的档位，服务端也会按同一上限做一次防御性限制，所以你能选到的档位就是你实际拿到的档位；而且这些链接都不是备份。</li><li>上传完成之前，发送方的页面要一直开着。之后链接就能独立存在，直到过期为止，发送方这边可以合上电脑；但接收方仍要让自己的下载完整跑完。</li></ul></div>
       <p>Relayium 下载链接只存浏览器加密后的密文。上传时接收方可以离线，之后再取；上传完成后，发送方关掉页面也不会移除链接。取舍是页面所示的单文件上限、账号额度与有效期。</p>
       <p>实时传输适合双方此刻都已就绪的场景。同一局域网内 WebRTC 免账号直连；跨网络浏览器经 TURN 承载端到端密文，配对码创建者登录。双方页面必须保持在线，因此它更适合快速递送小文件和文本，而不是耗时的大文件交付。</p></section>
       <section class="sheet"><h2>实时模式没有大小上限</h2>
       <p>实时传输没有服务器端存储大小限制，因为 Relayium 不保留内容副本。跨网络时 TURN 中继会在双方在线期间承载密文，但无法读取、解密或把它留作传输历史。实际的上限由接收端浏览器决定。</p>
-      <p>在 Chrome 和 Edge 上，实时接收可随到随写磁盘，因此协议在技术上能承载几十 GB。不过实时会话仍要求双方页面保持在线；大文件默认走上面的下载链接。每批最多可放 1,000 个文件，每个都用 SHA-256 做端到端校验。</p>
+      <p>在 Chrome 和 Edge 上，实时接收可随到随写磁盘，因此协议在技术上能承载几十 GB。不过实时会话仍要求双方页面保持在线；发送前先确认磁盘空间和浏览器写盘能力。每批最多可放 1,000 个文件，每个都用 SHA-256 做端到端校验。</p>
       <ul><li>接收端用桌面版 Chrome 或 Edge：文件直接流式写盘，因此实际上没有大小上限。</li><li>Firefox 和 Safari 没有 File System Access API，实时接收的一批文件只能放在内存里——超过约 256 MB 时 Relayium 会提示你，这是刻意取的保守估计，而不是硬性上限。</li><li>每批最多 1,000 个文件，每个到达时都用各自的 SHA-256 校验。</li></ul></section>
       <section class="sheet"><h2>断点续传，而非重来</h2>
-      <p>双方实时页面仍在运行时，短暂的传输连接中断可从持久断点续传；但关闭或刷新任一页面、结束 App 会话会结束实时传输，需要重新发起。这也是大文件优先使用下载链接的原因。</p>
+      <p>双方实时页面仍在运行时，短暂的传输连接中断可从持久断点续传；但关闭或刷新任一页面、结束 App 会话会结束实时传输，需要重新发起。如需稍后领取，请先检查上传上限。</p>
       <p>网络连通问题也是同样的处理思路。同一网络内传输在设备之间直连；跨网络时加密数据流经 TURN 中继转发。中继只能看到密文，因此这条路径同样保持端到端加密。</p></section>
       <section class="sheet"><h2>现在就传，或留个链接稍后取</h2>
       <p>实时传输需要双方同时在线，这在能协调的时候最理想——一通电话、一个共处的时刻、一位就在工位上的同事。如果对方此刻不在，你可以改为创建一个存储下载链接。</p>
@@ -239,18 +239,18 @@ https://relayium.com/d/8f3c2a1b#k=hQ2r…</code></pre></li><li><p>把整条链�
       <div class="cbox fix" data-block="troubleshooting"><p class="cbox-t">现象、检查、处理</p><dl><dt>上传被拒，提示文件超出单文件大小上限。</dt><dd><pre tabindex="0"><code>https://relayium.com/offline-transfer   # 选择器上会印出「最大 &lt;大小&gt;」</code></pre><p>这个上限是按单个文件算的，不是按整批算的，所以把一个 40 GB 的导出文件切成每块都装得下的分卷才是出路——或者趁双方都在线时改用实时传输，那边没有服务器端大小限制，因为什么都不会被存下来。</p></dd><dt>上传被拒的原因是今天的配额，而不是文件大小。</dt><dd><pre tabindex="0"><code>https://relayium.com/offline-transfer   # 每日配额被拒是由上传流程报出来的</code></pre><p>每日上传配额和单文件上限、存储额度是三件不同的事，而且只有上传流程会报出它——https://relayium.com/me 显示的是账号的每月用量，不是每日配额的实时余量。等滚动的每日窗口把较早的上传移出后自行恢复、在可以升级时升级套餐，或者趁双方都在线时用实时传输把文件递过去——实时传输什么都不存，所以不花上传配额。</p></dd><dt>有效期列表里没有你以为会有的 7 天或 14 天。</dt><dd><pre tabindex="0"><code>https://relayium.com/pricing   # 留存时长是按套餐给的</code></pre><p>列表只显示你套餐留存上限允许的档位，服务端也会在自己这一侧按同一上限做防御性限制，所以你真正能选到的档位不会被悄悄改短。请选它提供的最长那一档，或者换套餐——决定这件事的是上限，而不是文件。</p></dd><dt>对方说链接无效、已过期，或者已经被下载并删除了。</dt><dd><pre tabindex="0"><code>https://relayium.com/d/8f3c2a1b#k=hQ2r…   # 一条链接、一个 id、一把密钥</code></pre><p>这三种说法的落点是同一个：已经没有东西可取了。如果当时打开了「阅后即焚」，那么只要有一次下载开始接收密文，那唯一的名额就已被消耗——中途断掉、但已经取走了部分字节的尝试同样会消耗它，而一个字节都没送出的尝试则会把名额释放回去。请重新上传并发一条新链接；当文件需要给多个人时，不要开启即焚。</p></dd><dt>下载页面提示当前请求太多，或者发送方本月的流量额度已经用完。</dt><dd><pre tabindex="0"><code>https://relayium.com/me   # 「本月用量」既包含存储也包含流量</code></pre><p>文件还在——这是计量问题，不是丢失。等几分钟就能解除限流；而月流量额度用尽则要等到下个月或升级套餐，在此期间同一网络内两台设备之间的传输可以完全绕开它。</p></dd></dl></div></section>
       <h2>常见问题</h2>
       <h3>最大能传多大的文件？</h3>
-      <p>大文件请使用下载链接，页面会在上传前显示单文件上限与额度。实时模式没有服务器端上限，桌面版 Chrome 或 Edge 也能流式写盘，但双方页面必须保持在线。Firefox 和 Safari 会把实时接收内容放在内存中，超过约 256 MB 时 Relayium 会提示——这是保守估计而非硬上限。</p>
+      <p>大文件先查上传页显示的单文件上限与额度，符合条件才可使用下载链接。实时模式没有服务器端上限，桌面版 Chrome 或 Edge 也能流式写盘，但双方页面必须保持在线。Firefox 和 Safari 会把实时接收内容放在内存中，超过约 256 MB 时 Relayium 会提示——这是保守估计而非硬上限。</p>
       <h3>传输中断了怎么办？</h3>
       <p>双方页面保持运行时，短暂连接中断可从持久断点续传；关闭或刷新页面、结束 App 会话会结束实时传输。下载链接不要求接收方保持在线，但发送方仍须保持页面打开直到上传完成。</p>
       <h3>传大文件时隐私如何保证？</h3>
       <p>实时传输用 X25519 密钥交换加逐块 AES-256-GCM 做端到端加密，密钥从不抵达任何服务器。打开高级验证（默认关闭）后两台设备会显示 6 位校验码；每个文件都用 SHA-256 校验。局域网 WebRTC 直连；跨网络浏览器按设计使用 TURN，中继只承载它无法读取或解密的密文。</p>
       <div class="ctacard">
-        <p>不用网盘也能搬走下一个几 GB 的大文件——留一条加密下载链接，或者让两台设备连上后立刻发送。无需安装，同一网络下也无需账号。</p>
+        <p>传几 GB 的文件时，请确认两端可以保持在线且接收端能流式写盘。无需安装，同一网络下也无需账号。</p>
         <a class="cta" href="/?lang=zh">立即试用 Relayium</a>
       </div>
       <h2>继续阅读</h2>
       <ul class="related"><li><a href="/zh/how-to/send-a-folder/">如何直接发送整个文件夹，而不只是文件</a></li><li><a href="/zh/how-to/share-a-file-with-an-expiring-link/">用会过期的安全链接分享文件</a></li><li><a href="/zh/compare/wetransfer/">Relayium 对比 WeTransfer：加密下载链接与实时递送</a></li><li><a href="/zh/guides/what-is-peer-to-peer-file-transfer/">什么是点对点（P2P）文件传输？</a></li><li><a href="/zh/">Relayium</a></li></ul>
-      </main>
+      <nav aria-label="资料"><p><a href="/zh/about/">关于</a> · <a href="/zh/transfer-modes/">传输方式</a> · <a href="/zh/guides/">使用指南</a> · <a href="/zh/how-to/">操作指南</a> · <a href="/zh/compare/">产品对比</a> · <a href="/zh/benchmarks/">性能实测</a> · <a href="/zh/faq/">常见问题</a> · <a href="/zh/support/">支持</a> · <a href="/zh/security/">安全说明</a> · <a href="/zh/privacy/">隐私政策</a></p></nav></main>
       <footer>
         <a href="/?lang=zh">← Relayium</a>
         <a href="/zh/apps/">应用</a>

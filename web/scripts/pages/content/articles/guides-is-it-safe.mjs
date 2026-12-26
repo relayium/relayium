@@ -6,6 +6,7 @@
 // web/scripts/pages/content/legal/security.mjs (English block).
 
 const en = {
+  updated: "2026-12-26",
   title: "Is it safe to send files over the internet?",
   description:
     "What actually goes wrong with email, cloud links, and USB drives — what \"end-to-end encrypted\" and \"zero-knowledge\" really mean, and what to check before trusting a transfer tool.",
@@ -95,7 +96,7 @@ const en = {
       heading: "How Relayium answers each of these",
       body: [
         "For a live transfer, with both people online at once, Relayium generates a fresh X25519 key pair on each device and derives a shared AES-256-GCM key that exists only inside the two browsers — it's never sent to Relayium's own servers. An optional short verification code (a SAS) — shown when you turn on advanced verification, which is off by default — lets both sides confirm the keys weren't swapped by a dishonest server in the middle, and each file's SHA-256 hash is checked end to end so a corrupted transfer doesn't arrive looking fine. The mechanics of exactly how that works are covered in more depth in \"How Relayium encrypts your files end-to-end\", if you want to go further than this page.",
-        "When the recipient isn't online yet, a stored download link uses a genuinely different, zero-knowledge design: your browser generates a random AES-256-GCM key and encrypts the files with it before anything uploads. That key is never sent to the server — it lives only in the link's URL fragment, the part after #, which browsers never transmit. The server ends up holding ciphertext it has no way to decrypt, plus an expiry you choose: 1 hour, 1 day, 3 days, 7 days, or up to 14 days depending on your plan, or burn after the first completed download.",
+        "When the recipient isn't online yet, a stored download link uses a genuinely different, zero-knowledge design: your browser generates a random AES-256-GCM key and encrypts the files with it before anything uploads. That key is never sent to the server — it lives only in the link's URL fragment, the part after #, which browsers never transmit. The server ends up holding ciphertext it has no way to decrypt, plus an expiry you choose: 1 hour, 1 day, 3 days, 7 days, or up to 14 days depending on your plan, or limit the link to one download (the first ciphertext bytes use that slot, even if interrupted).",
         "Across networks, Relayium's browser app uses TURN by design: the relay carries end-to-end encrypted ciphertext, but it never receives the key and cannot read or decrypt the file.",
         "None of this asks you to trust a claim on faith: Relayium's client and server code is open source under the AGPL-3.0 license, so it can be read and audited rather than taken on faith.",
       ],
@@ -162,7 +163,7 @@ const en = {
       },
       {
         q: "Does Relayium keep a copy of my files?",
-        a: "In realtime mode, Relayium keeps no server-side copy or transfer history: WebRTC is direct on the same LAN, while cross-network browser sessions use TURN by design to carry end-to-end encrypted ciphertext the relay cannot read or decrypt. For a stored link, the server holds only encrypted ciphertext it cannot read, until the link expires or is downloaded once if you chose burn-after-read.",
+        a: "In realtime mode, Relayium keeps no server-side copy or transfer history: WebRTC is direct on the same LAN, while cross-network browser sessions use TURN by design to carry end-to-end encrypted ciphertext the relay cannot read or decrypt. For a stored link, the server holds only encrypted ciphertext it cannot read, until expiry or a complete one-time download. With burn-after-read enabled, the first ciphertext bytes use the only download slot even if interrupted.",
       },
       {
         q: "Do I need an account to send or receive a file?",
@@ -178,6 +179,7 @@ const en = {
 };
 
 const zh = {
+  updated: "2026-12-26",
   title: "在网上发送文件到底安全吗？",
   description:
     "电子邮件、云盘链接、U 盘各自藏着哪些真实风险？「端到端加密」和「零知识」到底意味着什么？信任一个传输工具之前，你该检查什么——本文用大白话讲清楚。",
@@ -267,7 +269,7 @@ const zh = {
       heading: "Relayium 如何回应这些问题",
       body: [
         "在一次双方同时在线的实时传输中，Relayium 会让每台设备各生成一对全新的 X25519 密钥，再各自推导出同一把只存在于两个浏览器内部的 AES-256-GCM 共享密钥——它从不会发送给 Relayium 自己的服务器。可选的那段简短校验码（SAS）——打开默认关闭的「高级验证」后才会显示——能让双方确认密钥没有被中间不诚实的服务器调包；每个文件的 SHA-256 哈希也会做端到端核对，这样一次损坏的传输不会看起来「一切正常」。想知道这背后具体是怎么运作的，可以接着读《Relayium 如何对文件端到端加密》，那篇讲得更深入。",
-        "当接收方还不在线时，存储下载链接采用的是另一套零知识方案：你的浏览器会生成一把随机的 AES-256-GCM 密钥，在任何内容上传之前就用它把文件加密好。这把密钥从不会发给服务器——它只存在于链接的 URL 片段里，也就是 # 号之后、浏览器从不发送的那部分。服务器最终持有的是它无法解密的密文，外加一个由你选择的有效期：1 小时、1 天、3 天、7 天，最长 14 天（上限取决于你的套餐），或者阅后即焚（首次完整下载后即删除）。",
+        "当接收方还不在线时，存储下载链接采用的是另一套零知识方案：你的浏览器会生成一把随机的 AES-256-GCM 密钥，在任何内容上传之前就用它把文件加密好。这把密钥从不会发给服务器——它只存在于链接的 URL 片段里，也就是 # 号之后、浏览器从不发送的那部分。服务器最终持有的是它无法解密的密文，外加一个由你选择的有效期：1 小时、1 天、3 天、7 天，最长 14 天（上限取决于你的套餐），或者阅后即焚（开始发送密文就会消耗唯一一次下载机会，中断也算，完整下载后删除）。",
         "跨网络时，Relayium 浏览器端按设计使用 TURN：中继承载端到端加密的密文，但从未拿到密钥，无法读取或解密文件。",
         "这些都不需要你单凭信任去接受：Relayium 的客户端和服务器代码都以 AGPL-3.0 许可证开源，谁都可以阅读和审查，而不必只是相信宣传。",
       ],
@@ -334,7 +336,7 @@ const zh = {
       },
       {
         q: "Relayium 会保留我的文件副本吗？",
-        a: "实时模式下，Relayium 不保留服务器端副本或传输历史：同一局域网内 WebRTC 直连，跨网络浏览器则按设计经 TURN 承载端到端加密的密文，中继无法读取或解密。对于存储链接，服务器只持有它无法读取的密文，直到链接过期；如果你选了「阅后即焚」，则在首次完整下载之后立即删除。",
+        a: "实时模式下，Relayium 不保留服务器端副本或传输历史：同一局域网内 WebRTC 直连，跨网络浏览器则按设计经 TURN 承载端到端加密的密文，中继无法读取或解密。对于存储链接，服务器只持有它无法读取的密文，直到链接过期；如果你选了「阅后即焚」，则在首次完整下载之后删除，开始发送密文就已消耗次数。",
       },
       {
         q: "发送或接收文件需要账号吗？",
@@ -350,6 +352,7 @@ const zh = {
 };
 
 const ja = {
+  updated: "2026-08-06",
   title: "インターネットでファイルを送るのは安全か",
   description:
     "メール添付・クラウドリンク・USBメモリそれぞれの本当のリスク、「エンドツーエンドで暗号化」と「ゼロ知識」が実際に意味すること、そして転送ツールを信頼する前に確認すべきことを平易に解説します。",
@@ -522,6 +525,7 @@ const ja = {
 };
 
 const ko = {
+  updated: "2026-08-06",
   title: "인터넷으로 파일을 보내도 안전할까요?",
   description:
     "이메일 첨부파일, 클라우드 링크, USB 드라이브 각각의 실제 위험, \"종단간 암호화\"와 \"영지식\"이 실제로 의미하는 것, 그리고 전송 도구를 신뢰하기 전에 확인해야 할 것을 쉽게 설명합니다.",
@@ -694,6 +698,7 @@ const ko = {
 };
 
 const de = {
+  updated: "2026-08-06",
   title: "Ist es sicher, Dateien über das Internet zu senden?",
   description:
     "Die echten Risiken von E-Mail-Anhängen, Cloud-Links und USB-Sticks, was „Ende-zu-Ende verschlüsselt“ und „Zero-Knowledge“ wirklich bedeuten, und worauf du achten solltest, bevor du einem Tool vertraust.",
@@ -866,6 +871,7 @@ const de = {
 };
 
 const fr = {
+  updated: "2026-08-06",
   title: "Est-il sûr d'envoyer des fichiers sur Internet ?",
   description:
     "Les vrais risques des pièces jointes, des liens cloud et des clés USB, ce que « chiffré de bout en bout » et « divulgation nulle » signifient réellement, et ce qu'il faut vérifier avant de faire confiance à un outil de transfert.",
@@ -1038,6 +1044,7 @@ const fr = {
 };
 
 const ar = {
+  updated: "2026-08-06",
   title: "هل من الآمن إرسال الملفات عبر الإنترنت؟",
   description:
     "ما الذي يحدث فعلًا من مشكلات مع البريد الإلكتروني وروابط السحابة ومحركات USB — وما الذي يعنيه حقًا «التشفير من الطرف إلى الطرف» و«المعرفة الصفرية»، وما الذي ينبغي التحقق منه قبل الوثوق بأداة نقل.",
@@ -1210,6 +1217,7 @@ const ar = {
 };
 
 const es = {
+  updated: "2026-08-06",
   title: "¿Es seguro enviar archivos por internet?",
   description:
     "Qué sale mal en realidad con el correo electrónico, los enlaces en la nube y las memorias USB — qué significan de verdad «cifrado de extremo a extremo» y «conocimiento cero», y qué comprobar antes de confiar en una herramienta de transferencia.",
@@ -1382,6 +1390,7 @@ const es = {
 };
 
 const pt = {
+  updated: "2026-08-06",
   title: "É seguro enviar arquivos pela internet?",
   description:
     "O que de fato dá errado com e-mail, links na nuvem e pendrives — o que “criptografia de ponta a ponta” e “conhecimento zero” realmente significam, e o que verificar antes de confiar em uma ferramenta de transferência.",

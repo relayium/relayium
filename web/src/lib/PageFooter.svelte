@@ -22,6 +22,8 @@
     <!-- Trailing slash for the same reason as the Guides hub above: /releases/
          is a generated directory and the bare form 301s. -->
     <a href={pageUrl("releases", lang()) + "/"}>{t.legal.releases}</a>
+    <a href={lang() === "zh" ? "/zh/transfer-modes/" : "/transfer-modes/"}>{lang() === "zh" ? "传输方式" : "Transfer modes"}</a>
+    <a href={lang() === "zh" ? "/zh/about/" : "/about/"}>{lang() === "zh" ? "关于" : "About"}</a>
     <a href={legalUrl("support", lang())}>{t.legal.support}</a>
     <a href={legalUrl("security", lang())}>{t.legal.security}</a>
     <a href={legalUrl("privacy", lang())}>{t.legal.privacy}</a>

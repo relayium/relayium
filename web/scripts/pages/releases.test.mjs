@@ -519,7 +519,7 @@ describe("the generated pages", () => {
 // not an archive being old — it is nine live pages being wrong about a product a
 // reader can open right now. `mac-app-store-release.json` is where that fact
 // lives, `content/releases.mjs` interpolates it, and the table below reads it.
-// Only the archived translations carry the old pre-release iOS wording.
+// The App Store availability correction applies to archived translations too.
 //
 // Per locale rather than one alternation, because the assertions are positive:
 // a union would be satisfied by any locale's sentence, so nine pages carrying
@@ -592,11 +592,7 @@ describe("what /releases says about the native apps", () => {
   //     channel that keeps moving under the archive, so an archive naming a
   //     superseded App Store version is wrong TODAY rather than merely old.
   //     This is what the seven pages were, for the whole 1.3.1-to-1.3.8 window.
-  //   * "iOS is unreleased" is not a fact about 1.2.5 either — no macOS release
-  //     moves it — so an archive that stopped saying it would be wrong today.
-  //     The maintained pair dropped the sentence on 2026-08-28 (see above); the
-  //     archives keep it, because editing frozen prose is what "frozen" rules
-  //     out and because the sentence remains true of the state they describe.
+  //   * All seven point readers to the public iOS channel.
   //   * Internal consistency of the frozen half. Frozen means a locale keeps the
   //     direct tag it was published with; it does not mean half of it may be
   //     refreshed. The bullet's tag and the lead's bare version are one claim
@@ -607,7 +603,10 @@ describe("what /releases says about the native apps", () => {
     for (const lang of FROZEN_LANGS) {
       const bullet = releases.langs[lang].sections[0].bullets[1];
       expect(bullet, `${lang} does not name the current Mac App Store release`).toMatch(APP_STORE_CURRENT[lang]);
-      expect(bullet, `${lang} stops saying the iOS app is unreleased`).toMatch(IOS_UNRELEASED[lang]);
+      for (const text of [bullet, releases.langs[lang].lead[0]]) {
+        expect(text, lang).not.toMatch(IOS_UNRELEASED[lang]);
+        expect(text, lang).toMatch(/iOS.*App Store/);
+      }
 
       const tags = macTags(bullet);
       expect(tags.size, `${lang} names ${tags.size} macOS release tags, not one`).toBe(1);

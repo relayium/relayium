@@ -5,6 +5,7 @@
 // English is the master; zh/ja/ko/de/fr follow the same structure with identical facts.
 
 const en = {
+  updated: "2026-12-26",
   title: "The best Firefox Send alternative in 2026",
   description:
     "Firefox Send shut down in 2020. Relayium brings back private, expiring, encrypted link sharing — a random key generated in your browser, zero-knowledge storage, and no account needed to download.",
@@ -31,7 +32,7 @@ const en = {
     {
       heading: "Expiry, burn-after-read, and the honest limits",
       body: [
-        "Like Firefox Send, every Relayium link has a lifespan you choose: 1 hour, 1 day, 3 days, 7 days, or up to 14 days depending on your plan, or you can set it to burn after the very first complete download so it is gone the moment your recipient has the file. Once a link expires or burns, the stored ciphertext is deleted and the link stops working.",
+        "Like Firefox Send, every Relayium link has a lifespan you choose: 1 hour, 1 day, 3 days, 7 days, or up to 14 days depending on your plan, or you can limit it to one download. The first ciphertext bytes consume that slot, even if the download stops. The stored copy is deleted after a complete one-time download or at expiry.",
         "To be precise about what's stored where: this is a stored-link mode, so the encrypted file bytes genuinely do sit on Relayium's server between upload and download — it is zero-knowledge ciphertext the server cannot decrypt, but it is not a \"the file never touches a server\" setup. Creating a link does require the sender to sign in (it's tied to your account's storage quota); the recipient never needs an account to open or download it.",
       ],
     },
@@ -56,7 +57,7 @@ const en = {
       },
       {
         q: "Do links expire?",
-        a: "Yes. Choose 1 hour, 1 day, 3 days, 7 days, or up to 14 days depending on your plan, or set the link to burn after the first complete download. After that, the stored ciphertext is deleted and the link no longer works.",
+        a: "Yes. Choose 1 hour, 1 day, 3 days, 7 days, or up to 14 days depending on your plan, or limit the link to one download (the first ciphertext bytes use that slot, even if interrupted). Deletion follows a complete one-time download or expiry.",
       },
       {
         q: "Is Relayium free?",
@@ -72,6 +73,7 @@ const en = {
 };
 
 const zh = {
+  updated: "2026-12-26",
   title: "2026 年最佳 Firefox Send 替代品",
   description:
     "Firefox Send 已于 2020 年停运。Relayium 带回了私密、限时、加密的链接分享：浏览器本地生成随机密钥、零知识存储，下载无需账号。",
@@ -98,7 +100,7 @@ const zh = {
     {
       heading: "到期、阅后即焚，以及坦诚说明的限制",
       body: [
-        "和 Firefox Send 一样，Relayium 的每个链接都有你自己选择的有效期：1 小时、1 天、3 天、7 天或最长 14 天（上限取决于套餐），或者设置为「首次下载后即焚」，收件方一拿到文件链接就会失效。链接一旦到期或即焚，存储的密文就会被删除，链接随之失效。",
+        "和 Firefox Send 一样，Relayium 的每个链接都有你自己选择的有效期：1 小时、1 天、3 天、7 天或最长 14 天（上限取决于套餐），也可以开启阅后即焚。开始发送密文即消耗唯一一次下载机会，即使中途断线也算。完整下载后或到期时删除密文。",
         "需要说清楚存储的具体情况：这是存储链接模式，加密后的文件字节确实会在上传与下载之间存放在 Relayium 服务器上——它是服务器无法解密的零知识密文，但并非「文件从不经过服务器」那种设置。生成链接需要发送方登录（这与你账号的存储配额挂钩）；收件方打开或下载时始终无需账号。",
       ],
     },
@@ -123,7 +125,7 @@ const zh = {
       },
       {
         q: "链接会过期吗？",
-        a: "会。可选择 1 小时、1 天、3 天、7 天或最长 14 天（上限取决于套餐），或设置为首次下载后即焚。之后，存储的密文会被删除，链接不再可用。",
+        a: "会。可选择 1 小时、1 天、3 天、7 天或最长 14 天（上限取决于套餐），也可限制为一次下载。开始发送密文即消耗次数，即使中断也算。完整下载后或到期时删除密文。",
       },
       {
         q: "Relayium 免费吗？",

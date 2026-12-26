@@ -2921,7 +2921,10 @@
       </nav>
       <nav class="legal" aria-label={t.nav.footerGuidesLabel}>
         <a href={PRICING_PATH} onclick={(e) => { e.preventDefault(); navigate("pricing"); }}>{t.pricingPage.navLink}</a>
-        <a href={pageUrl("guides", lang())}>{t.learn.hub}</a>
+        <a href={pageUrl("guides", lang()) + "/"}>{t.learn.hub}</a>
+        <a href={lang() === "zh" ? "/zh/transfer-modes/" : "/transfer-modes/"}>{lang() === "zh" ? "传输方式" : "Transfer modes"}</a>
+        <a href={lang() === "zh" ? "/zh/about/" : "/about/"}>{lang() === "zh" ? "关于" : "About"}</a>
+        <a href={legalUrl("support", lang())}>{t.legal.support}</a>
         <a href={pageUrl("releases", lang()) + "/"}>{t.legal.releases}</a>
       </nav>
       <span class="fineprint">{t.footer}</span>

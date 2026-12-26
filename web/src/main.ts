@@ -18,6 +18,7 @@ async function boot() {
     await setLang('en').catch(() => {})
   }
   mount(App, { target: document.getElementById('app')! })
+  document.getElementById('public-overview')?.remove()
 }
 
 // Not exported: nothing imports main.ts, so an exported boot promise was only a

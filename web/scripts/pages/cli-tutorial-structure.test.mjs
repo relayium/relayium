@@ -280,7 +280,7 @@ describe("the six CLI guides are runnable tutorials in all nine locales", () => 
     // Mutation proof: the retirement contract has to reject the page it replaced.
     const shipped = {
       title: "x", lead: ["x"],
-      sections: [{ heading: "x", steps: [{ text: "x", code: ["relayium push ./photos user@your-server:backups/"] }] }],
+      sections: [{ heading: "x", steps: [{ text: "x", code: ["relayium push ./demo-files user@your-server:backups/"] }] }],
     };
     expect(retiredComplaints("cli-backup-server-ssh", "ja", shipped).length).toBeGreaterThan(0);
   });
@@ -810,7 +810,7 @@ describe("the maintained getting-started guide uses daemon-direct, not retired S
     for (const lang of MAINTAINED_LANGS) {
       const commands = codeText(cliGettingStarted.langs[lang]);
       if (commands.includes(SSH_CHECK)) bad.push(`${lang}: retained the SSH prerequisite`);
-      if (!commands.includes("relayium push ./photos relayium://receiver.example")) bad.push(`${lang}: missing daemon-direct push`);
+      if (!commands.includes("relayium push ./demo-files relayium://receiver.example")) bad.push(`${lang}: missing daemon-direct push`);
     }
     expect(bad).toEqual([]);
   });

@@ -1,4 +1,5 @@
 import { withSSHUpdate } from "../archived-errata.mjs";
+// The example build artifact is a fictional 8 MiB fixture.
 // web/scripts/pages/content/articles/cli-server-to-server.mjs
 // How-to: server-to-server transfers with relayium daemon direct (serve + push relayium://).
 // English is the master; every other locale follows the same structure and facts.
@@ -89,11 +90,11 @@ relayium serve: listening on [::]:9031, receiving into /home/you/inbox (fingerpr
         code: [
           `# on the SENDER, first contact
 learned receiver.example.com:9031 5c1d9f04… (added to known_hosts)
-  build.tar.zst (48213004 bytes)
+  build.tar.zst (8388608 bytes)
 
 # on the RECEIVER
 authorized 74318e3b… (added to /home/you/.config/relayium/authorized_fingerprints)
-received 1 file(s), 48213004 bytes from 74318e3b…`,
+received 1 file(s), 8388608 bytes from 74318e3b…`,
         ],
       },
       bullets: [
@@ -341,11 +342,11 @@ relayium serve: listening on [::]:9031, receiving into /home/you/inbox (fingerpr
         code: [
           `# on the SENDER, first contact
 learned receiver.example.com:9031 5c1d9f04… (added to known_hosts)
-  build.tar.zst (48213004 bytes)
+  build.tar.zst (8388608 bytes)
 
 # on the RECEIVER
 authorized 74318e3b… (added to /home/you/.config/relayium/authorized_fingerprints)
-received 1 file(s), 48213004 bytes from 74318e3b…`,
+received 1 file(s), 8388608 bytes from 74318e3b…`,
         ],
       },
       bullets: [
@@ -590,11 +591,11 @@ relayium serve: listening on [::]:9031, receiving into /home/you/inbox (fingerpr
         code: [
           `# on the SENDER, first contact
 learned receiver.example.com:9031 5c1d9f04… (added to known_hosts)
-  build.tar.zst (48213004 bytes)
+  build.tar.zst (8388608 bytes)
 
 # on the RECEIVER
 authorized 74318e3b… (added to /home/you/.config/relayium/authorized_fingerprints)
-received 1 file(s), 48213004 bytes from 74318e3b…`,
+received 1 file(s), 8388608 bytes from 74318e3b…`,
         ],
       },
       bullets: [
@@ -820,11 +821,11 @@ relayium serve: listening on [::]:9031, receiving into /home/you/inbox (fingerpr
         code: [
           `# on the SENDER, first contact
 learned receiver.example.com:9031 5c1d9f04… (added to known_hosts)
-  build.tar.zst (48213004 bytes)
+  build.tar.zst (8388608 bytes)
 
 # on the RECEIVER
 authorized 74318e3b… (added to /home/you/.config/relayium/authorized_fingerprints)
-received 1 file(s), 48213004 bytes from 74318e3b…`,
+received 1 file(s), 8388608 bytes from 74318e3b…`,
         ],
       },
       bullets: [
@@ -1050,11 +1051,11 @@ relayium serve: listening on [::]:9031, receiving into /home/you/inbox (fingerpr
         code: [
           `# on the SENDER, first contact
 learned receiver.example.com:9031 5c1d9f04… (added to known_hosts)
-  build.tar.zst (48213004 bytes)
+  build.tar.zst (8388608 bytes)
 
 # on the RECEIVER
 authorized 74318e3b… (added to /home/you/.config/relayium/authorized_fingerprints)
-received 1 file(s), 48213004 bytes from 74318e3b…`,
+received 1 file(s), 8388608 bytes from 74318e3b…`,
         ],
       },
       bullets: [
@@ -1280,11 +1281,11 @@ relayium serve: listening on [::]:9031, receiving into /home/you/inbox (fingerpr
         code: [
           `# on the SENDER, first contact
 learned receiver.example.com:9031 5c1d9f04… (added to known_hosts)
-  build.tar.zst (48213004 bytes)
+  build.tar.zst (8388608 bytes)
 
 # on the RECEIVER
 authorized 74318e3b… (added to /home/you/.config/relayium/authorized_fingerprints)
-received 1 file(s), 48213004 bytes from 74318e3b…`,
+received 1 file(s), 8388608 bytes from 74318e3b…`,
         ],
       },
       bullets: [
@@ -1510,11 +1511,11 @@ relayium serve: listening on [::]:9031, receiving into /home/you/inbox (fingerpr
         code: [
           `# on the SENDER, first contact
 learned receiver.example.com:9031 5c1d9f04… (added to known_hosts)
-  build.tar.zst (48213004 bytes)
+  build.tar.zst (8388608 bytes)
 
 # on the RECEIVER
 authorized 74318e3b… (added to /home/you/.config/relayium/authorized_fingerprints)
-received 1 file(s), 48213004 bytes from 74318e3b…`,
+received 1 file(s), 8388608 bytes from 74318e3b…`,
         ],
       },
       bullets: [
@@ -1740,11 +1741,11 @@ relayium serve: listening on [::]:9031, receiving into /home/you/inbox (fingerpr
         code: [
           `# on the SENDER, first contact
 learned receiver.example.com:9031 5c1d9f04… (added to known_hosts)
-  build.tar.zst (48213004 bytes)
+  build.tar.zst (8388608 bytes)
 
 # on the RECEIVER
 authorized 74318e3b… (added to /home/you/.config/relayium/authorized_fingerprints)
-received 1 file(s), 48213004 bytes from 74318e3b…`,
+received 1 file(s), 8388608 bytes from 74318e3b…`,
         ],
       },
       bullets: [
@@ -1970,11 +1971,11 @@ relayium serve: listening on [::]:9031, receiving into /home/you/inbox (fingerpr
         code: [
           `# on the SENDER, first contact
 learned receiver.example.com:9031 5c1d9f04… (added to known_hosts)
-  build.tar.zst (48213004 bytes)
+  build.tar.zst (8388608 bytes)
 
 # on the RECEIVER
 authorized 74318e3b… (added to /home/you/.config/relayium/authorized_fingerprints)
-received 1 file(s), 48213004 bytes from 74318e3b…`,
+received 1 file(s), 8388608 bytes from 74318e3b…`,
         ],
       },
       bullets: [
@@ -2123,6 +2124,6 @@ ls -l /etc/relayium/id.key`,
 export default {
   slug: "guides/server-to-server-transfers",
   published: "2026-07-08",
-  updated: "2026-12-24",
+  updated: "2026-12-26",
   langs: withSSHUpdate(withInstall({ en, zh, ja, ko, de, fr, ar, es, pt })),
 };

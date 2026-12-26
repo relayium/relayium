@@ -299,7 +299,7 @@ const ja = {
   updatedLabel: "最終更新",
   otherDocLabel: "プライバシーポリシー",
   lead: [
-    "Relayium のリリースには3つのリズムがあり、このページはその3つすべてを正直に書いています。ウェブアプリは継続的にデプロイされ、コマンドラインツールは番号を付けてリリースされ、ネイティブアプリはそれぞれ独自にリリースされます。macOS 1.2.3 は署名済みのダウンロードとして GitHub で公開されており、iOS アプリはまだ公開されていない開発ビルドです。",
+    "翻訳時のバージョンは macOS 1.2.3 です。 iPhone と iPad 用の iOS アプリは App Store で入手できます。",
     "以下のバージョンはすべて main ブランチから自動でタグ付けされたもので、そのコミットのチェックが通ったときにだけ公開されます。各バージョンの完全な変更履歴——含まれるすべてのコミット——は GitHub でワンクリックで読めます。",
   ],
   sections: [
@@ -310,7 +310,7 @@ const ja = {
       ],
       bullets: [
         "ウェブアプリにバージョン番号はありません。チェックが通り次第 main ブランチからデプロイされるので、ブラウザで使っているものは、たいていここに並ぶ最新バージョンより新しいです。",
-        `macOS アプリは macos-v1.2.3 という独自のタグで別にリリースされます。Developer ID で署名し Apple の公証を通した GitHub からの直接ダウンロードです。別管理の Mac App Store 版は現在 ${APP_STORE.version} です。以下のどのバージョンにも含まれていません。iOS アプリは開発ビルドであり、まだ公開されていません。`,
+        `macOS アプリは macos-v1.2.3 という独自のタグで別にリリースされます。Developer ID で署名し Apple の公証を通した GitHub からの直接ダウンロードです。別管理の Mac App Store 版は現在 ${APP_STORE.version} です。 iPhone と iPad 用の iOS アプリは App Store で入手できます。`,
         "ノードはこの一覧を自分で追いかけません。所属するサーバーにどのバージョンを動かすか尋ねるため、誰かがロールアウトを始めるまで新しいバージョンは何も変えません。コマンドラインツールは relayium update で更新します。",
       ],
     },
@@ -346,7 +346,7 @@ const ko = {
   updatedLabel: "마지막 업데이트",
   otherDocLabel: "개인정보처리방침",
   lead: [
-    "Relayium은 세 가지 리듬으로 배포되며, 이 페이지는 셋 모두를 있는 그대로 밝힙니다. 웹 앱은 계속 배포되고, 명령줄 도구는 번호를 붙여 릴리스하며, 네이티브 앱은 각자 따로 릴리스합니다. macOS 1.2.3은 서명된 다운로드로 GitHub에 공개되어 있고, iOS 앱은 아직 공개되지 않은 개발 빌드입니다.",
+    "번역 당시 버전은 macOS 1.2.3 입니다. iPhone 및 iPad용 iOS 앱은 App Store에서 받을 수 있습니다.",
     "아래 모든 버전은 main 브랜치에서 자동으로 태그되었고, 해당 커밋의 검사가 통과한 뒤에만 공개되었습니다. 각 버전의 전체 변경 내역——포함된 모든 커밋——은 GitHub에서 한 번의 클릭으로 볼 수 있습니다.",
   ],
   sections: [
@@ -357,7 +357,7 @@ const ko = {
       ],
       bullets: [
         "웹 앱에는 버전 번호가 없습니다. 검사가 통과하는 대로 main 브랜치에서 배포되므로, 브라우저에서 쓰는 것은 대개 여기 있는 최신 버전보다 새롭습니다.",
-        `macOS 앱은 macos-v1.2.3이라는 자체 태그로 따로 릴리스합니다. Developer ID로 서명하고 Apple 공증을 마친 GitHub 직접 다운로드입니다. 별도로 버전을 관리하는 Mac App Store 릴리스는 현재 ${APP_STORE.version}입니다. 아래 어떤 버전에도 포함되어 있지 않습니다. iOS 앱은 개발 빌드이며 아직 공개 릴리스가 아닙니다.`,
+        `macOS 앱은 macos-v1.2.3이라는 자체 태그로 따로 릴리스합니다. Developer ID로 서명하고 Apple 공증을 마친 GitHub 직접 다운로드입니다. 별도로 버전을 관리하는 Mac App Store 릴리스는 현재 ${APP_STORE.version}입니다. iPhone 및 iPad용 iOS 앱은 App Store에서 받을 수 있습니다.`,
         "노드는 이 목록을 스스로 따라가지 않습니다. 소속된 서버에 어떤 버전을 실행할지 물어보므로, 누군가 롤아웃을 시작하기 전까지 새 버전은 아무것도 바꾸지 않습니다. 명령줄 도구는 relayium update로 업데이트합니다.",
       ],
     },
@@ -395,7 +395,7 @@ const de = {
   updatedLabel: "Zuletzt aktualisiert",
   otherDocLabel: "Datenschutzerklärung",
   lead: [
-    "Relayium erscheint in drei Rhythmen, und diese Seite benennt alle drei ehrlich: Die Web-App wird laufend ausgeliefert, die Kommandozeilenwerkzeuge bekommen Nummern und Tags, und die nativen Apps werden eigenständig veröffentlicht — macOS 1.2.3 gibt es als signierten Download bei GitHub, während die iOS-App weiterhin ein Entwicklungs-Build ist, der noch nicht öffentlich veröffentlicht wurde.",
+    "Bei der Übersetzung war macOS 1.2.3 aktuell. Die iOS-App für iPhone und iPad ist im App Store erhältlich.",
     "Jede Version unten wurde automatisch aus dem main-Branch getaggt, und nur dann, wenn die Prüfungen auf genau diesem Commit grün waren. Die vollständigen Änderungen einer Version — jeder enthaltene Commit — sind auf GitHub einen Klick entfernt.",
   ],
   sections: [
@@ -406,7 +406,7 @@ const de = {
       ],
       bullets: [
         "Die Web-App hat keine Versionsnummer. Ausgeliefert wird aus dem main-Branch, sobald ihre Prüfungen grün sind — was du im Browser benutzt, ist also meist neuer als die neueste Version in dieser Liste.",
-        `Die macOS-App wird unter einem eigenen Tag veröffentlicht, macos-v1.2.3: ein mit Developer ID signierter, von Apple notarisierter Direkt-Download bei GitHub. Die separat versionierte Mac-App-Store-Version ist derzeit ${APP_STORE.version}. Keine der Versionen unten enthält sie. Die iOS-App ist ein Entwicklungs-Build und wurde nicht öffentlich veröffentlicht.`,
+        `Die macOS-App wird unter einem eigenen Tag veröffentlicht, macos-v1.2.3: ein mit Developer ID signierter, von Apple notarisierter Direkt-Download bei GitHub. Die separat versionierte Mac-App-Store-Version ist derzeit ${APP_STORE.version}. Die iOS-App für iPhone und iPad ist im App Store erhältlich.`,
         "Ein Node folgt dieser Liste nicht von selbst: Er fragt den Server, zu dem er gehört, welche Version er ausführen soll. Eine neue Version ändert also nichts, bis jemand einen Rollout startet. Die CLI aktualisierst du mit relayium update.",
       ],
     },
@@ -442,7 +442,7 @@ const fr = {
   updatedLabel: "Dernière mise à jour",
   otherDocLabel: "Politique de confidentialité",
   lead: [
-    "Relayium avance à trois rythmes, et cette page les décrit honnêtement tous les trois : l'application web est déployée en continu, les outils en ligne de commande sont numérotés et publiés, et les applications natives sont publiées séparément — macOS 1.2.3 se télécharge depuis GitHub, signée et notarisée, tandis que l'application iOS reste une version d'ingénierie qui n'est pas diffusée publiquement.",
+    "Version au moment de la traduction : macOS 1.2.3. L’application iOS pour iPhone et iPad est disponible sur l’App Store.",
     "Chaque version ci-dessous a été étiquetée automatiquement depuis la branche main, et seulement après que les vérifications de ce commit précis sont passées. Les modifications complètes d'une version — chacun de ses commits — sont à un clic sur GitHub.",
   ],
   sections: [
@@ -453,7 +453,7 @@ const fr = {
       ],
       bullets: [
         "L'application web n'a pas de numéro de version. Elle est déployée depuis la branche main dès que ses vérifications passent : ce que vous utilisez dans le navigateur est donc généralement plus récent que la dernière version listée ici.",
-        `L'application macOS est publiée sous son propre tag, macos-v1.2.3 : un téléchargement direct depuis GitHub, signé Developer ID et notarisé par Apple. La version Mac App Store, gérée séparément, est actuellement la ${APP_STORE.version}. Aucune version ci-dessous ne la contient. L'application iOS reste une version d'ingénierie, non diffusée publiquement.`,
+        `L'application macOS est publiée sous son propre tag, macos-v1.2.3 : un téléchargement direct depuis GitHub, signé Developer ID et notarisé par Apple. La version Mac App Store, gérée séparément, est actuellement la ${APP_STORE.version}. L’application iOS pour iPhone et iPad est disponible sur l’App Store.`,
         "Un nœud ne suit pas cette liste de lui-même : il demande au serveur auquel il appartient quelle version exécuter, si bien qu'une nouvelle version ne change rien tant que personne n'a lancé de déploiement progressif. La CLI se met à jour avec relayium update.",
       ],
     },
@@ -489,7 +489,7 @@ const ar = {
   updatedLabel: "آخر تحديث",
   otherDocLabel: "سياسة الخصوصية",
   lead: [
-    "يصدر Relayium بثلاثة إيقاعات، وهذه الصفحة تذكرها الثلاثة بصراحة: تطبيق الويب يُنشر باستمرار، وأدوات سطر الأوامر تحمل أرقامًا وعلامات إصدار، والتطبيقات الأصلية تصدر على حدة — إصدار macOS 1.2.3 متاح للتنزيل موقّعًا من GitHub، أما تطبيق iOS فما يزال نسخة تطوير لم تُنشر للعموم بعد.",
+    "الإصدار عند الترجمة هو macOS 1.2.3. تطبيق iOS متاح لأجهزة iPhone وiPad على App Store.",
     "كل إصدار في الأسفل وُسم تلقائيًا من فرع main، وبعد اجتياز فحوص ذلك الالتزام بالتحديد فقط. أما ملاحظات الإصدار الكاملة — كل التزام يحتويه — فهي على بعد نقرة واحدة على GitHub.",
   ],
   sections: [
@@ -500,7 +500,7 @@ const ar = {
       ],
       bullets: [
         "تطبيق الويب ليس له رقم إصدار. يُنشر من فرع main حالما تجتاز فحوصه، فما تستخدمه في المتصفح يكون عادة أحدث من أحدث إصدار مذكور هنا.",
-        `تطبيق macOS يصدر بعلامته الخاصة macos-v1.2.3: تنزيل مباشر من GitHub موقّع بـ Developer ID وموثّق من Apple. وإصدار Mac App Store المنفصل في ترقيمه هو حاليًا ${APP_STORE.version}. ولا يتضمنه أي إصدار في الأسفل. أما تطبيق iOS فنسخة تطوير لم تُنشر للعموم.`,
+        `تطبيق macOS يصدر بعلامته الخاصة macos-v1.2.3: تنزيل مباشر من GitHub موقّع بـ Developer ID وموثّق من Apple. وإصدار Mac App Store المنفصل في ترقيمه هو حاليًا ${APP_STORE.version}. تطبيق iOS متاح لأجهزة iPhone وiPad على App Store.`,
         "العقدة لا تتبع هذه القائمة من تلقاء نفسها: تسأل الخادم الذي تنتمي إليه أي إصدار تشغّل، فلا يغير الإصدار الجديد شيئًا حتى يبدأ أحدهم طرحًا تدريجيًا. أما أداة سطر الأوامر فتُحدَّث بالأمر relayium update.",
       ],
     },
@@ -536,7 +536,7 @@ const es = {
   updatedLabel: "Última actualización",
   otherDocLabel: "Política de privacidad",
   lead: [
-    "Relayium avanza a tres ritmos, y esta página los cuenta los tres con honestidad: la aplicación web se despliega de forma continua, las herramientas de línea de comandos llevan número y etiqueta, y las aplicaciones nativas se publican por su cuenta: macOS 1.2.3 ya se descarga firmada desde GitHub, mientras que la aplicación de iOS sigue siendo una compilación de ingeniería que aún no se ha publicado.",
+    "Versión al traducir esta página: macOS 1.2.3. La app de iOS para iPhone y iPad está disponible en el App Store.",
     "Todas las versiones de abajo se etiquetaron automáticamente desde la rama main, y solo después de que pasaran las comprobaciones de ese commit exacto. Las notas completas de una versión — cada commit que contiene — están a un clic en GitHub.",
   ],
   sections: [
@@ -547,7 +547,7 @@ const es = {
       ],
       bullets: [
         "La aplicación web no tiene número de versión. Se despliega desde la rama main en cuanto pasan sus comprobaciones, así que lo que usas en el navegador suele ser más reciente que la última versión de esta lista.",
-        `La aplicación de macOS se publica con su propia etiqueta, macos-v1.2.3: una descarga directa desde GitHub, firmada con Developer ID y notarizada por Apple. La versión de la Mac App Store, con numeración independiente, es actualmente la ${APP_STORE.version}. Ninguna versión de abajo la incluye. La aplicación de iOS es una compilación de ingeniería y no se ha publicado.`,
+        `La aplicación de macOS se publica con su propia etiqueta, macos-v1.2.3: una descarga directa desde GitHub, firmada con Developer ID y notarizada por Apple. La versión de la Mac App Store, con numeración independiente, es actualmente la ${APP_STORE.version}. La app de iOS para iPhone y iPad está disponible en el App Store.`,
         "Un nodo no sigue esta lista por su cuenta: le pregunta al servidor al que pertenece qué versión ejecutar, así que una versión nueva no cambia nada hasta que alguien inicia un despliegue gradual. La CLI se actualiza con relayium update.",
       ],
     },
@@ -583,7 +583,7 @@ const pt = {
   updatedLabel: "Última atualização",
   otherDocLabel: "Política de Privacidade",
   lead: [
-    "O Relayium sai em três ritmos, e esta página conta os três com honestidade: o app web é implantado continuamente, as ferramentas de linha de comando recebem número e tag, e os apps nativos são publicados por conta própria — o macOS 1.2.3 já pode ser baixado assinado no GitHub, enquanto o app de iOS ainda é um build de engenharia que não foi publicado.",
+    "Versão na data da tradução: macOS 1.2.3. O app de iOS para iPhone e iPad está disponível na App Store.",
     "Todas as versões abaixo foram marcadas automaticamente a partir do branch main, e só depois que as verificações daquele commit exato passaram. As notas completas de uma versão — cada commit que ela contém — estão a um clique no GitHub.",
   ],
   sections: [
@@ -594,7 +594,7 @@ const pt = {
       ],
       bullets: [
         "O app web não tem número de versão. Ele é implantado a partir do branch main assim que as verificações passam, então o que você usa no navegador costuma ser mais novo do que a versão mais recente desta lista.",
-        `O app de macOS é publicado com a própria tag, macos-v1.2.3: um download direto do GitHub, assinado com Developer ID e notarizado pela Apple. A versão da Mac App Store, com numeração independente, é atualmente a ${APP_STORE.version}. Nenhuma versão abaixo o inclui. O app de iOS é um build de engenharia e não foi publicado.`,
+        `O app de macOS é publicado com a própria tag, macos-v1.2.3: um download direto do GitHub, assinado com Developer ID e notarizado pela Apple. A versão da Mac App Store, com numeração independente, é atualmente a ${APP_STORE.version}. O app de iOS para iPhone e iPad está disponível na App Store.`,
         "Um nó não segue esta lista sozinho: ele pergunta ao servidor a que pertence qual versão executar, então uma versão nova não muda nada até alguém iniciar uma implantação gradual. A CLI se atualiza com relayium update.",
       ],
     },

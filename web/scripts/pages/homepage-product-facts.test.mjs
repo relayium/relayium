@@ -113,7 +113,7 @@ describe("homepage product facts", () => {
 
   // Audit W1 (2026-09-28): the file-size answer said "no server-imposed limit"
   // with no scope, while stored download links are capped per file by the
-  // server (-max-file-size, 1 GiB by default). Every maintained answer must
+  // server (-max-file-size, 512 MiB on the hosted site). Every maintained answer must
   // scope the "no limit" claim to realtime transfer and name the stored-link cap.
   it("scopes the file-size answer to realtime and states the stored-link cap", () => {
     const faqEntry = structuredData()["@graph"]
@@ -130,11 +130,11 @@ describe("homepage product facts", () => {
     ]) {
       expect(text, `${surface}: unscoped claim`).not.toMatch(/^\s*(?:There is )?no server-imposed limit/i);
       expect(text, `${surface}: realtime scope`).toMatch(/Realtime[^.]*no server-imposed size limit/);
-      expect(text, `${surface}: stored-link cap`).toMatch(/Stored download links[^.]*per-file size limit \(1 GiB by default/);
+      expect(text, `${surface}: stored-link cap`).toMatch(/Stored download links[^.]*per-file size limit on relayium\.com is 512 MiB/);
     }
     const zhAnswer = landing.langs.zh.faq.items.find((item) => item.q === "文件有大小限制吗？")?.a;
     expect(zhAnswer, "zh landing keeps the file-size question").toBeTruthy();
     expect(zhAnswer).toMatch(/^实时传输/);
-    expect(zhAnswer).toMatch(/下载链接[^。]*单文件大小上限（默认 1 GiB/);
+    expect(zhAnswer).toMatch(/下载链接[^。]*单文件大小上限（截至 [^。]*512 MiB/);
   });
 });

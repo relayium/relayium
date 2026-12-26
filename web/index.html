@@ -86,7 +86,7 @@
             "alternateName": "Relayium — secure P2P file and text transfer",
             "url": "https://relayium.com/",
             "description": "Send files and text between Windows, Mac, Android and iPhone in your browser. Transfers are end-to-end encrypted. On the same Wi-Fi, no install or account is needed.",
-            "abstract": "Transfer files and ephemeral text between devices in the browser with end-to-end encryption and no install. Files move directly on a local network or through a ciphertext-only relay across networks; an optional stored-link mode keeps files as zero-knowledge ciphertext. Text uses its own live peer session and needs both devices online: Relayium servers keep no message bodies and no server-side history, while each device can copy or keep the text it receives.",
+            "abstract": "Transfer files and ephemeral text between devices in the browser with end-to-end encryption and no install. Files move directly on a local network or through a ciphertext-only relay across networks; an optional stored-link mode keeps files as zero-knowledge ciphertext. Two current browsers share one encrypted connection for files and text in a shared workspace. Live text needs both devices online: Relayium servers keep no message bodies and no server-side history, while each device can copy or keep the text it receives.",
             "applicationCategory": "UtilitiesApplication",
             "applicationSubCategory": "File and text transfer",
             "operatingSystem": "Web (Chrome, Edge, Firefox, Safari; desktop and mobile)",
@@ -101,8 +101,8 @@
             "featureList": [
               "End-to-end encryption (X25519 + AES-256-GCM)",
               "Realtime transfer over WebRTC — on a local network files stream directly device-to-device and never touch the server; across networks they go through an encrypted relay that only ever sees ciphertext; optional stored download links are zero-knowledge encrypted (AES-256-GCM, key only in URL fragment)",
-              "Ephemeral text, links, commands and multiline code over a separate encrypted peer session — both devices stay online, Relayium servers keep no message bodies and no server-side history, each device can copy or keep what it receives, up to 65,536 UTF-8 bytes per message",
-              "Short verification code (SAS) to detect man-in-the-middle",
+              "Ephemeral text, links, commands and multiline code in the same encrypted workspace on current browsers — both devices stay online, Relayium servers keep no message bodies and no server-side history, each device can copy or keep what it receives, up to 65,536 UTF-8 bytes per message",
+              "Optional verification code (SAS), off by default, to compare over a trusted channel",
               "Multi-file transfer (up to 1,000 files per batch) with streaming to disk",
               "Per-file SHA-256 integrity check",
               "No install. Same-network file and live text transfers need no account. Creating a cross-network pairing code for files or text requires sign-in; joining with a code does not. Creating a stored download link also requires sign-in.",
@@ -134,7 +134,7 @@
               {
                 "@type": "Question",
                 "name": "Is Relayium end-to-end encrypted?",
-                "acceptedAnswer": { "@type": "Answer", "text": "Yes. Relayium uses a per-transfer X25519 key exchange to derive an AES-256-GCM key; the keys never leave the two devices. A 6-digit verification code (SAS) shown on both screens lets users detect a man-in-the-middle." }
+                "acceptedAnswer": { "@type": "Answer", "text": "Yes. Relayium uses a per-transfer X25519 key exchange to derive an AES-256-GCM key; the keys never leave the two devices. Advanced verification is off by default. Enable it and compare the 6-digit verification code (SAS) on both screens over another trusted channel to check the endpoints. The pairing code is only for joining." }
               },
               {
                 "@type": "Question",
@@ -144,17 +144,17 @@
               {
                 "@type": "Question",
                 "name": "Can I send text instead of a file?",
-                "acceptedAnswer": { "@type": "Answer", "text": "Yes. Open a live message session between two online devices to send text, links, commands or multiline code. It is end-to-end encrypted over its own peer connection: both devices stay online, Relayium servers keep no message bodies and no server-side history, and there is no offline delivery. What each device does with the text it receives — copying or saving it — is up to that device. Each message can be up to 65,536 UTF-8 bytes." }
+                "acceptedAnswer": { "@type": "Answer", "text": "Yes. Two current browsers can send text, links, commands or multiline code in the same end-to-end encrypted workspace as files. For live text, both devices stay online, Relayium servers keep no message bodies and no server-side history, and there is no offline delivery. What each device does with the text it receives — copying or saving it — is up to that device. Each message can be up to 65,536 UTF-8 bytes." }
               },
               {
                 "@type": "Question",
                 "name": "What is the file-size limit?",
-                "acceptedAnswer": { "@type": "Answer", "text": "Realtime (direct) transfers have no server-imposed size limit. In Chrome and Edge, files stream directly to disk so size is not constrained by memory. In Firefox and Safari, files are buffered in memory, so Relayium warns above roughly 256 MB — a conservative estimate, not a hard limit. Stored download links are different: the server caps each uploaded file at a per-file size limit (1 GiB by default; the current limit is shown on the upload page), and uploads also count toward your plan's limits." }
+                "acceptedAnswer": { "@type": "Answer", "text": "Realtime transfers have no server-imposed size limit. Keep both devices online and check relay traffic for cross-network sessions. Desktop Chrome and Edge can stream files to disk when a writable destination is selected. In Firefox and Safari, files are buffered in memory, so Relayium warns above roughly 256 MB — a conservative estimate, not a hard limit. Stored download links are different: the per-file size limit on relayium.com is 512 MiB as of 2026-12-26. Allow for encryption overhead and check the upload page and plan limits first." }
               },
               {
                 "@type": "Question",
                 "name": "How is Relayium different from Snapdrop or PairDrop?",
-                "acceptedAnswer": { "@type": "Answer", "text": "It starts from the same browser + WebRTC + local-network idea, but adds an application-layer end-to-end encryption layer (X25519 + AES-256-GCM) and a SAS verification code on top of WebRTC's DTLS, so a malicious signaling server cannot read or man-in-the-middle the transfer undetected." }
+                "acceptedAnswer": { "@type": "Answer", "text": "It starts from the same browser + WebRTC + local-network idea, but adds an application-layer end-to-end encryption layer (X25519 + AES-256-GCM) on top of WebRTC's DTLS. Advanced verification is optional. Compare the SAS on both devices over another trusted channel to verify the endpoints." }
               }
             ]
           }
@@ -176,7 +176,8 @@
     <!-- SEO-BODY -->
     <noscript>
       <main>
-        <h1>Send files and text between your phone and computer</h1>
+        <h1>Secure file and text transfer between your devices</h1>
+        <p>Move files between phones, computers and servers. Choose <a href="/transfer-modes/">a transfer mode</a> for a live session, an encrypted download link or a delivery to <a href="/device-inbox">your own device</a>.</p>
         <p><a href="/me">Sign in / Account</a></p>
         <p>Open Relayium on both devices on the same Wi-Fi. Choose the receiving device, send your file and accept the transfer on the other screen.</p>
         <p>
@@ -195,7 +196,7 @@
           a stored download link also requires sign-in.
         </p>
         <p>
-          For text, open a separate live peer session and send a note, link,
+          Two current browsers open a shared workspace for files and text. Send a note, link,
           command or multiline code block while both devices are online.
           Messages are end-to-end encrypted and Relayium keeps no session history:
           its servers keep no message bodies or server-side history, and there is
@@ -207,8 +208,8 @@
         <h2>How it works</h2>
         <ol>
           <li>Open <a href="https://relayium.com/">relayium.com</a> on two devices on the same network — they discover each other automatically.</li>
-          <li>Pick files (up to 1,000 at once), or choose “Send a message” for text; the receiver accepts.</li>
-          <li>Both screens show a 6-digit verification code — compare it out of band to detect X25519 endpoint public-key substitution or a signaling server impersonating an endpoint and terminating the application-layer end-to-end encryption. This authenticates the endpoints; it does not prove that the network path contains no server or TURN relay.</li>
+          <li>Select the other device. In the shared workspace, type a message or choose up to 1,000 files for the recipient to accept. If an older browser lacks shared-workspace support, update it before transferring.</li>
+          <li>Advanced verification is off by default. Enable it to see a 6-digit verification code on both screens. Compare it out of band to detect X25519 endpoint public-key substitution or a signaling server impersonating an endpoint and terminating the application-layer end-to-end encryption. This authenticates the endpoints; it does not prove that the network path contains no server or TURN relay.</li>
           <li>Files or text move end-to-end encrypted; files also receive a per-file SHA-256 integrity check.</li>
         </ol>
 
@@ -217,7 +218,7 @@
           <li><strong>End-to-end encrypted</strong> — per-transfer X25519 key exchange and AES-256-GCM; keys never leave the two devices.</li>
           <li><strong>Files and ephemeral text</strong> — send links, commands and multiline code without first making a file; text needs both devices online, Relayium servers keep no message bodies or server-side history, and each device can copy or keep what it receives.</li>
           <li><strong>Peer-to-peer on your network (realtime mode)</strong> — on the same network, file bytes flow over WebRTC directly between devices and never pass through the server, which only helps the devices find each other; across networks they pass only through an encrypted relay that sees nothing but ciphertext. An optional stored download-link mode keeps files as zero-knowledge ciphertext only you can decrypt.</li>
-          <li><strong>Man-in-the-middle protection</strong> — a 6-digit Short Authentication String (SAS) on top of WebRTC's DTLS.</li>
+          <li><strong>Optional endpoint verification</strong> — compare the 6-digit Short Authentication String (SAS) over a trusted channel. The pairing code only joins the session.</li>
           <li><strong>Cross-platform</strong> — works between Windows, macOS, Linux, Android and iOS through any modern browser (Chrome, Edge, Firefox, Safari).</li>
           <li><strong>Free and open source</strong> — AGPL-3.0 licensed, no install; same-network file and live text transfers need no account. Creating a cross-network file or text pairing code requires sign-in; joining with a code does not. Creating a stored download link also requires sign-in.</li>
         </ul>
@@ -226,7 +227,7 @@
         <ul>
           <li><strong>vs AirDrop:</strong> supported Android phones can share with AirDrop through Quick Share. For Windows to iPhone, open Relayium on both devices.</li>
           <li><strong>vs WeTransfer or Google Drive:</strong> in realtime mode, files move end-to-end encrypted with no stored server copy and no server size cap — directly device-to-device on the same network, or through an encrypted relay that only ever sees ciphertext across networks; the optional stored download-link mode encrypts files zero-knowledge before any upload so the server never sees plaintext.</li>
-          <li><strong>vs Snapdrop / PairDrop:</strong> adds an application-layer end-to-end encryption layer (X25519 + AES-256-GCM) and a SAS verification code, so a malicious signaling server cannot read or MITM the transfer undetected.</li>
+          <li><strong>vs Snapdrop / PairDrop:</strong> adds an application-layer end-to-end encryption layer (X25519 + AES-256-GCM) and optional SAS verification. Compare the codes over another trusted channel to check endpoint identity.</li>
         </ul>
 
         <h2>Frequently asked questions</h2>
@@ -235,13 +236,13 @@
         <h3>Do my files get uploaded to a server?</h3>
         <p>On the same network: no — files stream directly between the two devices over WebRTC and never touch the server. Across networks, browser sessions use an encrypted TURN relay by design that only ever sees ciphertext. There is also an optional stored download-link mode where your browser encrypts files before upload and the server stores only zero-knowledge ciphertext (AES-256-GCM, key only in the URL fragment).</p>
         <h3>Can I send text instead of a file?</h3>
-        <p>Yes. Two online devices can open a separate end-to-end encrypted message session for text, links, commands or multiline code. Both devices stay online for the session; Relayium servers keep no message bodies and no server-side history, and there is no offline delivery. Each device can still copy or keep the text it receives. Each message can be up to 65,536 UTF-8 bytes; send anything larger as a file.</p>
+        <p>Yes. Two current browsers share one encrypted workspace for files, text, links, commands and multiline code. Both devices stay online for the session; Relayium servers keep no message bodies and no server-side history, and there is no offline delivery. Each device can still copy or keep the text it receives. Each message can be up to 65,536 UTF-8 bytes; send anything larger as a file.</p>
         <h3>Is it end-to-end encrypted?</h3>
-        <p>Yes — X25519 key exchange and AES-256-GCM, with keys that never leave the two devices, plus a 6-digit code to detect man-in-the-middle attacks.</p>
+        <p>Yes — X25519 key exchange and AES-256-GCM, with keys that never leave the two devices. Advanced verification is optional. Compare the 6-digit code over a trusted channel to check the endpoints.</p>
         <h3>Can I send files between different operating systems?</h3>
         <p>Yes — it is browser-based, so Windows ↔ iPhone, Android ↔ Mac, and Linux ↔ anything all work.</p>
         <h3>What is the file-size limit?</h3>
-        <p>Realtime (direct) transfers have no server-imposed size limit. Chrome and Edge stream files to disk; Firefox and Safari buffer in memory, so Relayium warns above roughly 256 MB — a conservative estimate, not a hard limit. Stored download links are different: the server caps each uploaded file at a per-file size limit (1 GiB by default; the current limit is shown on the upload page), and uploads also count toward your plan&#39;s limits.</p>
+        <p>Realtime transfers have no server-imposed size limit. Keep both devices online and check relay traffic for cross-network sessions. Desktop Chrome and Edge can stream files to disk; Firefox and Safari buffer in memory, so Relayium warns above roughly 256 MB — a conservative estimate, not a hard limit. Stored download links are different: the per-file size limit on relayium.com is 512 MiB as of 2026-12-26. Allow for encryption overhead and check the upload page and plan limits first.</p>
 
         <h2>Learn more</h2>
         <ul>

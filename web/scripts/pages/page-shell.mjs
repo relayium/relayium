@@ -51,12 +51,7 @@ export function brandMark(size = 28) {
 /**
  * The destinations, in the reference's own three groups plus tools.
  *
- * `href` is a function of the language because the same destination has three
- * different URL shapes: a localized static twin (`/zh/cross-network/`), an
- * English-only SPA route (`/cli`, `/device-inbox`, `/pricing`), or the app
- * itself pre-set to this language (`ctaHref`). `urlPath` already knows which is
- * which and throws on a combination that does not exist, so the wrong URL is
- * unrepresentable rather than silently a 404.
+ * Chinese guides have localized URLs. Archived readers can still reach the English app.
  */
 const GROUPS = [
   {
@@ -75,15 +70,15 @@ const GROUPS = [
   {
     title: (t) => t.groupDevices,
     items: [
-      { id: "device-inbox", href: () => "/device-inbox", short: (t) => t.inbox, full: (t) => t.inboxFull },
+      { id: "device-inbox", href: (l) => l === "zh" ? "/zh/device-inbox/" : "/device-inbox", short: (t) => t.inbox, full: (t) => t.inboxFull },
     ],
   },
   {
     title: (t) => t.groupTools,
     items: [
-      { id: "cli", href: () => "/cli", short: (t) => t.cli, full: (t) => t.cli },
+      { id: "cli", href: (l) => l === "zh" ? "/zh/cli/" : "/cli", short: (t) => t.cli, full: (t) => t.cli },
       { id: "apps", href: (l) => urlPath("apps", l), short: (t) => t.apps, full: (t) => t.apps },
-      { id: "pricing", href: () => "/pricing", short: (t) => t.pricing, full: (t) => t.pricing },
+      { id: "pricing", href: (l) => l === "zh" ? "/zh/pricing/" : "/pricing", short: (t) => t.pricing, full: (t) => t.pricing },
     ],
   },
 ];

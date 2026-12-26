@@ -321,8 +321,8 @@ describe("the archived SSH backup guide's integrity-failure recovery", () => {
       'x\nfunc reportExit(rep xfer.Report, stderr io.Writer) int {\n\tfmt.Fprintf(stderr, "%d file(s) failed integrity check: %v\\n", len(rep.Failed), termtext.SafeAll(rep.Failed))\n}\n',
     );
     expect(previous).toBe("%d file(s) failed integrity check: %v");
-    expect(formatLine(FORMAT).test("1 file(s) failed integrity check: [photos/IMG_0413.jpg]")).toBe(false);
-    expect(formatLine(previous).test("1 file(s) failed integrity check: [photos/IMG_0413.jpg]")).toBe(true);
+    expect(formatLine(FORMAT).test("1 file(s) failed integrity check: [demo-files/alpha.txt]")).toBe(false);
+    expect(formatLine(previous).test("1 file(s) failed integrity check: [demo-files/alpha.txt]")).toBe(true);
   });
 
   it("fails on the mismatch-only recovery text the guide carried before W-N28", () => {

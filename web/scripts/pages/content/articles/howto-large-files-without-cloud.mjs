@@ -4,17 +4,18 @@
 // Terminology mirrors src/lib/i18n.svelte.ts and content/landing.mjs.
 
 const en = {
+  updated: "2026-12-26",
   title: "How to send large files without the cloud",
   description:
-    "For large videos and project archives, create an end-to-end encrypted download link so the recipient can fetch later; realtime remains a live alternative when both sides can stay online.",
+    "Send a large file directly over your local network. Check disk space, browser support, session length and the limits of encrypted links.",
   updatedLabel: "Last updated",
   lead: [
     "A 20 GB video export or a heavy project archive is exactly where cloud storage feels slowest: you upload the whole file once, wait, then the other person downloads it again — two full transfers plus whatever your storage quota allows. For a one-time hand-off, that is a lot of copying and waiting for bytes that only ever needed to go from A to B.",
-    "For a large file, Relayium's recommended path is an end-to-end encrypted stored download link: the recipient need not be online while you upload and can fetch it later. Keep the sender page open until upload completes; after that the link remains available until expiry. If both people can stay online, realtime is the live alternative: LAN WebRTC is direct, while cross-network browser sessions carry end-to-end ciphertext over TURN. Relayium stores no realtime content or history.",
+    "Use an encrypted Relayium link for later pickup only if the upload fits both the file limit and available storage. The relayium.com upload cap is 512 MiB including overhead as of 2026-12-26. With a stored download link, the recipient need not be online while you upload and can fetch it later. Keep the sender page open until upload completes; after that the link remains available until expiry. If both people can stay online, realtime is the live alternative: LAN WebRTC is direct, while cross-network browser sessions carry end-to-end ciphertext over TURN. Relayium stores no realtime content or history.",
   ],
   sections: [
     {
-      heading: "Why a stored link is the default for big files",
+      heading: "When a stored link fits",
       prereqs: {
         label: "Before you start",
         items: [
@@ -44,7 +45,7 @@ const en = {
     {
       heading: "Resume instead of restarting",
       body: [
-        "A temporary transport drop can resume from a durable checkpoint while both live pages remain active. Closing or reloading either page, or ending the app session, is different: it ends the live transfer and requires a new handoff. This is another reason to prefer a stored link for large files.",
+        "A temporary transport drop can resume from a durable checkpoint while both live pages remain active. Closing or reloading either page, or ending the app session, is different: it ends the live transfer and requires a new handoff. For later pickup, check the upload limit first.",
         "Connectivity is handled the same way. On one network the transfer goes directly device-to-device; across networks the encrypted stream travels over a TURN relay. The relay only ever sees ciphertext, so that path stays end-to-end encrypted too.",
       ],
     },
@@ -120,7 +121,7 @@ const en = {
     items: [
       {
         q: "What is the largest file I can send?",
-        a: "For large files, use a stored download link; its per-file limit and quota are shown before upload. Realtime has no server-side limit, and desktop Chrome or Edge can stream to disk, but both pages must stay active. Firefox and Safari assemble a realtime receive in memory and Relayium warns above roughly 256 MB — a conservative estimate, not a hard limit.",
+        a: "For large files, check the per-file limit and quota before choosing a stored download link. Realtime has no server-side limit, and desktop Chrome or Edge can stream to disk, but both pages must stay active. Firefox and Safari assemble a realtime receive in memory and Relayium warns above roughly 256 MB — a conservative estimate, not a hard limit.",
       },
       {
         q: "What happens if the transfer is interrupted?",
@@ -133,24 +134,25 @@ const en = {
     ],
   },
   cta: {
-    text: "Move your next multi-gigabyte file without the cloud — leave an encrypted download link, or connect both devices and send it now. No install, and no account needed on the same network.",
+    text: "For a multi-gigabyte file, connect both devices and check that the receiver can stream to disk. No install, and no account needed on the same network.",
     button: "Try Relayium now",
   },
   relatedHeading: "Keep reading",
 };
 
 const zh = {
+  updated: "2026-12-26",
   title: "如何不用网盘传输大文件",
   description:
-    "大视频和工程文件建议生成端到端加密下载链接，让接收方稍后再取；只有双方都能保持在线时，才把实时传输作为即时替代方案。",
+    "在同一局域网直接传输视频或工程文件。先核对接收端写盘能力、剩余空间和会话时间，了解加密链接的限制。",
   updatedLabel: "最近更新",
   lead: [
     "一个 20 GB 的视频导出，或者一个体积庞大的工程压缩包，恰恰是网盘最慢的场景：你先把整个文件上传一遍、等待，然后对方再下载一遍——两次完整传输，还要受制于你的存储配额。对一次性的交付来说，只是想把字节从 A 送到 B，却要这样反复复制和等待。",
-    "大文件推荐使用 Relayium 的端到端加密下载链接：上传时接收方无需在线，之后可随时来取。发送方须保持页面打开直到上传完成；完成后链接会保留到过期。若双方都能保持在线，实时传输可用于即时交付：局域网 WebRTC 直连，跨网络浏览器经 TURN 承载端到端密文。实时模式不保留服务器端内容副本或历史。",
+    "对方稍后领取时，先核对单文件上限与可用存储，再创建 Relayium 加密链接。截至 2026-12-26，官网上传上限为 512 MiB，需预留加密开销。使用加密下载链接时，上传时接收方无需在线，之后可随时来取。发送方须保持页面打开直到上传完成；完成后链接会保留到过期。若双方都能保持在线，实时传输可用于即时交付：局域网 WebRTC 直连，跨网络浏览器经 TURN 承载端到端密文。实时模式不保留服务器端内容副本或历史。",
   ],
   sections: [
     {
-      heading: "为什么大文件默认应使用下载链接",
+      heading: "什么情况下可以用下载链接",
       prereqs: {
         label: "开始之前",
         items: [
@@ -169,7 +171,7 @@ const zh = {
       heading: "实时模式没有大小上限",
       body: [
         "实时传输没有服务器端存储大小限制，因为 Relayium 不保留内容副本。跨网络时 TURN 中继会在双方在线期间承载密文，但无法读取、解密或把它留作传输历史。实际的上限由接收端浏览器决定。",
-        "在 Chrome 和 Edge 上，实时接收可随到随写磁盘，因此协议在技术上能承载几十 GB。不过实时会话仍要求双方页面保持在线；大文件默认走上面的下载链接。每批最多可放 1,000 个文件，每个都用 SHA-256 做端到端校验。",
+        "在 Chrome 和 Edge 上，实时接收可随到随写磁盘，因此协议在技术上能承载几十 GB。不过实时会话仍要求双方页面保持在线；发送前先确认磁盘空间和浏览器写盘能力。每批最多可放 1,000 个文件，每个都用 SHA-256 做端到端校验。",
       ],
       bullets: [
         "接收端用桌面版 Chrome 或 Edge：文件直接流式写盘，因此实际上没有大小上限。",
@@ -180,7 +182,7 @@ const zh = {
     {
       heading: "断点续传，而非重来",
       body: [
-        "双方实时页面仍在运行时，短暂的传输连接中断可从持久断点续传；但关闭或刷新任一页面、结束 App 会话会结束实时传输，需要重新发起。这也是大文件优先使用下载链接的原因。",
+        "双方实时页面仍在运行时，短暂的传输连接中断可从持久断点续传；但关闭或刷新任一页面、结束 App 会话会结束实时传输，需要重新发起。如需稍后领取，请先检查上传上限。",
         "网络连通问题也是同样的处理思路。同一网络内传输在设备之间直连；跨网络时加密数据流经 TURN 中继转发。中继只能看到密文，因此这条路径同样保持端到端加密。",
       ],
     },
@@ -256,7 +258,7 @@ const zh = {
     items: [
       {
         q: "最大能传多大的文件？",
-        a: "大文件请使用下载链接，页面会在上传前显示单文件上限与额度。实时模式没有服务器端上限，桌面版 Chrome 或 Edge 也能流式写盘，但双方页面必须保持在线。Firefox 和 Safari 会把实时接收内容放在内存中，超过约 256 MB 时 Relayium 会提示——这是保守估计而非硬上限。",
+        a: "大文件先查上传页显示的单文件上限与额度，符合条件才可使用下载链接。实时模式没有服务器端上限，桌面版 Chrome 或 Edge 也能流式写盘，但双方页面必须保持在线。Firefox 和 Safari 会把实时接收内容放在内存中，超过约 256 MB 时 Relayium 会提示——这是保守估计而非硬上限。",
       },
       {
         q: "传输中断了怎么办？",
@@ -269,13 +271,14 @@ const zh = {
     ],
   },
   cta: {
-    text: "不用网盘也能搬走下一个几 GB 的大文件——留一条加密下载链接，或者让两台设备连上后立刻发送。无需安装，同一网络下也无需账号。",
+    text: "传几 GB 的文件时，请确认两端可以保持在线且接收端能流式写盘。无需安装，同一网络下也无需账号。",
     button: "立即试用 Relayium",
   },
   relatedHeading: "继续阅读",
 };
 
 const ja = {
+  updated: "2026-08-05",
   title: "クラウドを使わずに大きなファイルを送る方法",
   description:
     "大きな動画やプロジェクトアーカイブにはエンドツーエンド暗号化ダウンロードリンクを作り、相手が後で取得できるようにします。双方がオンラインを保てる場合はリアルタイムも選べます。",
@@ -412,6 +415,7 @@ const ja = {
 };
 
 const ko = {
+  updated: "2026-08-05",
   title: "클라우드 없이 대용량 파일 보내는 방법",
   description:
     "대용량 동영상과 프로젝트 아카이브는 종단간 암호화 다운로드 링크로 만들어 나중에 받게 하세요. 양쪽이 계속 온라인일 수 있을 때만 실시간을 즉시 전송 대안으로 사용합니다.",
@@ -548,6 +552,7 @@ const ko = {
 };
 
 const de = {
+  updated: "2026-08-05",
   title: "Große Dateien ohne Cloud versenden",
   description:
     "Erstelle für große Videos und Projektarchive einen Ende-zu-Ende verschlüsselten Download-Link zur späteren Abholung; Echtzeit bleibt die Live-Alternative, wenn beide Seiten online bleiben können.",
@@ -684,6 +689,7 @@ const de = {
 };
 
 const fr = {
+  updated: "2026-08-05",
   title: "Envoyer de gros fichiers sans le cloud",
   description:
     "Pour les grosses vidéos et archives, créez un lien de téléchargement chiffré de bout en bout à récupérer plus tard ; le temps réel reste l'option immédiate si les deux côtés restent en ligne.",
@@ -820,6 +826,7 @@ const fr = {
 };
 
 const ar = {
+  updated: "2026-08-05",
   title: "كيفية إرسال الملفات الكبيرة دون سحابة",
   description:
     "للملفات الكبيرة أنشئ رابط تنزيل مشفّرًا من الطرف إلى الطرف ليستلمه الطرف الآخر لاحقًا؛ ويبقى النقل الفوري بديلًا مباشرًا عندما يستطيع الطرفان البقاء متصلين.",
@@ -956,6 +963,7 @@ const ar = {
 };
 
 const es = {
+  updated: "2026-08-05",
   title: "Cómo enviar archivos grandes sin la nube",
   description:
     "Para vídeos y archivos grandes, crea un enlace de descarga cifrado de extremo a extremo para recoger más tarde; el tiempo real queda como alternativa inmediata si ambos lados siguen en línea.",
@@ -1092,6 +1100,7 @@ const es = {
 };
 
 const pt = {
+  updated: "2026-08-05",
   title: "Como enviar arquivos grandes sem a nuvem",
   description:
     "Para vídeos e arquivos grandes, crie um link de download criptografado de ponta a ponta para pegar depois; o tempo real fica como alternativa imediata se os dois lados permanecerem online.",

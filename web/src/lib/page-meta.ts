@@ -18,7 +18,7 @@ export function pageMeta(
 ): PageMeta {
   if (route === "cross") return { title: m.titleCross, description: m.descCross, canonicalPath: CROSS_PATH };
   if (route === "offline") return { title: m.titleOffline, description: m.descOffline, canonicalPath: OFFLINE_PATH };
-  if (route === "pricing") return { title: `${m.pricingPage.title} · Relayium`, description: m.pricingPage.subtitle, canonicalPath: PRICING_PATH };
+  if (route === "pricing") return { title: `${m.pricingPage.title} · Relayium`, description: m.pricingPage.metaDescription, canonicalPath: PRICING_PATH };
   if (route === "apps") return { title: m.appsPage.metaTitle, description: m.appsPage.metaDesc, canonicalPath: APPS_PATH };
   // /cli was missing here, so the docs page inherited the homepage's title AND
   // its canonical — the page told Google "I am the homepage" and de-indexed
@@ -65,11 +65,8 @@ const HREFLANG_PREFIX: [string, string][] = [
   ["x-default", ""],
 ];
 
-// Routes that actually have a localized page in every MAINTAINED language. Only
-// these get an hreflang cluster: /pricing and /cli exist in English only, and
-// pointing an alternate at /zh/pricing — a URL that 404s — is worse than
-// emitting none.
-const CLUSTERED_PATHS = new Set(["/", CROSS_PATH, OFFLINE_PATH, APPS_PATH]);
+// Every public SPA route has a static Simplified Chinese counterpart.
+const CLUSTERED_PATHS = new Set(["/", CROSS_PATH, OFFLINE_PATH, APPS_PATH, PRICING_PATH, CLI_PATH, DEVICE_INBOX_PATH]);
 
 // altHreflangs maps a canonical path to its per-language alternate URLs, or to an
 // empty list when the route has no localized twins. index.html ships the homepage

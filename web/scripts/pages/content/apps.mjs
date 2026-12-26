@@ -16,7 +16,7 @@
 // can render the same prose for crawlers. buildModePages still generates static
 // pages for LANDING_LANGS only; `en` feeds scripts/pages/shells.mjs.
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 // Only the product URL is shared with iOS.
 import appleListing from "../../../mac-app-store-release.json" with { type: "json" };
@@ -55,7 +55,7 @@ const WINDOWS_AVAILABLE = WINDOWS.available === true && Boolean(WINDOWS.version)
 const en = {
   title: "Get Relayium — iOS, macOS, Android, Windows, web and CLI",
   description:
-    "Use Relayium in any modern browser, install the command-line client on macOS, Linux or Windows, or get the iOS and iPadOS app, macOS app, unsigned Windows desktop preview or Android preview APK. End-to-end encrypted file and ephemeral text transfer.",
+    "Get the iOS and iPadOS app, macOS app, unsigned Windows desktop preview or Android preview APK. Use the web app or CLI for encrypted files and ephemeral text.",
   hero: {
     h1: "Get Relayium",
     pitch:
@@ -232,7 +232,7 @@ const ja = {
       MAC_AVAILABLE
         ? "macOS アプリ — 署名・公証済みのネイティブなメニューバーアプリをダウンロード。"
         : "macOS アプリ — ネイティブなメニューバーアプリはエンジニアリングビルドで、まだ一般公開されていません。",
-      "iOS アプリ — ネイティブな iPhone・iPad アプリ。開いている間はファイルとテキストを転送でき、まだ一般公開されていません。",
+      "iPhone と iPad 用の iOS アプリは App Store で入手できます。",
     ],
   },
   why: {
@@ -267,7 +267,7 @@ const ja = {
       },
       {
         title: "ネイティブアプリを入手",
-        body: "macOS クライアントで OS と深く連携し、iOS アプリも開発中です。",
+        body: "iPhone と iPad 用の iOS アプリは App Store で入手できます。",
       },
     ],
   },
@@ -292,7 +292,7 @@ const ko = {
       MAC_AVAILABLE
         ? "macOS 앱 — 서명과 공증을 마친 네이티브 메뉴 막대 앱을 다운로드하세요."
         : "macOS 앱 — 네이티브 메뉴 막대 앱은 엔지니어링 빌드이며, 아직 공개 배포되지 않았습니다.",
-      "iOS 앱 — 네이티브 iPhone·iPad 앱. 앱이 열려 있는 동안 파일과 텍스트를 주고받으며, 아직 공개 배포되지 않았습니다.",
+      "iPhone 및 iPad용 iOS 앱은 App Store에서 받을 수 있습니다.",
     ],
   },
   why: {
@@ -327,7 +327,7 @@ const ko = {
       },
       {
         title: "네이티브 앱 받기",
-        body: "macOS 클라이언트로 운영체제와 더 깊이 통합하며, iOS 앱도 개발 중입니다.",
+        body: "iPhone 및 iPad용 iOS 앱은 App Store에서 받을 수 있습니다.",
       },
     ],
   },
@@ -353,7 +353,7 @@ const de = {
       MAC_AVAILABLE
         ? "macOS-App — die signierte und notarisierte native Menüleisten-App herunterladen."
         : "macOS-App — die native Menüleisten-App ist ein Entwicklungs-Build und noch nicht öffentlich verfügbar.",
-      "iOS-App — eine native iPhone- & iPad-App: Dateien und Text, solange sie geöffnet ist; noch nicht öffentlich verfügbar.",
+      "Die iOS-App für iPhone und iPad ist im App Store erhältlich.",
     ],
   },
   why: {
@@ -388,7 +388,7 @@ const de = {
       },
       {
         title: "Eine native App holen",
-        body: "Tiefere Integration mit dem macOS-Client; die iOS-App ist in Entwicklung.",
+        body: "Die iOS-App für iPhone und iPad ist im App Store erhältlich.",
       },
     ],
   },
@@ -414,7 +414,7 @@ const fr = {
       MAC_AVAILABLE
         ? "Appli macOS — téléchargez l'appli native de barre des menus, signée et notarisée."
         : "Appli macOS — l'appli native de barre des menus est une version d'ingénierie et n'est pas encore disponible publiquement.",
-      "Appli iOS — une appli native iPhone et iPad : fichiers et texte tant qu'elle est ouverte ; pas encore disponible publiquement.",
+      "L’application iOS pour iPhone et iPad est disponible sur l’App Store.",
     ],
   },
   why: {
@@ -449,7 +449,7 @@ const fr = {
       },
       {
         title: "Obtenir une appli native",
-        body: "Une intégration plus poussée avec le client macOS ; l'appli iOS est en cours de développement.",
+        body: "L’application iOS pour iPhone et iPad est disponible sur l’App Store.",
       },
     ],
   },
@@ -474,7 +474,7 @@ const ar = {
       MAC_AVAILABLE
         ? "تطبيق macOS — نزّل تطبيق شريط القوائم الأصلي الموقّع والموثّق."
         : "تطبيق macOS — تطبيق شريط القوائم الأصلي نسخة هندسية وليست متاحة للعامة بعد.",
-      "تطبيق iOS — تطبيق أصلي لـ iPhone وiPad: ملفات ونصوص ما دام مفتوحًا؛ وليس متاحًا للعامة بعد.",
+      "تطبيق iOS متاح لأجهزة iPhone وiPad على App Store.",
     ],
   },
   why: {
@@ -509,7 +509,7 @@ const ar = {
       },
       {
         title: "احصل على تطبيق أصلي",
-        body: "تكامل أعمق مع نظام التشغيل عبر تطبيق macOS، وتطبيق iOS قيد التطوير.",
+        body: "تطبيق iOS متاح لأجهزة iPhone وiPad على App Store.",
       },
     ],
   },
@@ -535,7 +535,7 @@ const es = {
       MAC_AVAILABLE
         ? "App de macOS — descarga la app nativa de barra de menús, firmada y notarizada."
         : "App de macOS — la app nativa de barra de menús es una versión de ingeniería y aún no está disponible públicamente.",
-      "App de iOS — una app nativa para iPhone y iPad: archivos y texto mientras está abierta; aún no disponible públicamente.",
+      "La app de iOS para iPhone y iPad está disponible en el App Store.",
     ],
   },
   why: {
@@ -570,7 +570,7 @@ const es = {
       },
       {
         title: "Consigue una app nativa",
-        body: "Una integración más profunda con el cliente de macOS; la app para iOS está en desarrollo.",
+        body: "La app de iOS para iPhone y iPad está disponible en el App Store.",
       },
     ],
   },
@@ -596,7 +596,7 @@ const pt = {
       MAC_AVAILABLE
         ? "App para macOS — baixe o app nativo de barra de menus, assinado e notarizado."
         : "App para macOS — o app nativo de barra de menus é uma versão de engenharia e ainda não está disponível publicamente.",
-      "App para iOS — um app nativo para iPhone e iPad: arquivos e texto enquanto está aberto; ainda não disponível publicamente.",
+      "O app de iOS para iPhone e iPad está disponível na App Store.",
     ],
   },
   why: {
@@ -631,7 +631,7 @@ const pt = {
       },
       {
         title: "Obtenha um app nativo",
-        body: "Uma integração mais profunda com o cliente para macOS; o app para iOS está em desenvolvimento.",
+        body: "O app de iOS para iPhone e iPad está disponível na App Store.",
       },
     ],
   },
@@ -658,7 +658,7 @@ const androidDownloadLabels = {
 
 const langs = { en, zh, ja, ko, de, fr, ar, es, pt };
 for (const [code, doc] of Object.entries({ en, zh })) {
-  doc.updated = "2026-12-24";
+
   doc.iosDownload = {
     href: appleListing.url,
     label: code === "zh" ? "在 App Store 下载 iPhone 与 iPad 版" : "Download on the App Store for iPhone and iPad",
@@ -697,7 +697,17 @@ if (ANDROID_AVAILABLE) {
   }
 }
 
+// The direct-download target also changes on archived language pages.
+const feedFile = resolve(process.cwd(), "public/apps/macos/appcast.xml");
+const feed = existsSync(feedFile) ? readFileSync(feedFile, "utf8") : "";
+const releaseDate = feed.match(/<pubDate>([^<]+)<\/pubDate>/)?.[1];
+const updated = [
+  "2026-12-26",
+  appleListing.publishedAt,
+  WINDOWS.publishedAt?.slice(0, 10),
+  releaseDate && new Date(releaseDate).toISOString().slice(0, 10),
+].filter(Boolean).sort().at(-1);
 export default {
-  updated: "2026-08-04",
+  updated,
   langs,
 };

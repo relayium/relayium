@@ -404,6 +404,7 @@ export interface Messages {
   };
   // Standalone /pricing marketing page (PricingPage.svelte).
   pricingPage: {
+    metaDescription: string;
     navLink: string; // "Pricing" link in the footer / account panel
     title: string; // page H1
     subtitle: string; // one-line intro under the H1

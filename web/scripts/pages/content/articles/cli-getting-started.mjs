@@ -1,4 +1,5 @@
 import { withSSHUpdate } from "../archived-errata.mjs";
+// The example directory is synthetic. Its two text files are 1 KiB and 2 KiB.
 // web/scripts/pages/content/articles/cli-getting-started.mjs
 // Getting started with the Relayium CLI. English is the master; zh/ja/ko/de/fr
 // follow the same structure with identical facts. Command blocks (code) stay
@@ -81,11 +82,11 @@ const en = {
         },
         {
           text: "Push the folder to the listener's relayium:// address.",
-          code: ["relayium push ./photos relayium://receiver.example"],
+          code: ["relayium push ./demo-files relayium://receiver.example"],
         },
         {
-          text: "Confirm on the receiving machine that photos/ appeared under the listener's --dir.",
-          code: ["find ~/inbox/photos -maxdepth 1 -type f"],
+          text: "Confirm on the receiving machine that demo-files/ appeared under the listener's --dir.",
+          code: ["find ~/inbox/demo-files -maxdepth 1 -type f"],
         },
       ],
       success: {
@@ -94,9 +95,9 @@ const en = {
           "push prints one line per completed file and exits 0 after the listener verifies and installs the batch.",
         ],
         code: [
-          `relayium push ./photos relayium://receiver.example
-  photos/IMG_0413.jpg (2314518 bytes)
-  photos/IMG_0414.jpg (1998233 bytes)
+          `relayium push ./demo-files relayium://receiver.example
+  demo-files/alpha.txt (1024 bytes)
+  demo-files/beta.txt (2048 bytes)
 echo $?
 # 0`,
         ],
@@ -264,11 +265,11 @@ const zh = {
         },
         {
           text: "把文件夹推送到监听器的 relayium:// 地址。",
-          code: ["relayium push ./photos relayium://receiver.example"],
+          code: ["relayium push ./demo-files relayium://receiver.example"],
         },
         {
-          text: "在接收机器上确认 photos/ 出现在监听器的 --dir 下面。",
-          code: ["find ~/inbox/photos -maxdepth 1 -type f"],
+          text: "在接收机器上确认 demo-files/ 出现在监听器的 --dir 下面。",
+          code: ["find ~/inbox/demo-files -maxdepth 1 -type f"],
         },
       ],
       success: {
@@ -277,9 +278,9 @@ const zh = {
           "监听端校验并安装整批文件后，push 每完成一个文件打印一行，并以 0 退出。",
         ],
         code: [
-          `relayium push ./photos relayium://receiver.example
-  photos/IMG_0413.jpg (2314518 bytes)
-  photos/IMG_0414.jpg (1998233 bytes)
+          `relayium push ./demo-files relayium://receiver.example
+  demo-files/alpha.txt (1024 bytes)
+  demo-files/beta.txt (2048 bytes)
 echo $?
 # 0`,
         ],
@@ -445,11 +446,11 @@ const ja = {
         },
         {
           text: "リスナーの relayium:// アドレスへフォルダを push します。",
-          code: ["relayium push ./photos relayium://receiver.example"],
+          code: ["relayium push ./demo-files relayium://receiver.example"],
         },
         {
-          text: "受信側のマシンで、リスナーの --dir の下に photos/ が現れたことを確認します。",
-          code: ["find ~/inbox/photos -maxdepth 1 -type f"],
+          text: "受信側のマシンで、リスナーの --dir の下に demo-files/ が現れたことを確認します。",
+          code: ["find ~/inbox/demo-files -maxdepth 1 -type f"],
         },
       ],
       success: {
@@ -458,7 +459,7 @@ const ja = {
           "push は完了したファイルごとに1行を表示し、リスナーがバッチを検証して設置すると終了コード 0 で終わります。",
         ],
         code: [
-          "relayium push ./photos relayium://receiver.example\n  photos/IMG_0413.jpg (2314518 bytes)\n  photos/IMG_0414.jpg (1998233 bytes)\necho $?\n# 0",
+          "relayium push ./demo-files relayium://receiver.example\n  demo-files/alpha.txt (1024 bytes)\n  demo-files/beta.txt (2048 bytes)\necho $?\n# 0",
         ],
       },
       bullets: [
@@ -486,7 +487,7 @@ const ja = {
           {
             symptom: "push が「SSH transfers are currently disabled」と表示する。",
             code: [
-              "relayium push ./photos <retired-ssh-destination>\n# SSH transfers are currently disabled",
+              "relayium push ./demo-files <retired-ssh-destination>\n# SSH transfers are currently disabled",
             ],
             fix: "コマンドが廃止された SSH 形式の宛先を使っています。受信側で relayium serve を起動し、代わりに relayium://receiver を宛先にしてください。",
           },
@@ -619,11 +620,11 @@ const ko = {
         },
         {
           text: "리스너의 relayium:// 주소로 폴더를 push합니다.",
-          code: ["relayium push ./photos relayium://receiver.example"],
+          code: ["relayium push ./demo-files relayium://receiver.example"],
         },
         {
-          text: "받는 기기에서 리스너의 --dir 아래에 photos/가 생겼는지 확인합니다.",
-          code: ["find ~/inbox/photos -maxdepth 1 -type f"],
+          text: "받는 기기에서 리스너의 --dir 아래에 demo-files/가 생겼는지 확인합니다.",
+          code: ["find ~/inbox/demo-files -maxdepth 1 -type f"],
         },
       ],
       success: {
@@ -632,7 +633,7 @@ const ko = {
           "push는 완료된 파일마다 한 줄을 표시하고, 리스너가 배치를 검증하고 설치하면 종료 코드 0으로 끝납니다.",
         ],
         code: [
-          "relayium push ./photos relayium://receiver.example\n  photos/IMG_0413.jpg (2314518 bytes)\n  photos/IMG_0414.jpg (1998233 bytes)\necho $?\n# 0",
+          "relayium push ./demo-files relayium://receiver.example\n  demo-files/alpha.txt (1024 bytes)\n  demo-files/beta.txt (2048 bytes)\necho $?\n# 0",
         ],
       },
       bullets: [
@@ -660,7 +661,7 @@ const ko = {
           {
             symptom: "push가 “SSH transfers are currently disabled”를 표시합니다.",
             code: [
-              "relayium push ./photos <retired-ssh-destination>\n# SSH transfers are currently disabled",
+              "relayium push ./demo-files <retired-ssh-destination>\n# SSH transfers are currently disabled",
             ],
             fix: "명령이 폐지된 SSH 형식의 대상을 쓰고 있습니다. 받는 쪽에서 relayium serve를 시작하고 대신 relayium://receiver를 대상으로 쓰세요.",
           },
@@ -793,11 +794,11 @@ const de = {
         },
         {
           text: "Pushe den Ordner an die relayium://-Adresse des Listeners.",
-          code: ["relayium push ./photos relayium://receiver.example"],
+          code: ["relayium push ./demo-files relayium://receiver.example"],
         },
         {
-          text: "Prüfe auf dem empfangenden Rechner, dass photos/ unter dem --dir des Listeners erschienen ist.",
-          code: ["find ~/inbox/photos -maxdepth 1 -type f"],
+          text: "Prüfe auf dem empfangenden Rechner, dass demo-files/ unter dem --dir des Listeners erschienen ist.",
+          code: ["find ~/inbox/demo-files -maxdepth 1 -type f"],
         },
       ],
       success: {
@@ -806,7 +807,7 @@ const de = {
           "push gibt pro abgeschlossener Datei eine Zeile aus und endet mit 0, nachdem der Listener den Stapel geprüft und installiert hat.",
         ],
         code: [
-          "relayium push ./photos relayium://receiver.example\n  photos/IMG_0413.jpg (2314518 bytes)\n  photos/IMG_0414.jpg (1998233 bytes)\necho $?\n# 0",
+          "relayium push ./demo-files relayium://receiver.example\n  demo-files/alpha.txt (1024 bytes)\n  demo-files/beta.txt (2048 bytes)\necho $?\n# 0",
         ],
       },
       bullets: [
@@ -834,7 +835,7 @@ const de = {
           {
             symptom: "push meldet „SSH transfers are currently disabled“.",
             code: [
-              "relayium push ./photos <retired-ssh-destination>\n# SSH transfers are currently disabled",
+              "relayium push ./demo-files <retired-ssh-destination>\n# SSH transfers are currently disabled",
             ],
             fix: "Der Befehl nutzt die eingestellte SSH-Zielform. Starte relayium serve auf dem Empfänger und nimm stattdessen relayium://receiver als Ziel.",
           },
@@ -967,11 +968,11 @@ const fr = {
         },
         {
           text: "Poussez le dossier vers l'adresse relayium:// de l'écouteur.",
-          code: ["relayium push ./photos relayium://receiver.example"],
+          code: ["relayium push ./demo-files relayium://receiver.example"],
         },
         {
-          text: "Sur la machine destinataire, vérifiez que photos/ est apparu sous le --dir de l'écouteur.",
-          code: ["find ~/inbox/photos -maxdepth 1 -type f"],
+          text: "Sur la machine destinataire, vérifiez que demo-files/ est apparu sous le --dir de l'écouteur.",
+          code: ["find ~/inbox/demo-files -maxdepth 1 -type f"],
         },
       ],
       success: {
@@ -980,7 +981,7 @@ const fr = {
           "push affiche une ligne par fichier terminé et se termine avec 0 une fois que l'écouteur a vérifié et installé le lot.",
         ],
         code: [
-          "relayium push ./photos relayium://receiver.example\n  photos/IMG_0413.jpg (2314518 bytes)\n  photos/IMG_0414.jpg (1998233 bytes)\necho $?\n# 0",
+          "relayium push ./demo-files relayium://receiver.example\n  demo-files/alpha.txt (1024 bytes)\n  demo-files/beta.txt (2048 bytes)\necho $?\n# 0",
         ],
       },
       bullets: [
@@ -1008,7 +1009,7 @@ const fr = {
           {
             symptom: "push affiche « SSH transfers are currently disabled ».",
             code: [
-              "relayium push ./photos <retired-ssh-destination>\n# SSH transfers are currently disabled",
+              "relayium push ./demo-files <retired-ssh-destination>\n# SSH transfers are currently disabled",
             ],
             fix: "La commande utilise la forme de destination SSH retirée. Lancez relayium serve sur le destinataire et utilisez plutôt relayium://receiver.",
           },
@@ -1141,11 +1142,11 @@ const ar = {
         },
         {
           text: "ادفع المجلد بـ push إلى عنوان relayium:// الخاص بالمستمع.",
-          code: ["relayium push ./photos relayium://receiver.example"],
+          code: ["relayium push ./demo-files relayium://receiver.example"],
         },
         {
-          text: "تأكّد على جهاز الاستقبال من ظهور photos/ تحت مجلد --dir الخاص بالمستمع.",
-          code: ["find ~/inbox/photos -maxdepth 1 -type f"],
+          text: "تأكّد على جهاز الاستقبال من ظهور demo-files/ تحت مجلد --dir الخاص بالمستمع.",
+          code: ["find ~/inbox/demo-files -maxdepth 1 -type f"],
         },
       ],
       success: {
@@ -1154,7 +1155,7 @@ const ar = {
           "يطبع push سطرًا لكل ملف مكتمل، وينتهي برمز 0 بعد أن يتحقق المستمع من الدفعة ويثبّتها.",
         ],
         code: [
-          "relayium push ./photos relayium://receiver.example\n  photos/IMG_0413.jpg (2314518 bytes)\n  photos/IMG_0414.jpg (1998233 bytes)\necho $?\n# 0",
+          "relayium push ./demo-files relayium://receiver.example\n  demo-files/alpha.txt (1024 bytes)\n  demo-files/beta.txt (2048 bytes)\necho $?\n# 0",
         ],
       },
       bullets: [
@@ -1182,7 +1183,7 @@ const ar = {
           {
             symptom: "يطبع push الرسالة «SSH transfers are currently disabled».",
             code: [
-              "relayium push ./photos <retired-ssh-destination>\n# SSH transfers are currently disabled",
+              "relayium push ./demo-files <retired-ssh-destination>\n# SSH transfers are currently disabled",
             ],
             fix: "يستخدم الأمر صيغة وجهة SSH الموقوفة. شغّل relayium serve على جهاز الاستقبال واستخدم relayium://receiver بدلًا منها.",
           },
@@ -1315,11 +1316,11 @@ const es = {
         },
         {
           text: "Haz push de la carpeta a la dirección relayium:// del receptor.",
-          code: ["relayium push ./photos relayium://receiver.example"],
+          code: ["relayium push ./demo-files relayium://receiver.example"],
         },
         {
-          text: "En la máquina receptora, confirma que photos/ apareció bajo el --dir del receptor.",
-          code: ["find ~/inbox/photos -maxdepth 1 -type f"],
+          text: "En la máquina receptora, confirma que demo-files/ apareció bajo el --dir del receptor.",
+          code: ["find ~/inbox/demo-files -maxdepth 1 -type f"],
         },
       ],
       success: {
@@ -1328,7 +1329,7 @@ const es = {
           "push imprime una línea por cada archivo completado y termina con 0 después de que el receptor verifica e instala el lote.",
         ],
         code: [
-          "relayium push ./photos relayium://receiver.example\n  photos/IMG_0413.jpg (2314518 bytes)\n  photos/IMG_0414.jpg (1998233 bytes)\necho $?\n# 0",
+          "relayium push ./demo-files relayium://receiver.example\n  demo-files/alpha.txt (1024 bytes)\n  demo-files/beta.txt (2048 bytes)\necho $?\n# 0",
         ],
       },
       bullets: [
@@ -1356,7 +1357,7 @@ const es = {
           {
             symptom: "push muestra «SSH transfers are currently disabled».",
             code: [
-              "relayium push ./photos <retired-ssh-destination>\n# SSH transfers are currently disabled",
+              "relayium push ./demo-files <retired-ssh-destination>\n# SSH transfers are currently disabled",
             ],
             fix: "El comando usa la forma de destino SSH retirada. Inicia relayium serve en el receptor y usa relayium://receiver en su lugar.",
           },
@@ -1489,11 +1490,11 @@ const pt = {
         },
         {
           text: "Faça push da pasta para o endereço relayium:// do receptor.",
-          code: ["relayium push ./photos relayium://receiver.example"],
+          code: ["relayium push ./demo-files relayium://receiver.example"],
         },
         {
-          text: "Na máquina de destino, confirme que photos/ apareceu sob o --dir do receptor.",
-          code: ["find ~/inbox/photos -maxdepth 1 -type f"],
+          text: "Na máquina de destino, confirme que demo-files/ apareceu sob o --dir do receptor.",
+          code: ["find ~/inbox/demo-files -maxdepth 1 -type f"],
         },
       ],
       success: {
@@ -1502,7 +1503,7 @@ const pt = {
           "O push mostra uma linha por arquivo concluído e termina com 0 depois que o receptor verifica e instala o lote.",
         ],
         code: [
-          "relayium push ./photos relayium://receiver.example\n  photos/IMG_0413.jpg (2314518 bytes)\n  photos/IMG_0414.jpg (1998233 bytes)\necho $?\n# 0",
+          "relayium push ./demo-files relayium://receiver.example\n  demo-files/alpha.txt (1024 bytes)\n  demo-files/beta.txt (2048 bytes)\necho $?\n# 0",
         ],
       },
       bullets: [
@@ -1530,7 +1531,7 @@ const pt = {
           {
             symptom: "O push mostra “SSH transfers are currently disabled”.",
             code: [
-              "relayium push ./photos <retired-ssh-destination>\n# SSH transfers are currently disabled",
+              "relayium push ./demo-files <retired-ssh-destination>\n# SSH transfers are currently disabled",
             ],
             fix: "O comando usa a forma de destino SSH descontinuada. Inicie relayium serve no destino e use relayium://receiver no lugar dela.",
           },
@@ -1617,7 +1618,7 @@ const currentEn = {
     {
       heading: "Make a first direct server transfer",
       body: ["Start a listener on the receiving machine, authorize the sender fingerprint, then push to its relayium:// address."],
-      code: ["relayium id", "relayium authorize <sender-fingerprint>", "relayium serve --dir ~/inbox", "relayium push ./photos relayium://receiver.example"],
+      code: ["relayium id", "relayium authorize <sender-fingerprint>", "relayium serve --dir ~/inbox", "relayium push ./demo-files relayium://receiver.example"],
       bullets: ["Use the same --config-dir for authorize and serve.", "serve never creates --dir; create it first and restrict --bind or firewall the listener.", "push checks collisions before sending and verifies transferred files with SHA-256."],
     },
     {
@@ -1650,7 +1651,7 @@ const currentZh = {
   sections: [
     { heading: "安装并查看命令", body: ["macOS 或 Linux 用下面的命令安装；Windows 用户从 Releases 下载免安装 ZIP。"], code: ["curl -fsSL https://relayium.com/install.sh | sh", "relayium --help"], bullets: ["帮助完全在本地生成，不发网络请求。", "用 relayium help <命令> 查看该命令的准确语法。"] },
     { heading: "按任务选择路径", bullets: ["云端：relayium up 上传本机加密的密文并打印链接，relayium down 取回。上传会占用套餐额度；有效期只能选 1 小时、1 天、3 天、7 天或 14 天，并受套餐留存上限约束。", "设备收件箱：异步接收到你自己的设备，对端可以离线，两端使用同一个账号。", "send/receive 与 text：两端必须同时在线。生成配对码需要账号，用别人给的码加入不需要账号。", "serve 配合 push 或 sync：你管理的机器之间通过证书固定 TLS 直连，不需要 Relayium 账号，也不走 SSH。"] },
-    { heading: "完成第一次服务器直传", body: ["在接收端启动监听器、授权发送端指纹，再向 relayium:// 地址推送。"], code: ["relayium id", "relayium authorize <sender-fingerprint>", "relayium serve --dir ~/inbox", "relayium push ./photos relayium://receiver.example"], bullets: ["authorize 与 serve 必须使用同一个 --config-dir。", "serve 不会创建 --dir；请先创建，并用 --bind 或防火墙限制监听范围。", "push 会先检查冲突，并对传输的文件做 SHA-256 校验。"] },
+    { heading: "完成第一次服务器直传", body: ["在接收端启动监听器、授权发送端指纹，再向 relayium:// 地址推送。"], code: ["relayium id", "relayium authorize <sender-fingerprint>", "relayium serve --dir ~/inbox", "relayium push ./demo-files relayium://receiver.example"], bullets: ["authorize 与 serve 必须使用同一个 --config-dir。", "serve 不会创建 --dir；请先创建，并用 --bind 或防火墙限制监听范围。", "push 会先检查冲突，并对传输的文件做 SHA-256 校验。"] },
     { heading: "理解额度与恢复", body: ["sync 是单向镜像，不是带版本的备份。它按大小与修改时间跳过文件，并能在下一次运行继续半截文件。relayium down 只会在发起下载的同一次调用中自动重连。"], bullets: ["占用托管额度表示计入用量，不等于按次收费。免费账号不付费，付费档是固定套餐。", "push 不续传，也不会覆盖已存在的目标。", "只有明确需要传播源端删除时才使用 sync --delete；监听端还必须用 --allow-delete 同意。"] },
   ],
   faq: { heading: "常见问题", items: [
@@ -1666,6 +1667,6 @@ const currentZh = {
 export default {
   slug: "guides/transfer-files-from-terminal",
   published: "2026-07-08",
-  updated: "2026-12-24",
+  updated: "2026-12-26",
   langs: withSSHUpdate({ en, zh, ja, ko, de, fr, ar, es, pt }),
 };

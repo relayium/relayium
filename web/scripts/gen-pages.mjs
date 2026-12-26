@@ -124,11 +124,14 @@ const MODES = [
 // trailing slash. Identified by slug, not by a literal path: buildSitemap
 // resolves the URL through urlPath() and fails the build when a slug here is
 // not registered in SPA_ONLY_EN_SLUGS.
-const SPA_PAGES = [{ slug: "pricing" }, { slug: "cli" }, { slug: "device-inbox" }];
+import { discoveryPages, supplement } from "./pages/discovery.mjs";
+import { checked } from "./pages/content/discovery.mjs";
+const SPA_PAGES = ["pricing","cli","device-inbox"].map(slug=>({slug, updated: checked}));
 
 /** Every generated page, as [{ path, html }]. Exported so the site-graph test
  *  can check the real output (duplicate titles, orphans, dead internal links)
  *  instead of a hand-maintained copy of this wiring that would drift. */
+
 export function buildAllPages() {
   return [
     ...buildLegalPages(legalDocs),
@@ -146,14 +149,15 @@ export function buildAllPages() {
     }),
     ...buildModePages(apps, { slug: "apps" }),
     { path: "404.html", html: renderNotFoundPage() },
-  ];
+  ].map(supplement).concat(discoveryPages().map(({ url, html }) => ({ path: url.slice(1) + "index.html", html })));
 }
 
 /** The sitemap XML for the whole site. */
 export function buildSiteSitemap() {
   return buildSitemap(legalDocs, {
     home: true,
-    homeUpdated: "2026-11-28",
+    homeUpdated: checked,
+    resources: discoveryPages().map(p => ({ url: p.url, updated: checked })),
     landing,
     articles,
     guidesIndex,

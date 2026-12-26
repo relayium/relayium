@@ -4,6 +4,7 @@
 // structure with identical facts. Terminology mirrors src/lib/i18n/en.ts.
 
 const en = {
+  updated: "2026-12-26",
   title: "Relayium vs Google Drive for sending files",
   description:
     "A fair comparison for the one-off file hand-off: Google Drive is great durable storage, but sending means uploading and managing permissions. Relayium keeps no server-side copy of realtime content: browser files move directly on a LAN and use an end-to-end encrypted TURN relay across networks, or you can create a zero-knowledge, self-expiring link.",
@@ -38,7 +39,7 @@ const en = {
       heading: "Still want a link? Zero-knowledge stored links",
       body: [
         "Sometimes a link really is what you need — the recipient isn't online, or you want one URL you can paste anywhere. Relayium's stored-link mode covers that case without giving up the privacy of realtime mode.",
-        "You choose an expiry — 1 hour, 1 day, 3 days, 7 days, or up to 14 days depending on your plan — or set the link to burn after the first completed download. Creating a link requires the sender to sign in (it counts against a storage quota on your account), but the recipient just opens the link and downloads, no account required. Because the decryption key never leaves the URL fragment, Google's model and Relayium's stored-link model differ on one core point: Google can technically decrypt Drive-hosted files; Relayium's server, for stored links, structurally cannot.",
+        "You choose an expiry — 1 hour, 1 day, 3 days, 7 days, or up to 14 days depending on your plan — or limit the link to one download (the first ciphertext bytes use that slot, even if interrupted). Creating a link requires the sender to sign in (it counts against a storage quota on your account), but the recipient just opens the link and downloads, no account required. Because the decryption key never leaves the URL fragment, Google's model and Relayium's stored-link model differ on one core point: Google can technically decrypt Drive-hosted files; Relayium's server, for stored links, structurally cannot.",
       ],
     },
     {
@@ -83,6 +84,7 @@ const en = {
 };
 
 const zh = {
+  updated: "2026-12-26",
   title: "Relayium 对比 Google Drive：发送文件更直接",
   description:
     "客观对比：一次性发送文件时，Google Drive 擅长的是持久存储，但发送意味着上传并管理权限；Relayium 不保存实时内容的服务端副本，浏览器在局域网内直连、跨网络时经端到端加密的 TURN 中继，或使用零知识加密的自动到期链接。",

@@ -53,7 +53,7 @@ describe("static landing browser SAS precision", () => {
     for (const claim of oldAbsoluteClaims) expect(source).not.toMatch(claim);
   });
 
-  it("keeps the English crawler page precise without rewriting accurate detect copy", () => {
+  it("keeps the English crawler page precise about opt-in verification", () => {
     const index = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
 
     expect(index).toMatch(/compare it out of band/i);
@@ -62,6 +62,7 @@ describe("static landing browser SAS precision", () => {
     expect(index).toMatch(/terminating the application-layer end-to-end encryption/i);
     expect(index).toMatch(/does not prove that the network path contains no server or TURN relay/i);
     expect(index).not.toMatch(/compare it to rule out a man-in-the-middle/i);
-    expect(index).toMatch(/cannot read or man-in-the-middle the transfer undetected/i);
+    expect(index).toMatch(/advanced verification is off by default/i);
+    expect(index).not.toMatch(/cannot read or man-in-the-middle the transfer undetected/i);
   });
 });

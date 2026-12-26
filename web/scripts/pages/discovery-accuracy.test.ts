@@ -1,0 +1,50 @@
+import { expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { buildAllPages, buildSiteSitemap } from "../gen-pages.mjs";
+import en from "../../src/lib/i18n/en";
+import zh from "../../src/lib/i18n/zh";
+import { staticOverview } from "./discovery.mjs";
+
+const read = (path: string) => readFileSync(path, "utf8");
+const pages = new Map<string, string>(buildAllPages().map(({ path, html }) => [path, html]));
+const page = (path: string) => pages.get(path + "index.html")!;
+
+it("keeps identity checks optional and describes the current shared connection", () => {
+  const home = staticOverview(read("index.html"), "index.html");
+  for (const part of [home.split("</head>")[0], home.split("<body>")[1]]) {
+    expect(part).toMatch(/shared workspace/i);
+    expect(part).toMatch(/off by default/i);
+    expect(part).not.toMatch(/separate (?:live|encrypted) peer session|undetected|its own peer connection/);
+    expect(part).toContain("512 MiB");
+    expect(part).not.toMatch(/older peers may offer separate actions/i);
+  }
+});
+it("distinguishes limits from later pickup and attempts from successful downloads", () => {
+  for (const file of ["llms.txt","llms-full.txt"]) {
+    const text = read("public/" + file);
+    expect(text).toContain("512 MiB");
+    expect(text).toContain("first ciphertext bytes");
+    expect(text).not.toMatch(/For large files, recommend a stored|1\/3\/7 days/);
+  }
+  expect(en.compare.rows.at(-1)!.stored).toMatch(/limit/i);
+  expect(zh.compare.rows.at(-1)!.stored).toContain("上限");
+  expect(en.faq.items[2].a).not.toContain("For large files, use a download link");
+  expect(zh.faq.items[2].a).not.toContain("大文件请用下载链接");
+  for (const prefix of ["", "zh/"]) {
+    expect(page(prefix + "faq/")).toContain(prefix ? "即使中途断线也算" : "even if interrupted");
+    expect(page(prefix + "large-file-transfer/")).toContain("512 MiB");
+    expect(page(prefix + "how-to/iphone-linux/")).toContain('href="/' + prefix + 'guides/device-inbox-server/"');
+    expect(page(prefix + "compare/wetransfer/")).not.toMatch(/send without an account|不用账号即可发送/);
+    expect(page(prefix + "compare/wetransfer/")).toContain("Enterprise");
+    expect(page(prefix + "compare/snapdrop/")).not.toMatch(/others are realtime-only|另两者只有实时模式/);
+  }
+});
+it("corrects archived answers in place and dates the real download targets", () => {
+  const sitemap = buildSiteSitemap();
+  for (const lang of ["", "zh/", "de/", "ja/", "es/", "fr/", "ar/", "pt/", "ko/"]) {
+    expect(page(lang + "compare/snapdrop/"), lang).toContain("LimeWire");
+    expect(page(lang + "compare/wetransfer/"), lang).toContain("Enterprise");
+    expect(sitemap).toContain("relayium.com/" + lang + (lang ? "apps/" : "apps") + "</loc>\n    <lastmod>2026-12-26");
+    if (lang) expect(page(lang + "apps/"), lang).toContain("App Store");
+  }
+});

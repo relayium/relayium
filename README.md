@@ -20,9 +20,13 @@
 
 ## What is Relayium?
 
-Relayium is a serious attempt at a **next-generation file and ephemeral text transfer protocol**:
-press one button to send, and the software picks the right path while keeping content
-**end-to-end encrypted by default** — the keys only ever exist on the sender and the receiver.
+Relayium moves files and live text between phones, computers and servers. Open two browsers on
+the same network without signing in, create a pairing code for a remote session, or share
+an encrypted link for later pickup. [Compare transfer modes](https://relayium.com/transfer-modes/)
+and [check current limits](https://relayium.com/pricing).
+
+The **next-generation file and ephemeral text transfer protocol** keeps content
+**end-to-end encrypted by default**. The sender and recipient hold the keys.
 
 Two up-to-date browsers do not choose between the two at all — on a LAN and in a pairing-code
 (cross-network) room alike. Picking the other device opens **one shared workspace**: a single
@@ -44,10 +48,8 @@ been removed. The released macOS client and the CLI are not that fallback; they 
 connecting over their own supported protocol surfaces — see **Delivery status** below for what each
 one ships today.
 
-The same protocol also carries **ephemeral text**. When both devices are online, a message session
-opens an independent end-to-end encrypted connection — with its own optional verification code to compare — and carries a link,
-a command, or a block of multiline code instead of a file. (Inside the shared workspace above it is
-not a separate connection: that message lane rides the one link you already verified.)
+The same protocol also carries **ephemeral text**. In a browser workspace, links,
+commands and multiline messages travel over the same encrypted connection as files.
 On a LAN, browser messages move directly;
 cross-network browser sessions use TURN that carries only ciphertext; CLI text follows the
 pairing-code relay rule described under the CLI modes below in the published CLI (v0.29.4), and is
@@ -289,33 +291,22 @@ stapled, so Gatekeeper verifies it when you first open it. To check by hand:
 
 ## How does Relayium compare?
 
-|                          | **Relayium**            | AirDrop          | WeTransfer / Drive | Snapdrop / PairDrop |
-| ------------------------ | :---------------------: | :--------------: | :----------------: | :-----------------: |
-| Cross-platform           | ✅ any browser          | ❌ Apple only    | ✅                 | ✅                  |
-| Content path             | LAN direct; cross-network ciphertext relay | direct | uploaded | LAN direct |
-| End-to-end encrypted     | ✅ X25519 + AES-256-GCM | ✅               | ❌ / at rest only  | ⚠️ DTLS only        |
-| MITM verification (SAS)  | ✅ 6-digit code, opt-in | n/a              | n/a                | ❌                  |
-| No install               | ✅                      | ✅               | ⚠️ size limits      | ✅                  |
-| No account               | ⚠️ LAN\*                | ✅               | ⚠️ size limits      | ✅                  |
-| Server-imposed size cap  | ⚠️ none for realtime\*\* | ❌ none          | ✅ (e.g. 2 GB free) | ❌ none             |
-| Open source              | ✅ AGPL-3.0 / Apache-2.0 | ❌               | ❌                 | ✅                  |
+| Task | When Relayium fits | Another option |
+| --- | --- | --- |
+| Send between nearby devices | Open two browsers on the same network and accept the transfer. No account is needed. | [AirDrop](https://support.apple.com/en-us/119857) for nearby Apple devices |
+| Share between browsers | Create a pairing code after signing in. The other person can join without an account. | [PairDrop](https://github.com/schlagmichdoch/PairDrop) supports rooms and pairing. [Snapdrop.net](https://snapdrop.net/) offers direct transfers and links via LimeWire. |
+| Leave a file for later | Sign in to create an encrypted download link. Recipients can download without an account. | [WeTransfer Free](https://wetransfer.com/help-center/subscriptions/plan-limits) allows up to 10 transfers and 3 GB in total per rolling 30 days. |
+| Maintain an editable shared folder | Use Relayium to deliver a copy. | [Google Drive](https://support.google.com/drive/answer/2494822) supports ongoing collaboration. |
 
-\* Realtime files and text over the **same LAN** need no account. Creating a cross-network **pairing code**
-for files or text requires sign-in; anyone joining with that code needs no account. Creating a
-**stored download link** also requires sign-in.
+For links that recipients can open later, Relayium’s hosted upload cap on 2026-12-26
+was **512 MiB including encryption overhead**. Check available storage, the daily upload
+quota, traffic and retention before creating a link. Browser realtime sessions have no
+server-imposed file size cap. They require both devices to stay online and cross-network
+sessions use a relay with traffic and session limits.
 
-\*\* The "no cap" applies to **realtime** transfers only, and it is a property of the path rather
-than a promise: the bytes go device to device, so no server decides how big they may be. The
-**stored download link** path is different, because Relayium is holding the ciphertext — it is
-bounded by a per-file size cap, a per-account daily quota, a monthly traffic allowance and a
-retention window, all shown in the app and at [relayium.com/pricing](https://relayium.com/pricing).
-Comparing an unbounded realtime transfer against WeTransfer's 2 GB is comparing two different
-things; the stored-link path is the one that is actually like theirs.
-
-The gap from Snapdrop/PairDrop is the **application-layer E2E + SAS**: WebRTC's DTLS fingerprints are
-exchanged *through the signaling server*, so a malicious server could MITM them. Relayium adds an
-X25519 + AES-256-GCM layer **on top of** the DataChannel (keys never reach the server) plus a commit-then-reveal
-handshake and an optional short code two humans can compare out of band.
+For browser sessions Relayium adds X25519 and AES-256-GCM on top of the WebRTC DataChannel.
+To check endpoint identity, enable advanced verification and compare the six digits on both
+screens over a separate trusted channel. The pairing code only lets a device join.
 
 ## How it works
 
@@ -586,21 +577,20 @@ and Linux ↔ other devices. You can also [get the apps](https://relayium.com/ap
 iPhone, iPad and Mac, the Android and Windows previews, or the CLI for macOS, Linux and Windows.
 
 **What's the file-size limit?**
-Realtime transfer has no server-imposed limit. In Chrome/Edge files stream straight to disk (size bound only by free space).
-In Firefox/Safari they're buffered in memory, so Relayium warns above roughly 256 MB — a deliberately conservative estimate, not a hard limit.
-That missing cap is not a recommendation: a realtime transfer rides one live session, so either side closing or
-reloading the page ends it (brief transport drops can resume while both pages remain active). For large files use a
-stored download link. Keep the sender page open until its upload finishes; after that the link remains available
-until expiry even when either side closes the tab. Stored links are the bounded path: a per-file size cap, a
-per-account daily quota, a monthly traffic allowance and a retention window, all shown in the app and at
-[relayium.com/pricing](https://relayium.com/pricing). Realtime is at its best for quick small files and text.
+Realtime transfer has no server-imposed limit. Desktop Chrome and Edge can stream to disk.
+Firefox, Safari and mobile browsers buffer in memory, so the warning around 256 MB is an estimate.
+Keep both pages open. Check free disk space, relay traffic and time available for the session.
+For [a multi-gigabyte file](https://relayium.com/large-file-transfer/), prefer a local live
+transfer or a direct CLI sync between servers. Use a stored link for later pickup only when
+the upload fits the current size and account limits. A one-time link consumes its download
+slot as soon as ciphertext starts flowing, even if the transfer stops early.
 
 **Can I send text, not just files?**
-Yes. When both devices are online you can open a message session — its own end-to-end encrypted
-peer-to-peer connection, with its own optional SAS to compare: links, commands, and multiline code arrive
-exactly as typed, up to 65,536 UTF-8 bytes per message. Relayium never stores message bodies or server-side
-history; there's no offline messaging, though either endpoint can retain received text. Anything
-larger goes as a file. The terminal has its own equivalent, `relayium text <code>` — in the
+Yes. Two current browsers share one encrypted workspace for files and live text while both devices
+are online. Links, commands and multiline code arrive exactly as typed, up to 65,536 UTF-8 bytes
+per message. Live text has no server-side history. Either endpoint can keep a copy.
+Messages between your own devices use a separate inbox and can have local history.
+Send longer text as a file. The terminal has its own equivalent, `relayium text <code>` — in the
 published CLI (v0.29.4) it can also meet a Relayium app or the web page; in CLI v0.26.0 and earlier it
 is CLI to CLI only, since the two transports don't pair there.
 
@@ -611,8 +601,8 @@ ever sees ciphertext. Creating a file or text code requires sign-in; joining wit
 
 **How is this different from Snapdrop or PairDrop?**
 Same browser + WebRTC + LAN idea, but Relayium adds an application-layer E2E encryption layer
-(X25519 + AES-256-GCM) and an optional SAS verification code on top of WebRTC's DTLS — so a malicious signaling
-server can't read or MITM the transfer undetected. See the [comparison table](#how-does-relayium-compare).
+(X25519 + AES-256-GCM) and an optional SAS verification code on top of WebRTC's DTLS. Enable advanced verification and
+compare codes over a trusted channel to detect endpoint impersonation. See the [comparison table](#how-does-relayium-compare).
 
 ## Contributing
 

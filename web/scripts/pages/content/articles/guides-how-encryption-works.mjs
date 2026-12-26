@@ -5,6 +5,7 @@
 // and cross-checked against web/scripts/pages/content/legal/security.mjs.
 
 const en = {
+  updated: "2026-12-26",
   title: "How Relayium encrypts your files end-to-end",
   description:
     "How Relayium protects your files: X25519 and AES-256-GCM for live transfers, a six-digit code that catches a dishonest server, and zero-knowledge stored links.",
@@ -85,7 +86,7 @@ const en = {
       ],
       bullets: [
         "Creating a stored link requires the sender to sign in; opening one to download never does.",
-        "Links can be set to expire after 1 hour, 1 day, 3 days, 7 days, or up to 14 days depending on your plan, or to burn after the first completed download.",
+        "Links can be set to expire after 1 hour, 1 day, 3 days, 7 days, or up to 14 days depending on your plan, or limited to one download (the first ciphertext bytes use that slot, even if interrupted).",
         "Treat the full link like the file itself — anyone who has it can decrypt it, so share it the way you'd share the file.",
       ],
     },
@@ -162,6 +163,7 @@ const en = {
 };
 
 const zh = {
+  updated: "2026-12-26",
   title: "Relayium 如何对文件端到端加密",
   description:
     "用大白话讲清 Relayium 的加密方式：实时传输用 X25519 加 AES-256-GCM，一段六位校验码识破不诚实的服务器，存储链接则采用零知识方案。",
@@ -242,7 +244,7 @@ const zh = {
       ],
       bullets: [
         "创建存储链接需要发送方登录；打开链接下载则从不需要账号。",
-        "链接可设置 1 小时、1 天、3 天、7 天或最长 14 天后过期（上限取决于套餐），也可以设为首次下载完成后即焚。",
+        "链接可设置 1 小时、1 天、3 天、7 天或最长 14 天后过期（上限取决于套餐），也可以设为一次性下载（开始发送密文即消耗次数，中途断线也算）。",
         "把完整链接当作文件本身对待——任何拿到它的人都能解密，因此请像分享文件一样谨慎分享它。",
       ],
     },

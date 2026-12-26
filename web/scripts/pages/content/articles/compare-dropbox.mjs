@@ -6,6 +6,7 @@
 // this is not a find-replace of that article.
 
 const en = {
+  updated: "2026-12-26",
   title: "Relayium vs Dropbox for sending a file",
   description:
     "A fair comparison for handing off one file: Dropbox is excellent for durable sync and shared links, while Relayium offers a realtime path with no server-side content copy or history, or a zero-knowledge stored link that expires.",
@@ -40,7 +41,7 @@ const en = {
       heading: "When you need a link instead: zero-knowledge, self-expiring",
       body: [
         "Sometimes a link genuinely is the right tool — the recipient is asleep in another time zone, or you want one URL to paste into an email instead of coordinating a live session. Relayium's stored-link mode is built for exactly that, without giving up the privacy of realtime mode.",
-        "You pick how long it lives — 1 hour, 1 day, 3 days, 7 days, or up to 14 days depending on your plan — or set it to burn after the first completed download, so there's no lingering copy to remember to clean up. Creating the link requires the sender to sign in (it counts against a storage quota on the account), but the recipient just opens it and downloads — no Dropbox-style account required on their end. Because the decryption key never leaves the URL fragment, Relayium's server for a stored link is structurally unable to read what's inside it, which is a different guarantee than a Dropbox share link, where Dropbox's own infrastructure can technically decrypt the file it's hosting.",
+        "You pick how long it lives — 1 hour, 1 day, 3 days, 7 days, or up to 14 days depending on your plan — or limit the link to one download. The first ciphertext bytes use that slot, even if interrupted. Creating the link requires the sender to sign in (it counts against a storage quota on the account), but the recipient just opens it and downloads — no Dropbox-style account required on their end. Because the decryption key never leaves the URL fragment, Relayium's server for a stored link is structurally unable to read what's inside it, which is a different guarantee than a Dropbox share link, where Dropbox's own infrastructure can technically decrypt the file it's hosting.",
       ],
     },
     {
@@ -85,6 +86,7 @@ const en = {
 };
 
 const zh = {
+  updated: "2026-12-26",
   title: "Relayium 对比 Dropbox：发送单个文件",
   description:
     "客观对比：Dropbox 擅长持久同步与分享链接；Relayium 提供不保留服务器端内容副本或历史的实时路径，或会到期的零知识存储链接。",
@@ -164,6 +166,7 @@ const zh = {
 };
 
 const ja = {
+  updated: "2026-07-31",
   title: "Relayium と Dropbox の比較：1ファイルを送る",
   description:
     "公平な比較。Dropbox は永続同期と共有リンクに優れ、Relayium はサーバー側の内容コピーや履歴を残さないリアルタイム経路、または失効するゼロ知識保存リンクを提供します。",
@@ -243,6 +246,7 @@ const ja = {
 };
 
 const ko = {
+  updated: "2026-07-31",
   title: "Relayium vs Dropbox: 파일 하나 보내기",
   description:
     "공정한 비교입니다. Dropbox는 영구 동기화와 공유 링크에 강하고, Relayium은 서버 측 내용 복사본이나 기록을 남기지 않는 실시간 경로 또는 만료되는 영지식 저장 링크를 제공합니다.",
@@ -322,6 +326,7 @@ const ko = {
 };
 
 const de = {
+  updated: "2026-07-31",
   title: "Relayium vs. Dropbox: eine Datei versenden",
   description:
     "Ein fairer Vergleich: Dropbox ist stark bei dauerhafter Synchronisierung und Freigabelinks; Relayium bietet einen Echtzeitpfad ohne serverseitige Inhaltskopie oder Historie oder einen ablaufenden Zero-Knowledge-Speicherlink.",
@@ -401,6 +406,7 @@ const de = {
 };
 
 const fr = {
+  updated: "2026-07-31",
   title: "Relayium vs Dropbox pour envoyer un fichier",
   description:
     "Comparatif équitable : Dropbox excelle dans la synchronisation durable et les liens partagés ; Relayium propose une voie temps réel sans copie ni historique de contenu côté serveur, ou un lien stocké à divulgation nulle qui expire.",
@@ -480,6 +486,7 @@ const fr = {
 };
 
 const ar = {
+  updated: "2026-07-31",
   title: "Relayium مقابل Dropbox لإرسال ملف",
   description:
     "مقارنة منصفة: Dropbox ممتاز للمزامنة الدائمة والروابط المشتركة؛ ويقدم Relayium مسارًا فوريًا بلا نسخة محتوى أو سجل على الخادم، أو رابطًا مُخزّنًا بمعرفة صفرية ينتهي.",
@@ -559,6 +566,7 @@ const ar = {
 };
 
 const es = {
+  updated: "2026-07-31",
   title: "Relayium vs Dropbox para enviar un archivo",
   description:
     "Una comparación justa: Dropbox destaca en sincronización duradera y enlaces compartidos; Relayium ofrece una vía en tiempo real sin copia ni historial de contenido del lado del servidor, o un enlace almacenado de conocimiento cero que caduca.",
@@ -638,6 +646,7 @@ const es = {
 };
 
 const pt = {
+  updated: "2026-07-31",
   title: "Relayium vs Dropbox para enviar um arquivo",
   description:
     "Uma comparação justa: o Dropbox se destaca na sincronização duradoura e em links compartilhados; o Relayium oferece um caminho em tempo real sem cópia nem histórico de conteúdo no servidor, ou um link armazenado de conhecimento zero que expira.",

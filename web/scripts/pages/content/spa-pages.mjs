@@ -1,5 +1,5 @@
 // web/scripts/pages/content/spa-pages.mjs — English copy for the SPA routes
-// that have no localized static twin: /pricing, /cli and /device-inbox. All are
+// with separate Chinese guides: /pricing, /cli and /device-inbox. All are
 // public pages (the router calls /pricing "public marketing"), all were
 // invisible to any crawler that doesn't run JavaScript, and none was in the
 // sitemap before it was added here.
@@ -16,11 +16,10 @@ import appleListing from "../../../mac-app-store-release.json" with { type: "jso
 export const pricing = {
   // title/description mirror pageMeta()'s pricing branch exactly (pricingPage
   // title + " · Relayium", and pricingPage.subtitle) — see the note in shells.mjs.
-  title: "Simple, honest pricing · Relayium",
-  description:
-    "Same-network file and live-text transfers are always free. Billable cross-network relay traffic and hosted links draw on your plan's monthly traffic allowance and storage cap. Relay traffic and uploads your own node carries don't use the traffic allowance, but files stored on it still count toward your storage cap, and downloads served through Relayium still count.",
+  title: "Pricing and free file transfer limits · Relayium",
+  description: "Same-network file and live-text transfers are free. Compare Free, Plus, Pro and Max by price, monthly traffic, storage, daily uploads and retention.",
   hero: {
-    h1: "Simple, honest pricing",
+    h1: "Pricing and free file transfer limits",
     pitch:
       "Same-network file and live-text transfers are always free. Billable cross-network relay traffic and hosted links draw on your plan's monthly traffic allowance and storage cap. Relay traffic and uploads your own node carries don't use the traffic allowance, but files stored on it still count toward your storage cap, and downloads served through Relayium still count.",
     cta: "See the plans",
@@ -123,7 +122,7 @@ export const cli = {
   // on `pricing` above.
   title: "Relayium CLI — encrypted file and text transfer from the terminal",
   description:
-    "A single binary for macOS, Linux and Windows: send by pairing code, open a live two-way session, push server-to-server, mirror a folder, share ephemeral text, upload now and download later, or send to and receive into a Device Inbox. Free and open source.",
+    "Transfer files and ephemeral text on macOS, Linux and Windows. Use pairing codes, server-to-server sync, encrypted links or Device Inbox.",
   hero: {
     h1: "Relayium CLI",
     pitch: "Move files between machines — directly, through your devices, or with Relayium Cloud.",
@@ -229,7 +228,7 @@ export const deviceInbox = {
   // rendering crawler and a non-rendering one read two different pages.
   title: "Device Inbox — send to your own phone, tablet, Mac, PC or server · Relayium",
   description:
-    "Send a file from your browser to your phone, tablet, computer or server. Relayium encrypts it in the browser, queues it while that device is offline, and calls it saved only after the device has verified and durably written it to disk.",
+    "Queue encrypted files for your offline phone, tablet, computer or server. Saved means the device verified the file and wrote it to disk.",
   hero: {
     h1: "Device Inbox",
     pitch:

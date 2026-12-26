@@ -51,7 +51,7 @@ function jsonLd(slug, lang, doc, updated) {
       url: absUrl(urlPath(slug, lang)),
       inLanguage: BCP47[lang],
       ...(updated ? { dateModified: updated } : {}),
-      publisher: { "@type": "Organization", name: SITE.name, url: SITE.origin + "/" },
+      publisher: { "@type": "Organization", "@id": SITE.origin + "/#org", name: SITE.name, url: SITE.origin + "/" },
     },
   ];
   if (doc.faq?.items?.length) {

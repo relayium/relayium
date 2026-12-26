@@ -440,7 +440,13 @@ const CONTENT_FILES = [
   ...readdirSync(resolve(contentDir, "articles")).map((f) => `articles/${f}`),
   ...readdirSync(resolve(contentDir, "legal")).map((f) => `legal/${f}`),
 ].filter((f) => f.endsWith(".mjs") && !f.includes(".test."));
-const MODULES = await Promise.all(CONTENT_FILES.map(async (f) => [f, (await import(`./content/${f}`)).default]));
+const MODULES = await Promise.all(CONTENT_FILES.map(async (f) => {
+  const [section, name] = f.slice(0, -4).split("/");
+  const mod = section === "articles"
+    ? await import(`./content/articles/${name}.mjs`)
+    : await import(`./content/legal/${name}.mjs`);
+  return [f, mod.default];
+}));
 
 /** Every [where, string] of one archived locale, cliDirectFacts included. */
 function archivedLeaves(lang) {
@@ -473,7 +479,7 @@ const FIX_CASES = [
   { page: cliSend, slug: "guides/send-a-file-to-someone", path: "lead.1", facts: (l) => [/TURN/, METERED[l]] },
   { page: cliSend, slug: "guides/send-a-file-to-someone", path: "sections.1.bullets.2", facts: () => [pair, /relayium receive/] },
   { page: cliStart, slug: "guides/transfer-files-from-terminal", path: "sections.3.bullets.2", facts: (l) => [/relayium pull/, RETIRED[l]] },
-  { page: cliStart, slug: "guides/transfer-files-from-terminal", path: "sections.3.steps.2.code.0", facts: () => [/relayium push \.\/photos relayium:\/\/receiver\.example/] },
+  { page: cliStart, slug: "guides/transfer-files-from-terminal", path: "sections.3.steps.2.code.0", facts: () => [/relayium push \.\/demo-files relayium:\/\/receiver\.example/] },
   { page: cliServer, slug: "guides/server-to-server-transfers", path: "faq.items.0.a", facts: () => [disabled] },
   { page: croc, slug: "compare/croc", path: "faq.items.0.a", facts: (l) => [METERED[l]] },
   { page: croc, slug: "compare/croc", path: "faq.items.2.a", facts: () => [update, /relayium send/, /relayium receive/] },
@@ -549,7 +555,7 @@ describe("archived CLI errata (2026-09-30): transport, metering, interop, Inbox,
     for (const lang of FROZEN_LANGS) {
       const shipped = [
         ["x:lead.0", OLD_CLI_CLAIMS[lang][0]],
-        ["x:sections.0.code.0", "relayium push ./photos user@your-server:backups/"],
+        ["x:sections.0.code.0", "relayium push ./demo-files user@your-server:backups/"],
         ["x:sections.0.steps.1.code.0", "relayium pull user@host:/path/to/files ./local-dest"],
         ["x:sections.1.code.0", "0 2 * * * relayium sync -i ~/.ssh/backup_key ~/documents user@your-server:backups/"],
         ["x:sections.1.bullets.0", "push/pull"],

@@ -1,5 +1,5 @@
 // web/scripts/pages/build-pages.mjs — pure builders (no disk IO).
-import { LANGS, LANDING_LANGS, DEFAULT_LANG, SITE, MODE_SLUGS, NO_LOCALIZED_TWIN_SLUGS, pagePath, urlPath, absUrl, landingUrl, landingPath, validateLangs } from "./shared.mjs";
+import { LANGS, LANDING_LANGS, DEFAULT_LANG, SITE, MODE_SLUGS, SPA_GUIDE_SLUGS, pagePath, urlPath, absUrl, landingUrl, landingPath, validateLangs } from "./shared.mjs";
 import { renderLegalPage } from "./legal-template.mjs";
 import { renderLandingPage } from "./landing-template.mjs";
 import { renderArticlePage } from "./article-template.mjs";
@@ -172,20 +172,17 @@ export function buildModePages(modeDef, { slug, learn = null }) {
   }));
 }
 
-export function buildSitemap(docs, { home = true, homeUpdated = null, landing = null, articles = [], guidesIndex = null, categoryHubs = [], modes = [], spaPages = [], releases = null } = {}) {
+export function buildSitemap(docs, { home = true, homeUpdated = null, landing = null, articles = [], guidesIndex = null, categoryHubs = [], modes = [], spaPages = [], resources = [], releases = null } = {}) {
   // urlPath() only keeps an English URL slash-less if the slug is registered. A
   // mode or SPA page added to gen-pages.mjs but not registered would emit
   // /new-thing/ — a URL with no directory behind it, so a redirect in the
   // sitemap. Fail the build instead. Both lists are checked: the SPA pages used
   // to escape this guard by carrying a literal path rather than a slug.
   //
-  // Each list is checked against ITS OWN half, never the union: a new English-only
-  // page registered in MODE_SLUGS by mistake would pass a union check, emit a
-  // correct slash-less URL, and silently lose the throw that makes /zh/pricing/
-  // unrepresentable — restoring the defect the split exists to prevent.
+  // Check each registry separately to catch missing output in either generator.
   const unlisted = [
     ...modes.map((m) => m.slug).filter((s) => !MODE_SLUGS.has(s)).map((s) => [s, "MODE_SLUGS"]),
-    ...spaPages.map((p) => p.slug).filter((s) => !NO_LOCALIZED_TWIN_SLUGS.has(s)).map((s) => [s, "NO_LOCALIZED_TWIN_SLUGS"]),
+    ...spaPages.map((p) => p.slug).filter((s) => !SPA_GUIDE_SLUGS.has(s)).map((s) => [s, "SPA_GUIDE_SLUGS"]),
   ];
   if (unlisted.length) {
     // Name the slug AND the set it belongs in: "register it somewhere in
@@ -207,7 +204,7 @@ export function buildSitemap(docs, { home = true, homeUpdated = null, landing = 
     ...(guidesIndex ? [guidesIndex.updated] : []),
     ...modes.map((m) => m.def.updated),
   ].sort().at(-1);
-  if (home) urls.push({ loc: SITE.origin + "/", lastmod: [homeUpdated, newest].filter(Boolean).sort().at(-1), priority: "1.0", changefreq: "weekly" });
+  if (home) urls.push({ loc: SITE.origin + "/", lastmod: homeUpdated ?? newest, priority: "1.0", changefreq: "weekly" });
   if (guidesIndex) {
     for (const lang of LANGS) {
       // 0.8, above the 0.6 articles it indexes. It was 0.5 — the one hub on the
@@ -261,18 +258,12 @@ export function buildSitemap(docs, { home = true, homeUpdated = null, landing = 
       urls.push({ loc: absUrl(urlPath(slug, lang)), lastmod: def.langs[lang].updated || def.updated, priority: "0.8", changefreq: "weekly" });
     }
   }
-  // English-only SPA routes (/pricing, /cli, /device-inbox). They have no
-  // localized twin and no
-  // generated directory, so they carry no trailing slash and no hreflang cluster
-  // — but they are public pages, and leaving them out of the sitemap is why
-  // /pricing had zero coverage while the router called it "public marketing".
-  // The URL comes from urlPath() like every other entry, so the sitemap has no
-  // slash rule of its own; the guard above is what keeps that honest. (Other
-  // hardcoded copies of these paths still exist outside the sitemap — PRICING_URL
-  // in shared.mjs, the footer hrefs and route: canonicals in shells.mjs, and the
-  // SPA router — so this is one source of truth for the sitemap, not the site.)
+  // The English SPA is slash-less. The static Chinese guides are added below.
   for (const p of spaPages) {
     urls.push({ loc: absUrl(urlPath(p.slug, DEFAULT_LANG)), lastmod: p.updated ?? newest, priority: "0.7", changefreq: "monthly" });
+  }
+  for (const { url, updated } of resources) {
+    urls.push({ loc: absUrl(url), lastmod: updated, priority: "0.7", changefreq: "monthly" });
   }
   const body = urls
     .map(

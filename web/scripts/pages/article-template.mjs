@@ -361,7 +361,7 @@ export function renderArticlePage({ slug, lang, doc, updated, published, related
   // guess; falling back to dateModified would claim every article was written
   // the day it was last touched.
   const org = {
-    "@type": "Organization",
+    "@type": "Organization", "@id": SITE.origin + "/#org",
     name: SITE.name,
     url: SITE.origin + "/",
     logo: { "@type": "ImageObject", url: SITE.origin + "/icon-512.png", width: 512, height: 512 },

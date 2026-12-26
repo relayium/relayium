@@ -98,7 +98,7 @@ const BENEFIT = {
 // of the two leaves the other serving the retired claim to crawlers and to
 // anyone with JavaScript off.
 const MIRRORED: [string, string, string][] = [
-  ["pricing.description", pricing.description, en.pricingPage.subtitle],
+  ["pricing.description", pricing.description, en.pricingPage.metaDescription],
   ["pricing.hero.pitch", pricing.hero.pitch, en.pricingPage.subtitle],
   ["pricing.compare.heading", pricing.compare.heading, en.pricingPage.selfhostTitle],
   ["pricing.compare.items[0].body", pricing.compare.items[0].body, en.pricingPage.selfhostBody],

@@ -242,8 +242,9 @@ const en: Messages = {
     multipleProvidersNote: "You have active subscriptions from more than one provider. Cancel the one you don’t need where you bought it.",
   },
   pricingPage: {
+    metaDescription: "Same-network file and live-text transfers are free. Compare Free, Plus, Pro and Max by price, monthly traffic, storage, daily uploads and retention.",
     navLink: "Pricing",
-    title: "Simple, honest pricing",
+    title: "Pricing and free file transfer limits",
     subtitle: "Same-network file and live-text transfers are always free. Billable cross-network relay traffic and hosted links draw on your plan's monthly traffic allowance and storage cap. Relay traffic and uploads your own node carries don't use the traffic allowance, but files stored on it still count toward your storage cap, and downloads served through Relayium still count.",
     signedOutCta: "Sign in to subscribe or change your plan.",
     freeTitle: "Always free",
@@ -640,7 +641,7 @@ const en: Messages = {
   appsPage: {
     metaTitle: "Get Relayium — iOS, macOS, Android, Windows, web and CLI",
     metaDesc:
-      "Use Relayium in any modern browser, install the command-line client on macOS, Linux or Windows, or get the iOS and iPadOS app, macOS app, unsigned Windows desktop preview or Android preview APK. End-to-end encrypted file and ephemeral text transfer.",
+      "Get the iOS and iPadOS app, macOS app, unsigned Windows desktop preview or Android preview APK. Use the web app or CLI for encrypted files and ephemeral text.",
     heading: "Get Relayium",
     subhead:
       "One end-to-end encrypted transfer for files and ephemeral text, everywhere you work. Pick your platform.",
@@ -722,7 +723,7 @@ const en: Messages = {
   deviceInboxPage: {
     metaTitle: "Device Inbox — send to your own phone, tablet, Mac, PC or server · Relayium",
     metaDesc:
-      "Send a file from your browser to your phone, tablet, computer or server. Relayium encrypts it in the browser, queues it while that device is offline, and calls it saved only after the device has verified and durably written it to disk.",
+      "Queue encrypted files for your offline phone, tablet, computer or server. Saved means the device verified the file and wrote it to disk.",
     heading: "Device Inbox",
     subhead:
       "Send a file from any browser to your own phone, tablet, Mac, PC, NAS or server. It is encrypted before it leaves the browser, it waits in a queue while the device is offline, and it is only ever called saved once that device says it wrote the file to disk.",
@@ -910,7 +911,7 @@ const en: Messages = {
   cliPage: {
     metaTitle: "Relayium CLI — encrypted file and text transfer from the terminal",
     metaDesc:
-      "A single binary for macOS, Linux and Windows: send by pairing code, open a live two-way session, push server-to-server, mirror a folder, share ephemeral text, upload now and download later, or send to and receive into a Device Inbox. Free and open source.",
+      "Transfer files and ephemeral text on macOS, Linux and Windows. Use pairing codes, server-to-server sync, encrypted links or Device Inbox.",
     heroSupport: "Move files between machines — directly, through your devices, or with Relayium Cloud.",
     contentsLabel: "On this page",
     sections: {
@@ -1423,7 +1424,7 @@ const en: Messages = {
   },
   compare: {
     title: "Which mode to choose",
-    sub: "LAN needs no account but only works on one shared network; cross-network transfer hands small files and text over in real time while both sides are online, whether or not they share a network; sharing a link is the one to use for large files, or when they'll fetch it later.",
+    sub: "LAN needs no account but only works on one shared network; cross-network transfer hands small files and text over in real time while both sides are online, whether or not they share a network; for later pickup, check the file size and available storage before sharing a link.",
     colFeature: "Aspect",
     colLan: "LAN",
     colRealtime: "Cross-network",
@@ -1433,7 +1434,7 @@ const en: Messages = {
       { label: "Network needed", lan: "Same local network only — it cannot reach a device on another network", realtime: "Any network, but both devices online at the same moment", stored: "Any network; the recipient fetches whenever they like" },
       { label: "Files via server?", lan: "No — device to device inside your own network", realtime: "Same network: device-to-device. Across networks: relay carries ciphertext it cannot read or decrypt", stored: "Yes, but zero-knowledge ciphertext only" },
       { label: "If it's interrupted", lan: "Temporary file-connection drops can resume; closing or reloading either page means start again", realtime: "Temporary file-connection drops can resume; closing or reloading either page means start again", stored: "Keep the sender page open until upload finishes; after that the link works until expiry" },
-      { label: "Best for", lan: "Phone ↔ laptop on the same Wi-Fi, with no account at all", realtime: "Quick small files and text across networks — a command, a link, a note", stored: "Large files, and send now / fetch later" },
+      { label: "Best for", lan: "Phone ↔ laptop on the same Wi-Fi, with no account at all", realtime: "Quick small files and text across networks — a command, a link, a note", stored: "Later pickup, including large files within the upload limit and available storage" },
     ],
     link: "Not sure which way to send? Compare the three modes →",
   },
@@ -1441,7 +1442,7 @@ const en: Messages = {
     title: "Built for these moments",
     sub: "From remote collaboration to privacy-sensitive one-shot delivery.",
     items: [
-      { title: "Send big files across the world", desc: "A multi-gigabyte video, design file, or dataset: encrypt it into a download link and send the link on. The recipient need not be online while you upload; keep your page open until the upload finishes, then either side can close the laptop and the link remains available until expiry. It still streams to disk on the way down: no memory bloat, no quality loss." },
+      { title: "Send big files across the world", desc: "Check the upload limit and remaining storage first. If the file fits, create an encrypted download link. The recipient need not be online while you upload; keep your page open until the upload finishes, then either side can close the laptop and the link remains available until expiry. For larger files, check whether the receiving browser can stream to disk." },
       { title: "When they're not online", desc: "Generate an encrypted download link with an expiry and send it over; they grab it whenever they're free — and one link can serve several recipients." },
       { title: "Phone ↔ computer", desc: "Move files between your own devices across systems and networks — scan or type a code to connect, no cloud drive or cable required." },
       { title: "Privacy-sensitive one-shot delivery", desc: "End-to-end encryption plus an optional verification code (SAS) against MITM, with burn-after-reading — ideal for contracts, IDs, or keys." },
@@ -1454,7 +1455,7 @@ const en: Messages = {
     items: [
       { q: "Do I need to install an app?", a: "No. Any modern browser can transfer straight from the web page — Chrome is recommended (streams large files to disk with an optional target folder, without using memory)." },
       { q: "What if it won't connect?", a: "On the same network, realtime transfers connect device-to-device. Across networks they run over an encrypted TURN relay, which gets through strict firewalls and NATs reliably (the relay only ever forwards ciphertext and cannot decrypt). Still stuck? A download link is the most reliable option — it's asynchronous, so both sides don't need to be online at once." },
-      { q: "How big can files be?", a: "Realtime file transfer streams data and has no server-side size cap. Temporary connection drops can resume, but both pages must remain open; closing or reloading either one ends the live session. For large files, use a download link: it has a per-file size limit and daily quota shown on the page. Keep the sender page open until upload finishes; after that the link remains available until expiry even when either side closes the tab. Realtime is at its best for quick small files and text." },
+      { q: "How big can files be?", a: "Realtime file transfer streams data and has no server-side size cap. Temporary connection drops can resume, but both pages must remain open; closing or reloading either one ends the live session. For large files, check disk space and browser support for streaming. A download link only works within the per-file size limit, available storage and daily quota shown on the page. Keep the sender page open until upload finishes; after that the link remains available until expiry even when either side closes the tab. Realtime is at its best for quick small files and text." },
       { q: "Can the server read or decrypt my files?", a: "No. On the same network, realtime transfers never touch the server; across networks TURN carries ciphertext that it cannot decrypt. Download links are encrypted in your browser and the server keeps only ciphertext it cannot decrypt — the key lives solely with the link's sharer and recipient." },
       { q: "Do I have to create an account?", a: "Same-network file and text transfers need no sign-in. Creating a cross-network file or text pairing code requires the creator to sign in; joining by code, link, or QR needs no account. Creating an async download link also requires sign-in, while downloading does not." },
       { q: "Is it open source?", a: "Yes. The protocol design and all front-end and back-end code are public on GitHub — free to review, self-host, or contribute to." },

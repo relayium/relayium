@@ -12,6 +12,12 @@ const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8")
 const prose = readme.replace(/\s+/g, " ");
 
 describe("README product facts", () => {
+  it("keeps the FAQ and comparison aligned with public transfer limits", () => {
+    assert.match(prose, /512 MiB including encryption overhead/);
+    assert.match(prose, /wetransfer\.com\/help-center\/subscriptions\/plan-limits/);
+    assert.doesNotMatch(prose, /WeTransfer's 2 GB|For large files use a stored download link/i);
+    assert.doesNotMatch(prose, /its own end-to-end encrypted peer-to-peer connection|MITM the transfer undetected/);
+  });
   it("defines Relayium as file plus ephemeral text transfer", () => {
     assert.ok(readme.includes("next-generation file and ephemeral text transfer protocol"));
     assert.ok(readme.includes("The same protocol also carries **ephemeral text**"));

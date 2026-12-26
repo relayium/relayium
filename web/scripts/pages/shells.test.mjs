@@ -140,11 +140,11 @@ describe("buildShells", () => {
     }
   });
 
-  it("gives the English-only routes no hreflang cluster", () => {
-    // /pricing, /cli and /device-inbox have no localized page; an alternate
-    // pointing at a URL that 404s is worse than none.
-    for (const f of ["pricing.html", "cli.html", "device-inbox.html"]) {
-      expect(byFile[f].head, f).not.toContain("hreflang=");
+  it("links maintained Chinese guide pages from each public shell", () => {
+    for (const slug of ["pricing", "cli", "device-inbox"]) {
+      const head = byFile[slug + ".html"].head;
+      expect(head).toContain(`hreflang="zh-Hans" href="https://relayium.com/zh/${slug}/"`);
+      expect(head.match(/hreflang=/g)).toHaveLength(3);
     }
   });
 
@@ -164,7 +164,7 @@ describe("buildShells", () => {
     expect(byFile["cross-network.html"].body).toContain(
       "Cross-network files and live text, end-to-end encrypted",
     );
-    expect(byFile["pricing.html"].body).toContain("Simple, honest pricing");
+    expect(byFile["pricing.html"].body).toContain("Pricing and free file transfer limits");
     // The CLI hub links every CLI guide — that is the point of making it a page.
     for (const a of CLI_ARTICLES) {
       expect(byFile["cli.html"].body, a.slug).toContain(`href="/${a.slug}/"`);
@@ -182,7 +182,7 @@ describe("buildShells", () => {
       "apps.html": [en.appsPage.metaTitle, en.appsPage.metaDesc],
       "cli.html": [en.cliPage.metaTitle, en.cliPage.metaDesc],
       "device-inbox.html": [en.deviceInboxPage.metaTitle, en.deviceInboxPage.metaDesc],
-      "pricing.html": [`${en.pricingPage.title} · Relayium`, en.pricingPage.subtitle],
+      "pricing.html": [`${en.pricingPage.title} · Relayium`, en.pricingPage.metaDescription],
       "verify-email.html": [`${en.verifyEmail.title} · Relayium`, en.verifyEmail.confirmPrompt],
       "reset-password.html": [`${en.resetPassword.title} · Relayium`, en.resetPassword.lead],
       "magic-link.html": [`${en.magicLink.title} · Relayium`, en.magicLink.lead],
@@ -298,7 +298,7 @@ describe("applyShell", () => {
   it("swaps both regions", () => {
     expect(out).toContain(`<title>${en.pricingPage.title} · Relayium</title>`);
     expect(out).not.toContain("<title>Relayium — Encrypted P2P file and text transfer</title>");
-    expect(out).toContain("Simple, honest pricing");
+    expect(out).toContain("Pricing and free file transfer limits");
     expect(out).not.toContain("Relayium — End-to-end encrypted peer-to-peer file and text transfer</h1>");
   });
 

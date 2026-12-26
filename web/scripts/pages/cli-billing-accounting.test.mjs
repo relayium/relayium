@@ -227,7 +227,8 @@ describe("the twelve generated pages carry the same conditional fact", () => {
 describe("generic browser relay statements on the same pages are billable-only", () => {
   it("pricing subtitle (app, /pricing shell) bills only billable relay traffic", () => {
     expect(en.pricingPage.subtitle).toMatch(/^Same-network[^.]*\. Billable cross-network relay traffic and hosted links draw on/);
-    expect(pricing.description ?? strings(pricing).join(" ")).toContain(en.pricingPage.subtitle);
+    expect(pricing.hero.pitch).toBe(en.pricingPage.subtitle);
+    expect(pricing.description).toBe(en.pricingPage.metaDescription);
     expect(zh.pricingPage.subtitle).toContain("计费的跨网络中继流量与托管链接占用");
     expect(pricingShell).not.toMatch(/\. Cross-network relay and hosted links draw on/);
   });

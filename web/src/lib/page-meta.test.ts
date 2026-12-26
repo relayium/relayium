@@ -45,10 +45,11 @@ describe("altHreflangs", () => {
     expect(alt.find((a) => a.hreflang === "x-default")?.path).toBe("/cross-network");
   });
 
-  it("emits no cluster for routes with no localized twin", () => {
-    // /pricing and /cli exist in English only; /zh/pricing would 404.
-    expect(altHreflangs(PRICING_PATH)).toEqual([]);
-    expect(altHreflangs(CLI_PATH)).toEqual([]);
+  it("links the new Chinese guides after navigation, without inventing unknown alternates", () => {
+    for (const path of [PRICING_PATH, CLI_PATH, "/device-inbox"]) {
+      expect(altHreflangs(path).map(a => a.hreflang)).toEqual(["en", "zh-Hans", "x-default"]);
+    }
+    expect(altHreflangs("/missing")).toEqual([]);
   });
 
   it("covers exactly the maintained languages plus x-default", () => {
