@@ -48,3 +48,12 @@ it("corrects archived answers in place and dates the real download targets", () 
     if (lang) expect(page(lang + "apps/"), lang).toContain("App Store");
   }
 });
+
+it("does not append a second brand name to an already branded page title", () => {
+  const repeated = [];
+  for (const [path, html] of pages) {
+    const title = html.match(/<title>([^<]+)<\/title>/)?.[1] ?? "";
+    if (/relayium.* · Relayium$/i.test(title)) repeated.push(path);
+  }
+  expect(repeated).toEqual([]);
+});

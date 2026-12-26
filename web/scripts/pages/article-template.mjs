@@ -3,7 +3,7 @@
 // page is independent of the Vite asset graph and crawlable with JS disabled. The
 // only scripts are the pre-paint theme snippet every page in this tree carries
 // and, on the handful of pages with a command builder, BUILDER_SCRIPT.
-import { MAINTAINED_LANGS, DEFAULT_LANG, LANG_LABELS, GUIDES_LABELS, APPS_LABELS, pricingLabel, PRICING_URL, BCP47, OG_LOCALE, OG_IMAGE_META, SITE, urlPath, absUrl, esc, ctaHref, landingUrl, dirAttr, RTL_LANGS, rtlHead, isFrozen, archiveNotice, ARCHIVE_STYLE } from "./shared.mjs";
+import { MAINTAINED_LANGS, DEFAULT_LANG, LANG_LABELS, GUIDES_LABELS, APPS_LABELS, pricingLabel, PRICING_URL, BCP47, OG_LOCALE, OG_IMAGE_META, SITE, urlPath, absUrl, esc, pageTitle, ctaHref, landingUrl, dirAttr, RTL_LANGS, rtlHead, isFrozen, archiveNotice, ARCHIVE_STYLE } from "./shared.mjs";
 import { pageStyle, THEME_HEAD } from "./page-chrome.mjs";
 import { appShell } from "./page-shell.mjs";
 
@@ -451,7 +451,7 @@ export function renderArticlePage({ slug, lang, doc, updated, published, related
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${headTitle} · ${SITE.name}</title>
+    <title>${esc(pageTitle(rtlHead(lang, doc.title)))}</title>
     <meta name="description" content="${headDesc}" />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="${canonical}" />${archived ? "" : "\n    " + alternates(slug)}

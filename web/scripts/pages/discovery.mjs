@@ -2,6 +2,7 @@ import { appShell } from "./page-shell.mjs";
 import { pageStyle, THEME_HEAD } from "./page-chrome.mjs";
 import {
   esc,
+  pageTitle,
   absUrl,
   urlPath,
   BCP47,
@@ -346,7 +347,7 @@ ${sections.map((s, i) => (i % 2 === 0 ? `<section class="sheet"><h2>${esc(s)}</h
 <html lang="${BCP47[lang]}"><head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${esc(title)} · Relayium</title>
+    <title>${esc(pageTitle(title))}</title>
     <meta name="description" content="${esc(description)}" />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="${canonical}" />

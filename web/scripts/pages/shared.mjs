@@ -180,6 +180,10 @@ export function urlPath(slug, lang) {
 export function absUrl(path) {
   return SITE.origin + path;
 }
+/** Put the site name in the search title once. Pass raw text before escaping. */
+export function pageTitle(title) {
+  return /relayium/i.test(title) ? title : title + " · " + SITE.name;
+}
 export function esc(s) {
   return String(s)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
