@@ -814,8 +814,8 @@ const LOGIN_ROUTES = { "/api/auth/methods": AUTH_METHODS };
 
 /** 三条登录门控路由各自「页面上的那个登录入口」。 */
 const SIGN_IN_TARGETS = [
-  { path: "/cross-network", container: ".crosspage", button: ".crosspage .signin button.btn-primary" },
-  { path: "/offline-transfer", container: ".offlinepage", button: ".offlinepage .signin button.btn-primary" },
+  { path: "/cross-network", container: ".crosspage", button: ".crosspage .signin button", matchLabel: true },
+  { path: "/offline-transfer", container: ".offlinepage", button: ".offlinepage .signin button", matchLabel: true },
   { path: "/device-inbox", container: ".dinbox", button: '.dinbox [data-di="sign-in"]' },
 ];
 
@@ -1087,7 +1087,14 @@ async function shellLoginNavScenario(browser, base) {
           `${target.path} at ${width}px in ${code}`,
         );
         await tab.waitFor(`document.documentElement.lang === ${JSON.stringify(code)}`, `${code} locale`);
-        await tab.waitFor(`!!document.querySelector('${target.button}')`, `${target.path}'s own sign-in control`);
+        // A signed-out receiver can join without signing in. Button prominence
+        // is independent of the action. Resolve it again after closing the dialog.
+        const label = code === "zh" ? "登录" : "Sign in";
+        const selector = JSON.stringify(target.button);
+        const signIn = target.matchLabel
+          ? `[...document.querySelectorAll(${selector})].find(b => b.textContent.trim() === ${JSON.stringify(label)})`
+          : `document.querySelector(${selector})`;
+        await tab.waitFor(`!!${signIn}`, `${target.path}'s own sign-in control in ${code}`);
 
         // ── 1. More 是关的，然后点页面自己的登录 ──────────────────────────
         const menuClosed = await tab.evaluate(`(() => {
@@ -1096,7 +1103,7 @@ async function shellLoginNavScenario(browser, base) {
         })()`);
         if (!menuClosed) throw new Error(`${code}/${width}${target.path}: the utility menu was not closed before signing in`);
 
-        await tab.evaluate(`(() => { document.querySelector('${target.button}').click(); return true; })()`);
+        await tab.evaluate(`(() => { ${signIn}.click(); return true; })()`);
         await tab.waitFor(`!!document.querySelector('[role="dialog"]')`, "the sign-in dialog to exist", 5000);
 
         const dialog = await tab.evaluate(`(() => {
@@ -1249,7 +1256,7 @@ async function shellLoginNavScenario(browser, base) {
         // A route change while the dialog is open unmounts the control that
         // owns it. Nothing may stay inert behind a dialog that no longer
         // exists — the page would be permanently unusable.
-        await tab.evaluate(`(() => { document.querySelector('${target.button}').click(); return true; })()`);
+        await tab.evaluate(`(() => { ${signIn}.click(); return true; })()`);
         await tab.waitFor(`!!document.querySelector('[role="dialog"]')`, "the dialog to reopen", 5000);
         await tab.evaluate(`(() => { document.querySelector('.tabs a[data-nav="lan"]').click(); return true; })()`);
         await tab.waitFor("location.pathname === '/'", "the route change out from under the dialog", 5000);
