@@ -50,6 +50,8 @@ one ships today.
 
 The same protocol also carries **ephemeral text**. In a browser workspace, links,
 commands and multiline messages travel over the same encrypted connection as files.
+The standalone `relayium text` command opens an independent end-to-end encrypted connection
+for the two terminals.
 On a LAN, browser messages move directly;
 cross-network browser sessions use TURN that carries only ciphertext; CLI text follows the
 pairing-code relay rule described under the CLI modes below in the published CLI (v0.29.4), and is
