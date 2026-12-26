@@ -2810,13 +2810,17 @@
   <div class="appshell-main" inert={loginOpen() ? true : undefined}>
   <div class="appshell-col">
 
+  {#if notice}
+    <div class="toast" role="status" aria-live="polite">{notice}</div>
+  {/if}
+
   {#if currentRoute() === "download"}
     {#await routePage("download") then { default: DownloadPage }}
       <DownloadPage id={downloadId(location.pathname)} />
     {/await}
   {:else if currentRoute() === "cross"}
     {#await routePage("cross") then { default: CrossPage }}
-      <CrossPage {roomCode} {linkDead} joining={!!roomCode && !joinedRoom} {showTransfer} {relayStatus} {transferSurface} />
+      <CrossPage onDropInterrupted={() => flash(messages[lang()].workspace.dropChanged)} {roomCode} {linkDead} joining={!!roomCode && !joinedRoom} {showTransfer} {relayStatus} {transferSurface} />
     {/await}
   {:else if currentRoute() === "offline"}
     {#await routePage("offline") then { default: OfflinePage }}
@@ -2867,10 +2871,6 @@
       <AccountReactivate />
     {/await}
   {:else}
-    {#if notice}
-      <div class="toast" role="status" aria-live="polite">{notice}</div>
-    {/if}
-
     <!-- Wide LAN is an identity/task workspace. Keep the whole transferSurface in
          one task column: its chooser, requests, progress and message states are a
          single workflow, and Cross renders the same snippet with different chrome. -->

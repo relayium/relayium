@@ -3,7 +3,7 @@ import { mount, unmount, flushSync } from "svelte";
 import CodePairing from "./CodePairing.svelte";
 import { loadLang, messages } from "./i18n.svelte";
 import type { RelayAvailability } from "./ice";
-import { addToOutbox, clearOutbox, removeFromOutbox, setOutbox, outboxState, outboxToken, uploadedRefs } from "./outbox.svelte";
+import { outbox, addToOutbox, clearOutbox, removeFromOutbox, setOutbox, outboxState, outboxToken, uploadedRefs } from "./outbox.svelte";
 import { resetPreupload, startPreupload, preuploadProgress, preuploadUnconfirmed } from "./preupload.svelte";
 import { refreshSession } from "./auth.svelte";
 
@@ -30,7 +30,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-function render(props: { roomCode?: string; relayStatus?: RelayAvailability; expired?: boolean }) {
+function render(props: { roomCode?: string; relayStatus?: RelayAvailability; expired?: boolean; onDropInterrupted?: () => void }) {
   app = mount(CodePairing, { target, props });
   flushSync();
 }
@@ -47,6 +47,24 @@ async function until(check: () => boolean, timeout = 4_000) {
     await new Promise((r) => setTimeout(r, 5));
   }
 }
+
+it("warns in the shell if pairing replaces the waiting screen during a folder drop", async () => {
+  sessionStorage.setItem(EXP_KEY, String(Math.floor(Date.now() / 1000) + 300));
+  const interrupted = vi.fn();
+  render({ roomCode: "483920", onDropInterrupted: interrupted });
+  let finish!: (file: File) => void;
+  const entry = { isFile: true, fullPath: "/folder/late.txt", file: (ok: typeof finish) => { finish = ok; } };
+  const drop = Object.assign(new Event("drop", { bubbles: true }), {
+    dataTransfer: { items: [{ webkitGetAsEntry: () => entry }] },
+  });
+  target.querySelector(".staging")!.dispatchEvent(drop);
+  await unmount(app!);
+  app = undefined;
+  finish(new File(["late"], "late.txt"));
+  await until(() => interrupted.mock.calls.length > 0);
+  expect(interrupted).toHaveBeenCalledTimes(1);
+  expect(outbox()).toHaveLength(0);
+});
 
 describe("the relay warning on a code room", () => {
   // The reported gap: only the minter's branch rendered it, so the person who

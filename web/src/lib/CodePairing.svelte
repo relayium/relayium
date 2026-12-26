@@ -20,8 +20,8 @@
   import Icon from "./Icon.svelte";
   import PendingFiles from "./PendingFiles.svelte";
 
-  let { roomCode = "", expired = false, joining = false, relayStatus = "ok", requireLogin }:
-    { roomCode?: string; expired?: boolean; joining?: boolean; relayStatus?: RelayAvailability; requireLogin?: () => void } = $props();
+  let { roomCode = "", expired = false, joining = false, relayStatus = "ok", requireLogin, onDropInterrupted }:
+    { roomCode?: string; expired?: boolean; joining?: boolean; relayStatus?: RelayAvailability; requireLogin?: () => void; onDropInterrupted?: () => void } = $props();
 
   const t = $derived<Messages>(messages[lang()]);
   const EXP_KEY = "relayium_pair_exp";
@@ -292,11 +292,17 @@
     // Same walker the LAN drop zones use, so a dropped FOLDER expands to its
     // files with their relative paths instead of being silently ignored.
     const generation = preflightGen;
+    // A peer can join while we walk a directory. The waiting surface then
+    // unmounts and auto-send may already have taken its queue. Let the shell
+    // ask for a fresh drop instead of silently losing or forwarding files.
+    const interrupted = onDropInterrupted;
     try {
       const picked = await filesFromDataTransfer(e.dataTransfer);
-      if (generation === preflightGen && picked.length) addToOutbox(picked);
+      if (generation !== preflightGen) return interrupted?.();
+      if (picked.length) addToOutbox(picked);
     } catch {
-      if (generation === preflightGen) err = t.stored.errFolder;
+      if (generation !== preflightGen) return interrupted?.();
+      err = t.stored.errFolder;
     }
   }
 

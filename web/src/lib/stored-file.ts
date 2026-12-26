@@ -1931,7 +1931,10 @@ export async function downloadBlob(
       opts?.onRecovery?.({ phase: "resuming", ...state });
       let r: Response;
       try {
-        r = await fetch(url, { signal, headers: { Range: `bytes=${consumed}-` } });
+        r = await withBudgetWait(
+          () => fetch(url, { signal, headers: { Range: `bytes=${consumed}-` } }),
+          signal, opts?.onRateWait,
+        );
       } catch {
         throwIfAborted(signal);
         continue; // still unreachable — spend another attempt at the same offset
@@ -1940,8 +1943,8 @@ export async function downloadBlob(
       // A status is reported as itself: the object being gone (404) or a limit
       // coming down (429) means something specific to the user, and burying it in
       // "the download was interrupted" would send them to retry a link that no
-      // longer exists. Never retried here — the budget is for dropped
-      // connections, not for statuses.
+      // longer exists. After any bounded Retry-After wait, statuses never spend
+      // another reconnect attempt.
       if (!r.ok) {
         await discard(r);
         throw new StoredDownloadHttpError(r.status, "blob");

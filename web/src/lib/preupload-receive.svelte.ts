@@ -615,6 +615,29 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
     }
   }
 
+  // A later page may already be waiting when an earlier page fails.
+  // Reconnect can re-offer part of that failed page before the card closes.
+  // Keep its original position, taking fresh keys from the resend. Dismissing
+  // the card only promotes items actually re-offered by the peer.
+  function restoreFailed(retryMissing: boolean) {
+    if (!lastFailed.length) return;
+    const queued = new Map(waiting.map(it => [it.id, it]));
+    const first: HandoffItem[] = [];
+    for (const it of lastFailed) {
+      const fresh = queued.get(it.id);
+      if (fresh) {
+        first.push(fresh);
+        queued.delete(it.id);
+      } else if (retryMissing && !decided.has(it.id)) {
+        decided.set(it.id, "held");
+        first.push(it);
+      }
+    }
+    waiting = [...first, ...queued.values()];
+    waitingCount = waiting.length;
+    lastFailed = [];
+  }
+
   return {
     get status() { return status; },
     get errorKey() { return errorKey; },
@@ -807,15 +830,8 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
 
     retry() {
       if (status !== "failed" || lastFailed.length === 0) return;
-      // Re-offer only what is still unsettled. A resend that arrived while the
-      // failure card was up may already have re-queued some of these, and
-      // queueing them twice would prompt for the same object in two batches.
-      const again = lastFailed.filter((it) => !decided.has(it.id));
-      lastFailed = [];
+      restoreFailed(true);
       retryable = false;
-      for (const it of again) decided.set(it.id, "held");
-      waiting = [...again, ...waiting];
-      waitingCount = waiting.length;
       clearBatch();
       received = 0;
       errorKey = "";
@@ -831,10 +847,7 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
       received = 0;
       errorKey = "";
       savedCount = 0;
-      // Dismissing is not declining: a retryable failure stays retryable, which
-      // is what makes the sender's next resend pick it up. `lastFailed` goes
-      // because the card that owned the retry control is gone with it.
-      lastFailed = [];
+      restoreFailed(false);
       retryable = false;
       accepting = false;
       status = "idle";

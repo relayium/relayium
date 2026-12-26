@@ -447,6 +447,19 @@ async function preselectedSendScenario(browser, base) {
     "the staged batch to be listed while the room waits", 15_000);
   ok("a code was minted first, then a batch staged into the waiting room, undrained");
 
+  // Keep the next directory read open until the waiting screen unmounts.
+  await a.evaluate(`(() => {
+    const entry = {
+      isFile: true, fullPath: '/folder/late.txt',
+      file: ok => { window.finishDrop = () => ok(new File(['late'], 'late.txt')); }
+    };
+    const drop = Object.assign(new Event('drop', { bubbles: true }), {
+      dataTransfer: { items: [{ webkitGetAsEntry: () => entry }] }
+    });
+    document.querySelector('.staging').dispatchEvent(drop);
+    return true;
+  })()`);
+
   // ── 二、对端进房 → 确认栏出现，但此刻还没有任何码 ─────────────────────────
   const b = await newTab(
     browser,
@@ -456,6 +469,12 @@ async function preselectedSendScenario(browser, base) {
   );
   await setWideViewport(b, 390, 844);
   await a.waitFor(`!!document.querySelector('${CONFIRM_BAR}')`, "tab A's send confirmation", 30_000);
+
+  await a.evaluate("window.finishDrop(), true");
+  await a.waitFor(
+    "document.querySelector('.toast[role=status]')?.getBoundingClientRect().width > 0 && document.querySelector('.toast').textContent.includes('Drop them again')",
+    "a visible re-drop notice after the pairing view was replaced", 5000);
+  ok("the sender sees a re-drop notice for the late folder without queuing it for the new peer");
 
   const preLink = await a.evaluate(`(() => {
     const bar = document.querySelector('${CONFIRM_BAR}');

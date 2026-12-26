@@ -744,6 +744,26 @@ describe("a failure is retried, and a success and a refusal are not", () => {
     expect(before).toBe(2);
   });
 
+  it.each(["retry", "dismiss"] as const)("keeps resent items before the next page on %s", async action => {
+    const [a, b, c] = await Promise.all(["a", "b", "c"].map(name =>
+      makeObject("obj" + name, [{ name: name + ".txt", body: name }])));
+    const opts: ServerOpts = { metaStatus: { obja: 503 } };
+    installServer([a, b, c], opts);
+    const r = make();
+    r.offer([a.item, b.item]);
+    r.offer([c.item]);
+    await until(() => r.status === "failed");
+    opts.metaStatus = {};
+    r.offer([b.item, c.item]);
+    r[action]();
+    await until(() => r.status === "prompt");
+    const expected = action === "retry" ? ["a.txt", "b.txt", "c.txt"] : ["b.txt", "c.txt"];
+    expect(r.files.map(f => f.name)).toEqual(expected);
+    await r.accept();
+    expect(target.opened).toEqual(expected);
+    expect(r.waitingCount).toBe(0);
+  });
+
   it("does not queue an object twice when a resend and the retry button race", async () => {
     // Both are retries of the same failure, arriving from different directions:
     // the peer re-sends the whole set on reconnect while the failure card is
@@ -1728,7 +1748,7 @@ describe("completion: a continuation never outlives its room", () => {
 // 服务端替身会认 `bytes=N-` 并答 206，和生产的 /blob 一样。
 describe("pre-upload receive across a dropped connection", () => {
   /** 一个会说 Range 的 /blob：第一次交付 `cutAt` 字节然后掐断，之后从请求的偏移续。 */
-  function installResumableServer(o: Obj, cutAt: number) {
+  function installResumableServer(o: Obj, cutAt: number, throttleRange = false) {
     const ranges: (string | null)[] = [];
     let first = true;
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
@@ -1744,6 +1764,10 @@ describe("pre-upload receive across a dropped connection", () => {
       }
       const raw = (init?.headers as Record<string, string> | undefined)?.Range ?? null;
       ranges.push(raw);
+      if (raw && throttleRange) {
+        throttleRange = false;
+        return new Response(null, { status: 429, headers: { "Retry-After": "1" } });
+      }
       const rm = /^bytes=(\d+)-$/.exec(raw ?? "");
       const start = rm ? Number(rm[1]) : 0;
       const tail = o.blob.subarray(start);
@@ -1780,6 +1804,22 @@ describe("pre-upload receive across a dropped connection", () => {
     vi.stubGlobal("fetch", fetchMock);
     return { ranges };
   }
+
+  it("retries a throttled Range request from the same encrypted offset", async () => {
+    const body = "x".repeat(260 * 1024);
+    const o = await makeObject("resume3", [{ name: "a.txt", body }]);
+    const { ranges } = installResumableServer(o, 230000, true);
+    const r = make();
+    r.offer([o.item]);
+    await until(() => r.status === "prompt");
+    const running = r.accept();
+    await until(() => r.recovery?.rateWait === 1, 8000);
+    await running;
+    expect(ranges).toEqual([null, "bytes=230000-", "bytes=230000-"]);
+    expect(r.status).toBe("done");
+    expect(text(target.output.get("a.txt"))).toBe(body);
+    expect(target.doneCalls).toBe(1);
+  }, 15000);
 
   it("接收到一半断线：从断点续上，文件内容仍然逐字节正确", async () => {
     // 断点落在第二帧中间（帧是 192 KiB 的明文块），所以断的时候解密器手里正攥着半帧，
