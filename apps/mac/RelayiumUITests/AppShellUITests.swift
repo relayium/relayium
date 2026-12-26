@@ -652,6 +652,9 @@ final class AppShellUITests: XCTestCase {
         // one: no second Start button repeats it.
         XCTAssertTrue(window.descendants(matching: .any)["lan-receiving-switch"].firstMatch
             .waitForExistence(timeout: 10))
+        let mode = window.buttons["nearby-discovery-mode"].firstMatch
+        XCTAssertTrue(mode.waitForExistence(timeout: 10))
+        XCTAssertTrue(mode.isEnabled, "Switching the discovery mode must be available while paused")
         XCTAssertFalse(window.buttons["Start receiving"].exists,
                        "the off state offers a second Start beside the switch")
         XCTAssertFalse(window.buttons["Look again"].exists,

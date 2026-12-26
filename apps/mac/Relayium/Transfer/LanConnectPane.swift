@@ -149,14 +149,19 @@ struct LanConnectPane: View {
     private var discoveryPicker: some View {
         VStack(alignment: .leading, spacing: Metrics.tight) {
             HStack {
-                Text(L10n.t(.discoveryTitle)).font(.headline)
-                Spacer(minLength: Metrics.tight)
-                Menu(L10n.t(localOnly ? .discoveryLocal : .discoveryServer)) {
-                    Button(L10n.t(.discoveryServer)) { proposedMode = .server }
-                        .disabled(!localOnly)
-                    Button(L10n.t(.discoveryLocal)) { proposedMode = .localNetwork }
-                        .disabled(localOnly)
+                VStack(alignment: .leading, spacing: Metrics.tight) {
+                    Text(L10n.t(.discoveryTitle)).font(.headline)
+                    Text(L10n.t(localOnly ? .discoveryLocal : .discoveryServer))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                Spacer(minLength: Metrics.tight)
+                // There are two modes. A standard button exposes the press
+                // action to VoiceOver and only proposes the alternative.
+                Button(L10n.t(.discoveryApply)) {
+                    proposedMode = localOnly ? .server : .localNetwork
+                }
+                .accessibilityLabel(Text(L10n.t(.discoveryApply)))
+                .accessibilityValue(Text(L10n.t(localOnly ? .discoveryLocal : .discoveryServer)))
                 .fixedSize()
                 .disabled(sessionLocked || link.inboundAsk != nil || link.connection.isActive)
                 .accessibilityIdentifier("nearby-discovery-mode")
@@ -179,7 +184,8 @@ struct LanConnectPane: View {
                 localAddresses = []
             }
         } message: { mode in
-            Text(L10n.t(mode == .localNetwork ? .discoveryLocalNotice : .discoveryServerNotice))
+            Text(L10n.t(mode == .localNetwork ? .discoveryLocal : .discoveryServer)
+                 + "\n\n" + L10n.t(mode == .localNetwork ? .discoveryLocalNotice : .discoveryServerNotice))
         }
     }
 
