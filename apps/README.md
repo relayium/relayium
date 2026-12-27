@@ -1,10 +1,17 @@
 # Relayium native apps
 
-**Internal TestFlight, read back 2026-12-26.** The current internal TestFlight build is `1.5.13 (64)`: App Store Connect build
-`44db0374-dbb5-47d9-bdd6-6f77c6c0188d`, built from source
-`7eb2e911c151fe7912c6be5d4a1c50ea1dee321e`. Apple reported
+**Internal TestFlight, read back 2026-12-27.** The current internal TestFlight build is `1.5.14 (65)`: App Store Connect build
+`e87d0a49-5034-4ac0-90e8-1a9307f7693b`, built from source
+`6be9674f33b1aee5b6f9ca4c15db2c334b92737b`. Apple reported
 `VALID` and `IN_BETA_TESTING` in the existing internal group.
 The direct Mac download has a separate release process.
+
+**What's new in Mac build 65**
+
+- Select several items in Device Inbox to add favorites, forward them or delete their history. Review the destination before forwarding and stop the remaining items if needed.
+- Clear one device's history by time or type. Files already saved on your Mac stay in place.
+- Give devices nicknames that stay on this Mac.
+- Enable a global Quick Send shortcut in Settings. If the shortcut is already in use, choose another combination.
 
 Since TestFlight `1.4.9 (46)`, Share a link can send the next encrypted part
 while waiting for the preceding part's storage confirmation, with at most two
