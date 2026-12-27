@@ -1,0 +1,65 @@
+.collection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.collection .box {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: clamp(14px, 3vw, 22px);
+  min-width: 0;
+}
+.collection .box > * { max-width: 100%; box-sizing: border-box; }
+.collection .line, .collection .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.collection .line { justify-content: space-between; width: 100%; }
+.collection .choices, .collection .fields {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+}
+.collection .choices button { margin-top: auto; }
+.collection .box p, .collection h2 { margin: 0; }
+.collection h2 { color: var(--text-h); font-size: 17px; font-weight: 600; }
+.collection small, .collection .box p { font-size: 13px; line-height: 1.6; color: var(--text); }
+.collection [role="alert"] { color: var(--danger); }
+.collection [role="status"], .collection strong { color: var(--accent-fg); font-size: 14px; }
+.collection label { display: grid; gap: 6px; width: 100%; font-size: 14px; color: var(--text-h); }
+.collection label.check { display: flex; align-items: center; }
+.collection input:not([type="checkbox"],[type="file"]), .collection textarea, .collection button {
+  font: inherit;
+  font-size: 14px;
+  padding: 9px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-h);
+  min-height: 40px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.collection input:not([type="checkbox"]), .collection textarea, .collection progress { width: 100%; }
+.collection button { cursor: pointer; font-weight: 550; }
+.collection button.primary { background: var(--grad-action); color: white; border-color: transparent; }
+.collection button:disabled { cursor: default; opacity: .6; }
+.collection button:hover:not(:disabled) { border-color: var(--accent-fg); }
+.collection code { font: 600 17px var(--mono); letter-spacing: .06em; color: var(--text-h); }
+.collection .note { white-space: pre-wrap; }
+.collection ul { width: 100%; list-style: none; margin: 0; padding: 0; max-height: 280px; overflow: auto; }
+.collection li { padding: 6px 0; border-top: 1px solid var(--border); }
+.collection bdi { flex: 1; min-width: 0; }
+@media (max-width: 600px) {
+  .collection input:not([type="checkbox"]), .collection textarea { font-size: 16px; }
+  .collection button { min-height: 44px; }
+}

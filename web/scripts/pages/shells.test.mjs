@@ -87,6 +87,7 @@ describe("buildShells", () => {
         "account/reactivate.html",
         "apps.html",
         "cli.html",
+        "collect.html", "receive.html",
         "cross-network.html",
         "d.html",
         "device-inbox.html",
@@ -149,7 +150,7 @@ describe("buildShells", () => {
   });
 
   it("marks the private routes noindex and gives them no canonical", () => {
-    for (const f of ["me.html", "d.html", "verify-email.html", "reset-password.html", "magic-link.html", "share-target.html", "account/delete/confirm.html", "account/reactivate.html"]) {
+    for (const f of ["collect.html", "receive.html", "me.html", "d.html", "verify-email.html", "reset-password.html", "magic-link.html", "share-target.html", "account/delete/confirm.html", "account/reactivate.html"]) {
       expect(byFile[f].head, f).toContain('content="noindex, nofollow"');
       expect(byFile[f].head, f).not.toContain("rel=\"canonical\"");
     }

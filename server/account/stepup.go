@@ -197,10 +197,11 @@ func (s *Service) renderConfirmPage(w http.ResponseWriter, data confirmPageData)
 // resolving to the wrong method via name-matching.
 func (s *Service) confirmHandlerFor(action string) (http.HandlerFunc, bool) {
 	m := map[string]http.HandlerFunc{
-		AuditSettings:      s.handleAdminSettings,
-		AuditVersionPolicy: s.handleAdminUpdateVersionPolicy,
-		AuditPlanUpsert:    s.handleAdminUpsertPlan,
-		AuditUserPlan:      s.handleAdminSetUserPlan,
+		auditCollectionPolicy: s.adminCollectionPolicy,
+		AuditSettings:         s.handleAdminSettings,
+		AuditVersionPolicy:    s.handleAdminUpdateVersionPolicy,
+		AuditPlanUpsert:       s.handleAdminUpsertPlan,
+		AuditUserPlan:         s.handleAdminSetUserPlan,
 		// The time-bounded membership grant. On this path for the same reason as
 		// the permanent comp above, plus one the comp does not have: it is the one
 		// admin write that is deliberately ALLOWED on an account with live payment

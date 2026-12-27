@@ -25,6 +25,10 @@ the same network without signing in, create a pairing code for a remote session,
 an encrypted link for later pickup. [Compare transfer modes](https://relayium.com/transfer-modes/)
 and [check current limits](https://relayium.com/pricing).
 
+The web [file collection module](docs/file-collection.md) lets other people
+submit files to a permanent address with a six-digit PIN or a temporary link.
+The recipient reviews submissions before saving them.
+
 The **next-generation file and ephemeral text transfer protocol** keeps content
 **end-to-end encrypted by default**. The sender and recipient hold the keys.
 

@@ -7,7 +7,7 @@
 import { parseCodeParam, CROSS_PATH, DOWNLOAD_PREFIX } from "./transfer-link";
 import { clearRoom } from "./room.svelte";
 
-export type Route = "lan" | "cross" | "offline" | "download" | "me" | "cli" | "apps" | "device-inbox" | "pricing" | "verify-email" | "reset-password" | "set-password" | "magic-link" | "account-delete" | "account-reactivate";
+export type Route = "lan" | "cross" | "offline" | "collect" | "receive" | "download" | "me" | "cli" | "apps" | "device-inbox" | "pricing" | "verify-email" | "reset-password" | "set-password" | "magic-link" | "account-delete" | "account-reactivate";
 
 /** Path of the LAN / same-network transfer page. It is the site root, so this
  *  constant exists to name it rather than to compute it: copy that links the
@@ -80,6 +80,8 @@ export function isReactivateFragment(hash: string): boolean {
 
 /** Pure mapping from a location to a route. Safe to unit-test without a DOM. */
 export function routeFromLocation(pathname: string, hash: string): Route {
+  if (pathname === "/collect") return "collect";
+  if (pathname === "/receive" || /^\/receive\/[0-9a-f]{32}$/.test(pathname)) return "receive";
   if (downloadId(pathname)) return "download";
   if (isReactivateFragment(hash)) return "account-reactivate";
   if (parseCodeParam(hash)) return "cross";
@@ -184,6 +186,7 @@ function commitNavigation(r: Route, hash: string): void {
   const pathname =
     r === "cross" ? CROSS_PATH
     : r === "offline" ? OFFLINE_PATH
+    : r === "collect" ? "/collect"
     : r === "me" ? ME_PATH
     : r === "cli" ? CLI_PATH
     : r === "apps" ? APPS_PATH

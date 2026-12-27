@@ -401,7 +401,7 @@ func (s *Service) persistStoredFile(ctx context.Context, f StoredFile, enforceCa
 	if f.QuotaCharge != nil && !enforceCaps {
 		return StoredFileWrite{}, errors.New("persistStoredFile: a daily-quota charge requires the capped insert")
 	}
-	if !enforceCaps && f.PairRoomID == "" {
+	if !enforceCaps && f.PairRoomID == "" && f.Purpose != collectionPurpose {
 		return StoredFileWrite{ExpiresAt: f.ExpiresAt}, s.Store().CreateStoredFile(ctx, f)
 	}
 	var userCap, globalCap int64

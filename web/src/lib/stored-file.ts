@@ -585,6 +585,15 @@ export function uploadRecoverableShare(files: File[], opts: { burnAfterRead: boo
  *  缓冲区，填满一个 chunk 就 PATCH 出去，服务端确认后立即丢弃。重放缓冲为
  *  chunkSize + 一帧，另有至多 1 MiB + 一帧的有界加密预取，与文件大小无关（旧实现把全部密文攒进数组再 new Blob，峰值
  *  约 2× 密文，1 GiB 上传在手机上必 OOM）。 */
+export interface CollectionTransport {
+  start(key: Uint8Array, manifest: Uint8Array, wire: number): Promise<{ uploadId: string; chunkSize: number; uploadPipeline?: never }>;
+  request: typeof fetch;
+}
+
+export async function uploadCollection(files: File[], shareNames: string[], signal: AbortSignal, progress: (p: UploadProgress) => void, transport: CollectionTransport) {
+  await chunkedUpload(files, { burnAfterRead: false, ttl: 0, shareNames }, progress, signal, undefined, undefined, transport);
+}
+
 async function chunkedUpload(
   files: File[],
   opts: UploadOptions,
@@ -592,6 +601,7 @@ async function chunkedUpload(
   signal?: AbortSignal,
   stage: ChunkedStage = { finalizing: false, wire: false },
   recovery?: { owner: string; previous: SavedShare | null },
+  collection?: CollectionTransport,
 ): Promise<UploadResult> {
   const sealed = checkedManifest(opts);
   let saved = recovery?.previous;
@@ -614,7 +624,9 @@ async function chunkedUpload(
   const header = new Uint8Array(4);
   new DataView(header.buffer).setUint32(0, encManifest.length);
   const q = `${uploadQuery(opts)}&size=${cipherSize}`;
-  const init = saved ?? await uploadJSON("POST", "/api/uploads" + q, new Blob([header, encManifest]), signal);
+  const init = saved ?? (collection
+    ? await collection.start(sk.raw, encManifest, cipherSize)
+    : await uploadJSON("POST", "/api/uploads" + q, new Blob([header, encManifest]), signal));
   // The first thing done with the server's answer, and deliberately before a
   // single file byte is encrypted or sent — the encryptFiles generator below is
   // not even constructed yet. uploadId is interpolated into the URL of every
@@ -632,7 +644,7 @@ async function chunkedUpload(
   // the server's is used: a pair room keeps 1 MiB, an ordinary upload 8 MiB.
   const sliceMax = legacySliceMax(init.chunkSize);
   const pairRoom = isPairRoom(opts);
-  const share = (opts.purpose ?? "share") === "share";
+  const share = !collection && (opts.purpose ?? "share") === "share";
   if (recovery && !saved && signal && !isPairRoom(opts)) {
     saved = { owner: recovery.owner, file: "relayium-" + crypto.randomUUID(), key: encodeKey(sk.raw),
       uploadId, size: cipherSize, plaintext: files.reduce((n, f) => n + f.size, 0),
@@ -812,7 +824,7 @@ async function chunkedUpload(
       highestSent = noteAttempt(stats, highestSent, sliceStart, sliceEnd);
       const tReq = mono();
       if (saved) checkpoint(saved, sliceEnd);
-      const flight = sendSlice(uploadId, pending.subarray(0, sliceLen), chunkStart, cipherSize, signal, budget, noteDeadline);
+      const flight = sendSlice(uploadId, pending.subarray(0, sliceLen), chunkStart, cipherSize, signal, budget, noteDeadline, collection?.request);
       // Prepare future frames while this request waits. Never touch `pending`:
       // it belongs to this flight and remains the exact ciphertext replay tail.
       ahead?.start();
@@ -830,7 +842,7 @@ async function chunkedUpload(
         if (answer.cut) stats.watchdogCuts += 1;
         lastStatus = answer.status;
         const tRec = mono();
-        received = await resyncOffset(uploadId, chunkStart, chunkStart, signal, noteDeadline);
+        received = await resyncOffset(uploadId, chunkStart, chunkStart, signal, noteDeadline, false, collection?.request);
         stats.recoveryMs += mono() - tRec;
       }
       if (received < chunkStart) {
@@ -838,7 +850,7 @@ async function chunkedUpload(
         // likely an answer read before a settling append finished. Re-read for a
         // bounded time; persisting means the bytes are gone and cannot be replayed.
         const tRec = mono();
-        received = await resyncOffset(uploadId, chunkStart, received, signal, noteDeadline, true);
+        received = await resyncOffset(uploadId, chunkStart, received, signal, noteDeadline, true, collection?.request);
         stats.recoveryMs += mono() - tRec;
       }
       // The server can only have committed bytes this client actually sent.
@@ -947,7 +959,7 @@ async function chunkedUpload(
   } else {
     stage.finalizing = true;
     if (saved) checkpoint(saved, cipherSize, true);
-    fin = await finalizeRecovering(uploadId, share, signal);
+    fin = await finalizeRecovering(uploadId, share, signal, collection?.request);
   }
   // A second server-chosen id, and not necessarily the one init issued: this is
   // the one the key gets filed under and the /d/<id> the user is handed.
@@ -1008,7 +1020,7 @@ function finalizedObject(body: unknown): Confirmation | null {
  *
  *  It never uploads anything and never gives up into a guess: the only ids it
  *  returns are ones the server named for this upload. */
-async function finalizeRecovering(uploadId: string, share: boolean, signal?: AbortSignal): Promise<Confirmation> {
+async function finalizeRecovering(uploadId: string, share: boolean, signal?: AbortSignal, request: typeof fetch = fetch): Promise<Confirmation> {
   const url = `/api/uploads/${uploadId}/finalize`;
   const body = JSON.stringify({ recoverFinalized: true });
   const abort = () => new DOMException("aborted", "AbortError");
@@ -1027,7 +1039,7 @@ async function finalizeRecovering(uploadId: string, share: boolean, signal?: Abo
     if (signal?.aborted) throw abort();
     let res: Response;
     try {
-      res = await fetch(url, {
+      res = await request(url, {
         method: "POST",
         credentials: "include",
         signal,
@@ -1122,6 +1134,7 @@ async function sendSlice(
   signal: AbortSignal | undefined,
   budgetMs: number | undefined,
   note?: (expiresAt?: number, date?: string | null) => void,
+  request: typeof fetch = fetch,
 ): Promise<SliceOutcome> {
   if (signal?.aborted) throw new DOMException("aborted", "AbortError");
   const cut = new AbortController();
@@ -1133,7 +1146,7 @@ async function sendSlice(
     let res: Response;
     let body: { received?: unknown; expiresAt?: number };
     try {
-      res = await fetch(`/api/uploads/${uploadId}`, {
+      res = await request(`/api/uploads/${uploadId}`, {
         method: "PATCH",
         credentials: "include",
         signal: cut.signal,
@@ -1238,11 +1251,12 @@ async function resyncOffset(
   signal: AbortSignal | undefined,
   note: ((expiresAt?: number, date?: string | null) => void) | undefined,
   settle = false,
+  request: typeof fetch = fetch,
 ): Promise<number> {
   const read = async (): Promise<number | undefined> => {
     if (signal?.aborted) throw new DOMException("aborted", "AbortError");
     try {
-      return await uploadOffset(uploadId, signal, note);
+      return await uploadOffset(uploadId, signal, note, request);
     } catch (e) {
       if (signal?.aborted) throw new DOMException("aborted", "AbortError");
       // As before L1: an unreadable or refused offset read is not itself fatal;
@@ -1359,8 +1373,9 @@ async function uploadOffset(
   uploadId: string,
   signal?: AbortSignal,
   note?: (expiresAt?: number, date?: string | null) => void,
+  request: typeof fetch = fetch,
 ): Promise<number> {
-  const res = await fetch(`/api/uploads/${uploadId}`, { credentials: "include", signal });
+  const res = await request(`/api/uploads/${uploadId}`, { credentials: "include", signal });
   if (!res.ok) throw new UploadError(res.status);
   const out = await res.json();
   note?.(out.expiresAt, res.headers?.get?.("Date"));
@@ -1589,6 +1604,7 @@ async function withBudgetWait(
 }
 
 export interface DownloadBlobOptions {
+  collection?: boolean;
   /** Pre-upload batches only. Zero clears the temporary waiting indicator. */
   onRateWait?: (seconds: number) => void;
   onRecovery?: (r: DownloadRecovery) => void;
@@ -1760,7 +1776,7 @@ export async function downloadBlob(
   const checked = checkedStoredObjectId(id);
   throwIfAborted(signal);
   const expected = expectedBytes ?? (await expectedPlaintextBytes(checked, key, signal));
-  const url = `/api/files/${encodeURIComponent(checked)}/blob`;
+  const url = opts?.collection ? "/api/collections/files/" + encodeURIComponent(checked) + "/blob" : `/api/files/${encodeURIComponent(checked)}/blob`;
   let res: Response;
   // A direct-download 302 hands us a one-shot token, so a request the browser
   // itself replayed (a retried idle connection, say) comes back 403 from the

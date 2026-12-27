@@ -161,6 +161,8 @@ func spaScriptHashes(dir string) []string {
 // web/src/lib/transfer-link.ts.
 const downloadPrefix = "/d/"
 
+var receivePath = regexp.MustCompile(`^/receive/[0-9a-f]{32}$`)
+
 // spaHandler serves static files from dir, and resolves client-side SPA routes
 // (e.g. /cross-network) to the per-route shell the web build emits for them —
 // <route>.html, a copy of index.html whose <head> and <noscript> describe that
@@ -228,6 +230,13 @@ func spaHandler(dir string) http.Handler {
 			}
 			http.ServeFile(w, r, shell)
 			return
+		}
+		if receivePath.MatchString(r.URL.Path) {
+			if shell := filepath.Join(dir, "receive.html"); fileExists(shell) {
+				w.Header().Set("Referrer-Policy", "no-referrer")
+				http.ServeFile(w, r, shell)
+				return
+			}
 		}
 		// /d/<id> — dynamic ids share one shell.
 		if strings.HasPrefix(upath, downloadPrefix) {

@@ -151,6 +151,7 @@ type Config struct {
 }
 
 type Service struct {
+	collectAttempts collectThrottle
 	inboxWake       inboxWakeHub
 	adminAccess     AdminAccessPolicy
 	store           Store

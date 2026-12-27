@@ -91,6 +91,8 @@
   // promise per route is memoized so a component's reactive prop changes (e.g.
   // CrossPage during a transfer) don't re-trigger the import or flash the await.
   const routeLoaders = {
+    collect: () => import("./lib/CollectionPage.svelte"),
+    receive: () => import("./lib/CollectionGuest.svelte"),
     download: () => import("./lib/DownloadPage.svelte"),
     cross: () => import("./lib/CrossPage.svelte"),
     offline: () => import("./lib/OfflinePage.svelte"),
@@ -978,7 +980,7 @@
   // rendered: the LAN page (unless unsupported), or the cross page once a
   // realtime peer is connected. Never on the download page.
   const surfaceShown = $derived(
-    currentRoute() === "download" || currentRoute() === "offline" || currentRoute() === "me" || currentRoute() === "cli"
+    currentRoute() === "collect" || currentRoute() === "receive" || currentRoute() === "download" || currentRoute() === "offline" || currentRoute() === "me" || currentRoute() === "cli"
     || currentRoute() === "apps" || currentRoute() === "device-inbox"
     || currentRoute() === "pricing" || currentRoute() === "verify-email" || currentRoute() === "reset-password" || currentRoute() === "set-password"
     || currentRoute() === "magic-link" || currentRoute() === "account-delete" || currentRoute() === "account-reactivate"
@@ -1034,7 +1036,7 @@
   // list per component is what keeps the two halves from being wrong
   // independently.
   const SHELL_ROUTES = [
-    "lan", "cross", "offline", "device-inbox",
+    "lan", "cross", "offline", "device-inbox", "collect", "receive",
     "pricing", "cli", "apps", "me", "verify-email", "reset-password", "set-password", "magic-link",
     "account-delete", "account-reactivate",
     "download",
@@ -2816,7 +2818,15 @@
     <div class="toast" role="status" aria-live="polite">{notice}</div>
   {/if}
 
-  {#if currentRoute() === "download"}
+  {#if currentRoute() === "collect"}
+    {#await routePage("collect") then { default: CollectionPage }}
+      <CollectionPage />
+    {/await}
+  {:else if currentRoute() === "receive"}
+    {#await routePage("receive") then { default: CollectionGuest }}
+      <CollectionGuest />
+    {/await}
+  {:else if currentRoute() === "download"}
     {#await routePage("download") then { default: DownloadPage }}
       <DownloadPage id={downloadId(location.pathname)} />
     {/await}

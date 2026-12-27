@@ -888,7 +888,8 @@ export interface Messages {
      *  distinct names — reusing footerLabel for both would make them collide
      *  exactly the way the top nav and the page footer used to. */
     footerLegalLabel: string; footerGuidesLabel: string;
-    lanTab: string; crossTab: string; offlineTab: string; cliTab: string; appsTab: string;
+    lanTab: string; crossTab: string; collectTab: string; receiveTitle: string; collectShort: string;
+    offlineTab: string; cliTab: string; appsTab: string;
     /** Fourth transfer destination: /device-inbox. It is a product entry point of
      *  the same rank as the other three, not a page reachable only from
      *  a device card, so it gets a nav label rather than a link buried in prose.

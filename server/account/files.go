@@ -157,6 +157,7 @@ func interruptBodyRead(w http.ResponseWriter) func() error {
 // Public routes (meta/blob) are unauthenticated; the rest require auth — a
 // session cookie (browser) or a CLI bearer token (RequireAuth covers both).
 func (s *Service) registerFileRoutes(mux *http.ServeMux) {
+	s.registerCollectionRoutes(mux)
 	mux.HandleFunc("POST /api/files", s.RequireAuth(s.handleUploadFile))
 	// Resumable chunked upload (browser): init → append chunks → finalize, with a
 	// status probe for resume. Kept under /api/uploads (not /api/files/uploads) so
@@ -1170,7 +1171,7 @@ func (s *Service) handleDeleteFile(w http.ResponseWriter, r *http.Request, u Use
 	// a concurrent task create could bind it between that read and blob removal.
 	// Their task lifecycle and bounded orphan collector own deletion instead.
 	// Unknown purposes fail closed rather than inheriting share semantics.
-	if sf.Purpose != StoredPurposeShare {
+	if owner, _ := r.Context().Value(collectReadKey{}).(string); (owner == "" && sf.Purpose != StoredPurposeShare) || (owner != "" && (owner != sf.UserID || sf.Purpose != collectionPurpose)) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
@@ -1231,7 +1232,11 @@ func (s *Service) liveFile(r *http.Request, id string) (StoredFile, bool) {
 	// what makes a passed deadline true on disk rather than merely 404: it deletes
 	// the ciphertext inline. Falling out of the expiry test first would answer
 	// correctly and leave the bytes sitting there until a sweep.
-	if sf.Purpose == StoredPurposePairRoom {
+	if owner, _ := r.Context().Value(collectReadKey{}).(string); owner != "" {
+		if sf.Purpose != collectionPurpose || sf.UserID != owner {
+			return StoredFile{}, false
+		}
+	} else if sf.Purpose == StoredPurposePairRoom {
 		if !s.pairRoomObjectReadable(r.Context(), sf) {
 			return StoredFile{}, false
 		}

@@ -1211,7 +1211,7 @@ async function shellLoginNavScenario(browser, base) {
             docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           };
         })()`);
-        if (rail.count !== 4) throw new Error(`${code}/${width}${target.path}: ${rail.count} destinations, expected 4`);
+        if (rail.count !== 5) throw new Error(`${code}/${width}${target.path}: ${rail.count} destinations, expected 5`);
         for (const box of rail.boxes) {
           const faults = [];
           if (!box.visible) faults.push("not visible");
@@ -1303,7 +1303,7 @@ async function shellLoginNavScenario(browser, base) {
     await browser.send("Target.closeTarget", { targetId: tab.targetId });
   }
 
-  ok(`sign-in stayed visible with the utility menu closed, the page behind it was unavailable, and all four destinations stayed on screen, across ${checked.length} narrow cells`);
+  ok(`sign-in stayed visible with the utility menu closed, the page behind it was unavailable, and all five destinations stayed on screen, across ${checked.length} narrow cells`);
 
   // Same two login-gated pages, the link between them. See the case's own header.
   await offlineCompareLinkCase(browser, base);

@@ -1,0 +1,387 @@
+package account
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"math/big"
+	"net/http"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/relayium/relayium/authx"
+	"github.com/relayium/relayium/httpx"
+	"github.com/relayium/relayium/internal/inbox"
+	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/crypto/nacl/box"
+)
+
+type collectReadKey struct{}
+
+func (s *Service) registerCollectionRoutes(mux *http.ServeMux) {
+	if s.collectDB() == nil {
+		return
+	}
+	owner := func(pattern string, h func(http.ResponseWriter, *http.Request, User)) {
+		mux.HandleFunc(pattern, s.RequireAuth(func(w http.ResponseWriter, r *http.Request, u User) {
+			w.Header().Set("Cache-Control", "private, no-store")
+			h(w, r.WithContext(context.WithValue(r.Context(), collectReadKey{}, u.ID)), u)
+		}))
+	}
+	owner("GET /api/collections", s.listCollections)
+	owner("POST /api/collections", s.createCollection)
+	owner("POST /api/collections/{link}/{action}", s.modifyCollection)
+	owner("GET /api/collections/files/{id}/meta", func(w http.ResponseWriter, r *http.Request, _ User) { s.handleFileMeta(w, r) })
+	owner("GET /api/collections/files/{id}/blob", func(w http.ResponseWriter, r *http.Request, _ User) { s.handleFileBlob(w, r) })
+	owner("DELETE /api/collections/files/{id}", s.handleDeleteFile)
+	mux.HandleFunc("POST /api/collect/open", s.openCollection)
+	mux.HandleFunc("POST /api/collect/uploads", s.openCollection)
+	mux.HandleFunc("PATCH /api/collect/uploads/{uploadId}", s.withCollection(s.handleUploadChunk))
+	mux.HandleFunc("GET /api/collect/uploads/{uploadId}", s.withCollection(s.handleUploadStatus))
+	mux.HandleFunc("POST /api/collect/uploads/{uploadId}/finalize", s.withCollection(s.handleUploadFinalize))
+	mux.HandleFunc("DELETE /api/collect/uploads/{uploadId}", s.withCollection(s.cancelCollection))
+}
+func collectFail(w http.ResponseWriter, code int) { http.Error(w, http.StatusText(code), code) }
+func validCollectHex(raw string, n int) bool {
+	if len(raw) != n {
+		return false
+	}
+	_, err := hex.DecodeString(raw)
+	return err == nil && strings.ToLower(raw) == raw
+}
+func (l collectLink) pinExpired(now int64) bool {
+	return l.Fixed && l.PinUntil > 0 && now >= l.PinUntil
+}
+
+const collectWeek = 7 * 86400
+const collectForever = 253402300799
+
+// Store a verifier and a sealed copy for the originating browser. The PIN
+// authorizes delivery only. It is never a decryption key or part of a URL.
+func (l *collectLink) resetPIN(now int64, weekly bool) error {
+	pk, err := inbox.ValidatePublicKey(inbox.KeyAlgX25519SealedBoxV1, l.PublicKey)
+	if err != nil {
+		return err
+	}
+	var raw []byte
+	for {
+		value, err := rand.Int(rand.Reader, big.NewInt(1000000))
+		if err != nil {
+			return err
+		}
+		raw = []byte(fmt.Sprintf("%06d", value.Int64()))
+		if bcrypt.CompareHashAndPassword([]byte(l.PasswordHash), raw) != nil {
+			break
+		}
+	}
+	hash, err := bcrypt.GenerateFromPassword(raw, bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	sealed, err := box.SealAnonymous(nil, raw, (*[32]byte)(pk), rand.Reader)
+	if err != nil {
+		return err
+	}
+	l.PinBox = base64.RawURLEncoding.EncodeToString(sealed)
+	l.PasswordHash = string(hash)
+	l.PinUntil = 0
+	if weekly {
+		l.PinUntil = now + collectWeek
+	}
+	return nil
+}
+func (s *Service) rotateDuePIN(ctx context.Context, l *collectLink, now int64) error {
+	if !l.pinExpired(now) || l.State == "closed" {
+		return nil
+	}
+	if err := l.resetPIN(now, true); err != nil {
+		return err
+	}
+	res, err := s.collectDB().ExecContext(ctx, `UPDATE collections SET password_hash=?,pin_box=?,pin_until=?,revision=revision+1
+ WHERE id=? AND revision=? AND pin_until>0 AND pin_until<=?`, l.PasswordHash, l.PinBox, l.PinUntil, l.ID, l.Revision, now)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return errCollectUnavailable
+	}
+	l.Revision++
+	return nil
+}
+func (s *Service) collectPolicyFor(ctx context.Context, id string) (Plan, collectPolicy, error) {
+	plan, err := s.planForUser(ctx, id)
+	if err != nil {
+		return plan, collectPolicy{}, err
+	}
+	p, err := collectionPolicy(ctx, s.collectDB(), plan.ID)
+	return plan, p, err
+}
+func readCollectLinks(rows *sql.Rows) ([]collectLink, error) {
+	defer rows.Close()
+	links := []collectLink{}
+	for rows.Next() {
+		link, err := readCollectLink(rows)
+		if err != nil {
+			return nil, err
+		}
+		links = append(links, link)
+	}
+	return links, rows.Err()
+}
+func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User) {
+	ctx, db, now := r.Context(), s.collectDB(), s.now().Unix()
+	plan, p, err := s.collectPolicyFor(ctx, u.ID)
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
+	rows, err := db.QueryContext(ctx, `SELECT `+collectFields+` FROM collections WHERE owner=?
+ AND ((expires>? AND state!='closed') OR EXISTS(SELECT 1 FROM collection_entries e JOIN stored_files f ON f.id=e.file_id WHERE e.link=collections.id AND f.expires_at>?))
+ ORDER BY fixed DESC,created DESC`, u.ID, now, now)
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
+	links, err := readCollectLinks(rows)
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
+	// One grouped query for the dashboard. A closed address may still have
+	// many live submissions awaiting review.
+	totals, err := db.QueryContext(ctx, `SELECT e.link, count(*),sum(e.plain),sum(e.files)
+ FROM collection_entries e JOIN collections c ON c.id=e.link
+ WHERE c.owner=? AND ((e.committed>0 AND (c.fixed=0 OR e.committed>?))
+ OR (e.committed=0 AND e.revision=c.revision AND EXISTS(SELECT 1 FROM upload_sessions s WHERE s.id=e.upload_id)))
+ GROUP BY e.link`, u.ID, now-dayWindow)
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
+	counts := make(map[string]collectUsage)
+	for totals.Next() {
+		var id string
+		var usage collectUsage
+		if err := totals.Scan(&id, &usage.LinkCount, &usage.LinkBytes, &usage.LinkFiles); err != nil {
+			totals.Close()
+			collectFail(w, 503)
+			return
+		}
+		counts[id] = usage
+	}
+	totals.Close()
+	if totals.Err() != nil {
+		collectFail(w, 503)
+		return
+	}
+	for i := range links {
+		l := &links[i]
+		if err := s.rotateDuePIN(ctx, l, now); err != nil {
+			if !errors.Is(err, errCollectUnavailable) {
+				collectFail(w, 503)
+				return
+			}
+			*l, err = readCollectLink(db.QueryRowContext(ctx, "SELECT "+collectFields+" FROM collections WHERE id=? AND owner=?", l.ID, u.ID))
+			if err != nil {
+				collectFail(w, 503)
+				return
+			}
+		}
+		usage := counts[l.ID]
+		l.UsedBytes = usage.LinkBytes
+		l.UsedCount = usage.LinkCount
+		l.UsedFiles = usage.LinkFiles
+		if l.Fixed {
+			l.Files = p.Files
+			l.Bytes = p.Bytes
+			l.Submissions = p.Submissions
+		}
+		if l.Expires <= now {
+			l.State = "expired"
+		}
+	}
+	entries := []collectEntry{}
+	rows, err = db.QueryContext(ctx, `SELECT `+collectEntryFields+` FROM collection_entries WHERE committed>0 AND file_expires>?
+ AND link IN (SELECT id FROM collections WHERE owner=?) AND file_id IN (SELECT id FROM stored_files WHERE user_id=? AND purpose=? AND expires_at>?) ORDER BY committed DESC,upload_id DESC`, now, u.ID, u.ID, collectionPurpose, now)
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		e, err := readCollectEntry(rows)
+		if err != nil {
+			collectFail(w, 503)
+			return
+		}
+		entries = append(entries, e)
+	}
+	if rows.Err() != nil {
+		collectFail(w, 503)
+		return
+	}
+	httpx.WriteJSON(w, 200, map[string]any{"owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "entries": entries})
+}
+
+type collectionCreate struct {
+	Title, Description, PublicKey, Password, TokenHash string
+	Fixed, Weekly                                      bool
+	Files, Bytes, Submissions, Hours                   int64
+}
+
+func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u User) {
+	if !s.collectAttempts.take("create/"+u.ID, 24, 60, s.now().Unix()) {
+		collectFail(w, 429)
+		return
+	}
+	var in collectionCreate
+	if httpx.DecodeStrictJSONBody(w, r, &in) != nil {
+		collectFail(w, 400)
+		return
+	}
+	ctx, db, now := r.Context(), s.collectDB(), s.now().Unix()
+	in.Title = strings.TrimSpace(in.Title)
+	_, err := inbox.ValidatePublicKey(inbox.KeyAlgX25519SealedBoxV1, in.PublicKey)
+	if err != nil || in.Title == "" || utf8.RuneCountInString(in.Title) > 80 || utf8.RuneCountInString(in.Description) > 500 ||
+		(!in.Fixed && (!validCollectHex(in.TokenHash, 64) || (in.Password != "" && (len(in.Password) < 6 || len(in.Password) > 72)))) {
+		collectFail(w, 400)
+		return
+	}
+	plan, p, err := s.collectPolicyFor(ctx, u.ID)
+	if err != nil || !p.Enabled {
+		collectFail(w, 403)
+		return
+	}
+	epoch, err := s.store.UploadEpoch(ctx, u.ID)
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
+	l := collectLink{ID: authx.NewID(), Owner: u.ID, PublicKey: in.PublicKey, Title: in.Title, Description: in.Description, Created: now, State: "open", Tier: plan.ID, Files: in.Files, Submissions: in.Submissions, Bytes: in.Bytes, Epoch: epoch, Revision: 1, Fixed: in.Fixed}
+	if in.Fixed {
+		l.Files = p.Files
+		l.Submissions = p.Submissions
+		l.Bytes = p.Bytes
+		l.Expires = collectForever
+		in.TokenHash = authx.HashToken(l.ID)
+		if err := l.resetPIN(now, in.Weekly); err != nil {
+			collectFail(w, 503)
+			return
+		}
+	} else {
+		if in.Hours < 1 || in.Hours > p.Hours || l.Files < 1 || l.Files > p.Files || l.Submissions < 1 || l.Submissions > p.Submissions || l.Bytes < 1 || l.Bytes > p.Bytes {
+			collectFail(w, 400)
+			return
+		}
+		l.Expires = now + in.Hours*3600
+		if in.Password != "" {
+			hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
+			if err != nil {
+				collectFail(w, 503)
+				return
+			}
+			l.PasswordHash = string(hash)
+		}
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
+	defer tx.Rollback()
+	var active, created int64
+	if err = tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE expires>? AND state!='closed'),count(*) FILTER (WHERE created>?)
+ FROM collections WHERE owner=? AND fixed=?`, now, now-dayWindow, u.ID, l.Fixed).Scan(&active, &created); err != nil {
+		collectFail(w, 503)
+		return
+	}
+	if (l.Fixed && (active >= 1 || created >= 3)) || (!l.Fixed && (active >= p.Links || (p.CreatesDay > 0 && created >= p.CreatesDay))) {
+		collectFail(w, 429)
+		return
+	}
+	createdRow, err := tx.ExecContext(ctx, `INSERT INTO collections (`+collectFields+`,token_hash)
+ SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND upload_epoch=? AND deleted_at=0)`,
+		l.ID, u.ID, l.PublicKey, l.PasswordHash, l.Title, l.Description, now, l.Expires, l.State, l.Tier, l.Files, l.Submissions, l.Bytes, epoch, 1, l.Fixed, l.PinUntil, l.PinBox, in.TokenHash, u.ID, epoch)
+	if err != nil {
+		collectFail(w, 409)
+		return
+	}
+	if n, err := createdRow.RowsAffected(); err != nil || n != 1 || tx.Commit() != nil {
+		collectFail(w, 409)
+		return
+	}
+	l.Protected = l.PasswordHash != ""
+	httpx.WriteJSON(w, 201, l)
+}
+func (s *Service) modifyCollection(w http.ResponseWriter, r *http.Request, u User) {
+	ctx, db, now := r.Context(), s.collectDB(), s.now().Unix()
+	l, err := readCollectLink(db.QueryRowContext(ctx, "SELECT "+collectFields+" FROM collections WHERE id=? AND owner=?", r.PathValue("link"), u.ID))
+	if err != nil || l.State == "closed" || l.Expires <= now {
+		collectFail(w, 404)
+		return
+	}
+	switch r.PathValue("action") {
+	case "pause":
+		l.State = "paused"
+	case "resume":
+		l.State = "open"
+	case "close":
+		l.State = "closed"
+	case "reset", "weekly":
+		if !s.collectAttempts.take("reset/"+u.ID, 12, 60, now) {
+			collectFail(w, 429)
+			return
+		}
+		if !l.Fixed {
+			collectFail(w, 400)
+			return
+		}
+		weekly := l.PinUntil != 0
+		if r.PathValue("action") == "weekly" {
+			weekly = !weekly
+		}
+		if err = l.resetPIN(now, weekly); err != nil {
+			collectFail(w, 503)
+			return
+		}
+	case "upgrade":
+		plan, p, err := s.collectPolicyFor(ctx, u.ID)
+		if err != nil || !p.Enabled || l.Fixed || l.Tier == plan.ID || collectDefaults[plan.ID].Links <= collectDefaults[l.Tier].Links || p.Bytes <= l.Bytes || p.Files < l.Files || p.Submissions < l.Submissions || l.Created+p.Hours*3600 < l.Expires {
+			collectFail(w, 400)
+			return
+		}
+		l.Tier = plan.ID
+		l.Files = p.Files
+		l.Bytes = p.Bytes
+		l.Submissions = p.Submissions
+		l.Expires = l.Created + p.Hours*3600
+	default:
+		collectFail(w, 400)
+		return
+	}
+	result, err := db.ExecContext(ctx, `UPDATE collections SET state=?,tier=?,max_files=?,max_submissions=?,max_bytes=?,expires=?,password_hash=?,pin_until=?,pin_box=?,revision=revision+1 WHERE id=? AND owner=? AND revision=?`,
+		l.State, l.Tier, l.Files, l.Submissions, l.Bytes, l.Expires, l.PasswordHash, l.PinUntil, l.PinBox, l.ID, u.ID, l.Revision)
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
+	if n, _ := result.RowsAffected(); n != 1 {
+		collectFail(w, 409)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func collectionStatus(err error) int {
+	if errors.Is(err, errCollectFull) {
+		return 429
+	}
+	if errors.Is(err, errCollectUnavailable) || errors.Is(err, sql.ErrNoRows) {
+		return 410
+	}
+	return 503
+}

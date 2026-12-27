@@ -14,7 +14,7 @@
   const t = $derived<Messages>(messages[lang()]);
   type NavLink = { id: Route; href: string; label: () => string; short: () => string };
 
-  // **Four destinations, in three named groups.** The groups are the reference's
+  // **Five destinations, in three named groups.** The groups are the reference's
   // own hierarchy (`Relayium 设计规范` §1), not one generic "Main" heading over
   // everything — the point of a group label is to say what a destination IS.
   //
@@ -33,6 +33,7 @@
     {
       label: () => t.shell.groupLinks,
       items: [
+        { id: "collect", href: "/collect", label: () => t.nav.collectTab, short: () => t.nav.collectShort },
         { id: "offline", href: OFFLINE_PATH, label: () => t.nav.offlineTab, short: () => t.shell.offlineShort },
       ],
     },
@@ -57,7 +58,7 @@
   // The destination is unconditional. The quick dialog is only needed for
   // in-place sign-in, so visiting LAN never starts an account request.
   const showAccount = $derived(currentRoute() !== "me" && (
-    currentRoute() === "cross" || currentRoute() === "offline" || currentRoute() === "pricing"
+    currentRoute() === "collect" || currentRoute() === "cross" || currentRoute() === "offline" || currentRoute() === "pricing"
     || currentRoute() === "device-inbox"
     // The initial route is LAN until App reads the real URL on mount.
     // Let /me own the single pending retry even during that first frame.
@@ -77,7 +78,7 @@
   // reasoning on both sides. Below the breakpoint this stays the horizontal
   // header.
   const SHELL_ROUTES = new Set<Route>([
-    "lan", "cross", "offline", "device-inbox",
+    "lan", "cross", "offline", "device-inbox", "collect", "receive",
     "pricing", "cli", "apps", "me", "verify-email", "reset-password", "magic-link",
     "account-delete", "account-reactivate",
     "download",
@@ -650,11 +651,11 @@
 
     .tabs {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: minmax(0,.85fr) minmax(0,1.3fr) repeat(3, minmax(0,1fr));
       gap: 4px;
       margin: 0;
       inline-size: 100%;
-      /* No scrolling, no mask, no edge fade: with four equal columns there is
+      /* No scrolling, no mask, no edge fade: with five columns there is
          nothing off-screen for any of them to signal. */
       overflow: visible;
     }
@@ -665,11 +666,15 @@
       border-radius: var(--radius-sm);
       font-size: 12.5px;
       /* A destination label may wrap, but it may never be cut: an ellipsis on
-         one of four primary destinations is the same defect as hiding it. */
+         one of five primary destinations is the same defect as hiding it. */
       white-space: normal;
       overflow-wrap: anywhere;
       text-align: center;
       line-height: 1.2;
+    }
+
+    @media (max-width: 360px) {
+      .topnav .tabs .tab { padding-inline: 2px; font-size: 12px; }
     }
 
     /* The disclosure. Anchored rather than in flow, so opening it does not shove

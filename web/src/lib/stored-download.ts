@@ -121,6 +121,7 @@ export async function finishStoredSave(target: SaveTarget): Promise<void> {
 export async function writeStoredObject(
   opts: {
     id: string;
+    collection?: boolean;
     key: CryptoKey;
     manifest: StoredManifest;
     target: SaveTarget;
@@ -238,7 +239,7 @@ export async function writeStoredObject(
     // object, and one fewer place the transfer can fail after it has started.
     storedTotalBytes(manifest),
     signal,
-    { onRecovery: opts.onRecovery, onRateWait: opts.onRateWait },
+    { ...(opts.collection ? { collection: true } : {}), onRecovery: opts.onRecovery, onRateWait: opts.onRateWait },
   );
   // Finish the manifest entries the plaintext stream never reached.
   //
