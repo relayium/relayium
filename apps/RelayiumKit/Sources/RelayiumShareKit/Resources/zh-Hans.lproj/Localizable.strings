@@ -1375,7 +1375,7 @@
 
 "account.collectNative" = "在应用中查收";
 "account.collectSync" = "网页密钥同步码";
-"account.collectHelp" = "请先在网页启用密钥同步。同步码仅在此面板打开期间使用。";
+"account.collectHelp" = "请先在网页启用密钥同步。默认仅在当前面板使用。可选择在本机钥匙串保存。";
 "account.collectReview" = "查看清单";
 "account.collectNext" = "下一页";
 "account.collectRefresh" = "刷新";
@@ -1383,5 +1383,12 @@
 "account.collectDismiss" = "关闭并清除同步码";
 "account.collectError" = "请检查账号、同步码、网络和可用空间。已有文件不会被覆盖。";
 "account.collectSaved" = "文件已保存";
+"account.collectTrust" = "在本设备记住已验证的同步码";
+"account.collectForget" = "忘记同步码";
+"account.collectRetryMark" = "重试同步已保存状态";
+"account.collectReveal" = "在访达中显示";
+"account.collectSearch" = "按链接标题或回执筛选本页";
+"account.collectWatch" = "在此面板打开期间提醒新收件";
+"account.collectNew" = "有新文件待查收。";
 "account.collectNotSynced" = "已保存到本机，状态未同步。";
 "account.collectCancel" = "取消";

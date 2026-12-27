@@ -2,7 +2,7 @@
   import {onMount} from "svelte";
   import {lang} from "./i18n.svelte";
   import {confirmDialog} from "./confirm-dialog.svelte";
-  import {isInertId,isSaved,type InboxTaskView} from "./device-inbox";
+  import {isInertId,isSaved,parseInboxTask,type InboxTaskView} from "./device-inbox";
   import {fetchInboxTask,cancelInboxTask,CANCELLABLE_STATES} from "./device-send";
   let {owner}:{owner:string}=$props();
   const zh=$derived(lang()==="zh");
@@ -22,21 +22,47 @@
   }
   export function track(device:string,task:InboxTaskView,ref:string) {
     jobs=[{device,task:task.ID,ref,view:task},...jobs.filter(j=>j.task!==task.ID)].slice(0,20);
+    nextPoll=0;delay=6000;
     persist();
   }
   const controller=new AbortController();
-  let polling=false;
+  let polling=false,nextPoll=0,delay=6000;
   async function poll(){
     if (document.hidden || polling) return;
     polling=true;
     try {
-      for (const j of jobs) {
-        if (controller.signal.aborted || document.hidden) break;
-        if (j.view===null || j.view?.Terminal || j.cancelled || j.task===active) continue;
-        const v=await fetchInboxTask(j.device,j.task,controller.signal);
-        if (v===undefined || (v && v.ID!==j.task)) j.stale=true;
-        else {j.view=v;j.stale=false;}
+      if(Date.now()<nextPoll)return;
+      const groups=new Map<string,RecordView[]>();
+      for(const job of jobs){
+        if(job.view===null||job.view?.Terminal||job.cancelled||job.task===active)continue;
+        const list=groups.get(job.device)??[];
+        list.push(job);groups.set(job.device,list);
       }
+      let changed=false;
+      for(const [device,list] of groups){
+        if(controller.signal.aborted||document.hidden)break;
+        const views=new Map<string,InboxTaskView>();
+        if(list.length>1){
+          try{
+            const r=await fetch("/api/devices/"+encodeURIComponent(device)+"/inbox/tasks?limit=100",{credentials:"same-origin",signal:controller.signal,redirect:"error",cache:"no-store"});
+            if(!r.ok)throw new Error();
+            const body=await r.json();
+            if(!Array.isArray(body.tasks))throw new Error();
+            for(const raw of body.tasks){
+              const v=parseInboxTask(raw);if(v)views.set(v.ID,v);
+            }
+          }catch{for(const j of list)j.stale=true;continue;}
+        }
+        for(const j of list){
+          if(controller.signal.aborted||document.hidden)break;
+          const v=views.get(j.task)??await fetchInboxTask(device,j.task,controller.signal);
+          if(j.cancelled||j.task===active||controller.signal.aborted)continue;
+          if(v===undefined||(v&&v.ID!==j.task))j.stale=true;
+          else {if(v?.State!==j.view?.State)changed=true;j.view=v;j.stale=false;}
+        }
+      }
+      delay=changed?6000:Math.min(delay*2,60000);
+      nextPoll=Date.now()+delay;
     } finally {polling=false;}
   }
   onMount(()=>{
@@ -47,8 +73,9 @@
     } catch { /* ignore invalid history */ }
     void poll();
     const timer=setInterval(poll,6000);
-    document.addEventListener("visibilitychange",poll);
-    return ()=>{clearInterval(timer);document.removeEventListener("visibilitychange",poll);controller.abort();};
+    const resume=()=>{nextPoll=0;void poll();};
+    document.addEventListener("visibilitychange",resume);
+    return ()=>{clearInterval(timer);document.removeEventListener("visibilitychange",resume);controller.abort();};
   });
   async function cancel(j:RecordView) {
     if (active || !await confirmDialog(zh?"取消等待中的转交？原收件会保留。":"Cancel queued delivery? The original submission stays available.")) return;

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"database/sql"
 	"encoding/base64"
 	"net/http"
 	"net/url"
@@ -18,6 +19,10 @@ import (
 // An endpoint is a sensitive push capability. It is bound to one browser
 // session, never returned by GET and never logged. No payload is transmitted.
 const collectionPushSchema = `
+CREATE TABLE IF NOT EXISTS collection_quiet(
+ session TEXT PRIMARY KEY REFERENCES collection_push(session) ON DELETE CASCADE,
+ start INTEGER NOT NULL, stop INTEGER NOT NULL, zone TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS collection_push(
  session TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
  owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -77,6 +82,34 @@ func pushAudience(endpoint string) string {
 	return "https://" + u.Host
 }
 
+type quietPeriod struct {
+	Start int    `json:"start"`
+	Stop  int    `json:"stop"`
+	Zone  string `json:"zone"`
+}
+
+func (p quietPeriod) valid() bool {
+	if p.Start < 0 || p.Stop < 0 || p.Stop >= 1440 || p.Start >= 1440 || p.Zone == "" || p.Zone == "Local" || len(p.Zone) > 64 {
+		return false
+	}
+	_, err := time.LoadLocation(p.Zone)
+	return err == nil
+}
+func (p quietPeriod) until(now int64) int64 {
+	loc, err := time.LoadLocation(p.Zone)
+	if err != nil {
+		return now
+	}
+	t := time.Unix(now, 0).In(loc)
+	minute := t.Hour()*60 + t.Minute()
+	if p.Start == p.Stop || (p.Start < p.Stop && (minute < p.Start || minute >= p.Stop)) || (p.Start > p.Stop && minute >= p.Stop && minute < p.Start) {
+		return now
+	}
+	// Recheck hourly across daylight-saving transitions. The queued version
+	// is untouched, so arrivals during the quiet window coalesce.
+	return now + int64(min(60, (p.Stop-minute+1440)%1440)*60-t.Second())
+}
+
 func (s *Service) collectionPush(w http.ResponseWriter, r *http.Request, u User) {
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil {
@@ -104,7 +137,10 @@ func (s *Service) collectionPush(w http.ResponseWriter, r *http.Request, u User)
 			collectFail(w, 503)
 			return
 		}
-		var in struct{ Endpoint, Owner string }
+		var in struct {
+			Endpoint, Owner string
+			Quiet           *quietPeriod
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		if httpx.DecodeStrictJSONBody(w, r, &in) != nil || in.Owner != u.ID || pushAudience(in.Endpoint) == "" {
 			collectFail(w, 400)
@@ -131,6 +167,17 @@ func (s *Service) collectionPush(w http.ResponseWriter, r *http.Request, u User)
 		if n, _ := result.RowsAffected(); n != 1 {
 			collectFail(w, 429)
 			return
+		}
+		if in.Quiet != nil && in.Quiet.Start != in.Quiet.Stop {
+			hours := in.Quiet
+			if !hours.valid() {
+				collectFail(w, 400)
+				return
+			}
+			if _, err = tx.ExecContext(ctx, "INSERT INTO collection_quiet(session,start,stop,zone) VALUES(?,?,?,?)", session, hours.Start, hours.Stop, hours.Zone); err != nil {
+				collectFail(w, 503)
+				return
+			}
 		}
 		if tx.Commit() != nil {
 			collectFail(w, 503)
@@ -174,6 +221,17 @@ func (s *Service) deliverCollectionPush(ctx context.Context, c *http.Client) boo
  RETURNING session,endpoint,(SELECT version FROM collection_events e WHERE e.owner=collection_push.owner)`, now+120, now, now).Scan(&session, &endpoint, &version)
 	if err != nil {
 		return false
+	}
+	var hours quietPeriod
+	err = db.QueryRowContext(ctx, "SELECT start,stop,zone FROM collection_quiet WHERE session=?", session).Scan(&hours.Start, &hours.Stop, &hours.Zone)
+	if err != nil && err != sql.ErrNoRows {
+		return false
+	}
+	if err == nil {
+		if until := hours.until(now); until > now {
+			_, err = db.ExecContext(ctx, "UPDATE collection_push SET due=? WHERE session=? AND endpoint=? AND due=?", until, session, endpoint, now+120)
+			return err == nil
+		}
 	}
 	audience := pushAudience(endpoint)
 	if audience == "" {

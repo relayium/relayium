@@ -4,9 +4,9 @@ import { storedRuntime } from "../stored/runtime.js";
 import type { StoredObjectMeta, StoredObjectSource } from "../stored/transport.js";
 import type { StoredReceiveService } from "./stored-receive.js";
 
-interface Entry { reference:string; link:string; fileId:string; sealed:string; plain:number; wire:number; files:number }
-interface Address { id:string; copied:boolean; publicKey:string }
-interface Page { owner:string; profile:{syncId:string}; entries:Entry[]; links:Address[]; next:string }
+interface Entry { status?:string; reference:string; link:string; fileId:string; sealed:string; plain:number; wire:number; files:number }
+interface Address { title?:string; id:string; copied:boolean; publicKey:string }
+interface Page { version:number; owner:string; profile:{syncId:string}; entries:Entry[]; links:Address[]; next:string }
 const id = /^[a-f0-9]{32}$/;
 function decode(value:string, size?:number) {
   const bytes=Buffer.from(value,"base64url");
@@ -34,12 +34,33 @@ export function openCollectionCopy(encoded:string, code:string, origin:string, o
   } finally { key.fill(0); }
 }
 
+export function collectionSlot(origin:string,owner:string){
+  if(!id.test(owner))throw Error("Missing owner");
+  return "collect-"+createHash("sha256").update(JSON.stringify([origin,owner])).digest("hex");
+}
+export async function collectionRows(origin:string,bearer:string,cursor:string,signal:AbortSignal){
+  if(cursor&&!/^\d{1,12}\.[a-f0-9]{32}$/.test(cursor))throw Error("Invalid cursor");
+  const res=await fetch(origin+"/api/collections?limit=20&cursor="+encodeURIComponent(cursor),{
+    headers:{Authorization:"Bearer "+bearer},redirect:"error",cache:"no-store",signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])
+  });
+  if(!res.ok)throw Error("Unavailable");
+  const page=await res.json() as Page;
+  if(!id.test(page.owner)||page.entries.length>20)throw Error("Invalid collection page");
+  return {version:page.version,owner:page.owner,next:page.next,rows:page.entries.map(e=>{
+    if(!/^[A-F0-9]{12}$/.test(e.reference)||!Number.isSafeInteger(e.files))throw Error("Invalid entry");
+    return {reference:e.reference,files:e.files,title:(page.links.find(a=>a.id===e.link)?.title??"").slice(0,160),saved:e.status==="saved"||e.status==="done"};
+  })};
+}
+
 export async function receiveCollection(opts:{
+  stored?:(key:string)=>Promise<string>; remember?:(key:string,code:string)=>Promise<void>;
+  review?:(files:string[])=>void;
   service:StoredReceiveService; origin:string; bearer:string; document:number;
   reference:string; code:string; signal:AbortSignal; current:()=>boolean;
-}):Promise<"saved"|"local"|"failed"> {
-  const {origin,reference,code,signal}=opts;
-  if (!/^[A-F0-9]{12}$/.test(reference) || !/^[\w-]{43}$/.test(code)) return "failed";
+}):Promise<"saved"|"local"|"failed"|"reviewed"> {
+  const {origin,reference,signal}=opts;
+  let code=opts.code;
+  if (!/^[A-F0-9]{12}$/.test(reference) || (code!==""&&!/^[\w-]{43}$/.test(code))) return "failed";
   const send=async (path:string,controller:AbortSignal=signal,body?:string)=>{
     if (!opts.current()) throw Error("Session changed");
     const response=await fetch(origin+"/api/collections"+path,{
@@ -53,10 +74,12 @@ export async function receiveCollection(opts:{
   };
   let cursor="", page:Page, entry:Entry|undefined, account="";
   for (let i=0; i<500; i++) {
-    page=await (await send("?limit=100&cursor="+encodeURIComponent(cursor))).json() as Page;
+    page=await (await send("?reference="+reference+"&limit=100&cursor="+encodeURIComponent(cursor))).json() as Page;
     if (!id.test(page.owner) || (account && account!==page.owner)) return "failed";
     account=page.owner;
-    entry=page.entries.find(e=>e.reference===reference);
+    const matches=page.entries.filter(e=>e.reference===reference);
+    if(matches.length>1)return "failed";
+    entry=matches[0];
     if (entry || !page.next) break;
     cursor=page.next;
   }
@@ -64,6 +87,9 @@ export async function receiveCollection(opts:{
   const address=page!.links.find(a=>a.id===entry!.link && a.copied);
   const generation=page!.profile.syncId;
   if (!address || !id.test(address.id) || !/^[a-f0-9]{64}$/.test(generation)) return "failed";
+  const slot=collectionSlot(origin,account);
+  if(!code)code=await opts.stored?.(slot)??"";
+  if(!/^[\w-]{43}$/.test(code)||!opts.current())return "failed";
   const records=await (await send("/sync?generation="+generation+"&link="+address.id)).json() as Record<string,string>;
   const secret=openCollectionCopy(records[address.id]??"",code,origin,account,generation,address);
   let key:Uint8Array;
@@ -80,6 +106,9 @@ export async function receiveCollection(opts:{
   const wire=manifest.files.reduce((n,f)=>n+f.size+Math.ceil(f.size/storeChunkSize)*frameOverhead,0);
   if (meta.size!==wire || entry.wire!==wire || manifest.files.length!==entry.files ||
       runtime.totalBytes(manifest)!==entry.plain || !opts.current() || signal.aborted) return "failed";
+  if(opts.remember)await opts.remember(slot,code);
+  if(!opts.current()||signal.aborted)return "failed";
+  if(opts.review){opts.review(manifest.files.map(f=>f.name));return "reviewed";}
   const transport:StoredObjectSource={
     async meta(file) {
       if (file!==target) throw Error("Wrong object");

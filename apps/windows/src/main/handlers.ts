@@ -36,7 +36,7 @@ import {
   type SignalingRoom,
 } from "../shared/ipc-contract.js";
 import { AppService, type AppServiceDeps, type CleanupOutcome, type ReceiveOwner } from "./app-service.js";
-import { receiveCollection } from "./features/collection-receive.js";
+import { receiveCollection, collectionRows, collectionSlot } from "./features/collection-receive.js";
 import { StoredReceiveService, type StoredReceiveDeps } from "./features/stored-receive.js";
 import { InboxService, type InboxServiceDeps } from "./features/inbox.js";
 import { AccountIdentity } from "./features/account-identity.js";
@@ -1331,8 +1331,9 @@ export function registerHandlers(
   let collecting = false;
   router.handle(IPC.collectionReceive, async payload => {
     const body = expectObject(payload);
-    const reference = expectString(body["reference"],12);
-    const code = expectString(body["code"],43);
+    const listing=body["action"]==="list"||body["action"]==="forget"||body["action"]==="watch";
+    const reference = listing ? "" : expectString(body["reference"],12);
+    const code = listing||body["code"]==="" ? "" : expectString(body["code"],43);
     const doc = router.generation;
     const epoch = service.accountEpoch;
     const current = () => service.accountEpoch === epoch && router.generation === doc;
@@ -1343,8 +1344,35 @@ export function registerHandlers(
     try {
       const auth = await service.captureAccountAuthority();
       if (auth.kind !== "ok" || !current() || auth.epoch !== epoch) return {status:"failed"};
+      const action=body["action"];
+      if(listing){
+        const cursor=body["cursor"]===""?"":expectString(body["cursor"],64);
+        const page=await collectionRows(origin,auth.bearer,cursor,control.signal);
+        if(action==="watch" && current()){
+          if(typeof body["since"]==="number" && Number.isSafeInteger(body["since"]) && body["since"]>=0 &&
+            page.version>body["since"])events.onNotice?.("attention");
+          return {status:"watching",version:page.version};
+        }
+        if(!current())return {status:"failed"};
+        const slot=collectionSlot(origin,page.owner);
+        let remembered=false;
+        if(action==="forget")await (await service.secretStore()).delete(slot);
+        else try{remembered=!!await (await service.secretStore()).get(slot);}catch{/* unavailable or absent */}
+        if(!current())return {status:"failed"};
+        return {status:"listed",rows:page.rows,next:page.next,remembered};
+      }
+      if(action!==undefined&&action!=="save"&&action!=="review")return {status:"failed"};
+      let names:string[]|undefined;
       const status = await receiveCollection({reference,code,origin,bearer:auth.bearer,document:doc,
+        stored:async key=>(await service.secretStore()).get(key),
+        ...(body["trust"]===true?{remember:async (key:string,value:string)=>{
+          const store=await service.secretStore();if(!current())throw Error("Account changed");
+          await store.put(key,value);
+        }}:{}),
+        ...(action==="review"?{review:(files:string[])=>{names=files;}}:{}),
         service:storedReceive,signal:control.signal,current});
+      if(!current())return {status:"failed"};
+      if(status==="reviewed")return names?{status,names}:{status:"failed"};
       return {status};
     } catch { return {status:"failed"}; }
     finally { release(); collecting=false; }

@@ -2,7 +2,8 @@
   import { onMount, onDestroy } from "svelte";
   import { lang } from "./i18n.svelte";
   import { recoveryAvailable } from "./upload-recovery";
-  import { checkedSender, sweepGuest, RecoverySpace, guestOffer, discardGuest, type GuestOffer, CollectionLimit, openInvite, parseInvite, prepare, selectionSize, size, submit,
+  import { tokenHash } from "./collection-keys";
+  import { accepts, checkedSender, sweepGuest, RecoverySpace, guestOffer, discardGuest, type GuestOffer, CollectionLimit, openInvite, parseInvite, prepare, selectionSize, size, submit,
     type Invite, type SubmissionStage } from "./collection";
   import { holdCollection } from "./collection-activity.svelte";
   import { filesFromDataTransfer, hasFiles, pickedFromInput, type PickedFile } from "./drag";
@@ -22,7 +23,37 @@
   let stage = $state<SubmissionStage>("preparing");
   let recover = $state(false), pending = $state<GuestOffer>();
   const supported = recoveryAvailable() && typeof indexedDB !== "undefined";
-  let reference = $state("");
+  let reference = $state(""), proof=$state(""), copied=$state(false);
+  let answers=$state<string[]>([]);
+  let duplicate=$state(false), confirmed=$state(false);
+  let offline=$state(false), resumeWhenOnline=false;
+  let stamp="";
+  function checkRepeat(list:PickedFile[]){
+    duplicate=confirmed=false;
+    if(!address||!list.length)return;
+    const token=address.token;
+    void tokenHash(JSON.stringify([token,list.map(p=>[p.file.name,p.file.size,p.file.lastModified]).sort()])).then(hash=>{
+      if(files!==list)return;
+      stamp=hash;
+      duplicate=Number(sessionStorage.getItem("collect-confirmed/"+hash))>Date.now()-86400000;
+    }).catch(()=>{});
+  }
+  function connection(){
+    offline=!navigator.onLine;
+    if(!offline&&resumeWhenOnline&&pending&&!pending.expired&&!busy){
+      resumeWhenOnline=false;
+      void send();
+    }
+  }
+  onMount(()=>{
+    connection();
+    window.addEventListener("online",connection);window.addEventListener("offline",connection);
+    return ()=>{window.removeEventListener("online",connection);window.removeEventListener("offline",connection);};
+  });
+  async function copyProof(){
+    try{await navigator.clipboard.writeText(proof);copied=true;}
+    catch{error=zh?"请手动复制凭证。":"Copy the receipt manually.";}
+  }
   let done = $state(false);
   let filePicker = $state<HTMLInputElement>();
   let directoryPicker = $state<HTMLInputElement>();
@@ -36,6 +67,7 @@
   function message(e: unknown) {
     if (e instanceof RecoverySpace || (e instanceof DOMException && e.name === "QuotaExceededError"))
       return zh ? "本机可用空间不足。请释放空间，或取消勾选暂存后重新提交。" : "Insufficient local storage. Free space or turn off recovery and submit again.";
+    if(e instanceof CollectionLimit && e.reason==="scheduled")return (zh?"开放时间为 ":"Opens ")+new Date((e.start??0)*1000).toLocaleString();
     if (e instanceof CollectionLimit)
       return e.reason === "frozen" ? (zh ? "收件人已暂时冻结此地址，请稍后再试。" : "This address is temporarily frozen. Try again later.")
         : e.reason === "busy" ? (zh ? "收件人正在接收其他文件，请稍后重试。" : "The recipient has other uploads in progress. Try again shortly.")
@@ -62,13 +94,15 @@
   async function enter() {
     try {
       address = parseInvite(location.pathname, location.hash);
-      challenge = address.fixed;
       if (supported) {
         busy = true;
         await sweepGuest().catch(() => {});
         pending = await guestOffer(address.token).catch(() => undefined);
         busy = false;
       }
+      // A browser can autofill the PIN as soon as the input mounts. Wait
+      // until the recovery check no longer holds the busy flag.
+      challenge = address.fixed;
       if (!pending && !address.fixed) void unlock(true);
     } catch (e) { error = message(e); }
   }
@@ -80,6 +114,7 @@
     const { plain, wire } = selectionSize(list);
     error = "";
     if (!picked.length || !plain) error = zh ? "请至少选择一个有内容的文件。" : "Choose at least one nonempty file.";
+    else if(list.some(p=>!accepts(p.file.name,info?.form?.extensions??[])))error=(zh?"只接受以下扩展名 ":"Allowed extensions ")+info.form?.extensions?.join(", ");
     else if (list.length > info.files) {
       const over = list.length - info.files;
       error = zh ? "超出 " + over + " 个文件，文件夹内的文件会逐个计数。" : "Over the limit by " + over + " file(s). Each file in a folder counts.";
@@ -89,7 +124,7 @@
     } else if (info.maxWire !== undefined && wire > info.maxWire) {
       error = zh ? "加密后超出传输上限，请减少文件。" : "The encrypted batch is too large. Choose fewer files.";
     } else {
-      try { prepare(list, info); files = list; }
+      try { prepare(list, info); files = list; stamp="";checkRepeat(list); }
       catch { error = zh ? "文件名重复、无效或清单过长。" : "Duplicate or invalid name, or the file list is too long."; }
     }
   }
@@ -115,16 +150,22 @@
     upload = new AbortController();
     const release = holdCollection();
     try {
-      const sender = { name:name.trim(), contact:contact.trim(), note:note.trim() };
-      if (!pending && (sender.name || sender.contact || sender.note) && !checkedSender(sender)) {
+      const values=info?.form?.fields?.map((field,i):[string,string]=>[field,answers[i]?.trim()??""]);
+      if(!pending && values?.some(([,v])=>!v)){error=zh?"请填写收件人要求的字段。":"Complete the required fields.";return;}
+      if(!pending&&duplicate&&!confirmed){error=zh?"请确认要再次提交相同文件。":"Confirm the duplicate submission.";return;}
+      const sender = { name:name.trim(), contact:contact.trim(), note:note.trim(),answers:values };
+      if (!pending && (sender.name || sender.contact || sender.note || values?.length) && (!checkedSender(sender) || (values?.length && !checkedSender(sender)?.answers))) {
         error = zh ? "请移除留言中的特殊控制字符。" : "Remove control characters from your message.";
         return;
       }
       reference = await submit(address.token, password, info, files, upload.signal, p => progress = p, phase => stage = phase, recover, pending, sender);
-      done = true; password = ""; name = contact = note = ""; files = []; pending = undefined;
+      proof=[reference,new Date().toLocaleString(),(pending?.files??files.length)+(zh?" 个文件":" files"),size(pending?.bytes??total)].join(" · ");
+      if(stamp)try{sessionStorage.setItem("collect-confirmed/"+stamp,String(Date.now()));}catch{/* optional */}
+      done = true; answers=[]; password = ""; name = contact = note = ""; files = []; pending = undefined;
     } catch (e) {
       if (recover || pending) pending = await guestOffer(address.token).catch(() => pending);
       if (pending) {
+        resumeWhenOnline=!navigator.onLine&&!upload.signal.aborted;
         files = []; password = ""; info = undefined;
         error = upload.signal.aborted ? (zh ? "传输已暂停。" : "Upload paused.") :
           (zh ? "未完成。请检查网络、地址有效期及其他标签页后继续。" : "Check the network, address expiry and other tabs before continuing.");
@@ -152,9 +193,14 @@
   {#if error}<p role="alert">{error}</p>{/if}
   {#if done}
     <div class="box" role="status">
+      {#if info?.form?.thanks}<p class="note"><bdi>{info.form.thanks}</bdi></p>{/if}
       <h2>{zh ? "提交成功" : "Files submitted"}</h2>
       {#if reference}
         <p>{zh ? "回执编号" : "Reference"} <code>{reference}</code></p>
+        <small>{proof}</small>
+        <div class="actions"><button onclick={copyProof}>{copied?(zh?"已复制":"Copied"):(zh?"复制凭证":"Copy receipt")}</button>
+          <a download="Relayium-receipt.txt" href={"data:text/plain;charset=utf-8,"+encodeURIComponent(proof)}>{zh?"保存凭证":"Save receipt"}</a>
+        </div>
         <small>{zh?"可把编号告诉收件人，方便核对。凭编号无法下载文件。":"Share this reference with the recipient to identify the batch. It cannot download files."}</small>
       {/if}
       <p>{zh ? "收件人现在可以查看这批文件。你可以关闭当前页面。" : "The recipient can now review your files. You can close this page."}</p>
@@ -207,12 +253,18 @@
         </div>
       {/if}
       <h2>{info.title}</h2>
+      {#if info.remainingCount!==undefined}<small>{zh?"剩余可提交次数 ":"Submissions remaining "}{info.remainingCount}</small>{/if}
+      {#if info.form?.extensions?.length}<small>{zh?"支持 ":"Accepted "}{info.form.extensions.join(", ")}</small>{/if}
+      {#if info.form?.fields?.length}
+        <div class="fields">{#each info.form.fields as field,i}<label><bdi>{field} *</bdi><input required disabled={busy} maxlength="160" autocomplete="off" bind:value={answers[i]}/></label>{/each}</div>
+        <small>{zh?"回答将加密交给收件人，请勿提供密码、PIN 或验证码。":"Answers are encrypted for the recipient. Never enter passwords, PINs or verification codes."}</small>
+      {/if}
       {#if info.description}<p class="note">{info.description}</p>{/if}
       {#if !address?.fixed}<small>{zh ? "截止时间 " : "Closes "}{new Date(info.expires * 1000).toLocaleString()}</small>{/if}
       <div class="drop-area" class:dragging>
         <strong>{files.length}/{info.files}{zh ? " 个文件" : " files"} · {size(total)} / {size(info.remaining)}</strong>
         <div class="actions">
-          <input hidden type="file" multiple bind:this={filePicker} onchange={e => choose(e.currentTarget)} />
+          <input hidden type="file" multiple accept={info.form?.extensions?.map(x=>"."+x).join(",")} bind:this={filePicker} onchange={e => choose(e.currentTarget)} />
           <input hidden type="file" multiple webkitdirectory bind:this={directoryPicker} onchange={e => choose(e.currentTarget)} />
           <button disabled={busy} onclick={() => filePicker?.click()}>{zh ? "选择文件" : "Choose files"}</button>
           {#if folderUploadSupported}<button disabled={busy} onclick={() => directoryPicker?.click()}>{zh ? "选择文件夹" : "Choose folder"}</button>{/if}
@@ -221,6 +273,9 @@
         {:else}<small class="drag-note">{zh ? "也可将文件或文件夹拖到这里" : "Or drop files or folders here"}</small>{/if}
       </div>
       {#if files.length}
+        {#if duplicate}<label class="check"><input type="checkbox" bind:checked={confirmed}/>{zh?"此页面曾提交同名、同大小和修改时间的文件，确认再次提交":"A similar selection was sent from this tab. Submit again"}</label>{/if}
+        {#if supported&&!recover&&total>=32*1024*1024}<small>{zh?"文件较大，建议在私人设备开启续传。":"Large upload. Consider recovery on a private device."}</small>{/if}
+        {#if offline}<small role="status">{zh?"网络已断开，正在等待恢复。":"Offline. Waiting for a connection."}</small>{/if}
         <details class="sender-note">
           <summary>{zh ? "给收件人留言（选填）" : "Message to recipient (optional)"}</summary>
           <small>{zh ? "仅随文件清单一起加密。请勿填写密码或 PIN。" : "Encrypted with the file list. Do not include passwords or PINs."}</small>
@@ -257,7 +312,7 @@
           </div>
         {:else}
           <div class="actions">
-            <button class="primary" disabled={!total || busy} onclick={send}>{zh ? "加密并提交" : "Encrypt and submit"} · {size(total)}</button>
+            <button class="primary" disabled={!total || busy || offline || (duplicate&&!confirmed)} onclick={send}>{zh ? "加密并提交" : "Encrypt and submit"} · {size(total)}</button>
             <button disabled={busy} onclick={() => {files = []; error = "";}}>{zh ? "清空" : "Clear"}</button>
           </div>
         {/if}
@@ -268,7 +323,13 @@
     <form class="box" onsubmit={e => {e.preventDefault(); void unlock();}}>
       {#if address.fixed}
         <label>{zh ? "收件人提供的 6 位 PIN" : "6-digit PIN from the recipient"}
-          <input type="password" inputmode="numeric" pattern={"[0-9]{6}"} maxlength="6" autocomplete="one-time-code" bind:value={password} required />
+          <input type="password" class="collection-pin" disabled={busy} inputmode="numeric" oninput={e=>{
+            password=e.currentTarget.value.replace(/\D/g,"").slice(0,6);e.currentTarget.value=password;
+            if(password.length===6&&!busy)void unlock();
+          }} onpaste={e=>{
+            const digits=e.clipboardData?.getData("text").replace(/[\s-]/g,"");
+            if(digits&&/^\d{6}$/.test(digits)){e.preventDefault();password=digits;void unlock();}
+          }} pattern={"[0-9]{6}"} maxlength="6" autocomplete="one-time-code" bind:value={password} required />
         </label>
       {:else}
         <label>{zh ? "收集密码" : "Collection password"}<input type="password" maxlength="72" autocomplete="off" required bind:value={password} /></label>

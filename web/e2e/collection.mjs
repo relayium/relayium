@@ -70,7 +70,7 @@ try {
   guest=await newTab(other.browser,url,boot);
   await setWideViewport(guest,320,800);
   await field(guest,"input[type=password]",pin);
-  await click(guest,"Continue");
+  // A complete fixed-address PIN submits automatically.
   await wait(guest,"input[type=file]");
   await shot(guest,"send");
   assert.equal(await guest.evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
@@ -283,7 +283,7 @@ try {
   await inputs(fresh,copy.bytes,copy.code);
   await fresh.waitFor('document.querySelector(".key-panel [role=status]")?.innerText.includes("No missing keys")',"repeat import",6000);
   await fresh.evaluate(`(() => {
-    const x=document.querySelector(".collection select");
+    const x=document.querySelector(".collection select.filter-address");
     x.selectedIndex=1; x.dispatchEvent(new Event("change",{bubbles:true}));
   })()`);
   await fresh.waitFor('document.querySelectorAll(".collection .receipt").length===1',"address filter",6000);

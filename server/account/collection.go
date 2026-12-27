@@ -35,6 +35,7 @@ func (s *Service) registerCollectionRoutes(mux *http.ServeMux) {
 		}))
 	}
 	owner("GET /api/collections", s.listCollections)
+	owner("POST /api/collections/manifests", s.collectionManifests)
 	for _, method := range []string{"GET", "PUT", "DELETE"} {
 		owner(method+" /api/collections/push", s.collectionPush)
 	}
@@ -251,6 +252,19 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 		return
 	}
 	where, args := page.filter(u.ID, now)
+	if ref := r.URL.Query().Get("reference"); ref != "" {
+		if !validCollectHex(strings.ToLower(ref), 12) {
+			collectFail(w, 400)
+			return
+		}
+		match, e := findCollectionReference(ctx, db, u.ID, strings.ToUpper(ref), now)
+		if e != nil {
+			collectFail(w, 409)
+			return
+		}
+		where += " AND e.file_id=?"
+		args = append(args, match)
+	}
 	var total int
 	if err = db.QueryRowContext(ctx, "SELECT count(*)"+where, args...).Scan(&total); err != nil {
 		collectFail(w, 503)
@@ -275,8 +289,13 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 	}
 	// Committed entries are immutable. Link counters include status changes. Every new submission increments
 	// version, and removal or expiry reduces total within a filter.
-	result := map[string]any{"profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "version": version, "total": total, "day": day}
-	body, err := json.Marshal([]any{page, result})
+	overview, err := collectionOverview(ctx, db, u.ID, now, links)
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
+	result := map[string]any{"overview": overview, "slices": true, "profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "version": version, "total": total, "day": day}
+	body, err := json.Marshal([]any{page, result, r.URL.Query().Get("reference")})
 	if err != nil {
 		collectFail(w, 503)
 		return
@@ -303,6 +322,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 }
 
 type collectionCreate struct {
+	Form                                               *collectionForm
 	Title, Description, PublicKey, Password, TokenHash string
 	Fixed, Weekly                                      bool
 	Files, Bytes, Submissions, Hours                   int64
@@ -385,10 +405,15 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 		collectFail(w, 409)
 		return
 	}
-	if n, err := createdRow.RowsAffected(); err != nil || n != 1 || tx.Commit() != nil {
+	if in.Form != nil && !in.Form.valid(l.Expires) {
+		collectFail(w, 400)
+		return
+	}
+	if n, err := createdRow.RowsAffected(); err != nil || n != 1 || writeCollectForm(ctx, tx, l.ID, in.Form) != nil || tx.Commit() != nil {
 		collectFail(w, 409)
 		return
 	}
+	l.Form = in.Form
 	l.InvitationHash = in.TokenHash
 	l.Protected = l.PasswordHash != ""
 	httpx.WriteJSON(w, 201, l)

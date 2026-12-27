@@ -742,12 +742,16 @@ func (s *Service) handleFileMeta(w http.ResponseWriter, r *http.Request) {
 	// 同 handleBlob：加密的 manifest（文件名、大小）不该在任何中间缓存里留副本，
 	// 尤其是 burn-after-read 的那些——元数据滞留同样泄漏"这里曾经有过什么"。
 	w.Header().Set("Cache-Control", "private, no-store")
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+	meta := map[string]any{
 		"encManifest":   base64.StdEncoding.EncodeToString(sf.EncManifest),
 		"size":          sf.Size,
 		"burnAfterRead": sf.BurnAfterRead,
 		"expiresAt":     sf.ExpiresAt,
-	})
+	}
+	if sf.Purpose == collectionPurpose {
+		meta["slices"] = sf.MaxDownloads == 0 && !sf.BurnAfterRead
+	}
+	httpx.WriteJSON(w, http.StatusOK, meta)
 }
 
 // redirectToNode 302s the client to fetch a blob straight from the node holding
@@ -833,7 +837,8 @@ func (s *Service) handleFileBlob(w http.ResponseWriter, r *http.Request) {
 	// download the caller never asked for. Validate after the request limiter, but
 	// before traffic metering, direct-node authorization, storage I/O, or a
 	// limited-file slot claim.
-	if rangeHeader := r.Header.Get("Range"); rangeHeader != "" &&
+	lo, hi, slice := collectionSlice(r, sf)
+	if rangeHeader := r.Header.Get("Range"); len(r.Header.Values("Range")) > 1 || !slice && rangeHeader != "" &&
 		!validResumeRange(rangeHeader, sf.Size) {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", sf.Size))
 		http.Error(w, "unsupported range", http.StatusRequestedRangeNotSatisfiable)
@@ -925,6 +930,11 @@ func (s *Service) handleFileBlob(w http.ResponseWriter, r *http.Request) {
 		start = parseRangeStart(r.Header.Get("Range"), sf.Size)
 	}
 
+	end := sf.Size
+	if slice {
+		start = lo
+		end = hi + 1
+	}
 	rc, err := openStoredObject(r.Context(), bs, sf, start)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
@@ -965,9 +975,9 @@ func (s *Service) handleFileBlob(w http.ResponseWriter, r *http.Request) {
 	if !limited {
 		w.Header().Set("Accept-Ranges", "bytes")
 	}
-	if start > 0 {
-		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, sf.Size-1, sf.Size))
-		w.Header().Set("Content-Length", strconv.FormatInt(sf.Size-start, 10))
+	if start > 0 || slice {
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end-1, sf.Size))
+		w.Header().Set("Content-Length", strconv.FormatInt(end-start, 10))
 		w.WriteHeader(http.StatusPartialContent)
 	} else {
 		w.Header().Set("Content-Length", strconv.FormatInt(sf.Size, 10))
@@ -983,7 +993,7 @@ func (s *Service) handleFileBlob(w http.ResponseWriter, r *http.Request) {
 	// the source makes a complete delivery exactly sf.Size-start bytes; a
 	// short blob still ends early (err == nil, n short) and a client abort
 	// still errors, so both stay incomplete as before.
-	want := sf.Size - start
+	want := end - start
 	n, err := io.Copy(w, io.LimitReader(rc, want))
 	complete := err == nil && n == want
 

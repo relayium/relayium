@@ -65,7 +65,17 @@
   let { controller }: { controller: AccountSummaryController } = $props();
 
   const view = $derived(controller.view);
-  let code=$state(""), reference=$state("");
+  $effect(()=>{
+    void controller.collectionSession;
+    reference=code=query="";trust=false;
+  });
+  $effect(()=>{
+    if(!controller.watchingCollection)return;
+    const control=new AbortController();
+    void controller.watchCollection(control.signal);
+    return ()=>control.abort();
+  });
+  let code=$state(""), reference=$state(""), query=$state(""),trust=$state(false);
   $effect(()=>{void view.epoch; code=""; reference="";});
   const profile = $derived(view.profile);
   const usage = $derived(view.usage);
@@ -592,10 +602,23 @@
               {@const stats = usage.value.collectionStats}
               <p>{at("collectionStats",{ files:String(stats.files),bytes:formatBytes(stats.bytes,locale),date:formatDateTime(stats.expiry,locale) ?? "—" })}</p>
             {/if}
+            <label><input type="checkbox" bind:checked={controller.watchingCollection}/>{at("collectWatch")}</label>
             {#if usage.value.collectionBatches>0}
-              <form onsubmit={e=>{e.preventDefault();void controller.receive(reference.trim().toUpperCase(),code);code="";}}>
-                <label>{at("collectRef")}<input autocomplete="off" maxlength="12" required pattern="[A-Fa-f0-9]{12}" bind:value={reference}/></label>
-                <label>{at("collectCode")}<input autocomplete="off" type="password" minlength="43" maxlength="43" required bind:value={code}/></label>
+              <button disabled={controller.collectionResult==="busy"} onclick={()=>void controller.receive("","","list")}>{at("collectList")}</button>
+              {#if controller.collectionRows.length}
+                <label>{at("collectFilter")}<input type="search" bind:value={query}/></label>
+                {#each controller.collectionRows.filter(r=>(r.title+" "+r.reference).toLowerCase().includes(query.toLowerCase())) as row}
+                  <button onclick={()=>{reference=row.reference;controller.collectionNames=[];}}>{row.title} · {row.reference} · {row.files} {row.saved?"✓":""}</button>
+                {/each}
+                {#if controller.collectionNext}<button onclick={()=>void controller.receive("","","list",false,controller.collectionNext)}>{at("collectNext")}</button>{/if}
+              {/if}
+              <form onsubmit={e=>{e.preventDefault();void controller.receive(reference.trim().toUpperCase(),code,"save",trust);code="";}}>
+                <label>{at("collectRef")}<input autocomplete="off" maxlength="12" required pattern={"[A-Fa-f0-9]{12}"} oninput={()=>controller.collectionNames=[]} bind:value={reference}/></label>
+                <label>{at("collectCode")}<input autocomplete="off" type="password" minlength="43" maxlength="43" required={!controller.collectionRemembered} bind:value={code}/></label>
+                <label><input type="checkbox" bind:checked={trust}/>{at("collectTrust")}</label>
+                {#if controller.collectionRemembered}<button type="button" onclick={()=>{trust=false;code="";void controller.receive("","","forget");}}>{at("collectForget")}</button>{/if}
+                <button type="button" disabled={controller.collectionResult==="busy"||reference.length!==12} onclick={()=>void controller.receive(reference.trim().toUpperCase(),code,"review",trust)}>{at("collectReview")}</button>
+                {#each controller.collectionNames as name}<p><bdi>{name}</bdi></p>{/each}
                 <button disabled={controller.collectionResult==="busy"}>{at("collectReceive")}</button>
                 {#if controller.collectionResult}
                   <p role="status">{at(controller.collectionResult==="saved"?"collectOK":controller.collectionResult==="local"?"collectLocal":controller.collectionResult==="busy"?"collectBusy":"collectFail")}</p>

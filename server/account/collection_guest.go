@@ -164,6 +164,15 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 		collectFail(w, 410)
 		return
 	}
+	form, err := readCollectForm(ctx, db, l.ID)
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
+	if form.Start > now {
+		httpx.WriteJSON(w, 429, map[string]any{"reason": "scheduled", "start": form.Start})
+		return
+	}
 	var frozen int64
 	if err = db.QueryRowContext(ctx, "SELECT coalesce((SELECT frozen FROM collection_controls WHERE link=?),0)", l.ID).Scan(&frozen); err != nil {
 		collectFail(w, 503)
@@ -175,6 +184,8 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 	}
 	if code := s.collectAttempts.verify(l, in.Password, ip, now); code != 0 {
 		if code == 401 && in.Password != "" {
+			_, _ = db.ExecContext(ctx, "DELETE FROM collection_denials WHERE at<=?", now-3600)
+			_, _ = db.ExecContext(ctx, "INSERT INTO collection_denials(link,at) VALUES(?,?)", l.ID, now)
 			_, _ = db.ExecContext(ctx, `INSERT INTO collection_controls(link,failures,last_denial) VALUES(?,1,?)
     ON CONFLICT(link) DO UPDATE SET failures=failures+1,last_denial=excluded.last_denial`, l.ID, now)
 		}
@@ -235,7 +246,7 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = db.ExecContext(ctx, `INSERT INTO collection_controls(link,opens) VALUES(?,1)
    ON CONFLICT(link) DO UPDATE SET opens=opens+1`, l.ID)
-		httpx.WriteJSON(w, 200, map[string]any{"style": profile.collectionStyle, "title": l.Title, "description": l.Description, "files": min(p.Files, l.Files), "remaining": min(remaining, st.MaxFileSize), "maxWire": st.MaxFileSize, "expires": l.Expires, "publicKey": l.PublicKey})
+		httpx.WriteJSON(w, 200, map[string]any{"form": form, "remainingCount": count, "style": profile.collectionStyle, "title": l.Title, "description": l.Description, "files": min(p.Files, l.Files), "remaining": min(remaining, st.MaxFileSize), "maxWire": st.MaxFileSize, "expires": l.Expires, "publicKey": l.PublicKey})
 		return
 	}
 	if in.Files > min(l.Files, p.Files) || in.Plain > remaining || in.Wire > st.MaxFileSize {

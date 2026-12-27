@@ -36,6 +36,23 @@ internal class CollectionAccess(
         return Json.parse(result.response.body) as Json.Obj
     }
 
+    data class Summary(val reference: String, val title: String, val files: Long, val date: Long, val status: String)
+    data class Page(val rows: List<Summary>, val next: String, val version: Long)
+
+    suspend fun page(cursor: String = ""): Page {
+        require(cursor.isEmpty() || Regex("[0-9]+\\.[0-9a-f]{32}").matches(cursor))
+        val page = get("?limit=20&cursor=$cursor")
+        check(page.text("owner") == owner)
+        val titles = (page["links"] as Json.Arr).items.map { it as Json.Obj }
+            .associate { it.text("id") to it.text("title") }
+        val rows = (page["entries"] as Json.Arr).items.map {
+            val e = it as Json.Obj
+            Summary(e.text("reference"), titles[e.text("link")].orEmpty(), e.number("files"),
+                e.number("committed"), e.text("status"))
+        }
+        return Page(rows, page.text("next"), page.number("version"))
+    }
+
     suspend fun resolve(reference: String, code: String): StoredLink {
         require(Regex("[A-F0-9]{12}").matches(reference))
         val key = InboxKeyMaterial.decode(code, 32)
@@ -47,10 +64,10 @@ internal class CollectionAccess(
         var cursor = ""
         try {
             repeat(500) {
-                val page = get("?limit=50&cursor=$cursor")
+                val page = get("?limit=50&reference=$reference&cursor=$cursor")
                 check(page.text("owner") == owner && (page["profile"] as Json.Obj).text("syncId") == generation)
                 val found = (page["entries"] as Json.Arr).items.map { it as Json.Obj }
-                    .firstOrNull { it.text("reference") == reference }
+                    .singleOrNull { it.text("reference") == reference }
                 if (found == null) {
                     cursor = page.text("next")
                     check(Regex("[0-9]+\\.[a-f0-9]{32}").matches(cursor))

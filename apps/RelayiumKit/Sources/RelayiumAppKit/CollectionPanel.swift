@@ -1,4 +1,7 @@
 import SwiftUI
+import CryptoKit
+import QuickLook
+import UserNotifications
 import RelayiumKit
 #if os(macOS)
 import AppKit
@@ -14,6 +17,23 @@ public struct CollectionPanel: View {
     @State private var note: L10nKey?
     @State private var task: Task<Void, Never>?
     @State private var generation = 0
+    @State private var alerts = false
+    @State private var trust = false
+    @State private var remembered = false
+    @State private var query = ""
+    @State private var files: [URL] = []
+    @State private var preview: URL?
+    @State private var unsynced: CollectionClient.Review?
+
+    private var store: KeychainStoredLinkKeyStore {
+        KeychainStoredLinkKeyStore(service: AppEnvironment.keychainConfiguration.service,
+                                   accountPrefix: "collection-sync-v1:")
+    }
+
+    private var storageID: String {
+        SHA256.hash(data: Data((AppEnvironment.transferBaseURL.absoluteString + "/" + owner).utf8))
+            .prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
 
     public init(owner: String, bearer: String) {
         self.owner = owner
@@ -30,6 +50,59 @@ public struct CollectionPanel: View {
                 SecureField(L10n.t(.collectSync), text: $code)
                     .textFieldStyle(.roundedBorder).disabled(task != nil)
                     .onChange(of: code) { _ in review = nil }
+                Toggle(L10n.t(.collectWatch), isOn: $alerts)
+                    .task(id: alerts) {
+                        guard alerts else { return }
+                        let center = UNUserNotificationCenter.current()
+                        guard (try? await center.requestAuthorization(options: [.alert])) == true else {
+                            if !Task.isCancelled { alerts = false; note = .collectError }
+                            return
+                        }
+                        var version = page?.version
+                        let client = CollectionClient(origin: AppEnvironment.transferBaseURL, owner: owner, bearer: bearer)
+                        while !Task.isCancelled {
+                            do { try await Task.sleep(nanoseconds: 60_000_000_000) } catch { return }
+                            guard let next = try? await client.page(), !Task.isCancelled else { continue }
+                            if let prior = version, let current = next.version, current > prior {
+                                let message = UNMutableNotificationContent()
+                                message.title = "Relayium"
+                                message.body = L10n.t(.collectNew)
+                                try? await center.add(UNNotificationRequest(identifier: "collection-arrival", content: message, trigger: nil))
+                            }
+                            version = next.version
+                        }
+                    }
+                Toggle(L10n.t(.collectTrust), isOn: $trust).disabled(task != nil)
+                if remembered {
+                    Button(L10n.t(.collectForget)) {
+                        run { _ in
+                            try await store.remove(id: storageID)
+                            code = ""
+                            trust = false
+                            remembered = false
+                            return nil
+                        }
+                    }.disabled(task != nil)
+                }
+                if let selected = unsynced {
+                    Button(L10n.t(.collectRetryMark)) {
+                        run { client in
+                            try await client.markSaved(selected)
+                            unsynced = nil
+                            return .collectSaved
+                        }
+                    }.disabled(task != nil)
+                }
+                if !files.isEmpty {
+                    #if os(macOS)
+                    Button(L10n.t(.collectReveal)) { NSWorkspace.shared.activateFileViewerSelecting(files) }
+                    #endif
+                    ForEach(files, id: \.self) { url in
+                        Button { preview = url } label: {
+                            Label(url.lastPathComponent, systemImage: "eye")
+                        }
+                    }
+                }
                 if let note { Text(L10n.t(note)).font(.callout) }
                 if task != nil {
                     HStack {
@@ -38,8 +111,16 @@ public struct CollectionPanel: View {
                     }
                 }
                 if let page {
-                    ForEach(page.entries) { entry in
+                    TextField(L10n.t(.collectSearch), text: $query).textFieldStyle(.roundedBorder)
+                    ForEach(page.entries.filter { entry in
+                        query.isEmpty || entry.reference.localizedCaseInsensitiveContains(query) ||
+                            page.links.contains { $0.id == entry.link && $0.title.localizedCaseInsensitiveContains(query) }
+                    }) { entry in
                         VStack(alignment: .leading) {
+                            if let link = page.links.first(where: { $0.id == entry.link }) {
+                                Text(verbatim: link.title).font(.headline)
+                            }
+                            if ["saved", "done"].contains(entry.status) { Image(systemName: "checkmark.circle") }
                             Text(verbatim: entry.reference + " · " + String(entry.files) + " · " +
                                 ByteCountFormatter.string(fromByteCount: Int64(entry.plain), countStyle: .file))
                             if let review, review.entry.id == entry.id {
@@ -56,6 +137,11 @@ public struct CollectionPanel: View {
                                             else { throw CloudError.decoding }
                                         }
                                         try Task.checkCancellation()
+                                        if trust {
+                                            try await store.save(id: storageID, keyB64url: code)
+                                            try Task.checkCancellation()
+                                            remembered = true
+                                        }
                                         review = result
                                         return nil
                                     }
@@ -70,7 +156,8 @@ public struct CollectionPanel: View {
                 Button(L10n.t(.collectRefresh)) { load("") }.disabled(task != nil)
             }
         }
-        .onDisappear { reset() }
+        .quickLookPreview($preview)
+        .onDisappear { if preview == nil { reset() } }
     }
 
     private func reset() {
@@ -81,6 +168,13 @@ public struct CollectionPanel: View {
         page = nil
         note = nil
         code = ""
+        files = []
+        preview = nil
+        unsynced = nil
+        remembered = false
+        alerts = false
+        trust = false
+        query = ""
         open = false
     }
 
@@ -105,6 +199,11 @@ public struct CollectionPanel: View {
         run { client in
             let next = try await client.page(cursor: cursor)
             try Task.checkCancellation()
+            if cursor.isEmpty, let saved = try? await store.key(for: storageID) {
+                try Task.checkCancellation()
+                if code.isEmpty { code = saved }
+                remembered = true
+            }
             page = next
             return nil
         }
@@ -121,22 +220,24 @@ public struct CollectionPanel: View {
         guard let parent = try? ReceiveDestination.directory() else { note = .collectError; return }
         #endif
         run { client in
-            try await Self.write(selected, client: client, parent: parent)
+            let written = try await Self.write(selected, client: client, parent: parent)
+            try Task.checkCancellation()
+            files = written
             if !Task.isCancelled { review = nil }
             do { try await client.markSaved(selected); return .collectSaved }
-            catch { return .collectNotSynced }
+            catch { if !Task.isCancelled { unsynced = selected }; return .collectNotSynced }
         }
     }
 
     nonisolated private static func write(_ selected: CollectionClient.Review, client: CollectionClient,
-                                          parent: URL) async throws {
+                                          parent: URL) async throws -> [URL] {
         let files = selected.manifest.files.map { WritableFile(name: $0.name, size: $0.size) }
         let dir = try destinationDirectory(parent: parent, id: selected.entry.fileId)
         let writer = try openWriterInOwnedContainer(dir, files: files)
         do {
             try await client.download(selected) { try writer.write($0) }
             try Task.checkCancellation()
-            _ = try writer.finish()
+            return try writer.finish()
         } catch {
             writer.discard()
             throw error

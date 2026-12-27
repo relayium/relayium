@@ -42,6 +42,7 @@ func TestSecurityHeaders(t *testing.T) {
 	csp := rr.Header().Get("Content-Security-Policy")
 	for _, must := range []string{
 		"frame-ancestors 'none'",
+		"media-src 'self' blob:;",
 		"object-src 'none'",
 		// Scoped to our own domain: apex + fleet node subdomains for direct
 		// downloads, but no broad 'https:'/'wss:' exfil wildcard.

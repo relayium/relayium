@@ -1399,7 +1399,7 @@
 
 "account.collectNative" = "Receive in app";
 "account.collectSync" = "Web key sync code";
-"account.collectHelp" = "Enable key sync on the web first. The code is used only while this panel is open.";
+"account.collectHelp" = "Enable key sync on the web first. The code is temporary unless you choose to remember it in Keychain.";
 "account.collectReview" = "Review files";
 "account.collectNext" = "Next page";
 "account.collectRefresh" = "Refresh";
@@ -1407,5 +1407,12 @@
 "account.collectDismiss" = "Close and forget code";
 "account.collectError" = "Check the account, sync code, connection and free space. Existing files cannot be overwritten.";
 "account.collectSaved" = "Files saved";
+"account.collectTrust" = "Remember verified sync code on this device";
+"account.collectForget" = "Forget sync code";
+"account.collectRetryMark" = "Retry saved status sync";
+"account.collectReveal" = "Show in Finder";
+"account.collectSearch" = "Filter this page by title or reference";
+"account.collectWatch" = "Notify me of new files while this panel is open";
+"account.collectNew" = "You have new file submissions.";
 "account.collectNotSynced" = "Saved locally. Status not synced.";
 "account.collectCancel" = "Cancel";

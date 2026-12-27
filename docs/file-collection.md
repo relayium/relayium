@@ -16,10 +16,18 @@ devices. Collection submissions always wait for your review.
   is optional. Anyone with an unprotected link can use its remaining capacity.
   The URL fragment holds a random invitation and the recipient public key.
   Copy the entire URL, including everything after the hash.
-- Both options support QR codes. Passwords and PINs stay out of the QR code.
+- Both options support printable and downloadable QR codes. Keep an
+  invitation QR as private as the URL. Passwords and PINs stay separate.
   A pause preserves the address and uses a slot. Resuming does not resurrect
   interrupted uploads. Permanent closure frees the slot. Existing files
   keep their individual expiry dates.
+
+You can schedule an opening time, request up to five answers, list accepted
+extensions and write a thank-you message. These settings are visible to
+guests. Answers are encrypted with the file list. Required fields and
+extensions guide the web form. A modified client can ignore those checks.
+Always verify the file source before opening it. Save reusable settings
+as a local template. Passwords and start times are excluded.
 
 ## Moving to another browser
 
@@ -73,6 +81,9 @@ A name, contact and message are optional. These fields are encrypted inside
 the file list. Treat all three as unverified text supplied by the sender.
 If a new selection exceeds the remaining allowance or the encrypted size
 limit, the previous selection stays in place.
+On a permanent address, entering or pasting all six digits checks the PIN.
+A repeat selection in the same tab can prompt for confirmation based on
+file names, sizes and modification times. It cannot prove identical content.
 The web client encrypts the manifest and data, seals a fresh content key to
 the address public key, and submits one batch. It can resume a disrupted
 connection while the page stays open. If final confirmation fails, check
@@ -84,7 +95,8 @@ service accepted the batch. The recipient may still need to download it.
 On browsers with private file storage, IndexedDB and Web Locks the sender
 can optionally keep an encrypted copy before sending. This requires about
 one extra batch of disk space. When a browser reports its quota, the client
-checks the encrypted size plus 1 MiB before reserving an upload. Space can
+checks the encrypted size plus 1 MiB. With recovery enabled the encrypted
+copy is prepared before reserving a slot on the server. Space can
 still run out during encryption. Free space or turn off recovery to retry.
 Avoid shared computers. Wait until local
 encryption finishes and upload begins. To continue after closing the tab,
@@ -93,7 +105,8 @@ open the same complete invitation in the same browser profile and choose
 from the server-confirmed position. A pending final acknowledgement can
 also be checked without uploading again.
 
-After success, the sender can share a 12-character reference with the
+After success, the sender can copy or save a receipt and share its
+12-character reference with the
 recipient. The reference identifies a submission and grants no access to it.
 
 The server can reap uploads after an idle hour. When a status check confirms
@@ -126,16 +139,29 @@ back to periodic checks. You can also refresh manually.
   you check the download and mark it saved. The browser keeps receipt IDs,
   expiry and status for this account and filters out expired marks on return.
 - To search beyond the first page, choose **Search all matching submissions**.
-  This follows the current filters and unlocks lists three at a time. Stop at
-  any time or retry just the lists that failed. A duplicate hint compares
-  names and sizes across unlocked lists. Only you can decide what to delete.
+  The dashboard totals for pending and soon-expiring batches cover all pages.
+  Search respects filters and requests up to 16 encrypted lists per call
+  where supported. Stop at any time or retry just failed lists. The browser
+  can search decrypted names, answers and local annotations. Suspected
+  duplicates use names and sizes. Content matches require local reads of
+  both files via preview or individual saves of up to 8 MiB.
+- Notes, tags and templates are encrypted locally for this account and
+  browser. Clearing site data removes them. When saving batches, optionally
+  group by date, address or sender and apply a naming pattern. Check the
+  destination before removing the originals.
 - Mark a batch unread, read, saved or done. These states follow your account.
   The separate saved-here label describes this browser. Marking a batch done
   takes precedence over automatic read and save updates.
-- **Save this file** writes just one selected file after verifying the entire
-  batch. The full download counts towards transfer usage. Explicit ZIP export
-  holds up to 128 MiB and 10,000 files in memory. The retry button skips
-  completed batches. Check for partial files in the interrupted batch first.
+- **Save this file** fetches only the selected encrypted frames when the
+  service supports ranges. Each frame is authenticated locally. Older
+  versions require reading the entire batch. You can also forward one file.
+  Downloads count towards transfer usage. Selected images, audio, video and
+  PDF files up to 16 MiB support local preview with a compatible browser.
+  Some browsers block embedded PDFs. Use a trusted local viewer in that case.
+- Explicit ZIP export holds up to 128 MiB and 10,000 files in memory.
+  An immediate retry skips completed batches and confirmed local writes
+  within a batch. Check the destination for partial files. A browser
+  download or an unfinished ZIP cannot confirm individual file saves.
 - **Reject and delete** removes a submission. Bulk deletion requires explicit
   confirmation. Deleting files does not refund usage.
 - **Manage addresses and limits** can pause, resume or permanently close
@@ -152,13 +178,15 @@ changes the title, description, optional password and expiry. Fixed addresses
 keep their PIN controls. The total lifetime of a temporary link remains
 bounded by its original and current plans. You can freeze either type of
 address for 15 minutes to one day and set a lower rate of new submissions.
-Edits invalidate in-progress uploads. Completed files keep their own expiry.
+Editing title, instructions or rate keeps authorized uploads active.
+Changing the password, deadline or form, or freezing an address, invalidates
+pending uploads. Completed files keep their own expiry.
 
 Per-address counters cover successful opens, accepted upload starts,
 completions and failed password submissions since tracking began. Retries
 of an acknowledged start or finish reuse the same submission. A rate of
-zero uses the existing default limits. A recent password failure after three
-or more failures on the address prompts a reminder. The counters contain
+zero uses the existing default limits. Three or more password failures on
+the address within the last hour prompt a reminder. The counters contain
 no sender addresses, passcodes or filenames.
 
 ## Personalization, notifications and history
@@ -177,7 +205,9 @@ Open **Preferences and history** on the owner page.
   and available. Subscribing allows a generic notification through the
   browser vendor. The service sends a wake-up with no message body.
   Signing out or revoking the session stops future dispatch. Notifications
-  already accepted by the browser provider may still arrive.
+  already accepted by the browser provider may still arrive. A quiet period
+  can defer and combine alerts for this subscription. Check the time zone
+  when travelling. Email preferences are separate.
 - Separately, verified accounts on an
   SMTP-enabled service can opt into email alerts. The service coalesces
   messages with a 15-minute minimum interval per account. Delayed mail
@@ -195,17 +225,20 @@ Open **Preferences and history** on the owner page.
 Sign in to the same account on the device. Enable key sync first in the
 browser that has the address key. Use the **key sync code** for in-app
 review. The backup recovery code and the six-digit sender PIN serve
-different purposes. The app uses the code for the current operation or
-open panel only. It fetches an encrypted copy of the selected address key
-and verifies and decrypts the original submission locally.
+different purposes. By default, the app uses the code only for the current
+operation or open panel. On a private device you can explicitly remember a
+verified code in platform-protected storage and forget it later. The app
+fetches an encrypted copy of the selected address key and verifies and
+decrypts the submission locally. Optional checks for new arrivals run while
+the receiving view is active. The OS can pause them when the app sleeps.
 
 - On macOS or iOS choose **Receive in app**. Choose a reference, review
   the file list and confirm saving. On macOS choose a parent folder.
   On iOS the app uses its received-files location.
-- On Android and Windows enter the reference from the sender or web
-  dashboard and the sync code. Android shows the reviewed list. Windows
-  asks you to confirm a destination after validating the file count and
-  manifest. Only save files you trust.
+- On Android and Windows use the list or a reference and the sync code.
+  Review the file names before confirming a save destination. Windows
+  reviews the list only. On Apple devices and Android you can open
+  supported files after saving. Only open files you trust.
 - Disabling key sync removes server copies. It cannot erase a key already
   opened on another device or recall a saved file. **Review on the web**
   is also available and opens a separate browser sign-in.
@@ -290,7 +323,7 @@ pending upload ID before the first bytes arrive, for a matching request
 on the same live revision. Scheduled cleanup rotates due PINs. Expired PINs are
 rejected even between sweeps. Attempt throttles are per server process.
 
-The service sees the invitation title and instructions, declared file count,
+The service sees the invitation settings and form labels, declared file count,
 sizes, submission times and ciphertext. It checks declared counts, ciphertext
 length and capacity on admission and commit. The recipient checks the actual
 decrypted file count, sizes and paths before offering a save. A dishonest

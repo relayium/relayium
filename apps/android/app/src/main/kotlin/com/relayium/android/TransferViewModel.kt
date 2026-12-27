@@ -852,6 +852,42 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
      * folder was chosen FOR, and the model rechecks it at the save — a folder
      * picked for one link must not receive another.
      */
+    internal suspend fun collectionPage(cursor: String): com.relayium.android.cloud.CollectionAccess.Page? {
+        val auth = account.authority() ?: return null
+        val result = com.relayium.android.cloud.CollectionAccess(
+            backendOrigin.trimEnd('/'), auth.accountId, auth.token, "Relayium-Android/collection",
+        ).page(cursor)
+        return result.takeIf { account.authority()?.generation == auth.generation }
+    }
+
+    // The account and service origin are authenticated data, never a path
+    // supplied by a sender. Only ciphertext enters noBackupFilesDir.
+    internal suspend fun collectionTrust(set: String? = null): String? {
+        val auth = account.authority() ?: return null
+        val label = backendOrigin.trimEnd('/') + "/collection/" + auth.accountId
+        val id = java.security.MessageDigest.getInstance("SHA-256").digest(label.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val file = File(getApplication<Application>().noBackupFilesDir, "collection-$id")
+        val value = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val box = com.relayium.android.cloud.KeystoreSecretBox("relayium.collection.sync.v1")
+            when {
+                set == "" -> { check(!file.exists() || file.delete()); null }
+                set != null -> {
+                    require(set.length == 43)
+                    val slot = android.util.AtomicFile(file)
+                    val sealed = box.seal(label, set.toByteArray())
+                    val out = slot.startWrite()
+                    try { out.write(sealed); slot.finishWrite(out) }
+                    catch (e: Exception) { slot.failWrite(out); throw e }
+                    set
+                }
+                file.isFile && file.length() in 1..2048 -> box.open(label, file.readBytes()).decodeToString()
+                else -> null
+            }
+        }
+        return value.takeIf { account.authority()?.generation == auth.generation }
+    }
+
     internal fun reviewCollection(reference: String, code: String) {
         val auth = account.authority() ?: return
         collectionGeneration = auth.generation
@@ -1005,6 +1041,8 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
             mintedCodeAlive,
         ) { session, download, upload, inboxState, codeAlive ->
             TransferAwakePolicy.keepAwake(session, download, upload, inboxState, codeAlive)
+        }.combine(collectionDownload.state) { active, receive ->
+            active || receive is CloudDownloadModel.State.Saving
         }
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), false)

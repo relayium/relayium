@@ -12,6 +12,7 @@ import { isMobileBrowser } from "./platform";
  * 把这次下载判死并让两侧的 promise 都 reject），而不是默默排队掩盖问题。
  */
 export interface FileSink {
+  abort?(): Promise<void>;
   write(chunk: Uint8Array): Promise<void>;
   close(): Promise<void>;
 }
@@ -97,6 +98,9 @@ export function saveFailureStatus(err: unknown): "noSave" | "saveFail" {
  *
  * 桌面不变：原生选择器是那里最好的体验（真流式落盘，不吃内存）。
  */
+export function supportsSharedFolder(){
+  return typeof window!=="undefined" && pickersAllowed() && typeof (window as SavePickerWindow).showDirectoryPicker==="function";
+}
 function pickersAllowed(): boolean {
   return !isMobileBrowser();
 }
@@ -117,6 +121,8 @@ function pickersAllowed(): boolean {
  */
 export interface SaveOptions {
   swStream?: boolean;
+  boundedCollection?: boolean;
+  directoryOnly?: boolean;
 }
 
 export interface FileMetaLite {
@@ -188,6 +194,7 @@ interface FsDirHandle {
   getDirectoryHandle: (name: string, o: { create: boolean }) => Promise<FsDirHandle>;
 }
 interface FsWritable {
+  abort?(): Promise<void>;
   write: (d: Uint8Array) => Promise<void>;
   close: () => Promise<void>;
 }
@@ -627,7 +634,7 @@ function memoryFallbackIsSafe(files: FileMetaLite[]): boolean {
 }
 
 function nativeSink(writable: FsWritable): FileSink {
-  return { write: (c) => writable.write(c), close: () => writable.close() };
+  return { write: (c) => writable.write(c), close: () => writable.close(), abort: async()=>{await writable.abort?.();} };
 }
 
 /** Split a filename into base + extension, keeping the dot with the extension.
@@ -764,6 +771,7 @@ export async function pickSaveTarget(files: FileMetaLite[], opts: SaveOptions = 
     }
   }
 
+  if(opts.directoryOnly)throw new SaveCancelledError("Shared folder unavailable");
   if (pickerBroke && !fallbackIsSafe(files, opts)) {
     throw new SaveUnavailableError(
       "the save picker failed and this batch is too large to hold in memory",
@@ -821,6 +829,10 @@ export async function pickSaveTarget(files: FileMetaLite[], opts: SaveOptions = 
     }
   }
 
+  if (opts.boundedCollection && (!memoryFallbackIsSafe(files) || files.length>10000 ||
+      (isNestedFolderBatch(files) && files.reduce((sum,f)=>sum+f.size,0)>128*1024*1024))) {
+    throw new SaveUnavailableError("Choose fewer files or a browser with a folder picker");
+  }
   // No File System Access API (Firefox/Safari). A folder send can't stream to
   // disk here, and per-file downloads would lose the tree, so bundle the batch
   // into one ZIP that preserves paths. Flat batches keep per-file downloads.

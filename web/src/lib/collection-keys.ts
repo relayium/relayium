@@ -248,7 +248,12 @@ export async function syncAddresses(owner: string, generation: string, links: Li
 // Guest checkpoints never share the logged-in sender's recovery slot. The
 // binding is a digest of the invitation, and includes no PIN or password.
 export async function guestCheckpoint<T>(binding: string, value?: T | null): Promise<T | undefined> {
-  const namespace = "guest-recovery-v1";
+  return localItem<T>("guest-recovery-v1",binding,value);
+}
+export function privateCollectionItem<T>(owner:string,key:string,value?:T|null) {
+  return localItem<T>("collection-tools-v1/"+owner,key,value);
+}
+async function localItem<T>(namespace:string,binding:string,value?:T|null):Promise<T|undefined>{
   const db = await openVault();
   try {
     if (value === undefined) return await read<T>(db, namespace, binding);

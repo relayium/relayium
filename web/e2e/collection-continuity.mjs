@@ -73,7 +73,7 @@ try {
   const first = await newTab(guest.browser,url,boot);
   await setWideViewport(first,390,830);
   await fill(first,'input[type=password]',pin);
-  await click(first,"Continue");
+  // Completing a valid six-digit PIN opens the guest form automatically.
   await wait(first,".collection-brand");
   assert.equal(await first.evaluate('document.querySelector(".collection-brand").dataset.theme'),"ocean");
   assert.equal(await first.evaluate('document.querySelector(".collection-brand strong").innerText'),"Studio");

@@ -121,7 +121,8 @@ class CloudDownloadModel(
             val reconnecting: Boolean = false,
         ) : State
 
-        data class Done(val files: Int) : State
+        data class Done(val files: Int, val needsSync: Boolean = false,
+            val documents: List<android.net.Uri> = emptyList()) : State
 
         /**
          * [cleanupIncomplete] is true when this batch left something in the
@@ -166,6 +167,21 @@ class CloudDownloadModel(
      * Incrementing at admission closes the window: the stale result is refused
      * before it can cancel anything.
      */
+    @Volatile private var unsynced: CollectionAccess? = null
+
+    fun retryCollectionMark() {
+        val done = _state.value as? State.Done ?: return
+        val access = unsynced ?: return
+        val request = transferRequest.get()
+        scope.launch(storage) {
+            val ok = try { access.markSaved() } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+            if (ok && request == transferRequest.get() && unsynced === access) {
+                _state.compareAndSet(done, done.copy(needsSync = false))
+                unsynced = null
+            }
+        }
+    }
+
     private val transferRequest = AtomicInteger(0)
 
     /** The transfer currently open, for a caller about to ask for a folder. */
@@ -204,6 +220,7 @@ class CloudDownloadModel(
         previous?.cancel()
         running = scope.launch(storage) {
             takeOver(previous)
+            unsynced = null
             generation += 1
             val mine = generation
             pending = null
@@ -362,13 +379,17 @@ class CloudDownloadModel(
                 return@launch
             }
 
+            val documents = if (job.access == null) emptyList() else store.savedDocuments()
             store.finish()
             pending = null
-            _state.value = State.Done(job.manifest.files.size)
+            val done = State.Done(job.manifest.files.size, job.access != null, documents)
+            _state.value = done
             if (job.access != null) {
                 job.link.key.fill(0)
-                try { job.access.markSaved() } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { /* The local commit stands. */ }
+                val ok = try { job.access.markSaved() } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { false }
+                if (ok) _state.compareAndSet(done, done.copy(needsSync = false))
+                else unsynced = job.access
             }
         }
     }
@@ -398,6 +419,7 @@ class CloudDownloadModel(
         previous?.cancel()
         running = scope.launch(storage) {
             takeOver(previous)
+            unsynced = null
             generation += 1
             pending = null
             // A cancelled save has already rolled itself back and published the

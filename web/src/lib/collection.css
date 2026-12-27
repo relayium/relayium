@@ -133,3 +133,25 @@
 .collection .receipt li bdi {flex:1;min-width:96px;overflow-wrap:anywhere}
 .collection .deliveries .line {gap:10px;flex-wrap:wrap}
 .collection code {user-select:all;overflow-wrap:anywhere}
+
+.collection .collect-summary { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px }
+.collection .collect-summary button { display:grid;text-align:start;align-content:start;gap:6px;background:var(--surface);border-radius:14px;padding:clamp(9px,2vw,18px);text-wrap:balance }
+.collection .collect-summary strong {font-size:clamp(22px,3vw,32px);font-variant-numeric:tabular-nums}
+.collection .collect-summary button:hover {border-color:var(--accent-fg)}
+.collection .receipt-block {display:grid;gap:14px;min-width:0}
+.collection .collect-rules {width:100%;box-sizing:border-box}
+.collection .collect-rules summary {cursor:pointer;font-size:14px;color:var(--accent-fg)}
+.collection .collect-rules[open]>*+* {margin-top:12px}
+.collection .collect-sticky {position:sticky;top:8px;z-index:3;background:var(--surface);box-shadow:0 6px 20px #0001;border:1px solid var(--border);border-radius:14px;padding:12px;box-sizing:border-box}
+.collection .collect-viewer {width:min(86vw,820px);background:var(--surface);color:var(--text-h);border-radius:16px;border:1px solid var(--border)}
+.collection .collect-viewer::backdrop {background:#1119}
+.collection .collect-viewer :is(img,audio,video,iframe){display:block;max-width:100%;max-height:68vh;object-fit:contain;margin:12px auto}
+.collection .collect-viewer iframe {width:100%;height:68vh;border:0}
+.collection input.collection-pin[type=password] {font:600 22px monospace;letter-spacing:.75em;max-width:15em;text-align:center}
+.collection .receipt ul {max-height:45vh;overflow:auto;overscroll-behavior:contain;width:100%}
+@media(max-width:550px){
+  .collection .collect-summary button {font-size:12px}
+  .collection .collect-sticky .actions{flex-wrap:nowrap;overflow-x:auto;width:100%}
+  .collection .collect-sticky button{flex-shrink:0}
+  .collection .receipt li bdi{width:100%}
+}

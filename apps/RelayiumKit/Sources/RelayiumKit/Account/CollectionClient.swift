@@ -12,6 +12,7 @@ public struct CollectionPage: Decodable {
         public var id: String { fileId }
     }
     public struct Profile: Decodable { public let syncId: String }
+    public let version: Int?
     public let links: [Address]
     public let entries: [Entry]
     public let owner, next: String
@@ -27,7 +28,8 @@ private final class NoCollectionRedirect: NSObject, URLSessionTaskDelegate {
 }
 
 /// A copy is opened in memory for one selected submission. The sync code,
-/// address private key and unsealed file key have no persistence or network API.
+/// address private key and unsealed file key are never sent to the server.
+/// The panel can separately opt into a device-only Keychain copy of the sync code.
 public final class CollectionClient {
     public struct Review {
         public let manifest: StoredManifest

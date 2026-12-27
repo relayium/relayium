@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CollectionFormFields from "./CollectionFormFields.svelte";
   import {untrack} from "svelte";
   import {lang} from "./i18n.svelte";
   import {confirmDialog} from "./confirm-dialog.svelte";
@@ -9,6 +10,7 @@
   // Keep the original revision while the user is editing. Refreshes may
   // update the surrounding card but must not authorize a stale overwrite.
   const initial=untrack(()=>link);
+  let rules=$state(structuredClone(initial.form??{}));
   const zh=$derived(lang()==="zh");
   let title=$state(initial.title),description=$state(initial.description),password=$state("");
   let rate=$state(initial.controls?.rate??0), freeze=$state(-1), protection=$state("keep");
@@ -18,9 +20,11 @@
   }
   let expires=$state(initial.fixed?"":local(initial.expires));
   async function save(){
-    if (busy || !await confirmDialog(zh?"修改后，进行中的提交需要重新开始。确认修改？":"Uploads in progress will have to restart. Save changes?")) return;
+    const edited=JSON.stringify(rules)!==JSON.stringify(initial.form??{});
+    const revoke=protection!=="keep"||freeze>0||edited||(!initial.fixed&&expires!==local(initial.expires));
+    if (busy || !await confirmDialog(revoke?(zh?"访问设置将改变，进行中的提交需要重新开始。确认修改？":"Access changes restart pending uploads. Continue?"):(zh?"保存修改？正在上传的文件将继续传输。":"Save changes? Current uploads will continue.")))return;
     await change(async()=>{
-      await editLink(initial,{title,description,rate,freezeMinutes:freeze<0?undefined:freeze,
+      await editLink(initial,{form:edited?$state.snapshot(rules):undefined,title,description,rate,freezeMinutes:freeze<0?undefined:freeze,
         password:protection==="keep"?undefined:protection==="remove"?"":password,
         expires:initial.fixed||expires===local(initial.expires)?undefined:Math.floor(new Date(expires).getTime()/1000)});
       close();
@@ -52,6 +56,7 @@
       </select>
     </label>
   </div>
+  <CollectionFormFields bind:value={rules} {busy}/>
   {#if link.revision!==initial.revision}<small>{zh?"设置已变化，请取消后重新编辑。":"Settings changed. Cancel and reopen."}</small>{/if}
   <div class="actions">
     <button disabled={busy||link.revision!==initial.revision||!title.trim()}>{zh?"保存设置":"Save settings"}</button>

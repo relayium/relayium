@@ -10,7 +10,7 @@ type Bytes = Uint8Array<ArrayBuffer>;
 export const STORE_CHUNK_SIZE = 192 * 1024;
 
 export interface StoredManifest {
-  sender?: { name: string; contact: string; note: string };
+  sender?: { name: string; contact: string; note: string; answers?: [string,string][] };
   files: { name: string; size: number }[];
 }
 
@@ -303,10 +303,10 @@ class CipherByteQueue {
 // StoreDecryptor reassembles length-prefixed frames across arbitrary network
 // chunk boundaries and yields decrypted plaintext in order. Throws on tamper.
 export class StoreDecryptor {
-  private seq = 1;
+  private seq: number;
   private buf = new CipherByteQueue();
   private plaintextBytes = 0;
-  constructor(private key: CryptoKey) {}
+  constructor(private key: CryptoKey, firstFrame=1) { this.seq=firstFrame; }
 
   /** Total decrypted plaintext bytes emitted so far. */
   get decryptedBytes(): number {

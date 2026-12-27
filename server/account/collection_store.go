@@ -70,7 +70,8 @@ func (p collectPolicy) valid() bool {
 }
 
 type collectLink struct {
-	Copied bool `json:"copied"`
+	Form   *collectionForm `json:"form,omitempty"`
+	Copied bool            `json:"copied"`
 	// Only the owner sees this commitment. Validate a recovered URL locally
 	// without transmitting the invitation or needing its optional password.
 	InvitationHash string             `json:"invitationHash,omitempty"`
@@ -163,6 +164,10 @@ const collectEntryFields = "upload_id,link,session_hash,sealed,files,plain,wire,
 func readCollectEntry(row interface{ Scan(...any) error }) (collectEntry, error) {
 	return scanCollectionEntry(row, false)
 }
+func collectionReference(id string) string {
+	hash := sha256.Sum256([]byte("receipt/" + id))
+	return fmt.Sprintf("%X", hash[:6])
+}
 func scanCollectionEntry(row interface{ Scan(...any) error }, withStatus bool) (e collectEntry, err error) {
 	fields := []any{&e.UploadID, &e.Link, &e.SessionHash, &e.Sealed, &e.Files, &e.Plain, &e.Wire, &e.Created, &e.Revision, &e.Committed, &e.FileID, &e.FileExpires}
 	if withStatus {
@@ -170,8 +175,7 @@ func scanCollectionEntry(row interface{ Scan(...any) error }, withStatus bool) (
 	}
 	err = row.Scan(fields...)
 	if err == nil && withStatus {
-		hash := sha256.Sum256([]byte("receipt/" + e.FileID))
-		e.Reference = fmt.Sprintf("%X", hash[:6])
+		e.Reference = collectionReference(e.FileID)
 	}
 	return
 }
@@ -226,6 +230,12 @@ func validateCollection(ctx context.Context, q collectQuery, a *collectAccess, o
  EXISTS(SELECT 1 FROM users u WHERE u.id=owner AND u.deleted_at=0 AND u.upload_epoch=epoch)`, e.Link, owner))
 	if err != nil {
 		return err
+	}
+	// A cosmetic edit can race the read of this entry before finalization.
+	if !adding && link.Revision != e.Revision {
+		if err = q.QueryRowContext(ctx, "SELECT revision FROM collection_entries WHERE upload_id=? AND link=? AND session_hash=? AND committed=0", e.UploadID, e.Link, e.SessionHash).Scan(&e.Revision); err != nil {
+			return err
+		}
 	}
 	if link.State != "open" || link.Expires <= now || link.Revision != e.Revision || link.pinExpired(now) {
 		return errCollectUnavailable
@@ -299,6 +309,9 @@ func commitCollection(ctx context.Context, tx *sql.Tx, f StoredFile, now int64) 
 	}
 	if n != 1 {
 		return errCollectUnavailable
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO collection_references(upload,ref) VALUES(?,?)`, a.Entry.UploadID, collectionReference(f.ID)); err != nil {
+		return err
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO collection_controls(link,finishes) VALUES(?,1)
  ON CONFLICT(link) DO UPDATE SET finishes=finishes+1`, a.Entry.Link); err != nil {

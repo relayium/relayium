@@ -24,11 +24,13 @@ export function reminders(data:Dashboard, now:number, zh:boolean) {
       next[l.id]=l.pinUntil;
       if (l.pinUntil>now && l.pinUntil-now<=86400) messages.add(zh?"固定地址 PIN 将在一天内更换。":"The permanent PIN rotates within a day.");
     }
+    if (!l.fixed && (l.usedCount>=0.8*l.submissions || l.usedBytes>=0.8*l.bytes))
+      messages.add(zh?"有临时链接的额度已使用至少 80%。":"A temporary link has used at least 80% of its allowance.");
     if (!l.fixed && l.expires>now && l.expires-now<=3600) messages.add(zh?"有临时链接即将到期。":"A temporary link expires within an hour.");
-    if (l.controls && l.controls.failures>=3 && l.controls.lastDenial>now-3600)
+    if (l.controls && (l.controls.recent??0)>=3 && l.controls.lastDenial>now-3600)
       messages.add(zh?"有地址出现多次密码错误，请检查访问记录。":"Repeated password failures. Check receiving addresses.");
   }
-  if (data.entries.some(e=>e.fileExpires>now && e.fileExpires-now<=3600 && e.status!=="done" && e.status!=="saved"))
+  if (data.overview ? data.overview.soon>0 : data.entries.some(e=>e.fileExpires>now && e.fileExpires-now<=3600 && e.status!=="done" && e.status!=="saved"))
     messages.add(zh?"有待处理文件将在一小时内到期。":"Pending files expire within an hour.");
   try {localStorage.setItem(key,JSON.stringify(next));} catch { /* optional */ }
   return [...messages];

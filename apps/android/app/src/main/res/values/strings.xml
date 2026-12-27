@@ -533,4 +533,13 @@
     <string name="collect_save">Save to folder</string>
     <string name="collect_failure">Check the reference, key sync, connection and destination.</string>
     <string name="collect_saved">Saved on this device</string>
+    <string name="collect_sync_retry">Saved here · retry status sync</string>
+    <string name="collect_open_file">Open saved file %1$d</string>
+    <string name="collect_search">Filter this page by title or reference</string>
+    <string name="collect_first">First page</string>
+    <string name="collect_next">Next page</string>
+    <string name="collect_trust">Remember verified sync code on this device</string>
+    <string name="collect_forget">Forget sync code</string>
+    <string name="collect_watch">Notify me about new files while this page is open</string>
+    <string name="collect_new">New file submissions</string>
 </resources>

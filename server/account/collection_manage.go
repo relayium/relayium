@@ -11,6 +11,12 @@ import (
 )
 
 const collectionManagementSchema = `
+CREATE TABLE IF NOT EXISTS collection_forms(link TEXT PRIMARY KEY REFERENCES collections(id) ON DELETE CASCADE,settings TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS collection_references(upload TEXT PRIMARY KEY REFERENCES collection_entries(upload_id) ON DELETE CASCADE,ref TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS collect_ref ON collection_references(ref);
+CREATE TABLE IF NOT EXISTS collection_denials(link TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS collect_denied ON collection_denials(link,at);
+CREATE INDEX IF NOT EXISTS collect_denial_expiry ON collection_denials(at);
 CREATE TABLE IF NOT EXISTS collection_controls(
  link TEXT PRIMARY KEY REFERENCES collections(id) ON DELETE CASCADE,
  opens INTEGER NOT NULL DEFAULT 0, starts INTEGER NOT NULL DEFAULT 0,
@@ -30,6 +36,7 @@ CREATE INDEX IF NOT EXISTS collection_rate_budget ON collection_rate_window(link
 `
 
 type collectionControls struct {
+	Recent     int64 `json:"recent"`
 	Opens      int64 `json:"opens"`
 	Starts     int64 `json:"starts"`
 	Finishes   int64 `json:"finishes"`
@@ -91,6 +98,7 @@ func (s *Service) editCollection(w http.ResponseWriter, r *http.Request, u User)
 		Rate               int64
 		FreezeMinutes      *int64
 		Revision           int64
+		Form               *collectionForm
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	if httpx.DecodeStrictJSONBody(w, r, &in) != nil {
@@ -126,6 +134,17 @@ func (s *Service) editCollection(w http.ResponseWriter, r *http.Request, u User)
 		}
 		l.Expires = *in.Expires
 	}
+	if in.Form != nil && !in.Form.valid(l.Expires) {
+		collectFail(w, 400)
+		return
+	}
+	if in.Form == nil && in.Expires != nil {
+		old, e := readCollectForm(ctx, db, l.ID)
+		if e != nil || !old.valid(l.Expires) {
+			collectFail(w, 400)
+			return
+		}
+	}
 	if in.Password != nil {
 		pw := *in.Password
 		if pw != "" && (len(pw) < 6 || len(pw) > 72) {
@@ -160,6 +179,18 @@ func (s *Service) editCollection(w http.ResponseWriter, r *http.Request, u User)
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
 		collectFail(w, 409)
+		return
+	}
+	// Move only currently authorized reservations forward. Never revive a
+	// revoked session from an earlier password, pause or rotation.
+	if in.Password == nil && in.Expires == nil && in.Form == nil && (in.FreezeMinutes == nil || *in.FreezeMinutes == 0) {
+		if _, err = tx.ExecContext(ctx, `UPDATE collection_entries SET revision=revision+1 WHERE link=? AND revision=? AND committed=0`, l.ID, in.Revision); err != nil {
+			collectFail(w, 503)
+			return
+		}
+	}
+	if err = writeCollectForm(ctx, tx, l.ID, in.Form); err != nil {
+		collectFail(w, 503)
 		return
 	}
 	var until int64

@@ -8,6 +8,7 @@ import type { PickedFile } from "./drag";
 import { currentSpeedPref } from "./transfer-control";
 import { chargeCancelledRealtimeFrame, paceRealtimeFileFrame, realtimeFileFrameBudget } from "./stored-file";
 import type { StatusKey } from "./i18n.svelte";
+import { identifyOffer } from "./mixed-consent";
 import { pickSaveTarget as defaultPickSaveTarget, saveFailureStatus, SaveCancelledError, type FileSink, type SaveTarget } from "./filesink";
 import type { Incoming, Xfer } from "./transfer-model";
 import type { MixedPeerLink } from "./peer-link.svelte";
@@ -171,6 +172,7 @@ interface Inbound {
   got: number;
   allOk: boolean;
   startedAt: number;
+  firstByte?:number;
   lastUiAt: number;
   lastAckSent: number;
   lastAckAt: number;
@@ -307,7 +309,7 @@ export interface MixedFileSession {
   /** Hand the peer the current pre-uploaded set now. A no-op with no open
    *  channel, an empty set, or a peer that never announced `preupload/1`. */
   sendStoredKeys(): void;
-  accept(): void;
+  accept(shared?:Promise<SaveTarget>): void;
   reject(): void;
   cancel(dir: "send" | "recv"): void;
   cancelQueued(id: number): void;
@@ -341,6 +343,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
   let errorKey = $state<FileLaneErrorKey>("");
 
   let nextBatchId = 1;
+  let sourceToken={};
   let generation = 0;
   let outbound: Outbound | null = null;
   let inbound: Inbound | null = null;
@@ -611,6 +614,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
     }
     pendingInbound = null;
     detachHandlers();
+    sourceToken={};
     generation++;
     if (oldOutbound && outbound === oldOutbound) oldOutbound.generation = generation;
     if (oldInbound && inbound === oldInbound) oldInbound.generation = generation;
@@ -816,6 +820,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       if (candidate !== link || expectedGeneration !== generation) return;
       const items = await candidate.storedKeysReceiver.open(buf, candidate.keys.preuploadRecv);
       if (candidate !== link || expectedGeneration !== generation) return;
+      for(const item of items)identifyOffer(item,sourceToken);
       deps.onStoredKeys?.(items);
     }).catch((err) => {
       console.error("relayium stored-keys receive error");
@@ -1179,6 +1184,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         return;
       }
       const writeStart = now();
+      current.firstByte??=writeStart;
       try { await current.sink.write(out.chunk); }
       catch { saveFailed(current); return; }
       const writtenAt = now();
@@ -1287,6 +1293,12 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       }
       if (!sendBarrier(COMPLETE, candidate, current.generation)) return;
       if (!current.interrupted && !current.senderLimited) {
+        if(current.firstByte!==undefined && typeof performance.measure==="function"){
+          try{
+            performance.clearMeasures("relayium.live.firstChunk");
+            performance.measure("relayium.live.firstChunk",{start:0,duration:Math.max(0,current.firstByte-current.startedAt)});
+          }catch{/* optional */}
+        }
         emitSample({
           link: candidate,
           dir: "recv",
@@ -1370,6 +1382,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
     };
     inbound = current;
     incoming = { from: candidate.peerId, files, total };
+    identifyOffer(incoming,sourceToken);
     recv = null;
     clearTimeout(consentTimer);
     // 一个窗口，绝不续期：发送端用同一个 consentTimeoutMs 等回答。选择器开着时
@@ -2145,6 +2158,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         retireActiveState(previous, generation);
       }
     }
+    sourceToken={};
     generation++;
     link = candidate;
     clearGapTimer();
@@ -2288,6 +2302,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       launching = null;
       if (send && !send.done) send = { ...send, status: "connectFail", done: true, ok: false, speed: 0 };
     }
+    sourceToken={};
     generation++;
     link = null;
     // Final teardown for this lane's link: the marker has no one left to answer
@@ -2360,14 +2375,14 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       pump();
     },
 
-    accept() {
+    accept(shared) {
       const current = inbound;
       if (!current || current.phase !== "prompt") return;
       // Keep this call synchronous and first in the click path: native save
       // pickers require transient user activation. Notification permission is
       // intentionally requested only after it resolves.
       let target: Promise<SaveTarget>;
-      try { target = chooseTarget(current.files); }
+      try { target = shared ?? chooseTarget(current.files); }
       catch (err) { target = Promise.reject(err); }
       acceptInbound(current, target);
     },

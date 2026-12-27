@@ -467,4 +467,13 @@
     <string name="collect_save">保存至文件夹</string>
     <string name="collect_failure">请检查回执编号、密钥同步、网络及目标文件夹。</string>
     <string name="collect_saved">已保存到本机</string>
+    <string name="collect_sync_retry">本机已保存，重试同步状态</string>
+    <string name="collect_open_file">打开已保存的文件 %1$d</string>
+    <string name="collect_search">按链接标题或回执筛选本页</string>
+    <string name="collect_first">首页</string>
+    <string name="collect_next">下一页</string>
+    <string name="collect_trust">在本设备记住验证通过的同步码</string>
+    <string name="collect_forget">忘记同步码</string>
+    <string name="collect_watch">打开本页期间提醒新收件</string>
+    <string name="collect_new">有新文件待查收</string>
 </resources>

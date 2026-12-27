@@ -75,12 +75,46 @@ export class AccountSummaryController {
   /** The last "open my account page" attempt failed. */
   manageFailed = $state(false);
   collectionResult=$state<"saved"|"failed"|"local"|"busy"|null>(null);
-  async receive(reference:string,code:string):Promise<void> {
+  watchingCollection=$state(false);
+  collectionSession=$state(0);
+  async watchCollection(signal:AbortSignal){
+    const epoch=this.#epoch;
+    let since=-1;
+    while(!signal.aborted&&!this.#destroyed&&epoch===this.#epoch&&this.bridge.receive){
+      try{
+        const reply=await this.bridge.receive({reference:"",code:"",cursor:"",epoch,action:"watch",since});
+        if(reply.status==="watching")since=reply.version;
+      }catch{/* next poll will retry */}
+      if(signal.aborted)return;
+      await new Promise<void>(done=>{
+        const stop=()=>{clearTimeout(timer);signal.removeEventListener("abort",stop);done();};
+        const timer=setTimeout(stop,60000);
+        signal.addEventListener("abort",stop,{once:true});
+      });
+    }
+  }
+  collectionRows=$state<{reference:string;title:string;files:number;saved:boolean}[]>([]);
+  collectionNext=$state("");
+  collectionNames=$state<string[]>([]);
+  collectionRemembered=$state(false);
+  async receive(reference:string,code:string,action:"list"|"save"|"review"|"forget"="save",trust=false,cursor=""):Promise<void> {
     if (this.#destroyed || this.collectionResult==="busy" || !this.bridge.receive) return;
     const epoch=this.#epoch;
     this.collectionResult="busy";
-    const result=await this.bridge.receive({reference,code,epoch}).catch(()=>({status:"failed" as const}));
-    if (!this.#destroyed && this.#epoch===epoch) this.collectionResult=result.status;
+    const result=await this.bridge.receive({reference,code,epoch,action,trust,cursor}).catch(()=>({status:"failed" as const}));
+    if(this.#destroyed||this.#epoch!==epoch)return;
+    this.collectionNames=[];
+    if(result.status==="watching"){this.collectionResult=null;return;}
+    if(result.status==="listed"){
+      this.collectionRows=result.rows;this.collectionNext=result.next;this.collectionRemembered=result.remembered;
+      this.collectionResult=null;
+    }else if(result.status==="reviewed"){
+      this.collectionNames=result.names;this.collectionResult=null;
+      if(trust)this.collectionRemembered=true;
+    }else{
+      this.collectionResult=result.status;
+      if(result.status!=="failed"&&trust)this.collectionRemembered=true;
+    }
   }
   /** A resend is in flight. One address, so one flag rather than a map. */
   resending = $state(false);
@@ -163,6 +197,8 @@ export class AccountSummaryController {
    * account answered against another.
    */
   #forgetAccount(epoch: number): void {
+    this.collectionSession=epoch;this.watchingCollection=false;
+    this.collectionRows=[];this.collectionNext="";this.collectionNames=[];this.collectionRemembered=false;
     this.#epoch = epoch;
     this.collectionResult=null;
     this.#viewSeq += 1;

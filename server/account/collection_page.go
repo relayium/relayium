@@ -20,7 +20,7 @@ type collectionPage struct {
 func parseCollectionPage(q url.Values) (p collectionPage, ok bool) {
 	p.Status = q.Get("status")
 	switch p.Status {
-	case "", "unread", "read", "saved", "done":
+	case "", "pending", "soon", "unread", "read", "saved", "done":
 	default:
 		return
 	}
@@ -61,7 +61,13 @@ func (p collectionPage) filter(owner string, now int64) (string, []any) {
  AND link IN (SELECT id FROM collections WHERE owner=?) AND EXISTS (
  SELECT 1 FROM stored_files f WHERE f.id=e.file_id AND f.user_id=? AND f.purpose=? AND f.expires_at>?)`
 	args := []any{now, owner, owner, collectionPurpose, now}
-	if p.Status != "" {
+	if p.Status == "pending" || p.Status == "soon" {
+		where += " AND " + collectMark + " IN ('unread','read')"
+		if p.Status == "soon" {
+			where += " AND file_expires<=?"
+			args = append(args, now+3600)
+		}
+	} else if p.Status != "" {
 		where += " AND " + collectMark + "=?"
 		args = append(args, p.Status)
 	}

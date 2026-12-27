@@ -78,6 +78,7 @@ func buildCSP(nonce string, spaScriptHashes []string) string {
 		"frame-ancestors 'none'; " +
 		"form-action 'self'; " +
 		"img-src 'self' data: blob:; " +
+		"media-src 'self' blob:; " +
 		"style-src 'self' 'unsafe-inline'; " +
 		script + "; " +
 		"connect-src 'self' " + nodeConnectSrc() + "; " +

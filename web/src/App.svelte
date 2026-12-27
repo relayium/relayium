@@ -80,6 +80,8 @@
   import LanInvite from "./lib/LanInvite.svelte";
   import LanPathRail from "./lib/LanPathRail.svelte";
   import QuotaNotice from "./lib/QuotaNotice.svelte";
+  import {sameOfferSource,mixedDestination} from "./lib/mixed-consent";
+  import {supportsSharedFolder} from "./lib/filesink";
   import ReceiveActions from "./lib/ReceiveActions.svelte";
   import WorkspaceHeader from "./lib/WorkspaceHeader.svelte";
   import QueuedBatches from "./lib/QueuedBatches.svelte";
@@ -205,6 +207,27 @@
   const send = $derived(workspace.send);
   const recv = $derived(workspace.recv);
   const incoming = $derived(workspace.incoming);
+  let combined=$state<{total:number;files:number;closed:number;bytes:number}>();
+  const joined=$derived(incoming && !incoming.retry && storedReceiver.status==="prompt" &&
+    sameOfferSource(incoming,storedReceiver.files) && supportsSharedFolder() ?
+    {live:incoming,stored:storedReceiver.files,total:incoming.total+storedReceiver.total}:undefined);
+  let choosingBoth = $state(false);
+  function acceptDisplayed(snapshot:NonNullable<typeof joined>){
+    if(choosingBoth || snapshot!==joined || snapshot.live!==workspace.incoming || snapshot.stored!==storedReceiver.files)return;
+    choosingBoth = true;
+    const files=[...snapshot.live.files,...snapshot.stored];
+    combined={total:snapshot.total,files:files.length,closed:0,bytes:0};
+    const stats=combined;
+    const target=mixedDestination(files,()=>snapshot.live===workspace.incoming &&
+      storedReceiver.status==="prompt"&&snapshot.stored===storedReceiver.files,bytes=>{
+        if(combined===stats){stats.closed++;stats.bytes+=bytes;}
+      });
+    workspace.acceptFile(target);
+    void storedReceiver.accept(target);
+    void target.catch(() => {
+      if (combined === stats) combined = undefined;
+    }).finally(() => { choosingBoth = false; });
+  }
   /** The one conversation lane there is: the link's own.
    *
    *  This used to be two getters. `workspace.text` deliberately RETAINED a
@@ -368,6 +391,28 @@
    * back underneath a transport that already exists — see `relock` in
    * relay-selection.ts.
    */
+  // Numeric, local-only browser performance entries. No room, address,
+  // file, user or device identifiers. Keep only the latest sample per phase.
+  let signalStart=0,connectStart=0;
+  function measurePhase(name:string,duration:number){
+    try{
+      performance.clearMeasures("relayium."+name);
+      performance.measure("relayium."+name,{start:0,duration:Math.max(0,duration)});
+    }catch{/* unsupported in older engines */}
+  }
+  $effect(()=>{
+    // Time the visible wait, including the relay gate. A cancelled attempt
+    // must not contribute time to the next connection.
+    const status = workspace.linkStatus;
+    if (status === "connecting") {
+      connectStart ||= performance.now();
+      return;
+    }
+    if (status === "open" && connectStart) {
+      measurePhase("pair.connection", performance.now() - connectStart);
+    }
+    connectStart = 0;
+  });
   const linkRtcConfig = (): RtcConfig => {
     const id = relaySelection.takeChoice();
     if (id !== null) builtRelayIds.add(id);
@@ -403,6 +448,9 @@
    * and built with; recorded only if it is still the same room afterwards.
    */
   function onTransferSample(sample: TransferSample) {
+    measurePhase("live."+sample.dir+".duration",sample.activeMs);
+    measurePhase("live."+sample.dir+".finalize",sample.finalizeMs);
+    if(sample.writeMs!==undefined)measurePhase("live.recv.write",sample.writeMs);
     void recordTransferSample(relayHistory, {
       dir: sample.dir,
       bytes: sample.bytes,
@@ -1739,6 +1787,7 @@
     // bounds a configuration which may never arrive at all.
     resetRelaySelection();
     lanDevice = await lanDeviceId();
+    signalStart=performance.now();
     signaling = new SignalingClient(wsURL(location, roomCode), selfName, undefined, {
       // LAN room only. A pairing-code room is a two-participant capability room
       // — announcing the installation there would merge a user's own two tabs
@@ -1751,6 +1800,8 @@
     // client instance, so it survives the `reconnect()` a room switch performs.
     signaling.onIceGrant((data) => renewRounds.accept(data));
     signaling.onSelfId((id, ip) => {
+      if(signalStart)measurePhase("pair.signaling",performance.now()-signalStart);
+      signalStart=0;
       selfId = id; selfIP = ip; joinedRoom = true;
       // A welcome means the socket is (re)connected — clear any reconnect state.
       connState = "ready";
@@ -1829,6 +1880,7 @@
       if (!signaling) return;
       // reconnect() intentionally swaps the socket (won't re-fire onClose); if this
       // fresh socket also closes, onClose runs again and re-schedules.
+      signalStart=performance.now();
       signaling.reconnect(wsURL(location, roomCode));
     }, delay);
   }
@@ -1887,7 +1939,8 @@
     // configuration rather than about a peer. Nothing that reads ICE runs any
     // earlier than it did; everything that does not, runs a round trip sooner.
     const pending = fetchIceConfig(roomCode);
-    signaling.reconnect(wsURL(location, roomCode));
+    signalStart=performance.now();
+      signaling.reconnect(wsURL(location, roomCode));
     const ice = await pending;
     // A rapid second switch may have started (and possibly finished) while this
     // fetch was in flight — discard the stale credentials rather than clobbering
@@ -1937,6 +1990,7 @@
     // later — but ""→code (files were just queued) and code→code (a timedOut
     // re-mint) are the same user still sending the same batch, and must keep it.
     if (socketRoomKey) {
+      combined=undefined;
       storedReceiver.reset();
       if (!key) {
         clearOutbox();
@@ -2439,6 +2493,11 @@
        exists, and no clock ends it — this device has joined, so the room has no
        deadline and no fallback expiry. Taking delivery is the only thing THIS
        device can do about it; the other end can release the room itself. -->
+  {#if combined}
+    <p role="status" class="ui-callout">{lang()==="zh"?"已完成写入":"Files written"} {combined.closed}/{combined.files} · {formatSize(combined.bytes)} / {formatSize(combined.total)}
+      <button onclick={()=>combined=undefined}>{lang()==="zh"?"隐藏":"Hide"}</button>
+    </p>
+  {/if}
   <StoredIncoming receiver={storedReceiver} />
 
   {#if pendingPeer}
@@ -2532,6 +2591,17 @@
       {/if}
       <!-- 收/拒按钮住在 ReceiveActions 里，因为大批次的内存提示必须拦在这一下
            点击之前：接受即用户手势，pickSaveTarget 在同一个手势里开选择器。 -->
+      {#if joined}
+        {#key joined}
+        {@const snapshot=joined}
+        <div class="ui-callout">
+          <p>{lang()==="zh"?"包含上方已列出的预上传文件和本次实时传输。":"Includes the pre-uploaded files listed above and this live transfer."}</p>
+          <button class="btn accept-displayed" disabled={choosingBoth} onclick={()=>acceptDisplayed(snapshot)}>
+            {lang()==="zh"?"接收两组文件到同一文件夹":"Save both groups to one folder"} · {snapshot.live.files.length+snapshot.stored.length} · {formatSize(snapshot.total)}
+          </button>
+        </div>
+        {/key}
+      {/if}
       <ReceiveActions
         files={incoming.files}
         total={incoming.total}

@@ -8,6 +8,8 @@ import { decodeKey, encodeKey, importStoreKey, decryptManifest, FRAME_OVERHEAD, 
 import { uploadCollection, UploadError, type UploadProgress } from "./stored-file";
 import { pickSaveTarget, zipTarget, type FileSink, type SaveTarget } from "./filesink";
 import { storedSaveSpecs, storedTotalBytes, writeStoredObject } from "./stored-download";
+import {rememberContent} from "./collection-library";
+import { readSelected } from "./collection-slice";
 import { safeSegments } from "./zip";
 
 export interface Policy {
@@ -15,8 +17,10 @@ export interface Policy {
   createsDay: number; bytesDay: number; submissionsDay: number; concurrent: number;
 }
 export type Mark = "unread" | "read" | "saved" | "done";
+export interface CollectionForm {start?:number; fields?:string[]; extensions?:string[]; thanks?:string}
 export interface Link {
-  controls?: {opens:number; starts:number; finishes:number; failures:number; lastDenial:number; frozen:number; rate:number; changes:number};
+  form?:CollectionForm;
+  controls?: {recent?:number; opens:number; starts:number; finishes:number; failures:number; lastDenial:number; frozen:number; rate:number; changes:number};
   revision?: number; created?: number;
   copied?: boolean; invitationHash: string; pending: number;
   id: string; publicKey: string; title: string; description: string; fixed: boolean; protected: boolean;
@@ -34,15 +38,17 @@ export interface Profile extends CollectionStyle {
 }
 export interface Daily { day: number; batches: number; files: number; bytes: number }
 export interface Dashboard {
+  overview?:{pending:number;soon:number}; slices?:boolean;
   next?: string; total?: number; version?: number; profile?: Profile;
   day: { count: number; bytes: number; pending: number; next: number; creates: number; nextCreate: number };
   owner: string; tier: string; policy: Policy; links: Link[]; entries: Receipt[];
 }
 export interface Invite {
+  form?:CollectionForm; remainingCount?:number;
   style?: CollectionStyle;
   publicKey: string; title: string; description: string; files: number; remaining: number; maxWire?: number; expires: number;
 }
-export interface Review { receipt: Receipt; manifest: StoredManifest; key: CryptoKey }
+export interface Review { slices?:boolean; receipt: Receipt; manifest: StoredManifest; key: CryptoKey }
 export function size(n: number) {
   if (n < 1000) return n + " B";
   const unit = n >= 1e9 ? 1e9 : n >= 1e6 ? 1e6 : 1e3;
@@ -58,7 +64,7 @@ async function sodium() {
 }
 
 export class CollectionLimit extends UploadError {
-  constructor(readonly reason: "busy" | "full" | "frozen") { super(429); }
+  constructor(readonly reason: "busy" | "full" | "frozen" | "scheduled",readonly start?:number) { super(429); }
 }
 
 async function api<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
@@ -69,7 +75,9 @@ async function api<T>(path: string, method = "GET", body?: unknown, signal?: Abo
     body: body ? JSON.stringify(body) : undefined,
   });
   if (guest && r.status === 429) {
-    const reason = (await r.json().catch(() => null))?.reason;
+    const details=await r.json().catch(()=>null);
+    const reason=details?.reason;
+    if(reason==="scheduled")throw new CollectionLimit(reason, details.start);
     if (reason === "busy" || reason === "full" || reason === "frozen") throw new CollectionLimit(reason);
   }
   if (!r.ok) throw new UploadError(r.status);
@@ -90,7 +98,7 @@ export async function dashboard(tag = "", signal?: AbortSignal, query?: URLSearc
   return { data: await r.json() as Dashboard, tag: r.headers.get("ETag") ?? "" };
 }
 export const editLink = (link: Link, changes: {
-    title:string; description:string; rate:number; password?:string; expires?:number; freezeMinutes?:number;
+    title:string; description:string; rate:number; password?:string; expires?:number; freezeMinutes?:number; form?:CollectionForm;
   }) => api<void>("/api/collections/"+id(link.id)+"/settings","PUT",{...changes,revision:link.revision});
 export async function markReceipts(entries:Receipt[],status:Mark|"seen",signal?:AbortSignal) {
   for (let i=0;i<entries.length;i+=100) {
@@ -116,7 +124,7 @@ export async function watchSubmissions(version: number, signal: AbortSignal) {
 export const discard = (entry: Receipt) => api("/api/collections/files/" + id(entry.fileId), "DELETE");
 
 export async function createLink(owner: string, input: {
-  fixed: boolean; weekly: boolean; title: string; description: string; password: string;
+  form?:CollectionForm; fixed: boolean; weekly: boolean; title: string; description: string; password: string;
   files: number; submissions: number; bytes: number; hours: number;
 }) {
   const s = await sodium();
@@ -160,8 +168,12 @@ export function selectionSize(picked: PickedFile[]) {
   const wire = picked.reduce((n, v) => n + v.file.size + FRAME_OVERHEAD * Math.ceil(v.file.size / STORE_CHUNK_SIZE), 0);
   return { plain, wire };
 }
+export function accepts(name:string,extensions:string[]) {
+  return !extensions.length || extensions.some(ext=>name.toLowerCase().endsWith("."+ext));
+}
 export function prepare(picked: PickedFile[], info: Invite) {
   const { plain, wire } = selectionSize(picked);
+  if (info.form?.extensions?.length && picked.some(p=>!accepts(p.file.name,info.form!.extensions!))) throw new UploadError(415);
   if (!plain || picked.length > info.files || plain > info.remaining || (info.maxWire !== undefined && wire > info.maxWire))
     throw new UploadError(413);
   return { ...shareSelection(picked), plain };
@@ -170,8 +182,8 @@ export function prepare(picked: PickedFile[], info: Invite) {
 export type SubmissionStage = "preparing" | "sending" | "reconnecting" | "finishing";
 type GuestProgress = (p: UploadProgress) => void;
 type GuestStage = (v: SubmissionStage) => void;
-interface PendingUpload { saved: SavedShare; session: string; updated: number }
-export interface GuestOffer { expired?:boolean; file: string; bytes: number; finishing: boolean }
+interface PendingUpload { files?:number; saved: SavedShare; session: string; updated: number }
+export interface GuestOffer { files?:number; expired?:boolean; file: string; bytes: number; finishing: boolean }
 const guestDirectory = (binding: string) => "relayium.collect." + binding;
 const bindingFor = (token: string) => tokenHash("guest-v1/" + token);
 
@@ -231,6 +243,9 @@ export function checkedSender(value: unknown): StoredManifest["sender"] {
   const {name,contact,note} = value as Record<string,unknown>;
   if (typeof name !== "string" || name.length > 60 || typeof contact !== "string" || contact.length > 120 ||
       typeof note !== "string" || note.length > 500 || /[\p{Cc}\p{Cf}]/u.test(name + contact + note.replace(/\n/g,""))) return;
+  const answers=(value as {answers?:unknown}).answers;
+  if (Array.isArray(answers) && answers.length>0 && answers.length<=5 && answers.every(pair=>Array.isArray(pair)&&pair.length===2 &&
+    pair.every((x,i)=>typeof x==="string"&&x.length<=(i?160:64)&&!/[\p{Cc}\p{Cf}]/u.test(x)))) return {name,contact,note,answers};
   if (name || contact || note) return {name,contact,note};
 }
 
@@ -238,7 +253,7 @@ export async function guestOffer(token: string): Promise<GuestOffer | undefined>
   const binding = await bindingFor(token);
   const item = await pendingUpload(binding);
   if (!item) return;
-  const offer: GuestOffer = {file:item.saved.file,bytes:item.saved.plaintext,finishing:item.saved.finishing};
+  const offer: GuestOffer = {files:item.files,file:item.saved.file,bytes:item.saved.plaintext,finishing:item.saved.finishing};
   if (!offer.finishing) {
     // A finalized upload also returns 404 for status. A finishing checkpoint
     // must replay finalize instead, even after a lost HTTP acknowledgement.
@@ -299,7 +314,7 @@ async function sendBatch(token: string, password: string, info: Invite | undefin
   const guest: CollectionSpool | undefined = binding ? {
     directory: guestDirectory(binding),
     checkpoint: async saved => {
-      await guestCheckpoint(binding,{ saved,session,updated:Date.now() });
+      await guestCheckpoint(binding,{ saved,session,files:previous?.files??chosen.length,updated:Date.now() });
       resumable = true;
     },
   } : undefined;
@@ -337,14 +352,19 @@ async function sendBatch(token: string, password: string, info: Invite | undefin
     return (await tokenHash("receipt/"+fileId).catch(()=>"")).slice(0,12).toUpperCase();
   } catch (e) {
     if (active && !resumable) await cancelGuest(active,session);
+    if(binding && !resumable)await retire(binding).catch(()=>{});
     throw e;
   }
 }
 
-export async function inspect(owner: string, link: Link, receipt: Receipt, signal?:AbortSignal): Promise<Review> {
+export interface CollectionMeta {encManifest:string;size:number;slices?:boolean}
+export function manifests(ids:string[],signal:AbortSignal){
+  return api<Record<string,CollectionMeta>>("/api/collections/manifests","POST",{ids:ids.map(id)},signal);
+}
+export async function inspect(owner: string, link: Link, receipt: Receipt, signal?:AbortSignal, supplied?:CollectionMeta): Promise<Review> {
   const raw = await unseal(owner, link, receipt.sealed);
   const key = await importStoreKey(raw);
-  const meta = await api<{encManifest: string; size: number}>("/api/collections/files/" + id(receipt.fileId) + "/meta","GET",undefined,signal);
+  const meta = supplied ?? await api<CollectionMeta>("/api/collections/files/" + id(receipt.fileId) + "/meta","GET",undefined,signal);
   const manifest = await decryptManifest(key, Uint8Array.from(atob(meta.encManifest), c => c.charCodeAt(0)));
   const wire = manifest.files.reduce((n, f) => n + f.size + FRAME_OVERHEAD * Math.ceil(f.size / STORE_CHUNK_SIZE), 0);
   if (manifest.files.length !== receipt.files || storedTotalBytes(manifest) !== receipt.plain ||
@@ -362,7 +382,7 @@ export async function inspect(owner: string, link: Link, receipt: Receipt, signa
       parents.add(parent);
     }
   }
-  return { key, manifest: { ...manifest, sender: checkedSender(manifest.sender) }, receipt };
+  return { slices:meta.slices, key, manifest: { ...manifest, sender: checkedSender(manifest.sender) }, receipt };
 }
 
 export function canZip(reviews:Review[]) {
@@ -376,7 +396,18 @@ export async function saveOne(review:Review,index:number,signal:AbortSignal,prog
   const {manifest,receipt,key}=review;
   const spec=storedSaveSpecs(manifest)[index];
   if (!spec) throw new Error("No such file");
-  const destination=await pickSaveTarget([{name:spec.name,size:spec.size}]);
+  const destination=await pickSaveTarget([{name:spec.name,size:spec.size}],{boundedCollection:true,swStream:true});
+  if(review.slices){
+    const sink=await destination.file(spec.name,spec.size);
+    const hash=spec.size<=8*1024*1024?new Uint8Array(spec.size):undefined;
+    let offset=0;
+    await readSelected(review,index,signal,progress,{...sink,async write(chunk){
+      hash?.set(chunk,offset);offset+=chunk.length;await sink.write(chunk);
+    }});
+    if(hash)await rememberContent(review,index,hash.buffer).catch(()=>{});
+    await destination.done?.();
+    return destination.delivery==="localCommit";
+  }
   let next=0, selected: FileSink|undefined;
   const target: SaveTarget={
     label:destination.label,
@@ -395,17 +426,42 @@ export async function saveOne(review:Review,index:number,signal:AbortSignal,prog
 }
 
 export async function saveReviewed(reviews: Review[], signal: AbortSignal, progress: (n: number) => void,
-  onSaved: (entry: Receipt, local: boolean) => void, zip=false) {
+  onSaved: (entry: Receipt, local: boolean) => void, zip=false,
+  completed=new Map<string,number>(), organize?:(review:Review,name:string,index:number)=>string) {
   if (zip && !canZip(reviews)) throw new Error("Archive too large");
-  const specs = reviews.map(({ manifest, receipt }) => storedSaveSpecs(manifest).map(f => reviews.length === 1
-    ? f : { ...f, path: id(receipt.fileId) + "/" + (f.path ?? f.name) }));
-  const target = zip ? zipTarget("relayium-collection") : await pickSaveTarget(specs.flat());
+  const specs=reviews.map(review=>storedSaveSpecs(review.manifest).map((f,i)=>{
+    const path=organize?.(review,f.path??f.name,i);
+    if(path && safeSegments(path).join("/")!==path)throw new Error("Invalid archive path");
+    const relative=path??f.path??f.name;
+    return {...f,name:relative.split("/").pop()!,path:reviews.length>1&&(!organize||!relative.includes("/"))?id(review.receipt.fileId)+"/"+relative:relative.includes("/")?relative:undefined};
+  }));
+  const pending=specs.flatMap((files,i)=>files.slice(completed.get(reviews[i].receipt.fileId)??0));
+  const target = zip ? zipTarget("relayium-collection") : await pickSaveTarget(pending,{boundedCollection:true,swStream:true});
   let prior = 0;
-  for (const [index, { key, manifest, receipt }] of reviews.entries()) {
-    await writeStoredObject({ id: receipt.fileId, key, manifest, target, collection: true, specs: specs[index],
-      signal, onProgress: n => progress(prior + n), finalize: index === reviews.length - 1 });
+  for (const [index,review] of reviews.entries()){
+    const {key,manifest,receipt}=review;
+    let closed=completed.get(receipt.fileId)??0;
+    const record=()=>{ if(!target.bundled && target.delivery==="localCommit")completed.set(receipt.fileId,++closed); };
+    if(closed && review.slices){
+      for(const [i,f] of specs[index].entries()){
+        if(i<closed)continue;
+        signal.throwIfAborted();
+        await readSelected(review,i,signal,n=>progress(prior+n),await target.file(f.name,f.size,f.path));
+        prior+=f.size;
+        record();
+      }
+      if(index===reviews.length-1) await target.done?.();
+    }else{
+      let current=0;
+      const skip=closed;
+      const dest=skip?{...target,file:async(name:string,size:number,path?:string)=>current++<skip?
+        {async write(){},async close(){}}:target.file(name,size,path)}:target;
+      let finished=0;
+      await writeStoredObject({id:receipt.fileId,key,manifest,target:dest,collection:true,specs:specs[index],
+        signal,onProgress:n=>progress(prior+n),onFileClosed:()=>{if(++finished>skip)record();},finalize:index===reviews.length-1});
+      prior+=receipt.plain;
+    }
     if (!target.bundled) onSaved(receipt, target.delivery === "localCommit");
-    prior += receipt.plain;
   }
   if (target.bundled) for (const item of reviews) onSaved(item.receipt, target.delivery === "localCommit");
   return target.delivery === "localCommit";

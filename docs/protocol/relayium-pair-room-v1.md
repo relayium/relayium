@@ -46,9 +46,12 @@ In a selection of up to 1,000 files the browser reserves an encrypted live
 batch when at least 256 staged flat files are at most 256 KiB each, fit
 within a combined 32 MiB and pass manifest validation. Larger items can
 still pre-upload. Already admitted uploads keep their independent IDs
-and keys. Files with relative paths remain on the live link. Mixed
-batches can require separate consent for live and stored items. The
-sender must remain connected for live delivery.
+and keys. Files with relative paths remain on the live link. Where a
+directory picker is available, one explicit confirmation can cover the
+displayed live and pre-uploaded files from the same connection. Consent
+expires if either offer changes while the picker is open. Later offers
+require fresh consent. Otherwise each group is accepted separately.
+The sender must remain connected for live delivery.
 An IP request limit can return the remaining rolling window in seconds
 as `Retry-After`. The request budget and plan quotas are unchanged.
 

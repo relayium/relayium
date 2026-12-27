@@ -628,12 +628,25 @@ async function chunkedUpload(
   const header = new Uint8Array(4);
   new DataView(header.buffer).setUint32(0, encManifest.length);
   const q = `${uploadQuery(opts)}&size=${cipherSize}`;
+  // Recovery can take minutes to prepare on a phone. Stage ciphertext
+  // before reserving the recipient's slot. Publish recovery only after the
+  // server returns an accepted ID, never replay a partial local file.
+  const staged:SavedShare|undefined=!isPairRoom(opts) && collection && recovery?.guest && !saved && signal ? {
+    owner: recovery.owner, file:"relayium-"+crypto.randomUUID(),key:encodeKey(sk.raw),
+    uploadId:"",size:cipherSize,plaintext:files.reduce((n,f)=>n+f.size,0),
+    chunkSize:0,sent:0,finishing:false,burn:opts.burnAfterRead,ttl:opts.ttl,
+  }:undefined;
+  if(staged && signal && recovery?.guest){
+    await spoolShare(staged,encryptFiles(files,sk.key,signal),signal,
+      sent=>onProgress?.({phase:"encrypting",sent,total:cipherSize}),
+      {...recovery.guest,checkpoint:async()=>{}});
+    signal.throwIfAborted();
+  }
   const init = saved ?? (collection
     ? await collection.start(sk.raw, encManifest, cipherSize)
     : await uploadJSON("POST", "/api/uploads" + q, new Blob([header, encManifest]), signal));
   // The first thing done with the server's answer, and deliberately before a
-  // single file byte is encrypted or sent — the encryptFiles generator below is
-  // not even constructed yet. uploadId is interpolated into the URL of every
+  // single file byte is transmitted. uploadId is interpolated into the URL of every
   // PATCH, offset GET and finalize, so an id of `../me` composes a request aimed
   // at an endpoint this upload never authorised. Checking here means those three
   // are only ever reached with an id that is one inert token.
@@ -649,7 +662,10 @@ async function chunkedUpload(
   const sliceMax = legacySliceMax(init.chunkSize);
   const pairRoom = isPairRoom(opts);
   const share = !collection && (opts.purpose ?? "share") === "share";
-  if (recovery && !saved && signal && !isPairRoom(opts)) {
+  if(staged && recovery?.guest){
+    saved={...staged,uploadId,chunkSize:sliceMax};
+    await recovery.guest.checkpoint(saved);
+  } else if (recovery && !saved && signal && !isPairRoom(opts)) {
     saved = { owner: recovery.owner, file: "relayium-" + crypto.randomUUID(), key: encodeKey(sk.raw),
       uploadId, size: cipherSize, plaintext: files.reduce((n, f) => n + f.size, 0),
       chunkSize: sliceMax, sent: 0, finishing: false,

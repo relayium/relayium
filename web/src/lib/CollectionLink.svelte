@@ -33,6 +33,27 @@
     // Clear any visible PIN immediately on rotation.
     if (link.pinBox) { shown = false; result = ""; }
   });
+  async function shareCard(url:string){
+    try{
+      const canvas=document.createElement("canvas");
+      canvas.width=900;canvas.height=1110;
+      const context=canvas.getContext("2d")!;
+      context.fillStyle="#fff";context.fillRect(0,0,900,1110);
+      context.textAlign="center";context.fillStyle="#225bd6";context.font="600 36px system-ui";
+      context.fillText("Relayium",450,85);
+      context.fillStyle="#172340";context.font="bold 44px system-ui";
+      context.fillText(link.title,450,172,805);
+      const image=new Image();
+      image.src=await (await import("qrcode")).toDataURL(url,{margin:4,width:736});
+      await image.decode();context.drawImage(image,82,208,736,736);
+      context.font="32px system-ui";
+      context.fillText(zh?"扫码提交文件":"Scan to submit files",450,991);
+      context.font="25px system-ui";
+      context.fillText(link.fixed?(zh?"请向收件人单独索取 PIN":"Ask the recipient for the PIN separately"):
+        (zh?"截止时间 ":"Closes ")+new Date(link.expires*1000).toLocaleString(),450,1054,810);
+      const a=document.createElement("a");a.href=canvas.toDataURL();a.download="Relayium.png";a.click();
+    }catch{result=zh?"无法生成分享卡片，请复制地址。":"Card unavailable. Copy the address instead.";}
+  }
   async function toggleQR(url: string) {
     if (qr) { qr = ""; return; }
     try { qr = await (await import("qrcode")).toDataURL(url, { margin: 4, width: 208 }); }
@@ -58,6 +79,8 @@
   </div>
   {#if !folded}
   {#if editing && live}<CollectionEditor {link} {change} {busy} close={()=>editing=false}/>{/if}
+  {#if link.form?.start && link.form.start>time}<strong>{zh?"开放时间 ":"Opens "}{new Date(link.form.start*1000).toLocaleString()}</strong>{/if}
+  {#if link.form?.extensions?.length}<small>{link.form.extensions.join(" · ")}</small>{/if}
   {#if link.description}<p dir="auto">{link.description}</p>{/if}
   {#if link.controls}
     {@const c=link.controls}
@@ -88,7 +111,7 @@
         <button onclick={() => toggleQR(a.url)} aria-expanded={!!qr}>{zh ? "二维码" : "QR code"}</button>
         <span role="status">{result}</span>
       </div>
-      {#if qr}<img src={qr} alt={zh ? "仅包含地址的二维码" : "Address only"} width="208" height="208" />{/if}
+      {#if qr}<img src={qr} alt={zh ? "仅包含地址的二维码" : "Address only"} width="208" height="208" /><button onclick={()=>shareCard(a.url)}>{zh?"保存分享卡片":"Save share card"}</button>{/if}
       {#if link.fixed}
         <div class="actions">
           <code>PIN {shown ? a.pin : "••••••"}</code>

@@ -21,6 +21,11 @@
   import CollectionDeliveries from "./CollectionDeliveries.svelte";
   import CollectionLink from "./CollectionLink.svelte";
   import "./collection.css";
+  import CollectionWindow from "./CollectionWindow.svelte";
+  import CollectionFormFields from "./CollectionFormFields.svelte";
+  import type {CollectionForm} from "./collection";
+  import {verifiedMatch,library,archiveName,previewType,previewFile,indexedText,type Memo,type CollectionTemplate} from "./collection-library";
+  import {SaveUnavailableError} from "./filesink";
 
   const zh = $derived(lang() === "zh");
   const owner = $derived(session().user?.id);
@@ -37,6 +42,63 @@
   let refresh: AbortController | undefined;
   let filterLink = $state(""), sort = $state("recent"), dateFilter = $state(""), search = $state("");
   let prefs=$state<ReturnType<typeof linkPreferences>>({});
+  let rules=$state<CollectionForm>({});
+  let templates=$state<CollectionTemplate[]>([]);
+  let memos=$state<Record<string,Memo>>({});
+  let singleForward=$state<number>();
+  let hashes=$state(0);
+  let groupBy=$state("day"),archive=$state(""),rename=$state(false);
+  let quietFrom=$state(""),quietTo=$state("");
+  let linkList=$state(true);
+  let partial=new Map<string,number>();
+  let preview=$state<Awaited<ReturnType<typeof previewFile>>>();
+  let viewer=$state<HTMLDialogElement>();
+  function closePreview(){
+    if(preview)URL.revokeObjectURL(preview.url);
+    preview=undefined;
+  }
+  onDestroy(closePreview);
+  async function showFile(item:Review,index:number){
+    if(busy||!owner)return;
+    const account=owner;
+    saving=new AbortController();busy=true;error="";
+    try{
+      const result=await previewFile(item,index,saving.signal);
+      if(account!==owner){URL.revokeObjectURL(result.url);return;}
+      closePreview();preview=result;hashes++;await tick();viewer?.showModal();
+    }catch{error=zh?"预览失败，请尝试保存查看。":"Preview unavailable. Try saving the file.";}
+    finally{busy=false;saving=undefined;}
+  }
+  function quiet(){
+    const t=new Date(),now=t.getHours()*60+t.getMinutes();
+    const minutes=(s:string)=>Number(s.slice(0,2))*60+Number(s.slice(3));
+    const a=minutes(quietFrom),b=minutes(quietTo);
+    return !!quietFrom&&!!quietTo&&(a>b?now>=a||now<b:now>=a&&now<b);
+  }
+  async function storePrefs(){
+    const id=owner;
+    await tick(); // change handlers can run before the value binding.
+    if(!id||id!==owner)return;
+    try{await library(id,"settings", $state.snapshot({templates,archive,rename,quietFrom,quietTo}));}
+    catch{if(id===owner)error=zh?"偏好仅本次有效。":"Preferences apply to this visit only.";}
+  }
+  async function storeMemo(id:string,note:string,tag:string){
+    const account=owner;if(!account)return;
+    memos[id]={note,tag};
+    try{await library(account,"memo/"+id,note||tag?{note,tag}:null);}
+    catch{if(account===owner)error=zh?"备注仅本次有效。":"Note kept in this session only.";}
+  }
+  function addTemplate(){
+    if(!title.trim())return;
+    templates=[{title,description,files,count,mb,hours,rules:{...$state.snapshot(rules),start:undefined}},...templates.filter(t=>t.title!==title)].slice(0,20);
+    void storePrefs();
+  }
+  function useTemplate(t:CollectionTemplate){
+    if(!data)return;
+    const p=data.policy;
+    title=t.title;description=t.description;files=Math.min(t.files,p.files);count=Math.min(t.count,p.submissions);
+    mb=Math.min(t.mb,p.bytes/1e6);hours=Math.min(t.hours,p.hours);rules=$state.snapshot(t.rules);password="";
+  }
   let notices=$state<string[]>([]);
   const sorted=$derived([...(data?.links??[])].sort((a,b)=>Number(!!prefs[b.id]?.pinned)-Number(!!prefs[a.id]?.pinned)));
   function toggle(id:string,key:"folded"|"pinned"){
@@ -49,7 +111,7 @@
     const next=reminders(d,now,zh);
     untrack(()=>{
       const fresh=next.filter(text=>!notices.includes(text));
-      if (fresh.length && browserAlerts) void notifyTransfer(fresh.join(" "));
+      if (fresh.length && browserAlerts && !quiet()) void notifyTransfer(fresh.join(" "));
       notices=next;
     });
   });
@@ -73,16 +135,27 @@
   let keyVersion = $state(0);
   const linksById = $derived(new Map(data?.links.map(l => [l.id,l])));
   const reviewById = $derived(new Map(inspected.map(v => [v.receipt.fileId, v])));
+    function heading(e:Receipt){
+    if(groupBy==="link")return linksById.get(e.link)?.title??"—";
+    if(groupBy==="sender")return reviewById.get(e.fileId)?.manifest.sender?.name||(zh?"未署名或未解锁":"Unnamed or locked");
+    const day=new Date(e.committed*1000);day.setHours(0,0,0,0);
+    const today=new Date(time*1000);today.setHours(0,0,0,0);
+    if(day.getTime()===today.getTime())return zh?"今天":"Today";
+    today.setDate(today.getDate()-1);
+    return day.getTime()===today.getTime()?(zh?"昨天":"Yesterday"):day.toLocaleDateString();
+  }
   const visible = $derived.by(() => {
     const query = search.trim().normalize("NFC").toLowerCase();
     return (data?.entries ?? []).filter(e => {
       if ((filterLink && e.link !== filterLink) || (sort === "pending" && saved[e.fileId] === "local")) return false;
       if (!query) return true;
-      const manifest = reviewById.get(e.fileId)?.manifest;
-      return [e.reference,linksById.get(e.link)?.title,manifest?.sender?.name,manifest?.sender?.contact,manifest?.sender?.note,
-        ...manifest?.files.map(f => f.name) ?? []].some(field => field?.normalize("NFC").toLowerCase().includes(query));
+      const item=reviewById.get(e.fileId);
+      return !!item&&indexedText(item).includes(query)||[e.reference,linksById.get(e.link)?.title,memos[e.fileId]?.tag,memos[e.fileId]?.note]
+        .some(field=>field?.normalize("NFC").toLowerCase().includes(query));
     });
   });
+  const ordered=$derived(groupBy==="day"?visible:[...visible].sort((a,b)=>heading(a).localeCompare(heading(b))));
+  const blocks=$derived(Array.from({length:Math.ceil(ordered.length/24)},(_,i)=>ordered.slice(i*24,i*24+24)));
   let received = $state<HTMLHeadingElement>();
   const active = $derived(data?.links.filter(l => l.state === "open" || l.state === "paused") ?? []);
   const pickedLinks = $derived(active.filter(l => linkChoices.includes(l.id)));
@@ -154,7 +227,7 @@
       const d = result.data;
       if (data && (d.version ?? 0) > (data.version ?? 0)) {
         status = zh ? "收到新文件，请查看下方提交记录。" : "New files received. Review the submissions below.";
-        if (browserAlerts && !pushAlerts) void notifyTransfer(zh ? "有新文件待查收。" : "You have new file submissions.","relayium-collection");
+        if (browserAlerts && !pushAlerts && !quiet()) void notifyTransfer(zh ? "有新文件待查收。" : "You have new file submissions.","relayium-collection");
       }
       const adjust=same?scrollAnchor():undefined;
       const live = new Set(d.entries.map(e => e.fileId));
@@ -187,7 +260,13 @@
     filterStatus=""; loadedQuery=""; readFailed=[]; retrySave=undefined;
     linkChoices = []; targets = []; forDevice = "";
     refreshError = ""; thisVisit = {}; dateFilter = ""; search = ""; sort = "recent"; form = ""; status = ""; error = ""; password = "";
+    templates=[];memos={};archive="";rename=false;quietFrom=quietTo="";partial.clear();rules={};
+    untrack(closePreview);
     if (!id) return;
+    void library<{templates:CollectionTemplate[];archive:string;rename:boolean;quietFrom:string;quietTo:string}>(id,"settings").then(p=>{
+      if(id!==owner||!p)return;
+      templates=p.templates;archive=p.archive;rename=p.rename;quietFrom=p.quietFrom;quietTo=p.quietTo;
+    }).catch(()=>{});
     try { browserAlerts = localStorage.getItem("collect-notify:"+id) === "on"; }
     catch { browserAlerts = false; }
     pushAlerts=false; notices=[]; prefs=linkPreferences(id);
@@ -278,7 +357,10 @@
       const flush=()=>{if (owner===id && buffer.length) inspected=[...inspected,...buffer.splice(0)];};
       await unlockLists(data,jobs,signal,(item,entry)=>{
         if (owner!==id) return;
-        if (item) buffer.push(item); else failures.push(entry.fileId);
+        if(item){
+          buffer.push(item);
+          void library<Memo>(id,"memo/"+entry.fileId).then(m=>{if(m&&id===owner&&!memos[entry.fileId])memos[entry.fileId]=m;}).catch(()=>{});
+        } else failures.push(entry.fileId);
         if (++n%20===0) flush();
         status=(zh?"本机验证清单 ":"Verifying locally ")+n+"/"+jobs.length;
       });
@@ -312,7 +394,7 @@
   function begin(mode: "fixed" | "link") {
     if (!data) return;
     const p = data.policy;
-    form = mode; title = mode === "fixed" ? (zh ? "提交给我" : "Send me files") : "";
+    rules={}; form = mode; title = mode === "fixed" ? (zh ? "提交给我" : "Send me files") : "";
     description = ""; password = ""; files = p.files; count = p.submissions;
     mb = p.bytes / 1e6; hours = p.hours; weekly = true;
     error = ""; status = "";
@@ -321,7 +403,7 @@
     if (!owner || !title.trim()) return;
     const id = owner;
     await change(async () => {
-      await createLink(id, { fixed: form === "fixed", weekly, title, description, password, files,
+      await createLink(id, { form:$state.snapshot(rules),fixed: form === "fixed", weekly, title, description, password, files,
         submissions: count, bytes: Math.floor(mb * 1e6), hours });
       form = ""; password = "";
     }, zh ? "已创建，可以复制地址了。" : "Ready to share.");
@@ -361,10 +443,11 @@
       await sync(id,true);
     } finally { busy=false; }
   }
-  async function chooseDevice(entry:Receipt) {
+  async function chooseDevice(entry:Receipt,index?:number) {
     const id = owner;
     if (!id || busy) return;
-    if (forDevice === entry.fileId) {forDevice="";return;}
+    if (forDevice === entry.fileId && singleForward===index) {forDevice="";return;}
+    singleForward=index;
     saving = new AbortController(); busy = true; error = ""; forDevice = "";
     try {
       const rows = await destinations(saving.signal);
@@ -376,15 +459,17 @@
   }
   async function sendDevice(item:Review, d:DeviceRow) {
     const id = owner;
-    if (!id || busy || !await confirmDialog((zh ? "将本批文件重新加密并发送到自己的设备？会额外占用流量和存储。仅转发可信文件。" :
-      "Re-encrypt and send this batch to your device? Uses additional transfer and storage. Only forward files you trust.")+"\n"+d.Name+" · "+size(item.receipt.plain))
+    const index=singleForward;
+    const chosenFile=index===undefined?undefined:item.manifest.files[index];
+    if (!id || busy || !await confirmDialog((zh ? "将所选文件重新加密并发送到自己的设备？会额外占用流量和存储。仅转发可信文件。" :
+      "Re-encrypt and send this selection to your device? Uses additional transfer and storage. Only forward files you trust.")+"\n"+d.Name+" · "+(chosenFile?chosenFile.name+" · ":"")+size(chosenFile?.size??item.receipt.plain))
       || owner !== id || busy) return;
     const release = holdCollection();
     saving = new AbortController(); busy=true; error=""; status="";
     try {
       const task=await forward(item,d,saving.signal,(sending,n) => {
         if (owner===id) status = (sending ? (zh?"正在发送 ":"Sending ") : (zh?"正在验证 ":"Verifying "))+size(n);
-      });
+      },index);
       if (owner===id) {deliveries?.track(d.ID,task,item.receipt.reference??"");forDevice="";status = zh ? "已加入设备收件箱，请在目标设备确认保存。" : "Queued for Device Inbox. Check the destination for delivery.";}
     } catch (e) {
       if (id===owner && (e instanceof ForwardStorageError || (e instanceof DOMException && e.name==="QuotaExceededError"))) {
@@ -400,6 +485,8 @@
       const v = await inspect(id, link, entry);
       if (id === owner) {
         inspected = [...inspected, v];
+        const memo=await library<Memo>(id,"memo/"+entry.fileId).catch(()=>undefined);
+        if(memo&&owner===id)memos[entry.fileId]=memo;
         if (entry.status==="unread" && filterStatus!=="unread") await setMark([entry],"seen");
       }
     } catch {
@@ -431,12 +518,18 @@
       await sync(id,true);
     } finally { busy=false; }
   }
-  async function save(batch: Review[], zip=false, single?:number) {
+  async function save(batch: Review[], zip=false, single?:number, retry=false) {
     if (!batch.length || busy) return;
     const id = owner;
     const release = holdCollection();
     const remaining=new Set(batch.map(item=>item.receipt.fileId));
     const localSaved:Receipt[]=[];
+    if(!retry)partial=new Map();
+    const plan=partial;
+    const organize=archive||rename?(review:Review,name:string,i:number)=>{
+      const relative=archiveName(review,name,i,archive,rename,linksById.get(review.receipt.link)?.title??"");
+      return !archive&&batch.length>1?review.receipt.fileId+"/"+relative:relative;
+    }:undefined;
     retrySave=undefined;
     saving = new AbortController(); busy = true; error = ""; status = "";
     try {
@@ -450,13 +543,15 @@
         if (owner !== id) return;
         mark(entry,local ? "local" : "browser");
         chosen = chosen.filter(k => k !== entry.fileId);
-      },zip);
+      },zip,plan,organize);
+      if (id===owner)hashes++;
       if (id === owner) status = committed ? (zh ? "文件已保存。" : "Files saved.") :
         (zh ? "已交给浏览器下载，请检查下载记录。" : "Download handed to the browser. Check your downloads.");
-    } catch {
+    } catch (failure) {
       status = "";
       if (id===owner && remaining.size) retrySave={ids:[...remaining],zip,single};
-      if (id === owner) error = zh ? "保存中止，部分文件可能已经写入。" : "Save interrupted. Some files may already be on disk.";
+      if (id===owner && failure instanceof SaveUnavailableError)error=zh?"浏览器无法安全保存这么多文件，请分批保存或使用支持文件夹选择的浏览器。":"This browser cannot safely save this many files. Choose fewer files or use a folder picker.";
+      else if (id === owner) error = zh ? "保存中止，部分文件可能已经写入。" : "Save interrupted. Some files may already be on disk.";
     } finally {
       if (owner===id && localSaved.length) await setMark(localSaved,"saved");
       release(); saving = undefined; busy = false;
@@ -481,6 +576,19 @@
     {@const d = data.day}
     {@const createFull = p.createsDay > 0 && d.creates >= p.createsDay}
     {@const sharedFull = (p.submissionsDay > 0 && d.count >= p.submissionsDay) || (p.bytesDay > 0 && d.bytes >= p.bytesDay)}
+    {#if data.overview}
+      <nav class="collect-summary" aria-label={zh?"收件概览":"Collection overview"}>
+        <button disabled={busy} onclick={()=>{filterStatus="pending";filterLink=dateFilter=search="";sort="recent";filtersChanged();received?.scrollIntoView();}}>
+          <strong>{data.overview.pending}</strong>{zh?"待处理":"Pending"}
+        </button>
+        <button disabled={busy} onclick={()=>{filterStatus="soon";filterLink=dateFilter=search="";sort="expiry";filtersChanged();received?.scrollIntoView();}}>
+          <strong>{data.overview.soon}</strong>{zh?"一小时内到期":"Expiring within 1h"}
+        </button>
+        <button onclick={()=>linkList=!linkList} aria-expanded={linkList}>
+          <strong>{d.pending}</strong>{zh?"正在上传":"Uploading"} · {linkList?(zh?"收起地址":"Hide links"):(zh?"管理地址":"Manage links")}
+        </button>
+      </nav>
+    {/if}
     <div class="line">
       <strong>{data.tier.toUpperCase()} · {zh ? "临时链接" : "Temporary links"} {temporary}/{p.links}</strong>
       <div class="actions">
@@ -551,6 +659,17 @@
         {/if}
         <small>{zh ? "密钥保存在这个浏览器。创建后请备份，以免换设备或清除站点数据时丢失。接收文件会使用你的存储和传输额度。" : "Back up your keys before changing browsers or clearing site data. Your storage and transfer limits apply."}</small>
         <div class="actions">
+          <CollectionFormFields bind:value={rules} {busy}/>
+          {#if form==="link"}
+            <details class="collect-rules"><summary>{zh?"本机模板":"Local templates"}</summary>
+              <small>{zh?"不保存密码、密钥或开始时间。":"Excludes passwords, keys and start times."}</small>
+              <button type="button" disabled={busy||!title.trim()} onclick={addTemplate}>{zh?"用当前设置保存模板":"Save current settings"}</button>
+              {#each templates as t}<div class="actions">
+                <button type="button" disabled={busy} onclick={()=>useTemplate(t)}>{t.title}</button>
+                <button type="button" disabled={busy} onclick={()=>{templates=templates.filter(x=>x!==t);void storePrefs();}}>{zh?"删除模板":"Remove template"}</button>
+              </div>{/each}
+            </details>
+          {/if}
           <button class="primary" disabled={busy || !title.trim()}>{zh ? "确认创建" : "Create"}</button>
           <button type="button" disabled={busy} onclick={() => { form = ""; password = ""; }}>{zh ? "取消" : "Cancel"}</button>
         </div>
@@ -602,10 +721,26 @@
     {/if}
     {#key owner}<CollectionDeliveries {owner} bind:this={deliveries}/>{/key}
     {#each notices as notice}<p role="status">{notice}</p>{/each}
+    {#if linkList}
     {#each sorted as link (link.id + "/" + keyVersion)}
       <CollectionLink {change} {time} pinned={!!prefs[link.id]?.pinned} folded={!!prefs[link.id]?.folded} toggle={key=>toggle(link.id,key)} {link} {owner} {busy} {manage} policy={p} tier={data.tier} {sharedFull} />
     {/each}
-    <div class="line">
+    {/if}
+    <details class="box collect-rules">
+      <summary>{zh?"本机归档与免打扰":"Local filing and quiet hours"}</summary>
+      <div class="fields">
+        <label>{zh?"整批保存时按目录归档":"File batches by"}<select disabled={busy} bind:value={archive} onchange={()=>void storePrefs()}>
+          <option value="">{zh?"保留原目录":"Original folders"}</option>
+          <option value="date">{zh?"提交日期":"Submission date"}</option><option value="sender">{zh?"提交人":"Sender"}</option>
+          <option value="link">{zh?"收集链接":"Collection link"}</option>
+        </select></label>
+        <label class="check"><input type="checkbox" disabled={busy} bind:checked={rename} onchange={()=>void storePrefs()}/>{zh?"提交人、日期、序号重命名":"Rename by sender, date and number"}</label>
+        <label>{zh?"页面通知静音开始":"Mute page alerts from"}<input type="time" bind:value={quietFrom} onchange={()=>void storePrefs()}/></label>
+        <label>{zh?"静音结束":"Until"}<input type="time" bind:value={quietTo} onchange={()=>void storePrefs()}/></label>
+      </div>
+      <small>{zh?"只在主动保存整批时归档。静音仅影响此页面通知，邮件和系统推送单独设置。":"Filing runs on batch save only. Quiet hours apply to this page, separate from email and push."}</small>
+    </details>
+    <div class="line" class:collect-sticky={selected.length>0||!!saving}>
       <h2 bind:this={received} tabindex="-1">{zh ? "收到的文件" : "Submissions"} · {countShown}</h2>
       {#if saving}
         <button onclick={() => saving?.abort()}>{reviewing?(zh?"停止验证":"Stop verifying"):(zh ? "取消传输" : "Cancel transfer")}</button>
@@ -622,18 +757,21 @@
     {#if retrySave}
       {@const retry=retrySave}
       {@const items=retry.ids.flatMap(k=>reviewById.get(k)??[])}
-      {#if items.length}<button disabled={busy} onclick={()=>save(items,retry.zip,retry.single)}>{zh?"重试未完成的保存":"Retry unfinished downloads"} · {items.length}</button>{/if}
+      {#if items.length}<button disabled={busy} onclick={()=>save(items,retry.zip,retry.single,true)}>{zh?"重试未完成的保存":"Retry unfinished downloads"} · {items.length}</button>{/if}
     {/if}
     {#if data.entries.length || filterLink || dateFilter || search || filterStatus}
       <div class="fields">
         <label>{zh ? "收件地址" : "Receiving address"}
-          <select bind:value={filterLink} onchange={filtersChanged} disabled={busy}>
+          <select class="filter-address" bind:value={filterLink} onchange={filtersChanged} disabled={busy}>
             <option value="">{zh ? "全部地址" : "All addresses"}</option>
             {#each data.links as l}
               <option value={l.id}>{l.title} · {l.id.slice(-6)}</option>
             {/each}
           </select>
         </label>
+        <label>{zh?"分组":"Group by"}<select bind:value={groupBy}>
+          <option value="day">{zh?"日期":"Date"}</option><option value="link">{zh?"链接":"Link"}</option>
+          <option value="sender">{zh?"提交人":"Sender"}</option></select></label>
         <label>{zh ? "显示方式" : "View"}
           <select bind:value={sort} onchange={filtersChanged} disabled={busy}>
             <option value="recent">{zh ? "最新提交" : "Newest first"}</option>
@@ -644,6 +782,8 @@
         <label>{zh?"处理状态":"Status"}
           <select bind:value={filterStatus} onchange={filtersChanged} disabled={busy}>
             <option value="">{zh?"全部状态":"All states"}</option>
+            <option value="pending">{zh?"待处理":"Pending"}</option>
+            <option value="soon">{zh?"一小时内到期":"Expiring within 1h"}</option>
             {#each Object.entries(marks) as [key,text]}<option value={key}>{text}</option>{/each}
           </select>
         </label>
@@ -664,10 +804,13 @@
       {/if}
       {#if !visible.length}<small>{zh ? "没有符合条件的提交。" : "No matching submissions."}</small>{/if}
     {/if}
-    {#each visible as entry (entry.fileId)}
+    {#each blocks as block,bi}
+      <CollectionWindow count={block.length} always={ordered.length<=72}>
+      {#each block as entry,ei (entry.fileId)}
       {@const link = linksById.get(entry.link)}
       {@const item = reviewById.get(entry.fileId)}
       {#if link}
+        {#if !(bi||ei)||heading(ordered[bi*24+ei-1])!==heading(entry)}<h2>{heading(entry)}</h2>{/if}
         <article class="box receipt" data-file={entry.fileId}>
           <div class="line">
             <small>{zh?"回执":"Reference"} · <code>{entry.reference??"—"}</code></small>
@@ -678,7 +821,7 @@
               </select>
             {/if}
           </div>
-          {#if duplicates.has(entry.fileId)}<small>{zh?"可能重复，文件名和大小相同，内容未经比对。":"Possible duplicate. Names and sizes match. Contents may differ."}</small>{/if}
+          {#if duplicates.has(entry.fileId)}<small>{zh?"可能重复，文件名和大小相同。仅标出已在本机核对一致的内容。":"Possible duplicate. Names and sizes match. Contents may differ."}</small>{/if}
           {#if entry.fileExpires - time <= 3600}
             <strong class="expiring">{zh ? "一小时内到期，请尽快保存" : "Expires within an hour"}</strong>
           {/if}
@@ -703,9 +846,19 @@
                 <p dir="auto">{sender.note}</p>
               </div>
             {/if}
-            {#if entry.files>1}<small>{zh?"另存单个文件也需下载整批以校验内容。":"Saving one file downloads the batch for verification."}</small>{/if}
+            {#each item.manifest.sender?.answers??[] as [question,answer]}
+              <small><bdi>{question}</bdi> · <bdi>{answer}</bdi></small>
+            {/each}
+            <details class="collect-rules"><summary>{zh?"本机备注与标签":"Local notes and tags"} {memos[entry.fileId]?.tag??""}</summary>
+              <label>{zh?"标签":"Tag"}<input maxlength="40" value={memos[entry.fileId]?.tag??""} onchange={e=>storeMemo(entry.fileId,memos[entry.fileId]?.note??"",e.currentTarget.value)}/></label>
+              <label>{zh?"备注":"Note"}<textarea maxlength="500" value={memos[entry.fileId]?.note??""} onchange={e=>storeMemo(entry.fileId,e.currentTarget.value,memos[entry.fileId]?.tag??"")}></textarea></label>
+            </details>
+            {#if entry.files>1&&!item.slices}<small>{zh?"另存单个文件也需下载整批以校验内容。":"Saving one file downloads the batch for verification."}</small>{/if}
             <ul>{#each item.manifest.files as file,i}<li class="line"><bdi>{file.name}</bdi><small>{size(file.size)}</small>
-              {#if entry.files>1}<button title={zh?"会下载整批以完成验证":"Downloads the batch for verification"} disabled={busy} onclick={()=>save([item],false,i)}>{zh?"仅保存此文件":"Save this file"}</button>{/if}
+              {#if hashes && verifiedMatch(item,i,inspected)}<small>{zh?"与其他收件中的文件内容相同":"Content matches a file in another submission"}</small>{/if}
+              {#if item.slices && file.size && entry.files>1}<button disabled={busy} onclick={()=>chooseDevice(entry,i)}>{zh?"仅转交此文件":"Forward only this file"}</button>{/if}
+              {#if previewType(item,i)}<button disabled={busy} onclick={()=>showFile(item,i)}>{zh?"预览":"Preview"}</button>{/if}
+              {#if entry.files>1}<button title={item.slices?size(file.size):zh?"会下载整批以完成验证":"Downloads the batch for verification"} disabled={busy} onclick={()=>save([item],false,i)}>{zh?"仅保存此文件":"Save this file"}</button>{/if}
             </li>{/each}</ul>
             <label class="check"><input type="checkbox" disabled={busy} value={entry.fileId} bind:group={chosen} />{zh ? "选择此批" : "Select submission"}</label>
           {/if}
@@ -719,6 +872,7 @@
             <button disabled={busy} onclick={() => reject([entry])}>{zh ? "拒收并删除" : "Reject and delete"}</button>
           </div>
           {#if item && forDevice===entry.fileId}
+            {#if singleForward!==undefined}<strong>{item.manifest.files[singleForward]?.name}</strong>{/if}
             <small>{zh?"仅转交文件。超过 32 MiB 时需本机加密暂存。转交使用额外流量和存储。":"Files only. Over 32 MiB requires encrypted temporary space. Uses additional transfer and storage."}</small>
             <div class="actions device-targets">
               {#each targets as device}
@@ -731,6 +885,8 @@
         </article>
       {/if}
     {/each}
+    </CollectionWindow>
+    {/each}
     {#if data.next}
       <button disabled={busy || moreBusy} onclick={more}>{zh ? "查看更多" : "Show more"} · {data.entries.length}/{countShown}</button>
     {/if}
@@ -739,4 +895,16 @@
   {:else}
     <p role="status">{zh ? "正在加载…" : "Loading…"}</p>
   {/if}
+  <dialog bind:this={viewer} class="collect-viewer" onclose={closePreview}>
+    {#if preview}
+      <div class="line"><bdi>{preview.name}</bdi><button onclick={()=>viewer?.close()}>{zh?"关闭":"Close"}</button></div>
+      {#if preview.type.startsWith("image/")}<img src={preview.url} alt={preview.name}/>
+      {:else if preview.type.startsWith("audio/")}<audio src={preview.url} controls></audio>
+      {:else if preview.type.startsWith("video/")}<video controls src={preview.url}><track kind="captions"/></video>
+      {:else}
+        <small>{zh?"若浏览器未显示 PDF，请关闭预览并在核实来源后保存到本机查看。":"If the PDF is blank, close the preview and save a local copy after checking the source."}</small>
+        <iframe title={preview.name} sandbox="" src={preview.url}></iframe>
+      {/if}
+    {/if}
+  </dialog>
 </section>

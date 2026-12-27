@@ -11,8 +11,8 @@ const wait=(tab,condition,what)=>tab.waitFor(condition,what,20000);
 const has=(tab,selector)=>wait(tab,"!!document.querySelector("+JSON.stringify(selector)+")",selector);
 async function click(tab,label) {
   const q='[...document.querySelectorAll(".collection button")].find(b=>!b.disabled&&b.innerText.trim().startsWith('+JSON.stringify(label)+'))';
-  await wait(tab,"!!"+q,label);
-  await tab.evaluate(q+".click()");
+  // A reload may retire the document between separate wait and click calls.
+  await wait(tab,'(()=>{const button='+q+'; if(!button)return false;button.click();return true;})()',label);
 }
 async function field(tab,selector,value) {
   await has(tab,selector);
