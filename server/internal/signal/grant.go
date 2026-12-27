@@ -689,6 +689,10 @@ func (g *GrantRegistry) Request(room, peerID string, req RenewRequest) {
 	}
 
 	if gr.inflight {
+		// Membership and the requested round have already been checked. As
+		// during collection, a retry supersedes only this member's request
+		// ID. The in-flight result must reach the attempt that is still live.
+		gr.pending[peerID] = req.RID
 		g.mu.Unlock()
 		return // one issuance per grant; the result goes to both members
 	}

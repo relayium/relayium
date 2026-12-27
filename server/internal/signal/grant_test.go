@@ -1458,3 +1458,38 @@ func TestCooldownNeverShortensTheIssuanceFloor(t *testing.T) {
 		t.Fatalf("the cooldown let an issuance through the floor: %d", n)
 	}
 }
+
+// A peer may have already abandoned its first request after a busy refusal.
+// If its retry arrives while the other peer triggers issuance, delivering to
+// the abandoned RID leaves one side waiting for an answer it cannot accept.
+func TestGrantRetryDuringIssuanceUsesLatestMemberRequest(t *testing.T) {
+	h := newGrantHarness(t)
+	h.open("room-1")
+	held := make(chan struct{})
+	h.mu.Lock()
+	h.block = held
+	h.mu.Unlock()
+	h.reg.Request("room-1", "peer-b", RenewRequest{Round: 1, RID: 1})
+	h.advance(8)
+	h.reg.Request("room-1", "peer-a", RenewRequest{Round: 1, RID: 2})
+	select {
+	case <-h.sawCtx:
+	case <-time.After(time.Second):
+		close(held)
+		t.Fatal("issuer never started")
+	}
+	h.reg.Request("room-1", "peer-b", RenewRequest{Round: 1, RID: 3})
+	close(held)
+	h.settle(2)
+	got := map[string]uint32{}
+	for _, r := range h.replies() {
+		if statusOf(t, r) != RenewGranted {
+			t.Fatal("expected granted status")
+		}
+		rid, _ := r.body["rid"].(float64)
+		got[r.peer] = uint32(rid)
+	}
+	if got["peer-b"] != 3 || got["peer-a"] != 2 || h.issueCount() != 1 || len(h.replies()) != 2 {
+		t.Fatalf("expected one issuance for the current request from each peer, got %v (%d issuances)", got, h.issueCount())
+	}
+}
