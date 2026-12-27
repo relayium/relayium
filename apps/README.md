@@ -1,8 +1,8 @@
 # Relayium native apps
 
-**Internal TestFlight, read back 2026-12-26.** The current internal TestFlight build is `1.5.12 (63)`: App Store Connect build
-`85a45e88-615c-4b40-833a-6da3c0453bb5`, built from source
-`0137f48775fec288aacad715726cbc5c68cf21c9`. Apple reports
+**Internal TestFlight, read back 2026-12-26.** The current internal TestFlight build is `1.5.13 (64)`: App Store Connect build
+`44db0374-dbb5-47d9-bdd6-6f77c6c0188d`, built from source
+`7eb2e911c151fe7912c6be5d4a1c50ea1dee321e`. Apple reported
 `VALID` and `IN_BETA_TESTING` in the existing internal group.
 The direct Mac download has a separate release process.
 
@@ -19,7 +19,7 @@ The separately
 versioned Mac App Store channel is public at [1.5.6](https://apps.apple.com/app/id6801142976), released
 by Apple on 2026-11-30. Its version and publication date are recorded separately
 from the direct release in `web/mac-app-store-release.json`. Android **0.3.9 (18)** is the signed direct APK preview (`android-v0.3.9`), built from `d4dea9b2d`. [Relayium for iPhone and iPad][ios-app] is public.
-iOS 0.6.3 (25) is available to internal TestFlight testers. See the [Device Inbox guide](../docs/device-inbox-guide.md) for platform differences.
+iOS 0.6.4 (26) is available to internal TestFlight testers. See the [Device Inbox guide](../docs/device-inbox-guide.md) for platform differences.
 Earlier **0.5.3 (14)** introduced faster foreground Inbox checks and Copy above
 and below received text. The website and Sparkle feed have their own deployment and public verification;
 the public URLs determine the version currently offered.
@@ -241,8 +241,8 @@ refuse it. **No physical-device, WAN or transfer-speed result is claimed for any
 of them**, and the public Mac App Store release is unchanged and out of scope.
 
 The macOS status above covers macOS only. The App Store offers iOS 0.6.1.
-On 2026-12-26 Apple confirmed that iOS `0.6.3 (25)`, built from
-`137394a5051609dc372a710db324d083a14793c0`, was `VALID` and `IN_BETA_TESTING`
+On 2026-12-26 Apple confirmed that iOS `0.6.4 (26)`, built from
+`7301b1ab70c63a3ab06052638cb96564a04fb0c3`, was `VALID` and `IN_BETA_TESTING`
 in the existing internal TestFlight group. External testing and the public
 App Store selection were unchanged.
 An earlier internal TestFlight build was **`0.5.6 (17)`**, from source
