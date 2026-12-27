@@ -381,7 +381,7 @@ private struct InboxRangeCleanup: View {
                 : L10n.t(.inboxMeasuringStorage)).fontWeight(.medium)
             Text(L10n.t(.inboxCleanExplain)).foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if failed { Text(L10n.t(.inboxCleanFailed)).foregroundStyle(.red) }
+            if failed { InlineMessage(.failure, L10n.t(.inboxCleanFailed)) }
             HStack {
                 Button(L10n.t(.commonCancel), action: close)
                 Spacer()

@@ -1809,7 +1809,7 @@ final class MacSurfaceGuardTests: XCTestCase {
         XCTAssertTrue(surface.contains("TextField(L10n.t(.inboxFindDevice)"))
         XCTAssertTrue(detail.contains(".popover(isPresented: $showHelp)"))
         XCTAssertTrue(detail.contains("HelpCard(surface: .deviceInbox, initiallyExpanded: true)"))
-        XCTAssertTrue(detail.contains("headerSection\n                .layoutPriority(1)\n            Divider()\n            timelineSection"))
+        XCTAssertTrue(detail.contains("headerSection\n                .layoutPriority(1)\n            Divider()\n            if batch.active { batchActions }\n            timelineSection"))
         XCTAssertTrue(detail.contains("}\n            Divider()\n            composeSection"))
         XCTAssertTrue(detail.contains("InboxTimelineList(entries: conversation.entries"))
         XCTAssertTrue(detail.contains("navigation.jumpToLatest()"))

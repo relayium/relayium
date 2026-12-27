@@ -116,7 +116,7 @@ struct QuickShortcutSettings: View {
             }
         }
         if shortcut.conflict {
-            Text(L10n.t(.inboxShortcutConflict)).foregroundStyle(.red)
+            InlineMessage(.failure, L10n.t(.inboxShortcutConflict))
         }
     }
 }

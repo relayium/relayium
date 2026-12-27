@@ -1257,13 +1257,28 @@ final class InboxControllerTests: XCTestCase {
         harness.controller.signedOut()
     }
 
-    /// **A check pressed during a real download is serialized behind it.**
-    ///
-    /// The pass is held inside the ciphertext stream — past the claim, with the
-    /// lease taken — which is exactly where a restart would cancel the transfer.
-    /// Repeated presses there must not restart the generation, must not start a
-    /// second pass, and must leave the delivery to finish and be receipted
-    /// exactly once. The check is then answered by the one pass that follows.
+    func testManualSleeperPreservesAWakeBetweenMarkAndRegistration() async {
+        let sleeper = ManualInboxSleeper()
+        let before = sleeper.wakeMark()
+        sleeper.wake()
+        var finished = false
+        let missed = Task { @MainActor in
+            await sleeper.sleep(5, unlessWokenSince: before)
+            finished = true
+        }
+        await waitUntil({ finished || sleeper.isSleeping }, "sleep never started")
+        XCTAssertTrue(finished, "the retry wake was lost before the waiter registered")
+        if sleeper.isSleeping { sleeper.wake() }
+        await missed.value
+
+        let after = sleeper.wakeMark()
+        let next = Task { await sleeper.sleep(30, unlessWokenSince: after) }
+        await waitUntil({ sleeper.isSleeping }, "a stale wake skipped a later sleep")
+        XCTAssertEqual(sleeper.delays.last, 30)
+        sleeper.wake()
+        await next.value
+    }
+
     func testInterruptedFileRemainsNamedUntilTheRetryLands() async throws {
         let harness = try makeHarness()
         try await seedKey(harness, account: accountA)
@@ -1283,6 +1298,13 @@ final class InboxControllerTests: XCTestCase {
         harness.controller.signedOut()
     }
 
+    /// **A check pressed during a real download is serialized behind it.**
+    ///
+    /// The pass is held inside the ciphertext stream — past the claim, with the
+    /// lease taken — which is exactly where a restart would cancel the transfer.
+    /// Repeated presses there must not restart the generation, must not start a
+    /// second pass, and must leave the delivery to finish and be receipted
+    /// exactly once. The check is then answered by the one pass that follows.
     func testACheckDuringAnActualDownloadIsSerializedAndTheDeliveryLandsOnce() async throws {
         let harness = try makeHarness()
         try await seedKey(harness, account: accountA)
@@ -1593,28 +1615,36 @@ final class ManualInboxSleeper: InboxSleeping, @unchecked Sendable {
     var delays: [TimeInterval] { sync { _delays } }
     var isSleeping: Bool { sync { !waiters.isEmpty } }
 
+    private var wakes: UInt64 = 0
+
+    func wakeMark() -> UInt64 { sync { wakes } }
+
     func sleep(_ seconds: TimeInterval) async {
+        await sleep(seconds, unlessWokenSince: wakeMark())
+    }
+
+    func sleep(_ seconds: TimeInterval, unlessWokenSince mark: UInt64) async {
         await withCheckedContinuation { continuation in
-            record(seconds, continuation)
+            // Model the production sleeper's check and registration under one
+            // lock. A manual check may arrive during the hop off the main actor.
+            let registered = sync {
+                guard wakes == mark else { return false }
+                _delays.append(seconds)
+                waiters.append(continuation)
+                return true
+            }
+            if !registered { continuation.resume() }
         }
     }
 
     func wake() {
-        for waiter in take() { waiter.resume() }
-    }
-
-    private func record(_ seconds: TimeInterval,
-                        _ continuation: CheckedContinuation<Void, Never>) {
-        lock.lock(); defer { lock.unlock() }
-        _delays.append(seconds)
-        waiters.append(continuation)
-    }
-
-    private func take() -> [CheckedContinuation<Void, Never>] {
-        lock.lock(); defer { lock.unlock() }
-        let held = waiters
-        waiters = []
-        return held
+        let held = sync {
+            wakes &+= 1
+            let held = waiters
+            waiters.removeAll()
+            return held
+        }
+        for waiter in held { waiter.resume() }
     }
 
     private func sync<T>(_ body: () -> T) -> T {

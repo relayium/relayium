@@ -153,10 +153,10 @@ struct InboxBatchReview: View {
                     }.disabled(running || stopped != nil)
                     if let source {
                         if source.ready { PendingFileList(files: source.files).frame(maxHeight: 88) }
-                        else { Text(L10n.t(.inboxSourceMismatch)).foregroundStyle(.red) }
+                        else { InlineMessage(.failure, L10n.t(.inboxSourceMismatch)) }
                     }
                 } else if source?.ready != true {
-                    Text(L10n.t(.inboxUnavailableFile)).foregroundStyle(.red)
+                    InlineMessage(.failure, L10n.t(.inboxUnavailableFile))
                 }
             }
         }

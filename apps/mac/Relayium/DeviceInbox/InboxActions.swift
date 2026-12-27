@@ -583,7 +583,7 @@ private struct DeviceNoteEditor: View {
             TextField(L10n.t(.inboxDeviceNoteLimit), text: $value)
                 .focused($editing).accessibilityIdentifier("inbox-nickname")
             Text(L10n.t(.inboxDeviceNoteInfo)).foregroundStyle(Palette.textSecondary)
-            if failed { Text(L10n.t(.inboxDeviceNoteFailed)).foregroundStyle(.red) }
+            if failed { InlineMessage(.failure, L10n.t(.inboxDeviceNoteFailed)) }
             HStack {
                 Button(L10n.t(.commonClear)) { value = "" }.disabled(value.isEmpty)
                 Spacer()
