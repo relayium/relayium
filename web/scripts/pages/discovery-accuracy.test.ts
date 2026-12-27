@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { buildAllPages, buildSiteSitemap } from "../gen-pages.mjs";
+import apps from "./content/apps.mjs";
 import en from "../../src/lib/i18n/en";
 import zh from "../../src/lib/i18n/zh";
 import { staticOverview } from "./discovery.mjs";
@@ -41,10 +42,18 @@ it("distinguishes limits from later pickup and attempts from successful download
 });
 it("corrects archived answers in place and dates the real download targets", () => {
   const sitemap = buildSiteSitemap();
+  // The localized download targets change on every direct release.
+  // A later listing or editorial update can advance the date again.
+  const published = read("public/apps/macos/appcast.xml").match(/<pubDate>([^<]+)<\/pubDate>/)?.[1];
+  expect(published).toBeDefined();
+  const updated = apps.updated;
+  expect(updated).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(Date.parse(updated)).toBeGreaterThanOrEqual(Date.parse("2026-12-26"));
+  expect(Date.parse(updated)).toBeGreaterThanOrEqual(Date.parse(new Date(published!).toISOString().slice(0, 10)));
   for (const lang of ["", "zh/", "de/", "ja/", "es/", "fr/", "ar/", "pt/", "ko/"]) {
     expect(page(lang + "compare/snapdrop/"), lang).toContain("LimeWire");
     expect(page(lang + "compare/wetransfer/"), lang).toContain("Enterprise");
-    expect(sitemap).toContain("relayium.com/" + lang + (lang ? "apps/" : "apps") + "</loc>\n    <lastmod>2026-12-26");
+    expect(sitemap).toContain("relayium.com/" + lang + (lang ? "apps/" : "apps") + "</loc>\n    <lastmod>" + updated + "</lastmod>");
     if (lang) expect(page(lang + "apps/"), lang).toContain("App Store");
   }
 });
