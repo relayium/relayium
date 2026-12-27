@@ -126,6 +126,7 @@ try {
       return response;
     };
   })()`);
+  await tab.evaluate('Object.defineProperty(document,"visibilityState",{value:"hidden",configurable:true});Object.defineProperty(document,"hidden",{value:true,configurable:true});document.dispatchEvent(new Event("visibilitychange"))');
   await click(resumed,"Resume upload");
   await resumed.waitFor('document.body.innerText.includes("Files submitted")',"resume complete",100000);
   assert.equal(await resumed.evaluate("window.starts"),0);
@@ -135,7 +136,6 @@ try {
   assert.ok(offset>0&&offset<size);
   if(firstSent)assert.equal(offset,firstSent);
   console.log("64 MiB, original session, confirmed resume offset",offset);
-  await tab.evaluate('Object.defineProperty(document,"visibilityState",{value:"hidden",configurable:true});Object.defineProperty(document,"hidden",{value:true,configurable:true});document.dispatchEvent(new Event("visibilitychange"))');
   await tab.waitFor("window.notices.length===1","one private notification",8000);
   assert.deepEqual(await tab.evaluate("window.notices"),["You have new file submissions."]);
   await tab.evaluate('delete document.hidden;delete document.visibilityState;document.dispatchEvent(new Event("visibilitychange"))');
@@ -150,6 +150,17 @@ try {
   await click(connected,"Connect this browser");
   await wait(connected,".collection-options [role=alert]");
   assert.equal(await connected.evaluate('!!document.querySelector("article input[readonly]")'),false);
+  await connected.evaluate(`(()=>{
+    window.copySizes=[];
+    const real=window.fetch;
+    window.fetch=async(u,i)=>{
+      const r=await real(u,i);
+      if(String(u).startsWith("/api/collections/sync?")) {
+        window.copySizes.push([new URL(u,location.origin).searchParams.getAll("link").length,Object.keys(await r.clone().json()).length]);
+      }
+      return r;
+    };
+  })()`);
   await fill(connected,".sync-code",code);
   await click(connected,"Connect this browser");
   await wait(connected,"article input[readonly]");
@@ -170,6 +181,8 @@ try {
   await click(connected,"Refresh");
   await connected.waitFor('document.querySelectorAll("article input[readonly]").length===2',"auto-import",8000);
   assert.equal(await connected.evaluate("window.__e2e.bytes"),size);
+  assert.deepEqual(await connected.evaluate("window.copySizes"),[[1,1],[1,1]]);
+  console.log("Incremental sync fetched only the missing address each time");
   await click(connected,"Disable and delete synced copies");
   await wait(connected,".modal .btn-primary");
   await connected.evaluate('document.querySelector(".modal .btn-primary").click()');

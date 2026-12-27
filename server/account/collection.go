@@ -35,6 +35,7 @@ func (s *Service) registerCollectionRoutes(mux *http.ServeMux) {
 		}))
 	}
 	owner("GET /api/collections", s.listCollections)
+	owner("GET /api/collections/changes", s.collectionChanges)
 	owner("GET /api/collections/history", s.collectionHistory)
 	owner("PUT /api/collections/profile", s.updateCollectionProfile)
 	owner("PUT /api/collections/sync", s.collectionSync)
@@ -234,28 +235,22 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 			l.State = "expired"
 		}
 	}
-	entries := []collectEntry{}
-	rows, err = db.QueryContext(ctx, `SELECT `+collectEntryFields+` FROM collection_entries WHERE committed>0 AND file_expires>?
- AND link IN (SELECT id FROM collections WHERE owner=?) AND file_id IN (SELECT id FROM stored_files WHERE user_id=? AND purpose=? AND expires_at>?) ORDER BY committed DESC,upload_id DESC`, now, u.ID, u.ID, collectionPurpose, now)
+	page, ok := parseCollectionPage(r.URL.Query())
+	if !ok {
+		collectFail(w, 400)
+		return
+	}
+	version, err := collectionVersion(ctx, db, u.ID)
 	if err != nil {
 		collectFail(w, 503)
 		return
 	}
-	defer rows.Close()
-	for rows.Next() {
-		e, err := readCollectEntry(rows)
-		if err != nil {
-			collectFail(w, 503)
-			return
-		}
-		entries = append(entries, e)
-	}
-	if rows.Err() != nil {
+	where, args := page.filter(u.ID, now)
+	var total int
+	if err = db.QueryRowContext(ctx, "SELECT count(*)"+where, args...).Scan(&total); err != nil {
 		collectFail(w, 503)
 		return
 	}
-	// Keep the response private and out of browser caches. The page holds
-	// the validator and the last successful snapshot in memory together.
 	profile, err := s.collectionProfileFor(ctx, u.ID)
 	if err != nil {
 		collectFail(w, 503)
@@ -263,12 +258,16 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 	}
 	profile.MailAvailable = s.canMailCollection(u)
 	if profile.SyncID != "" {
-		if err = db.QueryRowContext(ctx, `SELECT count(*) FROM collection_copies b JOIN collections c ON c.id=b.link WHERE c.owner=?`, u.ID).Scan(&profile.Copies); err != nil {
+		profile.Copies, err = collectionCopied(ctx, db, u.ID, profile.SyncID, links)
+		if err != nil {
 			collectFail(w, 503)
 			return
 		}
 	}
-	body, err := json.Marshal(map[string]any{"profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "entries": entries, "day": day})
+	// Committed entries are immutable. Every new submission increments
+	// version, and removal or expiry reduces total within a filter.
+	result := map[string]any{"profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "version": version, "total": total, "day": day}
+	body, err := json.Marshal([]any{page, result})
 	if err != nil {
 		collectFail(w, 503)
 		return
@@ -277,6 +276,17 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 	w.Header().Set("ETag", tag)
 	if r.Header.Get("If-None-Match") == tag {
 		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	entries, next, err := page.list(ctx, db, where, args)
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
+	result["entries"], result["next"] = entries, next
+	body, err = json.Marshal(result)
+	if err != nil {
+		collectFail(w, 503)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -383,8 +393,16 @@ func (s *Service) modifyCollection(w http.ResponseWriter, r *http.Request, u Use
 	}
 	switch r.PathValue("action") {
 	case "pause":
+		if l.State == "paused" {
+			w.WriteHeader(204)
+			return
+		}
 		l.State = "paused"
 	case "resume":
+		if l.State == "open" {
+			w.WriteHeader(204)
+			return
+		}
 		l.State = "open"
 	case "close":
 		l.State = "closed"
@@ -405,6 +423,18 @@ func (s *Service) modifyCollection(w http.ResponseWriter, r *http.Request, u Use
 			collectFail(w, 503)
 			return
 		}
+	case "limits":
+		var in struct{ Files, Submissions, Bytes int64 }
+		if l.Fixed || httpx.DecodeStrictJSONBody(w, r, &in) != nil {
+			collectFail(w, 400)
+			return
+		}
+		plan, p, err := s.collectPolicyFor(ctx, u.ID)
+		if err != nil || !p.Enabled || plan.ID != l.Tier || in.Files < 1 || in.Files > p.Files || in.Submissions < 1 || in.Submissions > p.Submissions || in.Bytes < 1 || in.Bytes > p.Bytes {
+			collectFail(w, 400)
+			return
+		}
+		l.Files, l.Submissions, l.Bytes = in.Files, in.Submissions, in.Bytes
 	case "upgrade":
 		plan, p, err := s.collectPolicyFor(ctx, u.ID)
 		if err != nil || !p.Enabled || l.Fixed || l.Tier == plan.ID || collectDefaults[plan.ID].Links <= collectDefaults[l.Tier].Links || p.Bytes <= l.Bytes || p.Files < l.Files || p.Submissions < l.Submissions || l.Created+p.Hours*3600 < l.Expires {

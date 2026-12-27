@@ -68,6 +68,7 @@ func (p collectPolicy) valid() bool {
 }
 
 type collectLink struct {
+	Copied bool `json:"copied"`
 	// Only the owner sees this commitment. Validate a recovered URL locally
 	// without transmitting the invitation or needing its optional password.
 	InvitationHash string `json:"invitationHash,omitempty"`

@@ -18,6 +18,10 @@ import (
 // All tables are additive for previous clients. History has no names, addresses
 // or content keys, and isn't used for admission, billing or retention decisions.
 const collectionOptionsSchema = `
+CREATE TABLE IF NOT EXISTS collection_events(
+ owner TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ version INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS collection_profiles(
  owner TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
  brand TEXT NOT NULL DEFAULT '', welcome TEXT NOT NULL DEFAULT '', theme TEXT NOT NULL DEFAULT '',
@@ -171,9 +175,25 @@ func (s *Service) collectionSync(w http.ResponseWriter, r *http.Request, u User)
 }
 
 func (s *Service) collectionCopies(w http.ResponseWriter, r *http.Request, u User) {
+	args := []any{u.ID, r.URL.Query().Get("generation")}
+	var filter string
+	if ids, ok := r.URL.Query()["link"]; ok {
+		if len(ids) > 64 {
+			collectFail(w, 400)
+			return
+		}
+		for _, id := range ids {
+			if !validCollectHex(id, 32) {
+				collectFail(w, 400)
+				return
+			}
+			args = append(args, id)
+		}
+		filter = " AND b.link IN (" + strings.Repeat("?,", len(ids)-1) + "?)"
+	}
 	rows, err := s.collectDB().QueryContext(r.Context(), `SELECT b.link,b.ciphertext FROM collection_copies b
  JOIN collections c ON c.id=b.link JOIN collection_profiles p ON c.owner=p.owner
- WHERE c.owner=? AND p.sync_id=? AND p.sync_id<>''`, u.ID, r.URL.Query().Get("generation"))
+ WHERE c.owner=? AND p.sync_id=? AND p.sync_id<>''`+filter, args...)
 	if err != nil {
 		collectFail(w, 503)
 		return
@@ -249,6 +269,11 @@ func recordCollectionDay(ctx context.Context, tx *sql.Tx, owner string, e collec
 	if err != nil {
 		return err
 	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO collection_events(owner,version) VALUES(?,1)
+ ON CONFLICT(owner) DO UPDATE SET version=version+1`, owner)
+	if err != nil {
+		return err
+	}
 	_, err = tx.ExecContext(ctx, `UPDATE collection_profiles SET pending=1 WHERE owner=? AND email=1`, owner)
 	return err
 }
@@ -258,7 +283,7 @@ type collectionMailer interface{ SendCollectionNotice(string, string) error }
 func (m *SMTPMailer) SendCollectionNotice(address, link string) error {
 	const subject = "Relayium · New file submission"
 	const message = "New files are waiting for your review. Only open files you trust. Manage email alerts on the collection page."
-	return m.send(address, subject, message+"\n"+link, "<p>"+message+`</p><p><a href="`+html.EscapeString(link)+`">Review submissions</a></p>`)
+	return m.sendCollection(address, subject, message+"\n"+link, "<p>"+message+`</p><p><a href="`+html.EscapeString(link)+`">Review submissions</a></p>`)
 }
 
 // One worker per service. Do not hold a SQL transaction or block uploads and
@@ -283,22 +308,30 @@ func (s *Service) wakeCollectionMail() {
 func (s *Service) deliverCollectionMail(ctx context.Context, m collectionMailer) bool {
 	db, now := s.collectDB(), s.now().Unix()
 	var owner, address string
+	var version int64
 	claim := now + 900
-	err := db.QueryRowContext(ctx, `UPDATE collection_profiles SET pending=0,next_mail=? WHERE owner=(
+	err := db.QueryRowContext(ctx, `UPDATE collection_profiles SET next_mail=? WHERE owner=(
  SELECT owner FROM collection_profiles WHERE pending=1 AND next_mail<=? AND email=1 ORDER BY next_mail,owner LIMIT 1)
- AND pending=1 AND email=1 AND next_mail<=? RETURNING owner`, claim, now, now).Scan(&owner)
+ AND pending=1 AND email=1 AND next_mail<=? RETURNING owner,coalesce((SELECT version FROM collection_events e WHERE e.owner=collection_profiles.owner),0)`, claim, now, now).Scan(&owner, &version)
 	if err != nil {
 		return false
 	}
 	err = db.QueryRowContext(ctx, `SELECT u.email FROM users u JOIN collection_profiles p ON p.owner=u.id
- WHERE u.id=? AND u.deleted_at=0 AND u.email_verified=1 AND p.email=1 AND p.next_mail=? AND EXISTS(
+ WHERE u.id=? AND u.deleted_at=0 AND u.email_verified=1 AND p.email=1 AND p.pending=1 AND p.next_mail=? AND EXISTS(
  SELECT 1 FROM collections c JOIN collection_entries e ON c.id=e.link JOIN stored_files f ON f.id=e.file_id
  WHERE c.owner=u.id AND f.user_id=u.id AND f.expires_at>? AND e.committed>0)`, owner, claim, now).Scan(&address)
-	if errors.Is(err, sql.ErrNoRows) {
+	// A crash, temporary DB failure or SMTP timeout leaves pending set. The
+	// claim expires at the normal digest boundary. A submission arriving
+	// during SMTP advances version and cannot be erased by this worker.
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return true
 	}
-	if err != nil || m.SendCollectionNotice(address, strings.TrimRight(s.cfg.BaseURL, "/")+"/collect") != nil {
-		_, _ = db.ExecContext(ctx, `UPDATE collection_profiles SET pending=1 WHERE owner=? AND email=1 AND next_mail=?`, owner, claim)
+	if err == nil && (ctx.Err() != nil || m.SendCollectionNotice(address, strings.TrimRight(s.cfg.BaseURL, "/")+"/collect") != nil) {
+		return true
 	}
+	ack, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_, _ = db.ExecContext(ack, `UPDATE collection_profiles SET pending=0 WHERE owner=? AND email=1 AND next_mail=? AND
+ coalesce((SELECT version FROM collection_events WHERE owner=?),0)=?`, owner, claim, owner, version)
 	return true
 }

@@ -1432,6 +1432,8 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case accountTraffic = "account.traffic"
     case accountStorage = "account.storage"
     case accountCollect = "account.collect"
+    case accountCollectFiles = "account.collectFiles"
+    case accountCollectExpiry = "account.collectExpiry"
     case accountCollectOpen = "account.collectOpen"
     /// %1$@ used, %2$@ cap.
     case accountMeterOf = "account.meterOf"

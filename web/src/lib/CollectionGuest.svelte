@@ -2,7 +2,7 @@
   import { onMount, onDestroy } from "svelte";
   import { lang } from "./i18n.svelte";
   import { recoveryAvailable } from "./upload-recovery";
-  import { guestOffer, discardGuest, type GuestOffer, CollectionLimit, openInvite, parseInvite, prepare, selectionSize, size, submit,
+  import { checkedSender, sweepGuest, RecoverySpace, guestOffer, discardGuest, type GuestOffer, CollectionLimit, openInvite, parseInvite, prepare, selectionSize, size, submit,
     type Invite, type SubmissionStage } from "./collection";
   import { holdCollection } from "./collection-activity.svelte";
   import { filesFromDataTransfer, hasFiles, pickedFromInput, type PickedFile } from "./drag";
@@ -12,6 +12,7 @@
 
   const zh = $derived(lang() === "zh");
   let password = $state("");
+  let name = $state(""), contact = $state(""), note = $state("");
   let address = $state<ReturnType<typeof parseInvite>>();
   let info = $state<Invite>();
   let files = $state.raw<PickedFile[]>([]);
@@ -32,6 +33,8 @@
     : stage === "preparing" ? (zh ? "正在加密" : "Encrypting") : (zh ? "正在上传" : "Uploading"));
 
   function message(e: unknown) {
+    if (e instanceof RecoverySpace || (e instanceof DOMException && e.name === "QuotaExceededError"))
+      return zh ? "本机可用空间不足。请释放空间，或取消勾选暂存后重新提交。" : "Insufficient local storage. Free space or turn off recovery and submit again.";
     if (e instanceof CollectionLimit)
       return e.reason === "busy" ? (zh ? "收件人正在接收其他文件，请稍后重试。" : "The recipient has other uploads in progress. Try again shortly.")
         : (zh ? "此地址暂时没有剩余额度，请联系收件人。" : "This address is at its limit. Contact the recipient.");
@@ -60,6 +63,7 @@
       challenge = address.fixed;
       if (supported) {
         busy = true;
+        await sweepGuest().catch(() => {});
         pending = await guestOffer(address.token).catch(() => undefined);
         busy = false;
       }
@@ -109,8 +113,13 @@
     upload = new AbortController();
     const release = holdCollection();
     try {
-      await submit(address.token, password, info, files, upload.signal, p => progress = p, phase => stage = phase, recover, pending);
-      done = true; password = ""; files = []; pending = undefined;
+      const sender = { name:name.trim(), contact:contact.trim(), note:note.trim() };
+      if (!pending && (sender.name || sender.contact || sender.note) && !checkedSender(sender)) {
+        error = zh ? "请移除留言中的特殊控制字符。" : "Remove control characters from your message.";
+        return;
+      }
+      await submit(address.token, password, info, files, upload.signal, p => progress = p, phase => stage = phase, recover, pending, sender);
+      done = true; password = ""; name = contact = note = ""; files = []; pending = undefined;
     } catch (e) {
       if (recover || pending) pending = await guestOffer(address.token).catch(() => pending);
       if (pending) {
@@ -191,11 +200,20 @@
         {:else}<small class="drag-note">{zh ? "也可将文件或文件夹拖到这里" : "Or drop files or folders here"}</small>{/if}
       </div>
       {#if files.length}
+        <details class="sender-note">
+          <summary>{zh ? "给收件人留言（选填）" : "Message to recipient (optional)"}</summary>
+          <small>{zh ? "仅随文件清单一起加密。请勿填写密码或 PIN。" : "Encrypted with the file list. Do not include passwords or PINs."}</small>
+          <div class="fields">
+            <label>{zh ? "称呼" : "Name"}<input disabled={busy} maxlength="60" autocomplete="off" bind:value={name} /></label>
+            <label>{zh ? "联系方式" : "Contact"}<input disabled={busy} maxlength="120" autocomplete="off" bind:value={contact} /></label>
+          </div>
+          <label>{zh ? "留言" : "Message"}<textarea disabled={busy} maxlength="500" rows="2" bind:value={note}></textarea></label>
+        </details>
         {#if supported}
           <label class="check"><input type="checkbox" class="resume-choice" bind:checked={recover} disabled={busy} />
             {zh ? "允许在本机暂存密文，上传时关页后可用原链接继续" : "Keep an encrypted copy for recovery from this link after closing the tab"}
           </label>
-          {#if recover}<small>{zh ? "需额外空间。加密完成后方可续传，请勿在公用设备开启。完成或手动清除后删除。" : "Requires free space. Resume is available after encryption. Avoid shared devices. Removed on success or discard."}</small>{/if}
+          {#if recover}<small>{zh ? "需额外空间。加密完成后方可续传，请勿在公用设备开启。完成或手动清除后删除。再次访问时清理超过 24 小时的暂存，服务端空闲约 1 小时后可能失效。" : "Requires free space. Resume is available after encryption. Avoid shared devices. Cleared on success, discard or next visit after 24 hours. Server sessions may expire after an hour idle."}</small>{/if}
         {/if}
         <ul>{#each files as item,i}
           <li class="line"><bdi>{item.path ?? item.file.name}</bdi>

@@ -23,6 +23,8 @@
 // allowed to finish (only a NEW init is refused with 409). A driver owned by
 // that component would abort exactly the upload the protocol says to keep.
 
+import { MAX_FILES, validateManifestFiles } from "./manifest";
+import { MANIFEST_MAX_BYTES } from "./transfer";
 import { uploadFileResumable, UploadError } from "./stored-file";
 import {
   outbox,
@@ -270,6 +272,7 @@ export function startPreupload(code: string, ready = preuploadSenderReady()): Pr
     leaveRoom();
     activeCode = code;
   }
+  if (!held && !closed) reserveLiveBatch();
   if (!running) driver = drive();
   return driver;
 }
@@ -361,6 +364,25 @@ const skipped = new Set<string>();
 
 /** The first entry the live link has not been handed, no upload has claimed, and
  *  this driver has not passed over. */
+// Very large selections of tiny files cost two separate rate-limited
+// reads per object. Keep them staged for the encrypted live batch. Never
+// reassign an admitted upload or alter any independently revocable object.
+function reserveLiveBatch() {
+  const list = outbox();
+  if (list.length < 256 || list.length > MAX_FILES) return;
+  let bytes = 0;
+  const files = [];
+  for (const [i, {file,path}] of list.entries()) {
+    if (outboxState(i) !== "staged" || path || file.size > SMALL_FILE_BYTES) return;
+    bytes += file.size;
+    if (bytes > 32 * 1024 * 1024) return;
+    files.push({name:file.name,size:file.size});
+  }
+  try { validateManifestFiles(files); } catch { return; }
+  if (new TextEncoder().encode(JSON.stringify({files})).length + 16 > MANIFEST_MAX_BYTES) return;
+  for (let i = 0; i < list.length; i++) skipped.add(outboxToken(i));
+}
+
 function nextStaged(): number {
   return outbox().findIndex((_, i) => outboxState(i) === "staged" && !skipped.has(outboxToken(i)));
 }

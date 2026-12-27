@@ -563,6 +563,15 @@ private fun ReadyCards(ready: AccountState.Ready, viewModel: TransferViewModel) 
         val context = LocalContext.current
         var noBrowser by remember(ready.user.id) { mutableStateOf(false) }
         SectionCard(title = stringResource(R.string.account_collect, batches)) {
+            val files = ready.usage.collectionFiles
+            val bytes = ready.usage.collectionBytes
+            if (batches > 0 && files != null && bytes != null) {
+                Text(stringResource(R.string.account_collect_files, files, formatBytes(bytes)))
+                ready.usage.collectionExpiry?.let {
+                    val date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                    Text(stringResource(R.string.account_collect_expiry, date.format(java.util.Date(it * 1000L))))
+                }
+            }
             TertiaryAction(
                 label = stringResource(R.string.account_collect_open),
                 onClick = {

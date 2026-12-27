@@ -17,7 +17,16 @@
   let connected = $state(false), available = $state(0), retry = $state(0), syncError = $state(false);
   const total = $derived(days.reduce((s,d) => ({batches:s.batches+d.batches,files:s.files+d.files,bytes:s.bytes+d.bytes}),
     {batches:0,files:0,bytes:0}));
-  const signature = $derived(JSON.stringify([profile.syncId,profile.copies,links.map(l => [l.id,l.publicKey]),keyVersion,retry]));
+  const bars = $derived.by(() => {
+    const today = Math.floor(Date.now()/86400000);
+    const peak = Math.max(1,...days.map(d => d.batches));
+    return Array.from({length:30},(_,i) => {
+      const day = today-29+i;
+      const count = days.find(d => d.day === day)?.batches ?? 0;
+      return {date:new Date(day*86400000).toISOString().slice(0,10), count, height:count / peak * 100};
+    });
+  });
+  const signature = $derived(JSON.stringify([profile.syncId,profile.copies,links.map(l => [l.id,l.publicKey,l.copied]),keyVersion,retry]));
 
   $effect(() => {
     void signature;
@@ -144,6 +153,14 @@
         <strong>{zh ? "最近 30 天 · 按 UTC 日期" : "Last 30 days · UTC"}</strong>
         <span>{total.batches}{zh ? " 批" : total.batches === 1 ? " batch" : " batches"} · {total.files}{zh ? " 个文件" : total.files === 1 ? " file" : " files"} · {size(total.bytes)}</span>
         <small>{zh ? "仅统计已完成的提交，包括之后删除和过期的文件。未保存文件名。": "Completed submissions include deleted and expired files. No filenames are retained here."}</small>
+        {#if total.batches}
+          <div class="trend" role="img" aria-label={zh ? "最近 30 天每日提交批次，详细数值见下表" : "Daily submissions for 30 days, details below"}>
+            {#each bars as bar}
+              <span class:empty={!bar.count} style:height={Math.max(3,bar.height)+"%"} title={bar.date+" · "+bar.count}></span>
+            {/each}
+          </div>
+          <small class="line"><span>{bars[0].date}</span><span>{bars[29].date}</span></small>
+        {/if}
         <ul>{#each days as day}
           <li class="line"><time>{new Date(day.day*86400000).toISOString().slice(0,10)}</time>
             <span>{day.batches}{zh ? " 批" : day.batches === 1 ? " batch" : " batches"} · {day.files}{zh ? " 个文件" : day.files === 1 ? " file" : " files"} · {size(day.bytes)}</span></li>
@@ -156,6 +173,9 @@
 </details>
 
 <style>
+  .trend {display:flex;align-items:end;gap:3px;height:88px;width:100%}
+  .trend span {flex:1;background:var(--accent-fg);border-radius:3px 3px 0 0}
+  .trend .empty {background:var(--border)}
   summary {cursor:pointer; color:var(--accent-fg); font-size:14px; font-weight:550; padding-block:6px}
   .actions button[aria-pressed="true"] {background:var(--accent-bg);border-color:var(--accent-fg);color:var(--accent-fg)}
 </style>

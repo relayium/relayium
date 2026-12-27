@@ -586,6 +586,7 @@ export function uploadRecoverableShare(files: File[], opts: { burnAfterRead: boo
  *  chunkSize + 一帧，另有至多 1 MiB + 一帧的有界加密预取，与文件大小无关（旧实现把全部密文攒进数组再 new Blob，峰值
  *  约 2× 密文，1 GiB 上传在手机上必 OOM）。 */
 export interface CollectionTransport {
+  sender?: StoredManifest["sender"];
   start(key: Uint8Array, manifest: Uint8Array, wire: number): Promise<{ uploadId: string; chunkSize: number; uploadPipeline?: never }>;
   request: typeof fetch;
 }
@@ -615,7 +616,7 @@ async function chunkedUpload(
   // rather than being merged into it.
   const encManifest = saved ? new Uint8Array(0) : sealed
     ? await sealManifestBytes(sk.key, sealed)
-    : await encryptManifest(sk.key, storedManifest(files, opts));
+    : await encryptManifest(sk.key, { ...storedManifest(files, opts), sender: collection?.sender });
 
   // 密文总长可以在加密之前精确算出来 —— 流式之后没有 Blob 可以问 .size，而 init
   // 的 ?size= 需要它（服务端只拿它做提前拒绝，不入库、finalize 不校验）。

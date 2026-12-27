@@ -160,6 +160,7 @@ export interface AccountUsagePlan {
 
 export interface AccountUsage {
   readonly collectionBatches?: number;
+  readonly collectionStats?: { readonly files: number; readonly bytes: number; readonly expiry: number };
   readonly period: string;
   readonly resetsAt: number;
   /** `cap` is the EFFECTIVE allowance, prorated across a mid-month tier change. */
@@ -368,8 +369,13 @@ function parseUsage(parsed: unknown): AccountUsage {
     throw new AccountApiError("malformed");
   }
   const collection = parsed["collection"];
+  const files = isRecord(collection) ? whole(collection["files"]) : null;
+  const bytes = isRecord(collection) ? whole(collection["bytes"]) : null;
+  const expiry = isRecord(collection) ? whole(collection["nextExpiry"]) : null;
   const batches = isRecord(collection) ? whole(collection["batches"]) : null;
   return {
+    ...(batches && batches > 0 && files !== null && files >= 0 && bytes !== null && bytes >= 0 &&
+        expiry !== null && expiry > 0 && expiry <= 253402300799 ? {collectionStats:{files,bytes,expiry}} : {}),
     ...(batches !== null && batches >= 0 ? { collectionBatches: batches } : {}),
     period,
     resetsAt,

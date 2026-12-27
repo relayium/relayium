@@ -1,11 +1,15 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { session } from "./auth.svelte";
   import { setLoginOpen } from "./login.svelte";
   import { confirmDialog } from "./confirm-dialog.svelte";
   import { lang } from "./i18n.svelte";
   import { UploadError } from "./stored-file";
-  import { dashboard, createLink, modify, inspect, discard, size, saveReviewed,
+  import type { DeviceRow } from "./device-list";
+  import { destinations, forward, forwardLimit } from "./collection-forward";
+  import { updateLimits } from "./collection";
+  import { savedHere, remember } from "./collection-history";
+  import { sweepGuest, watchSubmissions, dashboard, createLink, modify, inspect, discard, size, saveReviewed,
     type Dashboard, type Link, type Review, type Receipt } from "./collection";
   import CollectionOptions from "./CollectionOptions.svelte";
   import { notifyTransfer } from "./notify";
@@ -27,22 +31,32 @@
   let saving = $state<AbortController>();
   let latest = 0, tag = "";
   let refresh: AbortController | undefined;
-  let filterLink = $state(""), sort = $state("recent"), limit = $state(20);
+  let filterLink = $state(""), sort = $state("recent"), dateFilter = $state(""), search = $state("");
+  let moreBusy = $state(false);
+  let targets = $state.raw<DeviceRow[]>([]);
+  let forDevice = $state(""), linkChoices = $state<string[]>([]);
+  let batchFiles = $state(1), batchCount = $state(1), batchMB = $state(1);
+  let thisVisit = $state<Record<string,boolean>>({});
+  const countShown = $derived(data?.total ?? data?.entries.length ?? 0);
   let saved = $state<Record<string, "local" | "browser">>({});
   let time = $state(Date.now() / 1000);
   let browserAlerts = $state(false);
   let keyVersion = $state(0);
   const linksById = $derived(new Map(data?.links.map(l => [l.id,l])));
   const reviewById = $derived(new Map(inspected.map(v => [v.receipt.fileId, v])));
-  const matches = $derived.by(() => {
-    let list = (data?.entries ?? []).filter(e => !filterLink || e.link === filterLink);
-    if (sort === "expiry") list.sort((a,b) => a.fileExpires - b.fileExpires);
-    if (sort === "pending") list = list.filter(e => !saved[e.fileId]);
-    return list;
+  const visible = $derived.by(() => {
+    const query = search.trim().normalize("NFC").toLowerCase();
+    return (data?.entries ?? []).filter(e => {
+      if ((filterLink && e.link !== filterLink) || (sort === "pending" && saved[e.fileId] === "local")) return false;
+      if (!query) return true;
+      const manifest = reviewById.get(e.fileId)?.manifest;
+      return [linksById.get(e.link)?.title,manifest?.sender?.name,manifest?.sender?.contact,manifest?.sender?.note,
+        ...manifest?.files.map(f => f.name) ?? []].some(field => field?.normalize("NFC").toLowerCase().includes(query));
+    });
   });
-  const visible = $derived(matches.slice(0,limit));
   let received = $state<HTMLHeadingElement>();
   const active = $derived(data?.links.filter(l => l.state === "open" || l.state === "paused") ?? []);
+  const pickedLinks = $derived(active.filter(l => linkChoices.includes(l.id)));
   const fixed = $derived(active.find(l => l.fixed));
   const temporary = $derived(active.filter(l => !l.fixed).length);
   const selected = $derived(visible.flatMap(e => {
@@ -55,6 +69,40 @@
     return zh ? "操作未完成。请检查网络、登录状态和浏览器存储权限。" : "Check your connection, sign-in and browser storage access.";
   }
 
+  function page(cursor = "") {
+    const query = new URLSearchParams({limit:"20",order:sort === "expiry" ? "expiry" : "recent"});
+    if (filterLink) query.set("link",filterLink);
+    if (cursor) query.set("cursor",cursor);
+    if (dateFilter) {
+      const day = new Date(dateFilter+"T00:00:00");
+      if (day.getTime()>0) {
+        query.set("from",String(day.getTime()/1000));
+        day.setDate(day.getDate()+1);
+        query.set("until",String(day.getTime()/1000));
+      }
+    }
+    return query;
+  }
+  function filtersChanged() {
+    chosen = [];
+    queueMicrotask(() => { if (owner) void sync(owner,true); });
+  }
+  async function more() {
+    if (!owner || !data?.next || busy || moreBusy) return;
+    const id = owner, snapshot = data;
+    moreBusy = true;
+    try {
+      const result = await dashboard("",undefined,page(snapshot.next));
+      if (!result || owner!==id || data!==snapshot || result.data.owner!==id) return;
+      if (result.data.version !== snapshot.version || result.data.total !== snapshot.total) {
+        await sync(id,true); return;
+      }
+      const seen = new Set(snapshot.entries.map(e => e.fileId));
+      data = {...snapshot,next:result.data.next,entries:[...snapshot.entries,...result.data.entries.filter(e => !seen.has(e.fileId))]};
+    } catch (e) { if (id===owner) refreshError=problem(e); }
+    finally { moreBusy=false; }
+  }
+
   async function sync(id: string, force = false) {
     if (refresh && !force) return;
     refresh?.abort();
@@ -62,21 +110,22 @@
     refresh = controller;
     const turn = ++latest;
     try {
-      const result = await dashboard(force ? "" : tag, controller.signal);
+      const result = await dashboard(force ? "" : tag, controller.signal, page());
       if (turn !== latest || id !== owner) return;
       if (result && result.data.owner !== id) throw new UploadError(401);
       refreshError = "";
       if (!result) return;
       const d = result.data;
-      const old = new Set(data?.entries.map(e => e.fileId));
-      if (data && d.entries.some(e => !old.has(e.fileId))) {
+      if (data && (d.version ?? 0) > (data.version ?? 0)) {
         status = zh ? "收到新文件，请查看下方提交记录。" : "New files received. Review the submissions below.";
         if (browserAlerts) void notifyTransfer(zh ? "有新文件待查收。" : "You have new file submissions.");
       }
       const live = new Set(d.entries.map(e => e.fileId));
       inspected = inspected.filter(v => live.has(v.receipt.fileId));
       chosen = chosen.filter(k => live.has(k));
-      if (!d.links.some(l => l.id === filterLink)) filterLink = "";
+      if (filterLink && !d.links.some(l => l.id === filterLink)) {
+        filterLink = ""; filtersChanged(); return;
+      }
       tag = result.tag;
       data = d;
     } catch (e) {
@@ -90,23 +139,85 @@
   $effect(() => {
     const id = owner;
     tag = ""; data = undefined; inspected = []; chosen = []; saved = {}; filterLink = "";
-    refreshError = ""; limit = 20; sort = "recent"; form = ""; status = ""; error = ""; password = "";
+    linkChoices = []; targets = []; forDevice = "";
+    refreshError = ""; thisVisit = {}; dateFilter = ""; search = ""; sort = "recent"; form = ""; status = ""; error = ""; password = "";
     if (!id) return;
     try { browserAlerts = localStorage.getItem("collect-notify:"+id) === "on"; }
     catch { browserAlerts = false; }
-    void sync(id, true);
+    saved = savedHere(id);
+    void sweepGuest().catch(() => {});
+    untrack(() => void sync(id, true));
     const poll = () => {
       time = Date.now() / 1000;
       if ((!document.hidden || browserAlerts) && !busy) void sync(id);
     };
-    const timer = setInterval(poll, 20000);
-    document.addEventListener("visibilitychange", poll);
+    const visibility = () => { hidden = document.hidden; poll(); };
+    const timer = setInterval(poll, 60000);
+    document.addEventListener("visibilitychange", visibility);
     return () => {
-      clearInterval(timer); document.removeEventListener("visibilitychange", poll);
+      clearInterval(timer); document.removeEventListener("visibilitychange", visibility);
       latest++; refresh?.abort(); refresh = undefined; saving?.abort();
     };
   });
+  let hidden = $state(document.hidden);
+  // Keep exactly one wait across snapshot refreshes, filter changes and
+  // visible/hidden transitions with alerts enabled. An aborted browser
+  // request may still occupy the server's bounded slot until its deadline.
+  const watchVersion = $derived(data?.version);
+  const shouldWatch = $derived(!hidden || browserAlerts);
+  $effect(() => {
+    const id = owner, version = watchVersion;
+    if (!id || version === undefined || !shouldWatch) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function wait(id:string, version:number) {
+      let delay = 250, fallback = false;
+      try {
+        const changed = await watchSubmissions(version,controller.signal);
+        if (changed && !controller.signal.aborted && !busy) await sync(id);
+        if (changed) delay = 1800;
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        if (e instanceof UploadError && e.status === 401) await sync(id,true);
+        fallback = true;
+        delay = 20000;
+      }
+      if (!controller.signal.aborted) timer=setTimeout(() => {
+        if (fallback && !busy) void sync(id);
+        void wait(id,version);
+      },delay);
+    }
+    void wait(id,version);
+    return () => {clearTimeout(timer); controller.abort();};
+  });
   onDestroy(() => saving?.abort());
+
+  function mark(entry:Receipt, mode?: "local"|"browser") {
+    if (!owner) return;
+    if (mode) saved[entry.fileId] = mode;
+    else delete saved[entry.fileId];
+    thisVisit[entry.fileId] = true;
+    remember(owner,entry,mode);
+  }
+  async function reviewPage() {
+    if (busy || !data || !owner) return;
+    const id = owner;
+    let failed = 0;
+    busy = true; error = "";
+    try {
+      for (const e of data.entries) {
+        const link = linksById.get(e.link);
+        if (!link || reviewById.has(e.fileId)) continue;
+        try {
+          const result = await inspect(id,link,e);
+          if (id !== owner) return;
+          inspected = [...inspected,result];
+        } catch { failed++; }
+        if (id !== owner) return;
+      }
+      if (failed) error = zh ? failed+" 批清单未能验证，请恢复密钥或稍后重试。" : "Could not verify "+failed+" lists. Restore keys or retry later.";
+    } finally { busy=false; }
+  }
 
   async function change(action: () => Promise<unknown>, note = "") {
     if (!owner || busy) return;
@@ -144,6 +255,61 @@
     if (msg && !(await confirmDialog(msg))) return;
     if (owner === id) await change(() => modify(link, action));
   }
+  async function manageSelected(action:"pause"|"resume"|"close"|"limits") {
+    const id = owner;
+    const links = pickedLinks.filter(l => action==="pause" ? l.state==="open" : action==="resume" ? l.state==="paused" : true);
+    if (!id || !links.length || busy) return;
+    const message = action === "close" ? (zh ? "永久关闭选中地址？已收文件保留到期。" : "Permanently close selected addresses? Received files keep their expiry.")
+      : action === "limits" ? (zh ? "应用新上限？已用额度保留，正在上传的提交会中断。" : "Apply new limits? Existing usage counts. Active uploads will stop.")
+      : action === "pause" ? (zh ? "暂停选中地址？正在上传的提交会中断。" : "Pause selected addresses? Active uploads will stop.")
+      : (zh ? "恢复接收？" : "Resume receiving?");
+    if (!await confirmDialog(links.length+" · "+message) || id !== owner || busy) return;
+    busy = true; error = ""; status = "";
+    const failed: string[] = [];
+    try {
+      for (const link of links) {
+        if (owner !== id) return;
+        try {
+          if (action==="limits") await updateLimits(link,batchFiles,batchCount,Math.round(batchMB*1e6));
+          else await modify(link,action);
+        } catch { failed.push(link.id); }
+      }
+      if (owner!==id) return;
+      linkChoices = failed;
+      if (failed.length) error = zh ? failed.length+" 个地址未更新，请检查后重试。" : failed.length+" updates failed. Review and retry.";
+      else status = zh ? "已更新 "+links.length+" 个地址。" : "Updated addresses · "+links.length;
+      await sync(id,true);
+    } finally { busy=false; }
+  }
+  async function chooseDevice(entry:Receipt) {
+    const id = owner;
+    if (!id || busy) return;
+    if (forDevice === entry.fileId) {forDevice="";return;}
+    saving = new AbortController(); busy = true; error = ""; forDevice = "";
+    try {
+      const rows = await destinations(saving.signal);
+      if (owner!==id) return;
+      targets = rows;
+      forDevice = entry.fileId;
+    } catch { if (owner===id) error = zh ? "无法读取设备列表。" : "Could not load devices."; }
+    finally {busy=false;saving=undefined;}
+  }
+  async function sendDevice(item:Review, d:DeviceRow) {
+    const id = owner;
+    if (!id || busy || !await confirmDialog((zh ? "将本批文件重新加密并发送到自己的设备？会额外占用流量和存储。仅转发可信文件。" :
+      "Re-encrypt and send this batch to your device? Uses additional transfer and storage. Only forward files you trust.")+"\n"+d.Name+" · "+size(item.receipt.plain))
+      || owner !== id || busy) return;
+    const release = holdCollection();
+    saving = new AbortController(); busy=true; error=""; status="";
+    try {
+      await forward(item,d,saving.signal,(sending,n) => {
+        if (owner===id) status = (sending ? (zh?"正在发送 ":"Sending ") : (zh?"正在验证 ":"Verifying "))+size(n);
+      });
+      if (owner===id) {forDevice="";status = zh ? "已加入设备收件箱，请在目标设备确认保存。" : "Queued for Device Inbox. Check the destination for delivery.";}
+    } catch {
+      if (id===owner) {status=""; error=zh?"转交未确认。请先检查设备收件箱再重试。":"Transfer unconfirmed. Check Device Inbox before retrying.";}
+    } finally {release(); busy=false; saving=undefined;}
+  }
   async function review(link: Link, entry: Receipt) {
     if (!owner || busy) return;
     const id = owner;
@@ -155,10 +321,30 @@
       error = zh ? "清单无法验证。请先恢复密钥或使用原浏览器。" : "Cannot verify the file list. Restore your keys or use the original browser.";
     } finally { busy = false; }
   }
-  async function reject(entry: Receipt) {
+  async function reject(entries: Receipt[]) {
     const id = owner;
-    if (await confirmDialog(zh ? "删除整批文件？已用额度不会退回。" : "Remove this submission? This does not refund usage.") && owner === id)
-      await change(() => discard(entry));
+    const n = entries.length;
+    if (!id || busy || !n) return;
+    const message = zh ? "永久删除选中的 "+n+" 批文件？无法撤销，已用额度不会退回。" :
+      "Permanently delete "+n+" selected submission(s)? This cannot be undone and does not refund usage.";
+    if (!await confirmDialog(message) || id !== owner || busy) return;
+    busy = true; error = ""; status = "";
+    let failed = 0;
+    try {
+      for (const entry of entries) {
+        if (owner !== id) return;
+        try {
+          await discard(entry);
+          if (owner !== id) return;
+          mark(entry);
+          chosen = chosen.filter(k => k !== entry.fileId);
+        } catch { failed++; }
+      }
+      if (owner!==id) return;
+      if (failed) error = zh ? failed+" 批未确认删除，请刷新核对。" : "Unconfirmed deletions · "+failed+". Refresh to check.";
+      else status = zh ? "已删除 "+n+" 批文件。" : "Deleted submissions · "+n;
+      await sync(id,true);
+    } finally { busy=false; }
   }
   async function save(batch: Review[]) {
     if (!batch.length || busy) return;
@@ -170,7 +356,7 @@
         if (owner === id) status = (zh ? "正在下载 " : "Downloading ") + size(n);
       }, (entry, local) => {
         if (owner !== id) return;
-        saved[entry.fileId] = local ? "local" : "browser";
+        mark(entry,local ? "local" : "browser");
         chosen = chosen.filter(k => k !== entry.fileId);
       });
       if (id === owner) status = committed ? (zh ? "文件已保存。" : "Files saved.") :
@@ -203,7 +389,7 @@
       <strong>{data.tier.toUpperCase()} · {zh ? "临时链接" : "Temporary links"} {temporary}/{p.links}</strong>
       <div class="actions">
         {#if data.entries.length}
-          <button onclick={() => {received?.focus(); received?.scrollIntoView({block:"start"});}}>{zh ? "查看提交" : "Submissions"} ({data.entries.length})</button>
+          <button onclick={() => {received?.focus(); received?.scrollIntoView({block:"start"});}}>{zh ? "查看提交" : "Submissions"} ({countShown})</button>
         {/if}
         <button disabled={busy} onclick={() => owner && sync(owner)}>{zh ? "刷新" : "Refresh"}</button>
       </div>
@@ -285,22 +471,58 @@
         <CollectionBackup {owner} links={data.links} restored={() => keyVersion++} />
       {/key}
     {/if}
+    {#if active.length}
+      <details class="box manage-links">
+        <summary>{zh ? "批量管理与调整上限" : "Manage addresses and limits"}</summary>
+        {#each active as l}
+          <label class="check"><input type="checkbox" disabled={busy} value={l.id} bind:group={linkChoices}/>
+            {l.title} · {l.id.slice(-6)} · {l.state==="open" ? (zh?"接收中":"Open") : (zh?"已暂停":"Paused")}
+          </label>
+        {/each}
+        {#if pickedLinks.length}
+          <div class="actions">
+            <button disabled={busy || !pickedLinks.some(l=>l.state==="open")} onclick={()=>manageSelected("pause")}>{zh?"暂停所选":"Pause selected"}</button>
+            <button disabled={busy || !pickedLinks.some(l=>l.state==="paused")} onclick={()=>manageSelected("resume")}>{zh?"恢复所选":"Resume selected"}</button>
+            <button disabled={busy} onclick={()=>manageSelected("close")}>{zh?"永久关闭所选":"Close selected"}</button>
+          </div>
+          {#if p.enabled && pickedLinks.every(l=>!l.fixed && l.tier===data?.tier)}
+            <details ontoggle={e=>{if(e.currentTarget.open && pickedLinks[0]){
+              batchFiles=pickedLinks[0].files;batchCount=pickedLinks[0].submissions;batchMB=pickedLinks[0].bytes/1e6;
+            }}}>
+              <summary>{zh?"统一调整临时链接上限":"Set temporary link limits"}</summary>
+              <form onsubmit={e=>{e.preventDefault();void manageSelected("limits");}}>
+                <div class="fields">
+                  <label>{zh?"单次文件数":"Files per submission"}<input type="number" disabled={busy} required min="1" max={p.files} bind:value={batchFiles}/></label>
+                  <label>{zh?"累计提交次数":"Total submissions"}<input type="number" disabled={busy} required min="1" max={p.submissions} bind:value={batchCount}/></label>
+                  <label>{zh?"累计大小（MB）":"Total MB"}<input type="number" disabled={busy} required min="0.000001" step="0.000001" max={p.bytes/1e6} bind:value={batchMB}/></label>
+                </div>
+                <small>{zh?"低于已用额度时停止接收，不会删除已收文件。":"Limits below current usage stop new submissions. Existing files remain."}</small>
+                <button disabled={busy}>{zh?"更新所选上限":"Apply to selected"}</button>
+              </form>
+            </details>
+          {/if}
+        {/if}
+      </details>
+    {/if}
     {#each data.links as link (link.id + "/" + keyVersion)}
       <CollectionLink {link} {owner} {busy} {manage} policy={p} tier={data.tier} {sharedFull} />
     {/each}
     <div class="line">
-      <h2 bind:this={received} tabindex="-1">{zh ? "收到的文件" : "Submissions"} · {data.entries.length}</h2>
+      <h2 bind:this={received} tabindex="-1">{zh ? "收到的文件" : "Submissions"} · {countShown}</h2>
       {#if saving}
-        <button onclick={() => saving?.abort()}>{zh ? "取消下载" : "Cancel download"}</button>
+        <button onclick={() => saving?.abort()}>{zh ? "取消传输" : "Cancel transfer"}</button>
       {:else if selected.length}
-        <button disabled={busy} onclick={() => save(selected)}>{zh ? "保存所选" : "Save selected"} ({selected.length})</button>
+        <div class="actions">
+          <button disabled={busy} onclick={() => save(selected)}>{zh ? "保存所选" : "Save selected"} ({selected.length})</button>
+          <button disabled={busy} onclick={() => reject(selected.map(v => v.receipt))}>{zh ? "删除所选" : "Delete selected"} ({selected.length})</button>
+        </div>
       {/if}
     </div>
     <small>{zh ? "请先检查文件清单，只保存信任的文件。不会自动下载。" : "Review each list and save only files you trust. Nothing downloads automatically."}</small>
-    {#if data.entries.length}
+    {#if data.entries.length || filterLink || dateFilter || search}
       <div class="fields">
         <label>{zh ? "收件地址" : "Receiving address"}
-          <select bind:value={filterLink} onchange={() => { limit = 20; chosen = []; }} disabled={busy}>
+          <select bind:value={filterLink} onchange={filtersChanged} disabled={busy}>
             <option value="">{zh ? "全部地址" : "All addresses"}</option>
             {#each data.links as l}
               <option value={l.id}>{l.title} · {l.id.slice(-6)}</option>
@@ -308,14 +530,26 @@
           </select>
         </label>
         <label>{zh ? "显示方式" : "View"}
-          <select bind:value={sort} onchange={() => { limit = 20; chosen = []; }} disabled={busy}>
+          <select bind:value={sort} onchange={filtersChanged} disabled={busy}>
             <option value="recent">{zh ? "最新提交" : "Newest first"}</option>
             <option value="expiry">{zh ? "最早到期" : "Expiring first"}</option>
-            <option value="pending">{zh ? "本次尚未下载" : "Not downloaded this visit"}</option>
+            <option value="pending">{zh ? "本机尚未确认保存" : "Not confirmed saved here"}</option>
           </select>
         </label>
+        <label>{zh ? "提交日期（本地）" : "Submitted on (local time)"}
+          <input type="date" disabled={busy} bind:value={dateFilter} onchange={filtersChanged}/>
+        </label>
+        <label>{zh ? "在已加载的记录中搜索" : "Search loaded results"}
+          <input type="search" bind:value={search} placeholder={zh ? "标题、已解密的文件名和留言" : "Title, unlocked names and notes"}/>
+        </label>
       </div>
-      {#if !matches.length}<small>{zh ? "没有符合条件的提交。" : "No matching submissions."}</small>{/if}
+      {#if data.entries.some(e => !reviewById.has(e.fileId))}
+        <div class="actions">
+          <button disabled={busy} onclick={reviewPage}>{zh ? "在本机解密已加载的清单" : "Unlock loaded lists locally"}</button>
+          <small>{zh ? "仅解密清单，搜索内容不会上传。" : "Lists only. Search terms stay here."}</small>
+        </div>
+      {/if}
+      {#if !visible.length}<small>{zh ? "没有符合条件的提交。" : "No matching submissions."}</small>{/if}
     {/if}
     {#each visible as entry (entry.fileId)}
       {@const link = linksById.get(entry.link)}
@@ -326,25 +560,52 @@
             <strong class="expiring">{zh ? "一小时内到期，请尽快保存" : "Expires within an hour"}</strong>
           {/if}
           {#if saved[entry.fileId]}
-            <small>{saved[entry.fileId] === "local" ? (zh ? "本次已保存到本机" : "Saved locally this visit") :
+            <small>{!thisVisit[entry.fileId] ? (saved[entry.fileId] === "local" ? (zh ? "本机曾确认保存" : "Previously saved here") :
+              (zh ? "曾交给浏览器，待确认" : "Previously handed to browser. Check downloads.")) : saved[entry.fileId] === "local" ? (zh ? "本次已保存到本机" : "Saved locally this visit") :
               (zh ? "本次已交给浏览器，请检查下载记录" : "Handed to browser this visit. Check downloads.")}</small>
           {/if}
           <strong>{link.title} · {entry.files}{zh ? " 个文件" : entry.files === 1 ? " file" : " files"} · {size(entry.plain)}</strong>
           <small>{new Date(entry.committed * 1000).toLocaleString()} · {zh ? "到期 " : "Expires "}{new Date(entry.fileExpires * 1000).toLocaleString()}</small>
+          {#if saved[entry.fileId]}
+            <button disabled={busy} onclick={() => mark(entry,saved[entry.fileId] === "browser" ? "local" : undefined)}>
+              {saved[entry.fileId] === "browser" ? (zh ? "我已确认保存" : "Confirm saved") : (zh ? "标记为待保存" : "Mark unsaved")}
+            </button>
+          {/if}
           {#if item}
+            {#if item.manifest.sender}
+              {@const sender = item.manifest.sender}
+              <div class="submission-note">
+                <small>{zh ? "提交者自填，身份未经核实" : "Sender-provided, unverified"}</small>
+                <p dir="auto">{[sender.name,sender.contact].filter(Boolean).join(" · ")}</p>
+                <p dir="auto">{sender.note}</p>
+              </div>
+            {/if}
             <ul>{#each item.manifest.files as file}<li class="line"><bdi>{file.name}</bdi><small>{size(file.size)}</small></li>{/each}</ul>
-            <label class="check"><input type="checkbox" disabled={busy} value={entry.fileId} bind:group={chosen} />{zh ? "加入批量保存" : "Select for batch save"}</label>
+            <label class="check"><input type="checkbox" disabled={busy} value={entry.fileId} bind:group={chosen} />{zh ? "选择此批" : "Select submission"}</label>
           {/if}
           <div class="actions">
             {#if item}<button class="primary" disabled={busy} onclick={() => save([item])}>{zh ? "保存文件" : "Save files"}</button>
             {:else}<button disabled={busy} onclick={() => review(link, entry)}>{zh ? "查看清单" : "Review files"}</button>{/if}
-            <button disabled={busy} onclick={() => reject(entry)}>{zh ? "拒收并删除" : "Reject and delete"}</button>
+            {#if item && entry.plain<=forwardLimit}
+              <button disabled={busy} onclick={()=>chooseDevice(entry)}>{zh?"发送到我的设备":"Send to my device"}</button>
+            {/if}
+            <button disabled={busy} onclick={() => reject([entry])}>{zh ? "拒收并删除" : "Reject and delete"}</button>
           </div>
+          {#if item && forDevice===entry.fileId}
+            <small>{zh?"仅转交文件。每批最多 32 MiB，使用额外流量和存储。":"Files only, up to 32 MiB per batch. Uses additional transfer and storage."}</small>
+            <div class="actions device-targets">
+              {#each targets as device}
+                <button disabled={busy} onclick={()=>sendDevice(item,device)}>{device.Name} · {device.ID.slice(-6)}</button>
+              {:else}
+                <small>{zh?"未找到已启用收件箱的设备。":"No eligible Device Inbox destinations."}</small>
+              {/each}
+            </div>
+          {/if}
         </article>
       {/if}
     {/each}
-    {#if visible.length < matches.length}
-      <button disabled={busy} onclick={() => limit += 20}>{zh ? "查看更多" : "Show more"} · {visible.length}/{matches.length}</button>
+    {#if data.next}
+      <button disabled={busy || moreBusy} onclick={more}>{zh ? "查看更多" : "Show more"} · {data.entries.length}/{countShown}</button>
     {/if}
   {:else if refreshError}
     <button onclick={() => owner && sync(owner)}>{zh ? "重试" : "Retry"}</button>

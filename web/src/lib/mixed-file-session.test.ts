@@ -3080,12 +3080,26 @@ describe("mixed file session transfer samples", () => {
   it("reports nothing for a batch the sender cancelled", async () => {
     const sa: TransferSample[] = [];
     const sb: TransferSample[] = [];
-    const { a, b } = await harness({ onTransferSampleA: (x) => sa.push(x), onTransferSampleB: (x) => sb.push(x) });
-    a.enqueue("b", [{ file: new File([new Uint8Array(4 * 1024 * 1024)], "big.bin") }]);
-    await until(() => !!b.incoming);
-    b.accept();
-    await until(() => (a.send?.sent ?? 0) > 0);
-    a.cancel("send");
+    const { a, b, aLink } = await harness({ onTransferSampleA: (x) => sa.push(x), onTransferSampleB: (x) => sb.push(x) });
+    // A fast local transport can finish before the 5 ms progress poll.
+    // Keep the source mid-batch until the real sender has cancelled.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const original = aLink.fileSender.dataFrames.bind(aLink.fileSender);
+    vi.spyOn(aLink.fileSender, "dataFrames").mockImplementation(async function* (...args) {
+      for await (const frame of original(...args)) {
+        yield frame;
+        if (frame[0] === FRAME.CHUNK) await gate;
+      }
+    });
+    try {
+      a.enqueue("b", [{ file: new File([new Uint8Array(4 * 1024 * 1024)], "big.bin") }]);
+      await until(() => !!b.incoming);
+      b.accept();
+      await until(() => (a.send?.sent ?? 0) > 0 && (b.recv?.sent ?? 0) > 0);
+      expect(a.send!.sent).toBeLessThan(4 * 1024 * 1024);
+      a.cancel("send");
+    } finally { release(); }
     await until(() => !a.active() && !b.active(), 8_000);
     expect(sa).toEqual([]);
     expect(sb).toEqual([]);

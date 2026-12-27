@@ -308,6 +308,15 @@ struct AccountView: View {
                     CardBlockRow {
                         VStack(alignment: .leading, spacing: Metrics.tight) {
                             Text(L10n.t(.accountCollect) + " · " + String(summary.batches))
+                            if summary.batches > 0, summary.files >= 0, summary.bytes >= 0 {
+                                SupportingText(L10n.t(.accountCollectFiles) + " · " + String(summary.files) + " · " +
+                                    ByteCountFormatter.string(fromByteCount: summary.bytes, countStyle: .file))
+                                if summary.nextExpiry > 0, summary.nextExpiry <= 253402300799 {
+                                    let expiry = Date(timeIntervalSince1970: TimeInterval(summary.nextExpiry))
+                                    SupportingText(L10n.t(.accountCollectExpiry) + " · " +
+                                        expiry.formatted(date: .abbreviated, time: .shortened))
+                                }
+                            }
                             Button(L10n.t(.accountCollectOpen)) {
                                 NSWorkspace.shared.open(AppEnvironment.collectionWebURL)
                             }

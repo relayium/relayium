@@ -26,6 +26,13 @@ func NewRateLimiter(limit int, window time.Duration, now func() int64) *RateLimi
 // Allow records a hit for key and reports whether it stays within limit over the
 // trailing window.
 func (rl *RateLimiter) Allow(key string) bool {
+	ok, _ := rl.AllowWithRetry(key)
+	return ok
+}
+
+// AllowWithRetry makes a single admission decision. Return seconds until
+// the oldest charged hit leaves this rolling window, never a second debit.
+func (rl *RateLimiter) AllowWithRetry(key string) (bool, int64) {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 	now := rl.now()
@@ -38,10 +45,13 @@ func (rl *RateLimiter) Allow(key string) bool {
 	}
 	if len(kept) >= rl.limit {
 		rl.hits[key] = kept
-		return false
+		if len(kept) == 0 {
+			return false, rl.window
+		}
+		return false, kept[0] + rl.window - now
 	}
 	rl.hits[key] = append(kept, now)
-	return true
+	return true, 0
 }
 
 // reap prunes hits that have aged out of the window, then deletes any key

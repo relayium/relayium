@@ -53,7 +53,9 @@ In **Preferences and history → Key sync**, generate and save a sync code on a
 trusted device. Enable sync only after storing it separately. In the other
 browser, sign in to the same account on the same site, then enter that code
 and choose **Connect this browser**. Open the collection page on each device
-to exchange address keys. The page also syncs keys for newly created links.
+to exchange address keys. A connected browser asks for only the encrypted
+copies missing locally, up to 64 addresses per request. It uploads local
+keys for addresses that have no server copy yet.
 If some keys are missing, open the page in a browser that holds them or
 restore a local backup there first.
 
@@ -67,6 +69,8 @@ Close an old address and create a new one to stop using a compromised key.
 ## Receiving files
 
 The sender chooses or drops files or a folder. Each file counts separately.
+A name, contact and message are optional. These fields are encrypted inside
+the file list. Treat all three as unverified text supplied by the sender.
 If a new selection exceeds the remaining allowance or the encrypted size
 limit, the previous selection stays in place.
 The web client encrypts the manifest and data, seals a fresh content key to
@@ -79,7 +83,10 @@ service accepted the batch. The recipient may still need to download it.
 
 On browsers with private file storage, IndexedDB and Web Locks the sender
 can optionally keep an encrypted copy before sending. This requires about
-one extra batch of disk space. Avoid shared computers. Wait until local
+one extra batch of disk space. When a browser reports its quota, the client
+checks the encrypted size plus 1 MiB before reserving an upload. Space can
+still run out during encryption. Free space or turn off recovery to retry.
+Avoid shared computers. Wait until local
 encryption finishes and upload begins. To continue after closing the tab,
 open the same complete invitation in the same browser profile and choose
 **Resume upload**. The browser verifies the encrypted copy and continues
@@ -89,21 +96,37 @@ also be checked without uploading again.
 The server can reap uploads after an idle hour. A changed PIN, pause,
 expiry or closure can also invalidate them. Recovery cannot bypass these
 checks. The browser removes the checkpoint on success. If a task is stale
-or unwanted, use **Discard local task** from the original link. Otherwise
-local data can remain until site storage is cleared. Clearing site data
+or unwanted, use **Discard local task** from the original link. When a collection page
+opens, the browser tries to remove orphaned guest directories and inactive
+checkpoints older than 24 hours. Active writers hold an exclusive lock.
+Clearing site data
 also affects any recipient keys stored in that browser. A closed page
 does not run uploads in the background.
 
 ### Managing submissions
 
-The visible collection page checks for updates every 20 seconds. You can
-also refresh manually. Filter by address, sort by expiry or check which
-batches still need saving. The page flags files expiring within one hour.
-Choose **Review files** to decrypt the list locally. Save one batch or select
-several to save together. For a multi-batch save, each batch has a separate
-directory. A download handed to the browser still needs confirmation in
-your downloads list. Save indicators last for this visit only.
-**Reject and delete** removes a submission without refunding usage.
+The owner page listens for new submissions and rechecks the list every
+minute or when you return. If the listener is unavailable the page falls
+back to periodic checks. You can also refresh manually.
+
+- Each list page loads 20 submissions. Filter by address or local date,
+  sort by expiry or check which batches still need saving. Expiries within
+  one hour are flagged.
+- **Review files** unlocks a list locally. **Unlock loaded lists locally**
+  checks the loaded lists together. Search covers loaded address titles and
+  unlocked file names and messages. Search terms stay in the browser.
+- Save one batch or select several. A multi-batch save creates a separate
+  directory per batch. A handoff to the browser remains unconfirmed until
+  you check the download and mark it saved. The browser keeps receipt IDs,
+  expiry and status for this account and filters out expired marks on return.
+- **Reject and delete** removes a submission. Bulk deletion requires explicit
+  confirmation. Deleting files does not refund usage.
+- **Manage addresses and limits** can pause, resume or permanently close
+  selected addresses. Existing files keep their expiry. For temporary links
+  on your current plan, you can apply new limits together. Changes interrupt
+  pending uploads and preserve previous usage. Each address is updated
+  separately. Check any failed items before retrying.
+
 Anyone with access can submit arbitrary content. Verify the sender and inspect
 files before opening them. The server cannot scan encrypted contents.
 
@@ -119,15 +142,23 @@ Open **Preferences and history** on the owner page.
   Closing the page stops checks. Separately, verified accounts on an
   SMTP-enabled service can opt into email alerts. The service coalesces
   messages with a 15-minute minimum interval per account. Delayed mail
-  is retried by the cleanup worker. Messages link to `/collect` and omit
+  is retried by the cleanup worker. The durable claim keeps a notice pending
+  until SMTP accepts it. A crash after acceptance but before acknowledgement
+  can result in another notice after the retry interval. Messages link to `/collect` and omit
   filenames, PINs, passwords, address titles and invitations.
-- **History** shows completed batches, file counts and sizes by UTC day
+- **History** charts completed batches and lists file counts and sizes by UTC day
   over the last 30 days, starting when history recording was enabled on
   the service. Deleting or expiring a file leaves its aggregate counts.
   Daily history and rolling quota windows have different boundaries.
 
 Supported macOS, iOS, Android and Windows builds show the available batch
-count when the server provides a collection summary on the account screen.
+count, file count, bytes and first expiry on the account screen when the
+server provides them. After review, **Send to my device** can forward a
+batch up to 32 MiB to your own enabled Device Inbox. This decrypts the
+files in browser memory, encrypts them again for the chosen device and
+uses additional storage and transfer. The recipient device gets just the
+files. The browser keeps the address key and sender note private. Queued
+files still need delivery and confirmation by the destination.
 **Review on the web** opens the collection page in the system browser.
 Sign in there separately if needed and restore or sync keys before saving.
 The handoff includes no sign-in token or invitation.
@@ -167,8 +198,12 @@ The Go SPA handler supports these paths. Other front ends need equivalent
 routing and should not cache private APIs or log request bodies and secrets.
 
 The owner API uses `/api/collections`. The client keeps an ETag in memory
-for conditional requests. An unchanged response has no body. The server
-still computes the authorized snapshot. A backup uses a separate random
+for conditional requests. The client supplies a page limit from 1 to 100
+and follows the returned cursor with unchanged filters. Omitting the limit
+retains the legacy full list. A conditional hit skips fetching submission
+records after computing the authorized metadata, version and filtered count.
+The authenticated change listener holds a request for up to 45 seconds.
+It returns a hint only. The normal authenticated list supplies the data. A backup uses a separate random
 256-bit recovery key and AES-GCM with version, origin and account bound as
 additional authenticated data. Files larger than 2 MiB are rejected.
 

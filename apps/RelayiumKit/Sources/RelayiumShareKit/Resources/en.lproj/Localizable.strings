@@ -443,6 +443,8 @@
 "account.traffic" = "Traffic";
 "account.storage" = "Storage";
 "account.collect" = "File collection · Available batches";
+"account.collectFiles" = "Files";
+"account.collectExpiry" = "First expiry";
 "account.collectOpen" = "Review on the web";
 "account.meterOf" = "%1$@ of %2$@";
 "account.staleFigures" = "Showing the last known figures — couldn't reach the server.";

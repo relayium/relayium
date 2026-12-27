@@ -41,7 +41,7 @@ try {
     const fetch = window.fetch.bind(window);
     window.refreshResponse = 0;
     window.fetch = async (url, init) => {
-      if (url !== "/api/collections" || !init?.headers?.["If-None-Match"]) return fetch(url,init);
+      if (url !== "/api/collections?limit=20&order=recent" || !init?.headers?.["If-None-Match"]) return fetch(url,init);
       if (!window.refreshResponse) {
         window.refreshResponse = 503;
         return new Response(null, {status:503});
@@ -87,11 +87,31 @@ try {
   await guest.evaluate("window.addMore()");
   await guest.waitFor('document.querySelector(".collection [role=alert]")?.innerText.includes("by 1")', "over limit", 6000);
   assert.equal(await guest.evaluate('document.querySelector(".collection bdi").innerText'),"untouched.txt");
+  await guest.evaluate(`(() => {
+    Object.defineProperty(navigator.storage,"estimate",{value:async()=>({quota:100,usage:99}),configurable:true});
+    document.querySelector(".resume-choice").click();
+    const real = window.fetch.bind(window);
+    window.admissions = 0;
+    window.fetch = (u,i) => {
+      if (u === "/api/collect/uploads") {
+        window.admissions++;
+        if (String(i?.body).includes("local-only-note")) throw new Error("Note leaked");
+      }
+      return real(u,i);
+    };
+  })()`);
+  await click(guest,"Encrypt and submit");
+  await guest.waitFor('document.body.innerText.includes("Insufficient local storage")',"preflight",4000);
+  assert.equal(await guest.evaluate("window.admissions"),0);
+  await guest.evaluate('delete navigator.storage.estimate;document.querySelector(".resume-choice").click();document.querySelector(".sender-note").open=true');
+  await field(guest,".sender-note textarea","local-only-note");
   await click(guest,"Clear");
   await submit(guest,"hello relayium");
   await click(tab,"Refresh");
   await click(tab,"Review files");
   await wait(tab,".collection bdi");
+  assert.equal(await guest.evaluate("window.admissions"),1);
+  assert.equal(await tab.evaluate('document.querySelector(".submission-note").innerText.includes("local-only-note")'),true);
   assert.equal(await tab.evaluate("window.__e2e.opens"),0);
   await click(tab,"Save files");
   await tab.waitFor("window.__e2e.closed","saved",8000);
@@ -153,11 +173,16 @@ try {
   await setWideViewport(tab,375,840);
   await new Promise(r => setTimeout(r, 500));
   await shot(tab,"owner");
+  await tab.waitFor('document.body.innerText.includes("Previously saved here")',"saved across reload",5000);
   assert.equal(await tab.evaluate("document.documentElement.scrollWidth<=innerWidth"),true);
   await click(tab,"Review files");
   await wait(tab,".collection bdi");
   await click(tab,"Review files");
   await tab.waitFor('document.querySelectorAll(".collection bdi").length === 3', "two batches", 8000);
+  await field(tab,"input[type=search]","local-only-note");
+  await tab.waitFor('document.querySelectorAll(".receipt").length===1',"local search",4000);
+  await field(tab,"input[type=search]","");
+  await tab.waitFor('document.querySelectorAll(".receipt").length===2',"search cleared",4000);
   await tab.evaluate(`(() => {
     window.saved = {};
     const folder = path => ({
@@ -269,6 +294,16 @@ try {
   await fresh.waitFor('document.querySelectorAll("article input[readonly]").length===2',"keys after reload",8000);
   assert.deepEqual(fresh.errors,[]);
   console.log("Drag limit preserved selection, backup integrity, fresh browser recovery, idempotent import, address filter");
+  await tab.evaluate('document.querySelector(".manage-links").open=true');
+  for (const action of ["Pause selected","Resume selected"]) {
+    await tab.evaluate('document.querySelectorAll(".manage-links input[type=checkbox]").forEach(x=>{if(!x.checked)x.click()})');
+    await click(tab,action);
+    await wait(tab,".modal .btn-primary");
+    await tab.evaluate('document.querySelector(".modal .btn-primary").click()');
+    const state=action.startsWith("Pause")?"Paused":"Open";
+    await tab.waitFor('Array.from(document.querySelectorAll(".manage-links label.check")).filter(x=>x.innerText.includes("'+state+'")).length===2',"bulk "+state,8000);
+  }
+  console.log("Space preflight, encrypted notes, persisted save status, local search and bulk updates verified");
   await tab.evaluate('localStorage.setItem("relayium-lang","zh")');
   await tab.send("Page.reload");
   await tab.waitFor('document.querySelector(".collection h1")?.innerText==="文件收集"',"Chinese owner",8000);
@@ -280,6 +315,20 @@ try {
   assert.deepEqual(tab.errors,[]);
   assert.deepEqual(guest.errors,[]);
   console.log("Password link, key persistence, mobile widths and PIN reset");
+  await click(tab,"在本机解密已加载的清单");
+  await tab.waitFor('document.querySelectorAll(".receipt input[type=checkbox]").length===2',"review all before deleting",8000);
+  await tab.evaluate('document.querySelectorAll(".receipt input[type=checkbox]").forEach(x=>x.click())');
+  await click(tab,"删除所选");
+  await wait(tab,".modal .btn-ghost");
+  await tab.evaluate('document.querySelector(".modal .btn-ghost").click()');
+  assert.equal(await tab.evaluate('document.querySelectorAll(".receipt").length'),2);
+  await click(tab,"删除所选");
+  await wait(tab,".modal .btn-primary");
+  await tab.evaluate('document.querySelector(".modal .btn-primary").click()');
+  await tab.waitFor('document.querySelectorAll(".receipt").length===0 && document.body.innerText.includes("已删除 2 批")',"explicit bulk delete",9000);
+  const after = await tab.evaluate('(async()=>{const d=await(await fetch("/api/collections")).json();return [d.entries.length,d.day.count]})()');
+  assert.deepEqual(after,[0,2]);
+  console.log("Cancel kept both batches, explicit delete kept usage");
 } catch (e) {
   for (const t of [tab,guest]) if (t) console.error(t.errors, (await t.evaluate('document.body.innerText')).replace(/\d{6}/g,"******").slice(0,700));
   throw e;

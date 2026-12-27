@@ -458,5 +458,7 @@
     <string name="files_drop_rejected">这些文件未能发送，请重新选择文件，或重新连接设备。</string>
     <string name="active_upload">正在上传文件</string>
     <string name="account_collect">文件收集 · 可领取批次 · %1$d</string>
+    <string name="account_collect_files">文件数 · %1$d · %2$s</string>
+    <string name="account_collect_expiry">最早到期 · %1$s</string>
     <string name="account_collect_open">在网页查看</string>
 </resources>

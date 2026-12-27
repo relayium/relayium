@@ -315,10 +315,10 @@ func (s *Service) handleFileComplete(w http.ResponseWriter, r *http.Request) {
 	// and an unmetered one is a free way to grind proofs against ids — and to
 	// spend the server's request budget while doing it. nil = unlimited
 	// (tests / self-host), exactly as on the download path.
-	if s.downloadLimiter != nil && !s.downloadLimiter.Allow(s.clientIP(r)) {
+	if delay := s.downloadBackoff(r); delay != "" {
 		// Only this rolling one-minute budget refills on a short timer.
 		// Monthly quota refusals must never trigger the same retry.
-		w.Header().Set("Retry-After", "60")
+		w.Header().Set("Retry-After", delay)
 		http.Error(w, "too many requests, slow down", http.StatusTooManyRequests)
 		return
 	}

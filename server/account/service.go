@@ -182,6 +182,7 @@ type Service struct {
 	// because Apple binds the secret's `sub` to the client redeeming the code —
 	// a single shared entry would hand one client the other's secret. Each entry
 	// is regenerated once it is within 2 minutes of its exp.
+	collectionWake     inboxWakeHub
 	collectionMailBusy sync.Mutex
 	appleSecMu         sync.Mutex
 	appleSecrets       map[string]appleSecret

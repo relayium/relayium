@@ -1,6 +1,6 @@
 import { type PickedFile } from "./drag";
 import type { SavedShare, CollectionSpool } from "./upload-recovery";
-import { guestCheckpoint, tokenHash, vault } from "./collection-keys";
+import { guestBindings, guestCheckpoint, tokenHash, vault } from "./collection-keys";
 import { shareSelection } from "./share-selection";
 import { sealContentKey } from "./device-seal";
 import { INBOX_KEY_ALGORITHM } from "./device-inbox";
@@ -15,7 +15,7 @@ export interface Policy {
   createsDay: number; bytesDay: number; submissionsDay: number; concurrent: number;
 }
 export interface Link {
-  invitationHash: string; pending: number;
+  copied?: boolean; invitationHash: string; pending: number;
   id: string; publicKey: string; title: string; description: string; fixed: boolean; protected: boolean;
   pinUntil: number; pinBox?: string; state: string; tier: string; expires: number;
   files: number; bytes: number; submissions: number; usedCount: number; usedFiles: number; usedBytes: number;
@@ -30,7 +30,7 @@ export interface Profile extends CollectionStyle {
 }
 export interface Daily { day: number; batches: number; files: number; bytes: number }
 export interface Dashboard {
-  profile?: Profile;
+  next?: string; total?: number; version?: number; profile?: Profile;
   day: { count: number; bytes: number; pending: number; next: number; creates: number; nextCreate: number };
   owner: string; tier: string; policy: Policy; links: Link[]; entries: Receipt[];
 }
@@ -76,8 +76,8 @@ function id(value: string) {
   if (!/^[a-f0-9]{32}$/.test(value)) throw new Error("Invalid identifier");
   return value;
 }
-export async function dashboard(tag = "", signal?: AbortSignal) {
-  const r = await fetch("/api/collections", {
+export async function dashboard(tag = "", signal?: AbortSignal, query?: URLSearchParams) {
+  const r = await fetch("/api/collections" + (query ? "?" + query : ""), {
     credentials: "same-origin", redirect: "error", cache: "no-store", signal,
     headers: tag ? { "If-None-Match": tag } : {},
   });
@@ -90,6 +90,17 @@ export const saveProfile = (owner: string, input: CollectionStyle | {email: bool
   api<void>("/api/collections/profile", "PUT", { owner, ...input });
 export const modify = (link: Link, action: "pause" | "resume" | "close" | "weekly" | "reset" | "upgrade") =>
   api<void>("/api/collections/" + id(link.id) + "/" + action, "POST");
+export const updateLimits = (link: Link, files:number, submissions:number, bytes:number) =>
+  api<void>("/api/collections/" + id(link.id) + "/limits","POST",{files,submissions,bytes});
+
+export async function watchSubmissions(version: number, signal: AbortSignal) {
+  const r = await fetch("/api/collections/changes?since="+version, {
+    redirect:"error", credentials:"same-origin", cache:"no-store", signal:AbortSignal.any([signal,AbortSignal.timeout(55000)])
+  });
+  if (r.status !== 200 && r.status !== 204) throw new UploadError(r.status);
+  return r.status === 200;
+}
+
 export const discard = (entry: Receipt) => api("/api/collections/files/" + id(entry.fileId), "DELETE");
 
 export async function createLink(owner: string, input: {
@@ -170,6 +181,47 @@ async function retire(binding: string) {
     root.removeEntry(guestDirectory(binding), {recursive:true})).catch(() => {});
 }
 
+export class RecoverySpace extends Error {}
+
+export async function checkRecoverySpace(wire: number) {
+  const storage = navigator.storage;
+  if (!storage?.estimate) return;
+  // Leave room for the manifest, checkpoint and filesystem accounting.
+  const result = await storage.estimate().catch(() => undefined);
+  if (result?.quota !== undefined && result.usage !== undefined &&
+      result.quota - result.usage < wire + 1024 * 1024) throw new RecoverySpace();
+}
+
+// The server reaps inactive uploads after an hour. Keep a longer window
+// for lost finalize replies. Sweep only guest-owned slots while exclusively
+// holding the same lock used by the writer, including orphaned directories.
+export async function sweepGuest(now = Date.now()) {
+  if (typeof navigator === "undefined" || !navigator.locks || !navigator.storage?.getDirectory || typeof indexedDB === "undefined") return;
+  const bindings = new Set(await guestBindings());
+  const root = await navigator.storage.getDirectory();
+  if ("keys" in root && typeof root.keys === "function") {
+    for await (const name of root.keys()) {
+      const m = /^relayium\.collect\.([a-f0-9]{64})$/.exec(name);
+      if (m) bindings.add(m[1]);
+    }
+  }
+  for (const binding of bindings) {
+    await navigator.locks.request(guestDirectory(binding), {ifAvailable:true}, async lock => {
+      if (!lock) return;
+      const item = await guestCheckpoint<PendingUpload>(binding);
+      if (!item || !Number.isSafeInteger(item.updated) || item.updated <= now - 86400000) await retire(binding);
+    }).catch(() => {});
+  }
+}
+
+export function checkedSender(value: unknown): StoredManifest["sender"] {
+  if (!value || typeof value !== "object") return;
+  const {name,contact,note} = value as Record<string,unknown>;
+  if (typeof name !== "string" || name.length > 60 || typeof contact !== "string" || contact.length > 120 ||
+      typeof note !== "string" || note.length > 500 || /[\p{Cc}\p{Cf}]/u.test(name + contact + note.replace(/\n/g,""))) return;
+  if (name || contact || note) return {name,contact,note};
+}
+
 export async function guestOffer(token: string): Promise<GuestOffer | undefined> {
   const binding = await bindingFor(token);
   const item = await pendingUpload(binding);
@@ -200,11 +252,12 @@ export async function discardGuest(token: string, expected: GuestOffer) {
 }
 
 export async function submit(token: string, password: string, info: Invite | undefined, chosen: PickedFile[], signal: AbortSignal,
-  progress: GuestProgress, stage: GuestStage, recover = false, resume?: GuestOffer) {
-  if (!recover && !resume) return sendBatch(token,password,info,chosen,signal,progress,stage);
+  progress: GuestProgress, stage: GuestStage, recover = false, resume?: GuestOffer, sender?: StoredManifest["sender"]) {
+  if (!recover && !resume) return sendBatch(token,password,info,chosen,signal,progress,stage,undefined,undefined,sender);
   const binding = await bindingFor(token);
   return withUploadLock(binding,resume,async previous => {
-    await sendBatch(token,password,info,chosen,signal,progress,stage,binding,previous);
+    if (!previous) await checkRecoverySpace(selectionSize(chosen).wire);
+    await sendBatch(token,password,info,chosen,signal,progress,stage,binding,previous,sender);
     // An unavailable local store cannot turn a confirmed submission into
     // a failure. A remaining finishing checkpoint can only replay finalize.
     await retire(binding).catch(() => {});
@@ -212,7 +265,7 @@ export async function submit(token: string, password: string, info: Invite | und
 }
 
 async function sendBatch(token: string, password: string, info: Invite | undefined, chosen: PickedFile[], signal: AbortSignal,
-  progress: GuestProgress, stage: GuestStage, binding?: string, previous?: PendingUpload) {
+  progress: GuestProgress, stage: GuestStage, binding?: string, previous?: PendingUpload, sender?: StoredManifest["sender"]) {
   const { files, names, plain } = previous ? {files:[],names:[],plain:previous.saved.plaintext} : prepare(chosen,info!);
   const session = previous?.session ?? random();
   let active = previous?.saved.uploadId ?? "";
@@ -234,6 +287,7 @@ async function sendBatch(token: string, password: string, info: Invite | undefin
   };
   try {
     await uploadCollection(files, names, signal, progress, {
+      sender: checkedSender(sender),
       async start(key, encrypted, wire) {
         if (!info || previous) throw new Error("Unexpected init");
         const sealed = await sealContentKey(key, INBOX_KEY_ALGORITHM, info.publicKey);
@@ -279,7 +333,7 @@ export async function inspect(owner: string, link: Link, receipt: Receipt): Prom
       parents.add(parent);
     }
   }
-  return { key, manifest, receipt };
+  return { key, manifest: { ...manifest, sender: checkedSender(manifest.sender) }, receipt };
 }
 
 export async function saveReviewed(reviews: Review[], signal: AbortSignal, progress: (n: number) => void,

@@ -287,6 +287,59 @@ const statusScript = `document.querySelector('${BLOCK} li .sendstatus')?.textCon
 
 // ── the run ───────────────────────────────────────────────────────────────
 
+// Optional --collection case uses the same real, initially offline CLI
+// destination. It must never receive a collection key, PIN or sender note.
+async function receiveCollection(browser, cookie, cli, configDir, receiveDir) {
+  const wait = (tab, selector) =>
+    tab.waitFor("!!document.querySelector(" + JSON.stringify(selector) + ")", selector, 9000);
+  async function click(tab, label) {
+    const button = '[...document.querySelectorAll(".collection button")].find(b => !b.disabled && b.innerText.trim().startsWith(' + JSON.stringify(label) + '))';
+    await tab.waitFor("!!" + button, label, 10000);
+    await tab.evaluate(button + ".click()");
+  }
+  const boot = 'localStorage.setItem("relayium-lang","en");';
+  const tab = await newTab(browser, "about:blank", boot);
+  const [name, value] = cookie.split("=");
+  await tab.send("Network.enable", {});
+  await tab.send("Network.setCookie", { name, value, domain: "127.0.0.1", path: "/" });
+  await tab.send("Page.navigate", { url: BASE + "/collect" });
+  await click(tab, "Create link");
+  await wait(tab, ".collection form input:not([type])");
+  await tab.evaluate(`(() => {
+    const title = document.querySelector(".collection form input:not([type])");
+    title.value = "Project";
+    title.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+  await tab.evaluate('document.querySelector(".collection form button.primary").click()');
+  await wait(tab, "article input[readonly]");
+  const guest = await newTab(browser, await tab.evaluate('document.querySelector("article input[readonly]").value'), boot);
+  await wait(guest, "input[type=file]");
+  await guest.evaluate(`(() => {
+    const input = document.querySelector("input[type=file]");
+    const items = new DataTransfer();
+    items.items.add(new File([${JSON.stringify(FILE_BODY)}], ${JSON.stringify(FILE_NAME)}));
+    input.files = items.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  await click(guest, "Encrypt and submit");
+  await guest.waitFor('document.body.innerText.includes("Files submitted")', "submission", 12000);
+  await activateTab(browser, tab);
+  await click(tab, "Refresh");
+  await click(tab, "Review files");
+  await click(tab, "Send to my device");
+  await wait(tab, ".device-targets button");
+  await tab.evaluate('document.querySelector(".device-targets button").click()');
+  await wait(tab, ".modal .btn-primary");
+  await tab.evaluate('document.querySelector(".modal .btn-primary").click()');
+  await tab.waitFor('document.body.innerText.includes("Queued for Device Inbox")', "queue", 12000);
+  if (delivered(receiveDir).length) throw new Error("unexpected delivery while offline");
+  run(cli, ["inbox", "run", "--once", "--config-dir", configDir]);
+  if (delivered(receiveDir).length !== 1 || readFileSync(join(receiveDir, FILE_NAME), "utf8") !== FILE_BODY) {
+    throw new Error("wrong collection delivery");
+  }
+  ok("Owner reviewed, queued only while offline, CLI received one exact file");
+}
+
 async function main() {
   tmp = mkdtempSync(join(tmpdir(), "relayium-inbox-e2e-"));
   const configDir = join(tmp, "cli-config");
@@ -304,6 +357,10 @@ async function main() {
 
   const { browser, close } = await launchBrowser({ debugPort: DEBUG_PORT, keep: KEEP });
   try {
+    if (argPresent("--collection")) {
+      await receiveCollection(browser, cookie, cli, configDir, receiveDir);
+      return;
+    }
     const tab = await openDeviceInbox(browser, cookie);
 
     // ── 0. the journey needs no second page ──────────────────────────────

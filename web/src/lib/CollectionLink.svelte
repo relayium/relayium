@@ -48,6 +48,7 @@
     {link.fixed ? (zh ? "最近 24 小时" : "Last 24 hours") : (zh ? "到期 " : "Expires ") + new Date(link.expires * 1000).toLocaleString()}
     · {Math.min(policy.files,link.files)}{zh ? " 个文件/次" : " files per submission"}
     · {link.usedCount}/{Math.min(policy.submissions, link.submissions)}{zh ? " 次" : " submissions"}
+    · {link.usedFiles}{zh ? " 个文件" : " files"}
     · {size(link.usedBytes)} / {size(Math.min(policy.bytes, link.bytes))}
   </small>
   {#if live}

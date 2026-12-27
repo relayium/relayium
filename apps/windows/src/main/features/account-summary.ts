@@ -224,6 +224,7 @@ function usageView(usage: AccountUsage): AccountUsageView {
   const plan = usage.plan;
   return {
     period: usage.period,
+    ...(usage.collectionStats ? {collectionStats: {files:usage.collectionStats.files,bytes:usage.collectionStats.bytes,expiry:usage.collectionStats.expiry}} : {}),
     ...(usage.collectionBatches !== undefined ? { collectionBatches: usage.collectionBatches } : {}),
     resetsAt: usage.resetsAt,
     // `cap` is the EFFECTIVE allowance and `plan.trafficBytes` is the nominal

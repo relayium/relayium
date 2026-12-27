@@ -10,6 +10,7 @@ type Bytes = Uint8Array<ArrayBuffer>;
 export const STORE_CHUNK_SIZE = 192 * 1024;
 
 export interface StoredManifest {
+  sender?: { name: string; contact: string; note: string };
   files: { name: string; size: number }[];
 }
 

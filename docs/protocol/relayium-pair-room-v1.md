@@ -42,6 +42,14 @@ pairing ROOM.
 
 ### Browser scheduling (local policy, unchanged v1 wire)
 
+For an entirely staged selection of 256 to 1,000 flat files, the browser
+prefers the existing live encrypted batch if each file is at most 256 KiB,
+the total is at most 32 MiB and the manifest fits. This avoids separate
+blob and completion requests for every tiny object. The sender must remain
+connected. Already admitted uploads keep their independent IDs and keys.
+An IP request limit can return the remaining rolling window in seconds
+as `Retry-After`. The request budget and plan quotas are unchanged.
+
 The browser may overlap at most two small per-file objects, each at most
 256 KiB of plaintext, to overlap independent request latency. A larger file
 runs alone. It waits for each init's accepted response before starting another

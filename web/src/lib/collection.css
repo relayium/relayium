@@ -118,3 +118,11 @@
 .collection .collection-brand[data-theme="ocean"] { border-color: #1683c4; }
 .collection .collection-brand[data-theme="forest"] { border-color: #249464; }
 .collection .collection-brand[data-theme="sunset"] { border-color: #d87831; }
+
+.collection .sender-note {width:100%}
+.collection .sender-note summary {cursor:pointer;color:var(--accent-fg)}
+.collection .submission-note {border-inline-start:3px solid var(--accent-fg);padding-inline:12px;white-space:pre-wrap}
+
+.collection details.manage-links {display:block}
+.collection .manage-links summary {cursor:pointer;color:var(--accent-fg)}
+.collection .manage-links[open] > *, .collection .manage-links form > * {margin-block:10px}

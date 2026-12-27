@@ -586,6 +586,10 @@
 
           {#if usage.kind === "ready" && usage.value.collectionBatches !== undefined}
             <p data-test="collection-batches">{at("collectionBatches", { count: String(usage.value.collectionBatches) })}</p>
+            {#if usage.value.collectionStats}
+              {@const stats = usage.value.collectionStats}
+              <p>{at("collectionStats",{ files:String(stats.files),bytes:formatBytes(stats.bytes,locale),date:formatDateTime(stats.expiry,locale) ?? "—" })}</p>
+            {/if}
             <button data-test="open-collection" onclick={() => void controller.manage("file-collection")}>
               {at("openCollection")}
             </button>

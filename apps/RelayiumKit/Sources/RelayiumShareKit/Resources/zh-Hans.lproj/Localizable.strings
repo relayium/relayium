@@ -436,6 +436,8 @@
 "account.traffic" = "流量";
 "account.storage" = "存储";
 "account.collect" = "文件收集 · 可领取批次";
+"account.collectFiles" = "文件数";
+"account.collectExpiry" = "最早到期";
 "account.collectOpen" = "在网页查看";
 "account.meterOf" = "%1$@ / %2$@";
 "account.staleFigures" = "显示的是最后一次已知数据 — 无法连接服务器。";

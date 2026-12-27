@@ -333,6 +333,7 @@ func (s *Service) withCollection(handler func(http.ResponseWriter, *http.Request
 		r.Header.Del(uploadPipelineHeader)
 		handler(w, r.WithContext(context.WithValue(ctx, collectContextKey{}, a)), User{ID: owner})
 		if r.Method == http.MethodPost {
+			s.collectionWake.notify(inboxWakeKey{user: owner})
 			s.wakeCollectionMail()
 		}
 	}

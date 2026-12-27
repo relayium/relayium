@@ -1,0 +1,129 @@
+package account
+
+import (
+	"context"
+	"database/sql"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+type collectionPage struct {
+	Limit               int
+	Order, Link, Cursor string
+	From, Until         int64
+}
+
+func parseCollectionPage(q url.Values) (p collectionPage, ok bool) {
+	p.Order, p.Link, p.Cursor = q.Get("order"), q.Get("link"), q.Get("cursor")
+	if p.Order != "" && p.Order != "recent" && p.Order != "expiry" || p.Link != "" && !validCollectHex(p.Link, 32) {
+		return
+	}
+	if q.Has("limit") {
+		n, err := strconv.Atoi(q.Get("limit"))
+		if err != nil || n < 1 || n > 100 {
+			return
+		}
+		p.Limit = n
+	}
+	for k, v := range map[string]*int64{"from": &p.From, "until": &p.Until} {
+		if q.Has(k) {
+			n, err := strconv.ParseInt(q.Get(k), 10, 64)
+			if err != nil || n <= 0 || n > collectForever {
+				return
+			}
+			*v = n
+		}
+	}
+	if p.Cursor != "" {
+		if p.Limit == 0 {
+			return
+		}
+		part, id, _ := strings.Cut(p.Cursor, ".")
+		t, err := strconv.ParseInt(part, 10, 64)
+		if err != nil || t <= 0 || !validCollectHex(id, 32) {
+			return
+		}
+	}
+	return p, true
+}
+func (p collectionPage) filter(owner string, now int64) (string, []any) {
+	where := ` FROM collection_entries e WHERE committed>0 AND file_expires>?
+ AND link IN (SELECT id FROM collections WHERE owner=?) AND EXISTS (
+ SELECT 1 FROM stored_files f WHERE f.id=e.file_id AND f.user_id=? AND f.purpose=? AND f.expires_at>?)`
+	args := []any{now, owner, owner, collectionPurpose, now}
+	if p.Link != "" {
+		where += " AND link=?"
+		args = append(args, p.Link)
+	}
+	if p.From > 0 {
+		where += " AND committed>=?"
+		args = append(args, p.From)
+	}
+	if p.Until > 0 {
+		where += " AND committed<?"
+		args = append(args, p.Until)
+	}
+	return where, args
+}
+func (p collectionPage) list(ctx context.Context, db *sql.DB, where string, args []any) ([]collectEntry, string, error) {
+	field, op, order := "committed", "<", " DESC"
+	if p.Order == "expiry" {
+		field, op, order = "file_expires", ">", " ASC"
+	}
+	if p.Cursor != "" {
+		part, id, _ := strings.Cut(p.Cursor, ".")
+		t, _ := strconv.ParseInt(part, 10, 64)
+		where += " AND (" + field + ",file_id)" + op + "(?,?)"
+		args = append(args, t, id)
+	}
+	where += " ORDER BY " + field + order + ",file_id" + order
+	if p.Limit > 0 {
+		where += " LIMIT ?"
+		args = append(args, p.Limit+1)
+	}
+	rows, err := db.QueryContext(ctx, "SELECT "+collectEntryFields+where, args...)
+	if err != nil {
+		return nil, "", err
+	}
+	defer rows.Close()
+	items := []collectEntry{}
+	for rows.Next() {
+		e, err := readCollectEntry(rows)
+		if err != nil {
+			return nil, "", err
+		}
+		if p.Limit > 0 && len(items) == p.Limit {
+			last := items[p.Limit-1]
+			n := last.Committed
+			if p.Order == "expiry" {
+				n = last.FileExpires
+			}
+			return items, strconv.FormatInt(n, 10) + "." + last.FileID, nil
+		}
+		items = append(items, e)
+	}
+	return items, "", rows.Err()
+}
+
+// Read only the IDs of addresses with copies. Encrypted records are
+// fetched separately and only by a connected browser missing that key.
+func collectionCopied(ctx context.Context, db *sql.DB, owner, gen string, links []collectLink) (int, error) {
+	rows, err := db.QueryContext(ctx, `SELECT b.link FROM collection_copies b JOIN collections c ON c.id=b.link JOIN collection_profiles p ON c.owner=p.owner WHERE c.owner=? AND p.sync_id=?`, owner, gen)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	ids := make(map[string]bool)
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			return 0, err
+		}
+		ids[id] = true
+	}
+	for i := range links {
+		links[i].Copied = ids[links[i].ID]
+	}
+	return len(ids), rows.Err()
+}

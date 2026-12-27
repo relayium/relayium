@@ -315,3 +315,22 @@ func TestPairHandlerRateLimitsPerIP(t *testing.T) {
 		t.Fatal("a fresh IP should pass")
 	}
 }
+
+func TestRateLimitRetryRemaining(t *testing.T) {
+	now := int64(12)
+	limiter := NewRateLimiter(2, time.Minute, func() int64 { return now })
+	if !limiter.Allow("a") {
+		t.Fatal("first")
+	}
+	now += 58
+	if !limiter.Allow("a") {
+		t.Fatal("second")
+	}
+	if ok, n := limiter.AllowWithRetry("a"); ok || n != 2 {
+		t.Fatal(ok, n)
+	}
+	now += 2
+	if !limiter.Allow("a") || limiter.Allow("a") || !limiter.Allow("b") {
+		t.Fatal("incorrect rolling window")
+	}
+}

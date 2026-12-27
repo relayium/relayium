@@ -820,10 +820,10 @@ func (s *Service) handleFileBlob(w http.ResponseWriter, r *http.Request) {
 	// bears egress on each request. This blunts a single source hammering a public
 	// link to amplify that egress faster than the (eventually-consistent) monthly
 	// traffic gate below can react. nil = unlimited (tests / self-host).
-	if s.downloadLimiter != nil && !s.downloadLimiter.Allow(s.clientIP(r)) {
+	if delay := s.downloadBackoff(r); delay != "" {
 		// Only this rolling one-minute budget refills on a short timer.
 		// Monthly quota refusals must never trigger the same retry.
-		w.Header().Set("Retry-After", "60")
+		w.Header().Set("Retry-After", delay)
 		http.Error(w, "too many download requests, slow down", http.StatusTooManyRequests)
 		return
 	}
@@ -1266,4 +1266,24 @@ func uploadConfirmation(r *http.Request, purpose, id string, expiresAt, ttl, max
 		body["maxDownloads"] = maxDownloads
 	}
 	return body
+}
+
+// Only request-rate refusals receive a retry timer. Older limiters do
+// not expose window boundaries and keep the conservative default.
+func (s *Service) downloadBackoff(r *http.Request) string {
+	if s.downloadLimiter == nil {
+		return ""
+	}
+	key := s.clientIP(r)
+	if limiter, ok := s.downloadLimiter.(interface{ AllowWithRetry(string) (bool, int64) }); ok {
+		if allowed, wait := limiter.AllowWithRetry(key); !allowed {
+			if wait >= 1 && wait <= 60 {
+				return strconv.FormatInt(wait, 10)
+			}
+			return "60"
+		}
+	} else if !s.downloadLimiter.Allow(key) {
+		return "60"
+	}
+	return ""
 }

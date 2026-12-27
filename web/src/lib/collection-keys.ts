@@ -192,10 +192,29 @@ export async function disableSync(owner: string, generation: string) {
 export async function syncAddresses(owner: string, generation: string, links: Link[], signal: AbortSignal) {
   const key = await deviceKey(owner,generation);
   if (!key) return;
-  const response = await fetch("/api/collections/sync?generation=" + encodeURIComponent(generation),
-    {credentials:"same-origin",cache:"no-store",redirect:"error",signal});
-  if (!response.ok) throw new Error("Sync unavailable");
-  const copies = await response.json() as Record<string,string>;
+  signal.throwIfAborted();
+  const db = await openVault();
+  let local: Set<string>;
+  try {
+    const range = IDBKeyRange.bound([owner,""],[owner,"\uffff"]);
+    const keys = await request(db.transaction("links").objectStore("links").getAllKeys(range));
+    local = new Set(keys.flatMap(k => Array.isArray(k) && typeof k[1] === "string" ? [k[1]] : []));
+  } finally { db.close(); }
+  const needed = links.filter(l => l.copied === undefined || (l.copied && !local.has(l.publicKey)));
+  const copies: Record<string,string> = Object.create(null);
+  for (let i=0; i<needed.length; i+=64) {
+    const subset = needed.slice(i,i+64);
+    const params = new URLSearchParams({generation});
+    for (const l of subset) params.append("link", l.id);
+    const response = await fetch("/api/collections/sync?" + params,
+      {credentials:"same-origin",cache:"no-store",redirect:"error",signal});
+    if (!response.ok) throw new Error("Sync unavailable");
+    const remote = await response.json() as Record<string,string>;
+    for (const l of subset) {
+      if (Object.hasOwn(remote,l.id)) copies[l.id] = remote[l.id];
+      else if (l.copied) throw new Error("Refresh sync state");
+    }
+  }
   const records: RecordV1[] = [];
   const aadFor = (link: Link) => utf8.encode(syncData(owner,generation,link.id,link.publicKey));
   for (const link of links) {
@@ -211,7 +230,7 @@ export async function syncAddresses(owner: string, generation: string, links: Li
   const restored = records.length ? await restoreRecords(owner,links,records) : 0;
   let uploaded = 0;
   for (const link of links) {
-    if (Object.hasOwn(copies,link.id)) continue;
+    if (link.copied || Object.hasOwn(copies,link.id) || !local.has(link.publicKey)) continue;
     signal.throwIfAborted();
     const secret = await vault(owner,link.publicKey);
     if (!secret) continue;
@@ -223,7 +242,7 @@ export async function syncAddresses(owner: string, generation: string, links: Li
     signal.throwIfAborted();
     if (await sendSync(owner,generation,"put",link.id,encodeKey(bytes)) === 204) uploaded++;
   }
-  return { restored, uploaded, available: records.length + uploaded };
+  return { restored, uploaded, available: links.filter(l => l.copied || Object.hasOwn(copies,l.id)).length + uploaded };
 }
 
 // Guest checkpoints never share the logged-in sender's recovery slot. The
@@ -242,5 +261,14 @@ export async function guestCheckpoint<T>(binding: string, value?: T | null): Pro
       if (envelope) store.put(envelope,[namespace,binding]);
       else store.delete([namespace,binding]);
     });
+  } finally { db.close(); }
+}
+
+export async function guestBindings() {
+  const db = await openVault();
+  try {
+    const range = IDBKeyRange.bound(["guest-recovery-v1",""],["guest-recovery-v1","\uffff"]);
+    const keys = await request(db.transaction("links").objectStore("links").getAllKeys(range));
+    return keys.flatMap(k => Array.isArray(k) && typeof k[1] === "string" && /^[a-f0-9]{64}$/.test(k[1]) ? [k[1]] : []);
   } finally { db.close(); }
 }

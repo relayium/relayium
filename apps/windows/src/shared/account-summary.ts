@@ -185,6 +185,7 @@ export interface AccountPlanView {
 /** What is actually being counted this period, against what is enforced. */
 export interface AccountUsageView {
   readonly collectionBatches?: number;
+  readonly collectionStats?: { readonly files: number; readonly bytes: number; readonly expiry: number };
   readonly period: string;
   readonly resetsAt: number;
   /** `cap` is EFFECTIVE, and `0` is unlimited. See `AccountPlanView`. */
