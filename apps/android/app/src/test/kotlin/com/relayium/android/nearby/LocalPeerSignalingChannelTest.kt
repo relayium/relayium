@@ -104,7 +104,10 @@ class LocalPeerSignalingChannelTest {
 
         override fun onSelfId(id: String, ip: String) { selfIds.add(id); order.add("self:$id") }
         override fun onPeers(peers: List<Envelope.Peer>) {
-            rosters.add(peers); order.add("peers:" + peers.joinToString(",") { it.id })
+            // start/discover wait on rosters. Publish that completion marker
+            // only after a reader can also observe the corresponding order.
+            order.add("peers:" + peers.joinToString(",") { it.id })
+            rosters.add(peers)
         }
         override fun onPeerLeft(peerId: String) { left.add(peerId); order.add("left:$peerId") }
         override fun onSignal(from: String, data: Json) {

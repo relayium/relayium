@@ -35,6 +35,10 @@ func (s *Service) registerCollectionRoutes(mux *http.ServeMux) {
 		}))
 	}
 	owner("GET /api/collections", s.listCollections)
+	owner("GET /api/collections/history", s.collectionHistory)
+	owner("PUT /api/collections/profile", s.updateCollectionProfile)
+	owner("PUT /api/collections/sync", s.collectionSync)
+	owner("GET /api/collections/sync", s.collectionCopies)
 	owner("POST /api/collections", s.createCollection)
 	owner("POST /api/collections/{link}/{action}", s.modifyCollection)
 	owner("GET /api/collections/files/{id}/meta", func(w http.ResponseWriter, r *http.Request, _ User) { s.handleFileMeta(w, r) })
@@ -252,7 +256,19 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 	}
 	// Keep the response private and out of browser caches. The page holds
 	// the validator and the last successful snapshot in memory together.
-	body, err := json.Marshal(map[string]any{"owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "entries": entries, "day": day})
+	profile, err := s.collectionProfileFor(ctx, u.ID)
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
+	profile.MailAvailable = s.canMailCollection(u)
+	if profile.SyncID != "" {
+		if err = db.QueryRowContext(ctx, `SELECT count(*) FROM collection_copies b JOIN collections c ON c.id=b.link WHERE c.owner=?`, u.ID).Scan(&profile.Copies); err != nil {
+			collectFail(w, 503)
+			return
+		}
+	}
+	body, err := json.Marshal(map[string]any{"profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "entries": entries, "day": day})
 	if err != nil {
 		collectFail(w, 503)
 		return

@@ -523,4 +523,6 @@
     <string name="files_drop_preparing">Preparing your file selection…</string>
     <string name="files_drop_rejected">These files could not be sent. Choose them again, or reconnect.</string>
     <string name="active_upload">Uploading files</string>
+    <string name="account_collect">File collection · Available batches · %1$d</string>
+    <string name="account_collect_open">Review on the web</string>
 </resources>

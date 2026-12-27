@@ -241,6 +241,7 @@ class AccountClient(private val transport: AccountTransport) {
         return Result.success(
             AccountUsage(
                 planName = plan.str("name").orEmpty(),
+                collectionBatches = answer.obj("collection")?.counted("batches")?.takeIf { it >= 0 },
                 resetsAt = answer.counted("resetsAt") ?: return malformed(),
                 traffic = Quota(
                     used = traffic.counted("used") ?: return malformed(),

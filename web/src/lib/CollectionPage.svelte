@@ -7,6 +7,8 @@
   import { UploadError } from "./stored-file";
   import { dashboard, createLink, modify, inspect, discard, size, saveReviewed,
     type Dashboard, type Link, type Review, type Receipt } from "./collection";
+  import CollectionOptions from "./CollectionOptions.svelte";
+  import { notifyTransfer } from "./notify";
   import CollectionBackup from "./CollectionBackup.svelte";
   import { holdCollection } from "./collection-activity.svelte";
   import CollectionLink from "./CollectionLink.svelte";
@@ -28,6 +30,7 @@
   let filterLink = $state(""), sort = $state("recent"), limit = $state(20);
   let saved = $state<Record<string, "local" | "browser">>({});
   let time = $state(Date.now() / 1000);
+  let browserAlerts = $state(false);
   let keyVersion = $state(0);
   const linksById = $derived(new Map(data?.links.map(l => [l.id,l])));
   const reviewById = $derived(new Map(inspected.map(v => [v.receipt.fileId, v])));
@@ -66,8 +69,10 @@
       if (!result) return;
       const d = result.data;
       const old = new Set(data?.entries.map(e => e.fileId));
-      if (data && d.entries.some(e => !old.has(e.fileId)))
+      if (data && d.entries.some(e => !old.has(e.fileId))) {
         status = zh ? "收到新文件，请查看下方提交记录。" : "New files received. Review the submissions below.";
+        if (browserAlerts) void notifyTransfer(zh ? "有新文件待查收。" : "You have new file submissions.");
+      }
       const live = new Set(d.entries.map(e => e.fileId));
       inspected = inspected.filter(v => live.has(v.receipt.fileId));
       chosen = chosen.filter(k => live.has(k));
@@ -87,10 +92,12 @@
     tag = ""; data = undefined; inspected = []; chosen = []; saved = {}; filterLink = "";
     refreshError = ""; limit = 20; sort = "recent"; form = ""; status = ""; error = ""; password = "";
     if (!id) return;
+    try { browserAlerts = localStorage.getItem("collect-notify:"+id) === "on"; }
+    catch { browserAlerts = false; }
     void sync(id, true);
     const poll = () => {
       time = Date.now() / 1000;
-      if (!document.hidden && !busy) void sync(id);
+      if ((!document.hidden || browserAlerts) && !busy) void sync(id);
     };
     const timer = setInterval(poll, 20000);
     document.addEventListener("visibilitychange", poll);
@@ -266,6 +273,12 @@
           <button type="button" disabled={busy} onclick={() => { form = ""; password = ""; }}>{zh ? "取消" : "Cancel"}</button>
         </div>
       </form>
+    {/if}
+    {#if data.profile}
+      {#key owner}
+        <CollectionOptions {owner} profile={data.profile} links={data.links} bind:browserAlerts {keyVersion}
+          restored={() => keyVersion++} refresh={async () => { if (owner) await sync(owner,true); }} />
+      {/key}
     {/if}
     {#if data.links.length}
       {#key owner}

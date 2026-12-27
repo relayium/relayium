@@ -215,7 +215,12 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !starting {
-		httpx.WriteJSON(w, 200, map[string]any{"title": l.Title, "description": l.Description, "files": min(p.Files, l.Files), "remaining": min(remaining, st.MaxFileSize), "maxWire": st.MaxFileSize, "expires": l.Expires, "publicKey": l.PublicKey})
+		profile, err := s.collectionProfileFor(ctx, l.Owner)
+		if err != nil {
+			collectFail(w, 503)
+			return
+		}
+		httpx.WriteJSON(w, 200, map[string]any{"style": profile.collectionStyle, "title": l.Title, "description": l.Description, "files": min(p.Files, l.Files), "remaining": min(remaining, st.MaxFileSize), "maxWire": st.MaxFileSize, "expires": l.Expires, "publicKey": l.PublicKey})
 		return
 	}
 	if in.Files > min(l.Files, p.Files) || in.Plain > remaining || in.Wire > st.MaxFileSize {
@@ -327,6 +332,9 @@ func (s *Service) withCollection(handler func(http.ResponseWriter, *http.Request
 		}
 		r.Header.Del(uploadPipelineHeader)
 		handler(w, r.WithContext(context.WithValue(ctx, collectContextKey{}, a)), User{ID: owner})
+		if r.Method == http.MethodPost {
+			s.wakeCollectionMail()
+		}
 	}
 }
 func (s *Service) cancelCollection(w http.ResponseWriter, r *http.Request, u User) {

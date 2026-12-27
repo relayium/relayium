@@ -11,7 +11,7 @@ import (
 // Counters outlive a file deletion. A pending slot is paired with one upload session
 // and its independent guest credential, not with a reusable public link.
 const collectionPurpose = "collection"
-const collectionSchema = `
+const collectionSchema = collectionOptionsSchema + `
 CREATE TABLE IF NOT EXISTS collection_policy (
  tier TEXT PRIMARY KEY, config TEXT NOT NULL
 );
@@ -280,7 +280,7 @@ func commitCollection(ctx context.Context, tx *sql.Tx, f StoredFile, now int64) 
 	if n != 1 {
 		return errCollectUnavailable
 	}
-	return nil
+	return recordCollectionDay(ctx, tx, f.UserID, a.Entry, now)
 }
 
 // Expired links retain separate receipts only while a file or a rolling
@@ -289,6 +289,10 @@ func (s *Service) reapCollections(ctx context.Context, now int64) error {
 	db := s.collectDB()
 	if db == nil {
 		return nil
+	}
+	s.wakeCollectionMail()
+	if _, err := db.ExecContext(ctx, `DELETE FROM collection_daily WHERE day<?`, now/dayWindow-29); err != nil {
+		return err
 	}
 	// Rotate in small batches. Access checks enforce pin_until even when the
 	// sweep is delayed. An owner arriving first can also refresh an expired PIN.

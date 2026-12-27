@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
   import { lang } from "./i18n.svelte";
-  import { CollectionLimit, openInvite, parseInvite, prepare, selectionSize, size, submit,
+  import { recoveryAvailable } from "./upload-recovery";
+  import { guestOffer, discardGuest, type GuestOffer, CollectionLimit, openInvite, parseInvite, prepare, selectionSize, size, submit,
     type Invite, type SubmissionStage } from "./collection";
   import { holdCollection } from "./collection-activity.svelte";
   import { filesFromDataTransfer, hasFiles, pickedFromInput, type PickedFile } from "./drag";
@@ -18,6 +19,8 @@
   let busy = $state(false), scanning = $state(false), dragging = $state(false);
   let progress = $state.raw<UploadProgress>();
   let stage = $state<SubmissionStage>("preparing");
+  let recover = $state(false), pending = $state<GuestOffer>();
+  const supported = recoveryAvailable() && typeof indexedDB !== "undefined";
   let done = $state(false);
   let filePicker = $state<HTMLInputElement>();
   let directoryPicker = $state<HTMLInputElement>();
@@ -50,13 +53,19 @@
       if (!silent || !denied) error = message(e);
     } finally { busy = false; }
   }
-  onMount(() => {
+  onMount(() => { void enter(); });
+  async function enter() {
     try {
       address = parseInvite(location.pathname, location.hash);
       challenge = address.fixed;
-      if (!address.fixed) void unlock(true);
+      if (supported) {
+        busy = true;
+        pending = await guestOffer(address.token).catch(() => undefined);
+        busy = false;
+      }
+      if (!pending && !address.fixed) void unlock(true);
     } catch (e) { error = message(e); }
-  });
+  }
   onDestroy(() => upload?.abort());
 
   function append(picked: PickedFile[]) {
@@ -95,14 +104,21 @@
   }
 
   async function send() {
-    if (!info || !address || busy || !total) return;
+    if (done || !address || busy || (!pending && (!info || !total))) return;
     error = ""; busy = true; progress = undefined; stage = "preparing";
     upload = new AbortController();
     const release = holdCollection();
     try {
-      await submit(address.token, password, info, files, upload.signal, p => progress = p, phase => stage = phase);
-      done = true; password = ""; files = [];
+      await submit(address.token, password, info, files, upload.signal, p => progress = p, phase => stage = phase, recover, pending);
+      done = true; password = ""; files = []; pending = undefined;
     } catch (e) {
+      if (recover || pending) pending = await guestOffer(address.token).catch(() => pending);
+      if (pending) {
+        files = []; password = ""; info = undefined;
+        error = upload.signal.aborted ? (zh ? "传输已暂停。" : "Upload paused.") :
+          (zh ? "未完成。请检查网络、地址有效期及其他标签页后继续。" : "Check the network, address expiry and other tabs before continuing.");
+        return;
+      }
       error = upload.signal.aborted ? (zh ? "已取消" : "Cancelled") :
         (stage as SubmissionStage) === "finishing" && !(e instanceof UploadError)
           ? (zh ? "提交结果未确认，请先向收件人核对。" : "Delivery unconfirmed. Check with the recipient before retrying.") : message(e);
@@ -128,8 +144,38 @@
       <h2>{zh ? "提交成功" : "Files submitted"}</h2>
       <p>{zh ? "收件人现在可以查看这批文件。你可以关闭当前页面。" : "The recipient can now review your files. You can close this page."}</p>
     </div>
+  {:else if pending}
+    {@const item = pending}
+    <div class="box resume">
+      <h2>{zh ? "继续上次的提交" : "Resume your submission"} · {size(item.bytes)}</h2>
+      <p>{zh ? "密文已保存在此浏览器。空闲约一小时、地址关闭或 PIN 更换后，传输可能失效。" : "An encrypted copy is stored in this browser. The upload can expire after an idle hour, address closure or PIN rotation."}</p>
+      {#if upload}
+        <progress value={percent} max="100" aria-label={caption}></progress>
+        <span role="status">{caption} · {percent}%</span>
+        <button disabled={stage === "finishing"} onclick={() => upload?.abort()}>{zh ? "暂停" : "Pause"}</button>
+      {:else}
+        <div class="actions">
+          <button class="primary" disabled={busy} onclick={send}>{item.finishing ? (zh ? "确认上次结果" : "Check previous result") : (zh ? "继续上传" : "Resume upload")}</button>
+          <button disabled={busy} onclick={async () => {
+            if (!address || !confirm(zh ? "清除后无法继续上传。已完成的提交不会被撤回。确定清除？" : "You cannot resume after clearing. Completed submissions cannot be recalled. Clear this task?")) return;
+            busy = true;
+            try {
+              await discardGuest(address.token,item);
+              pending = undefined; error = ""; busy = false; await enter();
+            } catch { error = zh ? "请先关闭其他传输页面。" : "Close other upload tabs first."; }
+            finally { busy = false; }
+          }}>{zh ? "清除本机任务" : "Discard local task"}</button>
+        </div>
+      {/if}
+    </div>
   {:else if info}
     <div class="box">
+      {#if info.style && (info.style.brand || info.style.welcome)}
+        <div class="collection-brand" data-theme={info.style.theme}>
+          {#if info.style.brand}<strong><bdi>{info.style.brand}</bdi></strong>{/if}
+          {#if info.style.welcome}<p class="note"><bdi>{info.style.welcome}</bdi></p>{/if}
+        </div>
+      {/if}
       <h2>{info.title}</h2>
       {#if info.description}<p class="note">{info.description}</p>{/if}
       {#if !address?.fixed}<small>{zh ? "截止时间 " : "Closes "}{new Date(info.expires * 1000).toLocaleString()}</small>{/if}
@@ -145,6 +191,12 @@
         {:else}<small class="drag-note">{zh ? "也可将文件或文件夹拖到这里" : "Or drop files or folders here"}</small>{/if}
       </div>
       {#if files.length}
+        {#if supported}
+          <label class="check"><input type="checkbox" class="resume-choice" bind:checked={recover} disabled={busy} />
+            {zh ? "允许在本机暂存密文，上传时关页后可用原链接继续" : "Keep an encrypted copy for recovery from this link after closing the tab"}
+          </label>
+          {#if recover}<small>{zh ? "需额外空间。加密完成后方可续传，请勿在公用设备开启。完成或手动清除后删除。" : "Requires free space. Resume is available after encryption. Avoid shared devices. Removed on success or discard."}</small>{/if}
+        {/if}
         <ul>{#each files as item,i}
           <li class="line"><bdi>{item.path ?? item.file.name}</bdi>
             <small>{size(item.file.size)}</small>
@@ -162,7 +214,7 @@
                 {/if}
               {/if}
             </span>
-            <button disabled={stage === "finishing"} onclick={() => upload?.abort()}>{zh ? "取消" : "Cancel"}</button>
+            <button disabled={stage === "finishing"} onclick={() => upload?.abort()}>{recover && stage !== "preparing" ? (zh ? "暂停" : "Pause") : (zh ? "取消" : "Cancel")}</button>
           </div>
         {:else}
           <div class="actions">

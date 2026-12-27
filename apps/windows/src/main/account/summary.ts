@@ -159,6 +159,7 @@ export interface AccountUsagePlan {
 }
 
 export interface AccountUsage {
+  readonly collectionBatches?: number;
   readonly period: string;
   readonly resetsAt: number;
   /** `cap` is the EFFECTIVE allowance, prorated across a mid-month tier change. */
@@ -366,7 +367,10 @@ function parseUsage(parsed: unknown): AccountUsage {
   if (trafficUsed === null || trafficCap === null || storageUsed === null || storageCap === null) {
     throw new AccountApiError("malformed");
   }
+  const collection = parsed["collection"];
+  const batches = isRecord(collection) ? whole(collection["batches"]) : null;
   return {
+    ...(batches !== null && batches >= 0 ? { collectionBatches: batches } : {}),
     period,
     resetsAt,
     traffic: { used: trafficUsed, cap: trafficCap },

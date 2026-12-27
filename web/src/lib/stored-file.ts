@@ -1,4 +1,4 @@
-import { checkpoint, pendingShare, readShare, spoolShare, withShareLock, type SavedShare } from "./upload-recovery";
+import { checkpoint, pendingShare, readShare, spoolShare, withShareLock, type SavedShare, type CollectionSpool } from "./upload-recovery";
 // API wrappers for the zero-knowledge stored-transfer mode. All encryption
 // happens here/in store-crypto; the server only ever receives ciphertext.
 import {
@@ -590,8 +590,9 @@ export interface CollectionTransport {
   request: typeof fetch;
 }
 
-export async function uploadCollection(files: File[], shareNames: string[], signal: AbortSignal, progress: (p: UploadProgress) => void, transport: CollectionTransport) {
-  await chunkedUpload(files, { burnAfterRead: false, ttl: 0, shareNames }, progress, signal, undefined, undefined, transport);
+export async function uploadCollection(files: File[], shareNames: string[], signal: AbortSignal, progress: (p: UploadProgress) => void, transport: CollectionTransport,
+  recovery?: { owner: string; previous: SavedShare | null; guest: CollectionSpool }) {
+  await chunkedUpload(files, { burnAfterRead: false, ttl: 0, shareNames }, progress, signal, undefined, recovery, transport);
 }
 
 async function chunkedUpload(
@@ -600,15 +601,15 @@ async function chunkedUpload(
   onProgress?: (p: UploadProgress) => void,
   signal?: AbortSignal,
   stage: ChunkedStage = { finalizing: false, wire: false },
-  recovery?: { owner: string; previous: SavedShare | null },
+  recovery?: { owner: string; previous: SavedShare | null; guest?: CollectionSpool },
   collection?: CollectionTransport,
 ): Promise<UploadResult> {
   const sealed = checkedManifest(opts);
   let saved = recovery?.previous;
   const sk = saved ? { raw: decodeKey(saved.key), key: await importStoreKey(decodeKey(saved.key)) } : await generateStoreKey();
   if (saved?.finishing) {
-    const fin = await finalizeRecovering(checkedStoredObjectId(saved.uploadId), true, signal);
-    return { ...uploadPolicy(fin), id: checkedStoredObjectId(fin.id), expiresAt: fin.expiresAt, key: saved.key };
+    const fin = await finalizeRecovering(checkedStoredObjectId(saved.uploadId), !collection, signal, collection?.request);
+    return { ...(collection ? {} : uploadPolicy(fin)), id: checkedStoredObjectId(fin.id), expiresAt: fin.expiresAt, key: saved.key };
   }
   // See `uploadFile`: a caller-sealed document replaces the shared manifest
   // rather than being merged into it.
@@ -651,9 +652,9 @@ async function chunkedUpload(
       chunkSize: sliceMax, sent: 0, finishing: false,
       burn: opts.burnAfterRead, ttl: opts.ttl };
     await spoolShare(saved, encryptFiles(files, sk.key, signal), signal,
-      sent => onProgress?.({ phase: "encrypting", sent, total: cipherSize }));
+      sent => onProgress?.({ phase: "encrypting", sent, total: cipherSize }), recovery.guest);
   }
-  const start = recovery?.previous ? await uploadOffset(uploadId, signal) : 0;
+  const start = recovery?.previous ? await uploadOffset(uploadId, signal, undefined, collection?.request) : 0;
   if (saved && start > saved.sent) throw new UploadError(0);
   const usePipeline = !recovery && init.uploadPipeline === UPLOAD_PIPELINE_V1 && share &&
     typeof XMLHttpRequest !== "undefined" && currentSpeedPref().mode === "fast";
@@ -705,7 +706,7 @@ async function chunkedUpload(
   // Set once, on the tick before the first PATCH — see UploadProgress.onWire.
   let onWire = false;
 
-  const source = saved ? readShare(saved, start, STORE_CHUNK_SIZE, signal, recovery?.previous ? sk.key : undefined) : encryptFiles(files, sk.key, signal);
+  const source = saved ? readShare(saved, start, STORE_CHUNK_SIZE, signal, recovery?.previous ? sk.key : undefined, recovery?.guest) : encryptFiles(files, sk.key, signal);
   // Small server packing targets (normally pair-room uploads) benefit from
   // overlap. Large-body Chrome controls regressed with speculative encryption:
   // retain their original pull path until that behavior is understood.
@@ -823,7 +824,10 @@ async function chunkedUpload(
       const sliceEnd = sliceStart + sliceLen;
       highestSent = noteAttempt(stats, highestSent, sliceStart, sliceEnd);
       const tReq = mono();
-      if (saved) checkpoint(saved, sliceEnd);
+      if (saved && recovery?.guest) {
+        saved.sent = Math.max(saved.sent,sliceEnd);
+        await recovery.guest.checkpoint(saved);
+      } else if (saved) checkpoint(saved, sliceEnd);
       const flight = sendSlice(uploadId, pending.subarray(0, sliceLen), chunkStart, cipherSize, signal, budget, noteDeadline, collection?.request);
       // Prepare future frames while this request waits. Never touch `pending`:
       // it belongs to this flight and remains the exact ciphertext replay tail.
@@ -958,7 +962,10 @@ async function chunkedUpload(
     fin = await uploadJSON("POST", `/api/uploads/${uploadId}/finalize`, verifier, signal, true);
   } else {
     stage.finalizing = true;
-    if (saved) checkpoint(saved, cipherSize, true);
+    if (saved && recovery?.guest) {
+      saved.sent = cipherSize; saved.finishing = true;
+      await recovery.guest.checkpoint(saved);
+    } else if (saved) checkpoint(saved, cipherSize, true);
     fin = await finalizeRecovering(uploadId, share, signal, collection?.request);
   }
   // A second server-chosen id, and not necessarily the one init issued: this is

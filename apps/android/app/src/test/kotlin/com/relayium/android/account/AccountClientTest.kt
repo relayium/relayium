@@ -200,6 +200,15 @@ class AccountClientTest {
         assertTrue("an empty bearer costs no round trip", none.calls.isEmpty())
     }
 
+    @Test
+    fun `collection summary is optional and reads only nonnegative counts`() = runBlocking {
+        for ((value, expected) in listOf("3" to 3L, "-1" to null, "null" to null)) {
+            val body = usageBody().dropLast(1) + ""","collection":{"batches":$value}}"""
+            val t = FakeTransport().answer("api/me/usage", 200, body)
+            assertEquals(expected, client(t).fetchUsage("rlm_cli_x").getOrThrow().collectionBatches)
+        }
+    }
+
     // ── usage and devices ───────────────────────────────────────────────────
 
     @Test

@@ -264,6 +264,7 @@ public enum AppEnvironment {
 
     /// Personal center: plan, devices, stored files. `ME_PATH` on the web.
     public static var accountWebURL: URL { productionBaseURL.appendingPathComponent("me") }
+    public static var collectionWebURL: URL { productionBaseURL.appendingPathComponent("collect") }
 
     /// Plans page — where an upgrade/downgrade is actually performed.
     /// `PRICING_PATH` on the web.

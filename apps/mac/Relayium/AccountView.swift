@@ -304,6 +304,16 @@ struct AccountView: View {
                 }
                 CardBlockRow { meter(L10n.t(.accountTraffic), UsagePresentation.display(usage.traffic)) }
                 CardBlockRow { meter(L10n.t(.accountStorage), UsagePresentation.display(usage.storage)) }
+                if let summary = usage.collection, summary.batches >= 0 {
+                    CardBlockRow {
+                        VStack(alignment: .leading, spacing: Metrics.tight) {
+                            Text(L10n.t(.accountCollect) + " · " + String(summary.batches))
+                            Button(L10n.t(.accountCollectOpen)) {
+                                NSWorkspace.shared.open(AppEnvironment.collectionWebURL)
+                            }
+                        }
+                    }
+                }
                 CardBlockRow {
                     VStack(alignment: .leading, spacing: Metrics.tight) {
                         SupportingText(UsagePresentation.resetText(resetsAt: usage.resetsAt, now: Date()))

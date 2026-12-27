@@ -1,5 +1,6 @@
 import { type PickedFile } from "./drag";
-import { tokenHash, vault } from "./collection-keys";
+import type { SavedShare, CollectionSpool } from "./upload-recovery";
+import { guestCheckpoint, tokenHash, vault } from "./collection-keys";
 import { shareSelection } from "./share-selection";
 import { sealContentKey } from "./device-seal";
 import { INBOX_KEY_ALGORITHM } from "./device-inbox";
@@ -23,11 +24,18 @@ export interface Receipt {
   link: string; sealed: string; files: number; plain: number; wire: number;
   committed: number; fileId: string; fileExpires: number;
 }
+export interface CollectionStyle { brand: string; welcome: string; theme: string }
+export interface Profile extends CollectionStyle {
+  syncId: string; copies: number; email: boolean; mailAvailable: boolean;
+}
+export interface Daily { day: number; batches: number; files: number; bytes: number }
 export interface Dashboard {
+  profile?: Profile;
   day: { count: number; bytes: number; pending: number; next: number; creates: number; nextCreate: number };
   owner: string; tier: string; policy: Policy; links: Link[]; entries: Receipt[];
 }
 export interface Invite {
+  style?: CollectionStyle;
   publicKey: string; title: string; description: string; files: number; remaining: number; maxWire?: number; expires: number;
 }
 export interface Review { receipt: Receipt; manifest: StoredManifest; key: CryptoKey }
@@ -77,6 +85,9 @@ export async function dashboard(tag = "", signal?: AbortSignal) {
   if (!r.ok) throw new UploadError(r.status);
   return { data: await r.json() as Dashboard, tag: r.headers.get("ETag") ?? "" };
 }
+export const collectionHistory = () => api<Daily[]>("/api/collections/history");
+export const saveProfile = (owner: string, input: CollectionStyle | {email: boolean}) =>
+  api<void>("/api/collections/profile", "PUT", { owner, ...input });
 export const modify = (link: Link, action: "pause" | "resume" | "close" | "weekly" | "reset" | "upgrade") =>
   api<void>("/api/collections/" + id(link.id) + "/" + action, "POST");
 export const discard = (entry: Receipt) => api("/api/collections/files/" + id(entry.fileId), "DELETE");
@@ -134,11 +145,85 @@ export function prepare(picked: PickedFile[], info: Invite) {
 }
 
 export type SubmissionStage = "preparing" | "sending" | "reconnecting" | "finishing";
-export async function submit(token: string, password: string, info: Invite, chosen: PickedFile[], signal: AbortSignal,
-  progress: (p: UploadProgress) => void, stage: (v: SubmissionStage) => void) {
-  const { files, names, plain } = prepare(chosen, info);
-  const session = random();
-  let active = "";
+type GuestProgress = (p: UploadProgress) => void;
+type GuestStage = (v: SubmissionStage) => void;
+interface PendingUpload { saved: SavedShare; session: string; updated: number }
+export interface GuestOffer { file: string; bytes: number; finishing: boolean }
+const guestDirectory = (binding: string) => "relayium.collect." + binding;
+const bindingFor = (token: string) => tokenHash("guest-v1/" + token);
+
+async function pendingUpload(binding: string) {
+  const item = await guestCheckpoint<PendingUpload>(binding);
+  if (!item) return;
+  const s = item.saved;
+  if (s.owner !== binding || !/^[a-f0-9]{64}$/.test(item.session) || !/^[a-f0-9]{32}$/.test(s.uploadId) ||
+      !/^relayium-[a-f0-9-]{36}$/.test(s.file) || !/^[A-Za-z0-9_-]{43}$/.test(s.key) ||
+      !Number.isSafeInteger(s.sent) || !Number.isSafeInteger(s.size) || s.sent < 0 || s.sent > s.size ||
+      !Number.isSafeInteger(s.plaintext) || s.plaintext < 1 || s.plaintext > s.size ||
+      typeof s.finishing !== "boolean" || (s.finishing && s.sent !== s.size)) throw new Error("Invalid upload state");
+  return item;
+}
+
+async function retire(binding: string) {
+  await guestCheckpoint(binding,null);
+  await navigator.storage.getDirectory().then(root =>
+    root.removeEntry(guestDirectory(binding), {recursive:true})).catch(() => {});
+}
+
+export async function guestOffer(token: string): Promise<GuestOffer | undefined> {
+  const binding = await bindingFor(token);
+  const item = await pendingUpload(binding);
+  if (!item) return;
+  return {file:item.saved.file,bytes:item.saved.plaintext,finishing:item.saved.finishing};
+}
+
+async function cancelGuest(active: string, session: string) {
+  await fetch("/api/collect/uploads/" + id(active), { method:"DELETE", credentials:"omit", redirect:"error",
+    headers:{"X-Collect-Session":session},signal:AbortSignal.timeout(6000) }).catch(() => {});
+}
+
+async function withUploadLock<T>(binding: string, expected: GuestOffer | undefined, run: (item?: PendingUpload) => Promise<T>) {
+  return navigator.locks.request(guestDirectory(binding), {ifAvailable:true}, async lock => {
+    if (!lock) throw new Error("In use in another tab");
+    const item = await pendingUpload(binding);
+    if (item?.saved.file !== expected?.file) throw new Error("Upload changed");
+    return run(item);
+  });
+}
+
+export async function discardGuest(token: string, expected: GuestOffer) {
+  const binding = await bindingFor(token);
+  await withUploadLock(binding,expected,async item => {
+    if (item && !item.saved.finishing) await cancelGuest(item.saved.uploadId,item.session);
+    await retire(binding);
+  });
+}
+
+export async function submit(token: string, password: string, info: Invite | undefined, chosen: PickedFile[], signal: AbortSignal,
+  progress: GuestProgress, stage: GuestStage, recover = false, resume?: GuestOffer) {
+  if (!recover && !resume) return sendBatch(token,password,info,chosen,signal,progress,stage);
+  const binding = await bindingFor(token);
+  return withUploadLock(binding,resume,async previous => {
+    await sendBatch(token,password,info,chosen,signal,progress,stage,binding,previous);
+    // An unavailable local store cannot turn a confirmed submission into
+    // a failure. A remaining finishing checkpoint can only replay finalize.
+    await retire(binding).catch(() => {});
+  });
+}
+
+async function sendBatch(token: string, password: string, info: Invite | undefined, chosen: PickedFile[], signal: AbortSignal,
+  progress: GuestProgress, stage: GuestStage, binding?: string, previous?: PendingUpload) {
+  const { files, names, plain } = previous ? {files:[],names:[],plain:previous.saved.plaintext} : prepare(chosen,info!);
+  const session = previous?.session ?? random();
+  let active = previous?.saved.uploadId ?? "";
+  let resumable = !!previous;
+  const guest: CollectionSpool | undefined = binding ? {
+    directory: guestDirectory(binding),
+    checkpoint: async saved => {
+      await guestCheckpoint(binding,{ saved,session,updated:Date.now() });
+      resumable = true;
+    },
+  } : undefined;
   const transport: typeof fetch = (url, init) => {
     const base = "/api/uploads/" + id(active);
     if (url !== base && url !== base + "/finalize") throw new Error("Wrong upload");
@@ -150,6 +235,7 @@ export async function submit(token: string, password: string, info: Invite, chos
   try {
     await uploadCollection(files, names, signal, progress, {
       async start(key, encrypted, wire) {
+        if (!info || previous) throw new Error("Unexpected init");
         const sealed = await sealContentKey(key, INBOX_KEY_ALGORITHM, info.publicKey);
         const manifest = btoa(Array.from(encrypted, b => String.fromCharCode(b)).join(""));
         const body = { token, password, session, files: files.length, plain, wire, sealed, manifest };
@@ -165,9 +251,9 @@ export async function submit(token: string, password: string, info: Invite, chos
         return init;
       },
       request: transport,
-    });
+    }, guest && binding ? {owner:binding,previous:previous?.saved ?? null,guest} : undefined);
   } catch (e) {
-    if (active) await transport("/api/uploads/" + active, { method: "DELETE", signal: AbortSignal.timeout(6000) }).catch(() => {});
+    if (active && !resumable) await cancelGuest(active,session);
     throw e;
   }
 }

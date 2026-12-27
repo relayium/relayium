@@ -408,13 +408,13 @@ export class AccountSummaryController {
    * build's own pinned origin and validates it before `shell.openExternal`. A
    * refusal is shown rather than a button that appears to do nothing.
    */
-  async manage(): Promise<void> {
+  async manage(target: "account-management" | "file-collection" = "account-management"): Promise<void> {
     if (this.#destroyed) return;
     const epoch = this.#epoch;
     const seq = ++this.#manageSeq;
     this.manageFailed = false;
     const result = await this.bridge
-      .manage({ target: "account-management" })
+      .manage({ target })
       .catch(() => ({ ok: false }));
     // Guarded exactly like every other answer. Without the epoch check, a
     // refused open belonging to the account that has just been signed out put

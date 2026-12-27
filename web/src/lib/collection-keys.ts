@@ -18,7 +18,7 @@ async function openVault() {
   return request(open);
 }
 
-async function wrap(owner: string, publicKey: string, secret: Secret): Promise<Envelope> {
+async function wrap(owner: string, publicKey: string, secret: unknown): Promise<Envelope> {
   const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const additionalData = utf8.encode(JSON.stringify([owner, publicKey]));
@@ -44,7 +44,7 @@ async function insert(db: IDBDatabase, owner: string, keys: Map<string, Envelope
   });
 }
 
-async function read(db: IDBDatabase, owner: string, publicKey: string): Promise<Secret | undefined> {
+async function read<T = Secret>(db: IDBDatabase, owner: string, publicKey: string): Promise<T | undefined> {
   const id = [owner, publicKey];
   const item: Envelope | undefined = await request(db.transaction("links").objectStore("links").get(id));
   if (!item) return;
@@ -105,6 +105,10 @@ export async function importCollectionKeys(owner: string, links: Link[], file: B
   const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: aad(owner) }, key, bytes.subarray(prefix.length + 12));
   const records: RecordV1[] = JSON.parse(new TextDecoder().decode(plaintext));
   if (!Array.isArray(records) || records.length === 0) throw new Error("Empty backup");
+  return restoreRecords(owner, links, records);
+}
+
+async function restoreRecords(owner: string, links: Link[], records: RecordV1[]) {
   const known = new Map(links.map(l => [l.id, l]));
   const staged = new Map<string, Envelope>();
   const seen = new Set<string>();
@@ -129,5 +133,114 @@ export async function importCollectionKeys(owner: string, links: Link[], file: B
     }
     await insert(db, owner, staged);
     return staged.size;
+  } finally { db.close(); }
+}
+
+// A sync generation is independent from downloadable backups. Store its AES
+// key as a non-extractable CryptoKey, scoped to the signed-in account.
+const syncVersion = "relayium-collection-sync-v1";
+const syncData = (owner: string, ...values: string[]) =>
+  JSON.stringify([syncVersion, location.origin, owner, ...values]);
+
+async function deviceKey(owner: string, generation: string, key?: CryptoKey | null) {
+  const db = await openVault();
+  try {
+    const id = [syncVersion, owner];
+    const tx = db.transaction("links", key === undefined ? "readonly" : "readwrite");
+    const store = tx.objectStore("links");
+    if (key === undefined) {
+      const saved = await request(store.get(id));
+      return saved?.generation === generation ? saved.key as CryptoKey : undefined;
+    }
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      if (key) store.put({ generation, key }, id);
+      else store.delete(id);
+    });
+  } finally { db.close(); }
+}
+
+async function sendSync(owner: string, syncId: string, mode: "enable" | "disable" | "put", link?: string, ciphertext?: string) {
+  const result = await fetch("/api/collections/sync", {
+    method: "PUT", credentials: "same-origin", cache: "no-store", redirect: "error",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ owner, syncId, mode, link, ciphertext }),
+  });
+  if (result.status !== 204 && !(mode === "put" && result.status === 409)) throw new Error("Sync failed");
+  return result.status;
+}
+
+export function newSyncCode() { return encodeKey(crypto.getRandomValues(new Uint8Array(32))); }
+
+export async function connectSync(owner: string, current: string, code: string) {
+  if (!/^[\w-]{43}$/.test(code) || encodeKey(decodeKey(code)) !== code) throw new Error("Invalid sync code");
+  const generation = await tokenHash(syncData(owner,code));
+  if (current && generation !== current) throw new Error("Wrong sync code");
+  const key = await crypto.subtle.importKey("raw",decodeKey(code),"AES-GCM",false,["encrypt","decrypt"]);
+  if (!current) await sendSync(owner,generation,"enable");
+  await deviceKey(owner,generation,key);
+}
+
+export async function disableSync(owner: string, generation: string) {
+  await sendSync(owner,generation,"disable");
+  await deviceKey(owner,generation,null);
+}
+
+// The browser validates every matching public key and invitation before the
+// atomic import. Concurrent tabs may add an existing copy but cannot replace it.
+export async function syncAddresses(owner: string, generation: string, links: Link[], signal: AbortSignal) {
+  const key = await deviceKey(owner,generation);
+  if (!key) return;
+  const response = await fetch("/api/collections/sync?generation=" + encodeURIComponent(generation),
+    {credentials:"same-origin",cache:"no-store",redirect:"error",signal});
+  if (!response.ok) throw new Error("Sync unavailable");
+  const copies = await response.json() as Record<string,string>;
+  const records: RecordV1[] = [];
+  const aadFor = (link: Link) => utf8.encode(syncData(owner,generation,link.id,link.publicKey));
+  for (const link of links) {
+    if (!Object.hasOwn(copies,link.id)) continue;
+    signal.throwIfAborted();
+    const bytes = decodeKey(copies[link.id]);
+    const plain = await crypto.subtle.decrypt({ name:"AES-GCM", iv:bytes.slice(0,12), additionalData:aadFor(link) },key,bytes.slice(12));
+    const record = JSON.parse(new TextDecoder().decode(plain));
+    if (record.id !== link.id) throw new Error("Address mismatch");
+    records.push(record);
+  }
+  signal.throwIfAborted();
+  const restored = records.length ? await restoreRecords(owner,links,records) : 0;
+  let uploaded = 0;
+  for (const link of links) {
+    if (Object.hasOwn(copies,link.id)) continue;
+    signal.throwIfAborted();
+    const secret = await vault(owner,link.publicKey);
+    if (!secret) continue;
+    const plain = utf8.encode(JSON.stringify({ ...secret, id:link.id, token:link.fixed ? "" : secret.token }));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const encrypted = await crypto.subtle.encrypt({ name:"AES-GCM", iv, additionalData:aadFor(link) },key,plain);
+    const bytes = new Uint8Array(12 + encrypted.byteLength);
+    bytes.set(iv); bytes.set(new Uint8Array(encrypted),12);
+    signal.throwIfAborted();
+    if (await sendSync(owner,generation,"put",link.id,encodeKey(bytes)) === 204) uploaded++;
+  }
+  return { restored, uploaded, available: records.length + uploaded };
+}
+
+// Guest checkpoints never share the logged-in sender's recovery slot. The
+// binding is a digest of the invitation, and includes no PIN or password.
+export async function guestCheckpoint<T>(binding: string, value?: T | null): Promise<T | undefined> {
+  const namespace = "guest-recovery-v1";
+  const db = await openVault();
+  try {
+    if (value === undefined) return await read<T>(db, namespace, binding);
+    const envelope = value === null ? null : await wrap(namespace,binding,value);
+    const tx = db.transaction("links","readwrite");
+    await new Promise<void>((resolve,reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      const store = tx.objectStore("links");
+      if (envelope) store.put(envelope,[namespace,binding]);
+      else store.delete([namespace,binding]);
+    });
   } finally { db.close(); }
 }

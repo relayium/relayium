@@ -47,6 +47,23 @@ browser retains access after a restore. A PIN reset cannot recover or revoke
 a private key. If no browser or usable backup remains, close the inaccessible
 address and create a new one for future submissions.
 
+## Automatic key sync
+
+In **Preferences and history → Key sync**, generate and save a sync code on a
+trusted device. Enable sync only after storing it separately. In the other
+browser, sign in to the same account on the same site, then enter that code
+and choose **Connect this browser**. Open the collection page on each device
+to exchange address keys. The page also syncs keys for newly created links.
+If some keys are missing, open the page in a browser that holds them or
+restore a local backup there first.
+
+Sync is optional. A sync code is independent of each backup code and of the
+sender PIN. The service stores a commitment to the code and encrypted copies
+of address keys and temporary invitations. It cannot recover a lost code.
+Keep separate backups. **Disable and delete synced copies** removes the
+server copies for the account. Browsers retain keys they already obtained.
+Close an old address and create a new one to stop using a compromised key.
+
 ## Receiving files
 
 The sender chooses or drops files or a folder. Each file counts separately.
@@ -54,10 +71,30 @@ If a new selection exceeds the remaining allowance or the encrypted size
 limit, the previous selection stays in place.
 The web client encrypts the manifest and data, seals a fresh content key to
 the address public key, and submits one batch. It can resume a disrupted
-connection while the page stays open. Closing or reloading the tab ends
-the transfer. If final confirmation fails, check with the recipient before
-sending again. A successful submission means the
-server accepted the batch. It does not certify that the recipient saved it.
+connection while the page stays open. If final confirmation fails, check
+with the recipient before sending again. A successful submission means the
+service accepted the batch. The recipient may still need to download it.
+
+### Continuing after closing the page
+
+On browsers with private file storage, IndexedDB and Web Locks the sender
+can optionally keep an encrypted copy before sending. This requires about
+one extra batch of disk space. Avoid shared computers. Wait until local
+encryption finishes and upload begins. To continue after closing the tab,
+open the same complete invitation in the same browser profile and choose
+**Resume upload**. The browser verifies the encrypted copy and continues
+from the server-confirmed position. A pending final acknowledgement can
+also be checked without uploading again.
+
+The server can reap uploads after an idle hour. A changed PIN, pause,
+expiry or closure can also invalidate them. Recovery cannot bypass these
+checks. The browser removes the checkpoint on success. If a task is stale
+or unwanted, use **Discard local task** from the original link. Otherwise
+local data can remain until site storage is cleared. Clearing site data
+also affects any recipient keys stored in that browser. A closed page
+does not run uploads in the background.
+
+### Managing submissions
 
 The visible collection page checks for updates every 20 seconds. You can
 also refresh manually. Filter by address, sort by expiry or check which
@@ -69,6 +106,31 @@ your downloads list. Save indicators last for this visit only.
 **Reject and delete** removes a submission without refunding usage.
 Anyone with access can submit arbitrary content. Verify the sender and inspect
 files before opening them. The server cannot scan encrypted contents.
+
+## Personalization, notifications and history
+
+Open **Preferences and history** on the owner page.
+
+- **Appearance** sets a display name, welcome message and accent color for
+  all addresses. Guests see these after access checks. They are entered
+  by the recipient and are not verified identity information.
+- **Alerts** can ask the browser to show a generic notification while this
+  page is open in the background. Browser sleep or throttling can delay it.
+  Closing the page stops checks. Separately, verified accounts on an
+  SMTP-enabled service can opt into email alerts. The service coalesces
+  messages with a 15-minute minimum interval per account. Delayed mail
+  is retried by the cleanup worker. Messages link to `/collect` and omit
+  filenames, PINs, passwords, address titles and invitations.
+- **History** shows completed batches, file counts and sizes by UTC day
+  over the last 30 days, starting when history recording was enabled on
+  the service. Deleting or expiring a file leaves its aggregate counts.
+  Daily history and rolling quota windows have different boundaries.
+
+Supported macOS, iOS, Android and Windows builds show the available batch
+count when the server provides a collection summary on the account screen.
+**Review on the web** opens the collection page in the system browser.
+Sign in there separately if needed and restore or sync keys before saving.
+The handoff includes no sign-in token or invitation.
 
 ## Default limits
 

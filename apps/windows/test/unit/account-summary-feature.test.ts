@@ -1145,6 +1145,7 @@ describe("the one journey out of the app", () => {
   it("resolves a closed token to a fixed path on the pinned origin", () => {
     const h = harness();
     expect(h.service.externalUrl("account-management")).toBe(`${ORIGIN}/me`);
+    expect(h.service.externalUrl("file-collection")).toBe(`${ORIGIN}/collect`);
   });
 
   it("refuses anything that is not the closed token", () => {

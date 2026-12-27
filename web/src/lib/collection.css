@@ -106,3 +106,15 @@
   .collection .drop-area { padding: 12px; }
   .collection .drop-area button { padding-inline: 8px; }
 }
+
+.collection .collection-brand {
+  border-inline-start: 4px solid var(--accent-fg);
+  padding: 10px 14px;
+  background: var(--surface-2);
+  width: 100%;
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+}
+.collection .collection-brand[data-theme="ocean"] { border-color: #1683c4; }
+.collection .collection-brand[data-theme="forest"] { border-color: #249464; }
+.collection .collection-brand[data-theme="sunset"] { border-color: #d87831; }

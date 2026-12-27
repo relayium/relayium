@@ -584,7 +584,14 @@
             {/if}
           {/if}
 
-          <!-- The only journey out of this app. It carries a closed token, not
+          {#if usage.kind === "ready" && usage.value.collectionBatches !== undefined}
+            <p data-test="collection-batches">{at("collectionBatches", { count: String(usage.value.collectionBatches) })}</p>
+            <button data-test="open-collection" onclick={() => void controller.manage("file-collection")}>
+              {at("openCollection")}
+            </button>
+          {/if}
+
+          <!-- Both handoffs use a closed token, not
                a URL: main owns the address and validates it against this
                build's pinned origin. Nothing here can buy, cancel or change a
                subscription — that happens on the page this opens. -->

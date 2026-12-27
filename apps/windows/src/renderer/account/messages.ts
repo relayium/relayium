@@ -128,6 +128,8 @@ export const accountEn = {
   renewalRetry: "The App Store is retrying the payment.",
   renewalGrace: "Your subscription is in its grace period until {date}.",
   manageAccount: "Manage account on the web",
+  collectionBatches: "File collection · Available batches · {count}",
+  openCollection: "Review on the web",
   manageFailed: "Could not open your browser.",
 
   // --- Devices ------------------------------------------------------------
@@ -248,6 +250,8 @@ export const accountZh: Record<AccountMessageKey, string> = {
   renewalRetry: "App Store 正在重试扣款。",
   renewalGrace: "订阅处于宽限期，到 {date} 为止。",
   manageAccount: "在网页端管理账户",
+  collectionBatches: "文件收集 · 可领取批次 · {count}",
+  openCollection: "在网页查看",
   manageFailed: "无法打开浏览器。",
 
   devicesTitle: "你的设备",

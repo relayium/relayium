@@ -305,6 +305,16 @@ struct AccountSummaryView: View {
                 CardBlockRow {
                     meter(L10n.t(.accountStorage), UsagePresentation.display(usage.storage))
                 }
+                if let summary = usage.collection, summary.batches >= 0 {
+                    CardBlockRow {
+                        VStack(alignment: .leading, spacing: Metrics.tight) {
+                            Text(L10n.t(.accountCollect) + " · " + String(summary.batches))
+                            Button(L10n.t(.accountCollectOpen)) {
+                                openURL(AppEnvironment.collectionWebURL)
+                            }
+                        }
+                    }
+                }
 
                 // The figures above are the last ones that arrived, not the
                 // current ones. That is a caveat on the meters, so it stays in

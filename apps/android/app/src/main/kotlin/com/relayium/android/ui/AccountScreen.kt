@@ -559,6 +559,22 @@ private fun ReadyCards(ready: AccountState.Ready, viewModel: TransferViewModel) 
     }
 
     PlanCard(ready)
+    ready.usage.collectionBatches?.let { batches ->
+        val context = LocalContext.current
+        var noBrowser by remember(ready.user.id) { mutableStateOf(false) }
+        SectionCard(title = stringResource(R.string.account_collect, batches)) {
+            TertiaryAction(
+                label = stringResource(R.string.account_collect_open),
+                onClick = {
+                    noBrowser = runCatching {
+                        val url = viewModel.backendOrigin.trimEnd('/') + "/collect"
+                        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                    }.isFailure
+                },
+            )
+            if (noBrowser) StatusCard(text = stringResource(R.string.update_no_browser), isError = true)
+        }
+    }
     DevicesCard(viewModel)
     DeleteAccountCard(ready.user.email, viewModel)
 }

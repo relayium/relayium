@@ -61,6 +61,19 @@ final class AccountClientTests: XCTestCase {
         XCTAssertTrue(u.storage.isUnlimited)
         XCTAssertEqual(u.plan.name, "Pro")
     }
+    func testOptionalCollectionSummary() async throws {
+        let original = try data("me-usage")
+        let legacy = try JSONDecoder().decode(UsageResponse.self, from: original)
+        XCTAssertNil(legacy.collection)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: Any])
+        json["collection"] = ["batches": 3, "files": 4, "bytes": 551, "nextExpiry": 1800000000]
+        let body = try JSONSerialization.data(withJSONObject: json)
+        StubURLProtocol.stub = .init(status: 200, body: body, check: nil)
+        let result = try await client().fetchUsage(token: "rlm_cli_TESTTOKEN")
+        XCTAssertEqual(result.collection?.batches, 3)
+        XCTAssertEqual(result.collection?.files, 4)
+    }
+
     func testFetchMeUnauthorizedThrows() async {
         StubURLProtocol.stub = .init(status: 401, body: Data("unauthorized".utf8), check: nil)
         await XCTAssertThrowsErrorAsync(try await self.client().fetchMe(token: "bad")) {
