@@ -68,28 +68,32 @@ func (p collectPolicy) valid() bool {
 }
 
 type collectLink struct {
-	ID           string `json:"id"`
-	Owner        string `json:"-"`
-	PublicKey    string `json:"publicKey"`
-	PasswordHash string `json:"-"`
-	Title        string `json:"title"`
-	Description  string `json:"description"`
-	Created      int64  `json:"created"`
-	Expires      int64  `json:"expires"`
-	State        string `json:"state"`
-	Tier         string `json:"tier"`
-	Files        int64  `json:"files"`
-	Submissions  int64  `json:"submissions"`
-	Bytes        int64  `json:"bytes"`
-	Epoch        int64  `json:"-"`
-	Revision     int64  `json:"-"`
-	Fixed        bool   `json:"fixed"`
-	PinUntil     int64  `json:"pinUntil"`
-	PinBox       string `json:"pinBox,omitempty"`
-	Protected    bool   `json:"protected"`
-	UsedBytes    int64  `json:"usedBytes"`
-	UsedFiles    int64  `json:"usedFiles"`
-	UsedCount    int64  `json:"usedCount"`
+	// Only the owner sees this commitment. Validate a recovered URL locally
+	// without transmitting the invitation or needing its optional password.
+	InvitationHash string `json:"invitationHash,omitempty"`
+	Pending        int64  `json:"pending"`
+	ID             string `json:"id"`
+	Owner          string `json:"-"`
+	PublicKey      string `json:"publicKey"`
+	PasswordHash   string `json:"-"`
+	Title          string `json:"title"`
+	Description    string `json:"description"`
+	Created        int64  `json:"created"`
+	Expires        int64  `json:"expires"`
+	State          string `json:"state"`
+	Tier           string `json:"tier"`
+	Files          int64  `json:"files"`
+	Submissions    int64  `json:"submissions"`
+	Bytes          int64  `json:"bytes"`
+	Epoch          int64  `json:"-"`
+	Revision       int64  `json:"-"`
+	Fixed          bool   `json:"fixed"`
+	PinUntil       int64  `json:"pinUntil"`
+	PinBox         string `json:"pinBox,omitempty"`
+	Protected      bool   `json:"protected"`
+	UsedBytes      int64  `json:"usedBytes"`
+	UsedFiles      int64  `json:"usedFiles"`
+	UsedCount      int64  `json:"usedCount"`
 }
 
 type collectEntry struct {
@@ -140,10 +144,10 @@ func collectionPolicy(ctx context.Context, q collectQuery, tier string) (collect
 	return p, nil
 }
 
-const collectFields = "id,owner,public_key,password_hash,title,description,created,expires,state,tier,max_files,max_submissions,max_bytes,epoch,revision,fixed,pin_until,pin_box"
+const collectFields = "id,owner,public_key,password_hash,title,description,created,expires,state,tier,max_files,max_submissions,max_bytes,epoch,revision,fixed,pin_until,pin_box,token_hash"
 
 func readCollectLink(row interface{ Scan(...any) error }) (l collectLink, err error) {
-	err = row.Scan(&l.ID, &l.Owner, &l.PublicKey, &l.PasswordHash, &l.Title, &l.Description, &l.Created, &l.Expires, &l.State, &l.Tier, &l.Files, &l.Submissions, &l.Bytes, &l.Epoch, &l.Revision, &l.Fixed, &l.PinUntil, &l.PinBox)
+	err = row.Scan(&l.ID, &l.Owner, &l.PublicKey, &l.PasswordHash, &l.Title, &l.Description, &l.Created, &l.Expires, &l.State, &l.Tier, &l.Files, &l.Submissions, &l.Bytes, &l.Epoch, &l.Revision, &l.Fixed, &l.PinUntil, &l.PinBox, &l.InvitationHash)
 	l.Protected = l.PasswordHash != ""
 	return
 }

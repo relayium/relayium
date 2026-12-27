@@ -1,11 +1,12 @@
 <script lang="ts">
   import { lang } from "./i18n.svelte";
   import { reveal, size, type Link, type Policy, type modify } from "./collection";
-  let { link, owner, busy, manage, tier, policy }: {
-    link: Link; owner: string; busy: boolean; tier: string; policy: Policy;
+  let { link, owner, busy, manage, tier, policy, sharedFull }: {
+    link: Link; sharedFull: boolean; owner: string; busy: boolean; tier: string; policy: Policy;
     manage: (l: Link, action: Parameters<typeof modify>[1]) => Promise<void>;
   } = $props();
   const zh = $derived(lang() === "zh");
+  const full = $derived(sharedFull || link.usedCount >= Math.min(link.submissions, policy.submissions) || link.usedBytes >= Math.min(link.bytes, policy.bytes));
   const open = $derived(link.state === "open");
   const live = $derived(open || link.state === "paused");
   let box = $state<string>();
@@ -39,10 +40,10 @@
     <small>{link.fixed ? (zh ? "固定收件地址" : "Permanent address") : (zh ? "临时链接" : "Temporary link")}
       {#if !link.fixed && link.protected} · {zh ? "已设密码" : "Password protected"}{/if}
     </small>
-    <strong>{!policy.enabled && live ? (zh ? "已停用" : "Disabled") : open ? (zh ? "接收中" : "Open") : live ? (zh ? "已暂停" : "Paused") :
+    <strong>{!policy.enabled && live ? (zh ? "已停用" : "Disabled") : open && full ? (zh ? "额度已满" : "At limit") : open ? (zh ? "接收中" : "Open") : live ? (zh ? "已暂停" : "Paused") :
       link.state === "expired" ? (zh ? "已到期" : "Expired") : (zh ? "已关闭" : "Closed")}</strong>
   </div>
-  <h2>{link.title}</h2>
+  <div class="line"><h2>{link.title}</h2><small>#{link.id.slice(-6)}</small></div>
   <small>
     {link.fixed ? (zh ? "最近 24 小时" : "Last 24 hours") : (zh ? "到期 " : "Expires ") + new Date(link.expires * 1000).toLocaleString()}
     · {Math.min(policy.files,link.files)}{zh ? " 个文件/次" : " files per submission"}
@@ -51,7 +52,7 @@
   </small>
   {#if live}
     {#if missing}
-      <p>{zh ? "密钥不在本机。请回到创建地址时的浏览器。" : "Key unavailable. Use the browser where you created this address."}</p>
+      <p>{zh ? "请在上方恢复密钥，或使用创建地址时的浏览器。" : "Restore a backup above or use the original browser."}</p>
     {:else if access && open && policy.enabled && box === link.pinBox}
       {@const a = access}
       <input readonly value={a.url} onfocus={e => e.currentTarget.select()} aria-label={zh ? "收件网址" : "Receiving URL"} />

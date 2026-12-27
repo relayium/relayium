@@ -37,6 +37,24 @@ try {
   await setWideViewport(tab, 1230, 840);
   await wait(tab, ".collection .choices");
   await shot(tab,"start");
+  await tab.evaluate(`(() => {
+    const fetch = window.fetch.bind(window);
+    window.refreshResponse = 0;
+    window.fetch = async (url, init) => {
+      if (url !== "/api/collections" || !init?.headers?.["If-None-Match"]) return fetch(url,init);
+      if (!window.refreshResponse) {
+        window.refreshResponse = 503;
+        return new Response(null, {status:503});
+      }
+      const result = await fetch(url,init);
+      window.refreshResponse = result.status;
+      return result;
+    };
+  })()`);
+  await click(tab,"Refresh");
+  await wait(tab,".collection [role=alert]");
+  await click(tab,"Refresh");
+  await tab.waitFor('window.refreshResponse===304 && !document.querySelector(".collection [role=alert]")', "refresh recovered", 6000);
   await click(tab,"Set up address");
   await wait(tab,".collection form button.primary"); await tab.evaluate('document.querySelector(".collection form button.primary").click()');
   await wait(tab,"input[readonly]");
@@ -56,6 +74,20 @@ try {
   await wait(guest,"input[type=file]");
   await shot(guest,"send");
   assert.equal(await guest.evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
+  await guest.evaluate(`(() => {
+    const send = names => {
+      const dataTransfer = new DataTransfer();
+      for (const name of names) dataTransfer.items.add(new File(["a"],name));
+      window.dispatchEvent(new DragEvent("drop",{dataTransfer, cancelable:true}));
+    };
+    send(["untouched.txt"]);
+    window.addMore = () => send(["a","b","c","d","e"]);
+  })()`);
+  await wait(guest, ".collection bdi");
+  await guest.evaluate("window.addMore()");
+  await guest.waitFor('document.querySelector(".collection [role=alert]")?.innerText.includes("by 1")', "over limit", 6000);
+  assert.equal(await guest.evaluate('document.querySelector(".collection bdi").innerText'),"untouched.txt");
+  await click(guest,"Clear");
   await submit(guest,"hello relayium");
   await click(tab,"Refresh");
   await click(tab,"Review files");
@@ -77,14 +109,19 @@ try {
   await click(guest,"Continue");
   await wait(guest,"input[type=file]");
   await guest.evaluate(`(() => {
-    // Drop responses only after the server accepted the bytes and committed
-    // the object. Both retries must remain inside the same guest session.
+    // Lose one admission response, one chunk acknowledgement and the
+    // final receipt. Every retry belongs to the original guest session.
     const real = window.fetch;
     window.lost = 0;
     window.fetch = async (url, init) => {
       const r = await real(url, init);
+      if (r.ok && url === "/api/collect/uploads" && !window.lost) {
+        window.lost++;
+        await new Promise(resolve => { window.releaseInit = resolve; });
+        throw new TypeError("Lost init response");
+      }
       if (r.ok && url.startsWith("/api/collect/uploads/") &&
-          ((init?.method === "PATCH" && !window.lost) || (url.endsWith("/finalize") && window.lost === 1))) {
+          ((init?.method === "PATCH" && window.lost === 1) || (url.endsWith("/finalize") && window.lost === 2))) {
         window.lost++;
         throw new TypeError("Simulated connection loss");
       }
@@ -101,9 +138,17 @@ try {
     input.dispatchEvent(new Event("change",{bubbles:true}));
   })()`);
   await click(guest,"Encrypt and submit");
+  await guest.waitFor("!!window.releaseInit", "first init", 5000);
+  await guest.evaluate('document.querySelector("[data-nav=lan]").click()');
+  await wait(guest, "#confirm-modal-msg");
+  await guest.evaluate('document.querySelector(".modal .btn-ghost").click()');
+  assert.equal(await guest.evaluate("location.pathname"),"/receive");
+  await guest.evaluate("window.releaseInit()");
   await guest.waitFor('document.body.innerText.includes("Files submitted")', "recovery", 15000);
-  assert.equal(await guest.evaluate("window.lost"),2);
+  assert.equal(await guest.evaluate("window.lost"),3);
+  await tab.evaluate("window.beforeReload = true");
   await tab.send("Page.reload");
+  await tab.waitFor("!window.beforeReload && document.readyState==='complete'", "new document", 8000);
   await tab.waitFor('document.querySelectorAll("input[readonly]").length===2',"keys restored",8000);
   await setWideViewport(tab,375,840);
   await new Promise(r => setTimeout(r, 500));
@@ -132,7 +177,8 @@ try {
   await tab.waitFor("Object.keys(window.saved).length===3", "batch saved", 8000);
   assert.deepEqual(await tab.evaluate("Object.values(window.saved).sort((a,b)=>a-b)"),[14,300000,300000]);
   assert.equal(await tab.evaluate('Object.keys(window.saved).filter(p=>p.includes("/items/")).length'),2);
-  console.log("Lost PATCH and finalize responses, folder structure, two submissions saved together");
+  console.log("Lost init, PATCH and finalize, navigation protection, folder tree and batch save");
+  await tab.waitFor('document.querySelectorAll(".receipt input:checked").length===0 && document.body.innerText.includes("Saved locally this visit")', "saved selection cleared", 6000);
   await click(tab,"Show PIN");
   await click(tab,"Reset PIN");
   await wait(tab,".modal .btn-primary");
@@ -142,6 +188,87 @@ try {
   await tab.waitFor('!document.querySelector(".collection code")?.textContent.includes("•")',"pin visible",5000);
   assert.ok(await tab.evaluate('document.querySelector(".collection code").textContent.slice(-6)') !== pin, 'changed PIN');
   assert.equal(await tab.evaluate('document.querySelector("input[readonly]").value'),url);
+  await tab.evaluate(`(() => {
+    const url = URL.createObjectURL;
+    URL.createObjectURL = file => {window.backupBlob=file; return url.call(URL,file)};
+    document.querySelector(".key-panel").open = true;
+  })()`);
+  await click(tab,"Create encrypted backup");
+  await wait(tab,".backup-file");
+  const copy = await tab.evaluate(`(async () => {
+    const data = new Uint8Array(await window.backupBlob.arrayBuffer());
+    const code = document.querySelector(".recovery-code").value;
+    const invitation = document.querySelectorAll("article input[readonly]")[1].value.split("#v1.")[1].split(".")[0];
+    if (invitation.length !== 64 || new TextDecoder().decode(data).includes(invitation)) throw new Error("Unsealed invitation");
+    return { bytes: Array.from(data), code };
+  })()`);
+  await click(tab,"Done and clear");
+  const stats = await tab.evaluate(`(async()=>{
+    const get = headers => fetch('/api/collections', {cache:"no-store",headers});
+    const first = await get({});
+    const tag = first.headers.get("etag");
+    const bytes = await first.arrayBuffer();
+    const d = JSON.parse(new TextDecoder().decode(bytes));
+    const next = await get({"If-None-Match":tag});
+    return [d.links.length,d.entries.length,first.status,bytes.byteLength,next.status,(await next.arrayBuffer()).byteLength];
+  })()`);
+  assert.deepEqual(stats.slice(0,3), [2,2,200]);
+  assert.ok(stats[3] > 0);
+  assert.deepEqual(stats.slice(4), [304,0]);
+  console.log("Unchanged dashboard body reduced from", stats[3], "to 0 bytes");
+  const signIn = value => other.browser.send("Storage.setCookies", {
+    cookies:[{name:"relayium_session",value,url:base,path:"/",httpOnly:true}],
+  });
+  const inputs = async (fresh, blob, recovery) => {
+    await fresh.evaluate('(()=>{const x=document.querySelector(".restore input[type=file]"), d=new DataTransfer();d.items.add(new File([Uint8Array.from('+
+      JSON.stringify(blob)+')],"backup.rkeys"));x.files=d.files;x.dispatchEvent(new Event("change",{bubbles:true}));})()');
+    await field(fresh,".restore input[type=password]",recovery);
+    await click(fresh,"Restore in this browser");
+  };
+  // A second synthetic account exercises account binding even when both
+  // the recovery code and the encrypted file are correct.
+  if (process.env.COLLECTION_TEST_OTHER_SESSION) {
+    await signIn(process.env.COLLECTION_TEST_OTHER_SESSION);
+    const unrelated = await newTab(other.browser, base + "/collect", boot + SAVE_STUB);
+    await click(unrelated,"Set up address");
+    await wait(unrelated,".collection form button.primary");
+    await unrelated.evaluate('document.querySelector(".collection form button.primary").click()');
+    await wait(unrelated,"article input[readonly]");
+    await unrelated.evaluate('document.querySelector(".key-panel").open=true');
+    await inputs(unrelated,copy.bytes,copy.code);
+    await wait(unrelated,".restore + [role=alert]");
+    assert.equal(await unrelated.evaluate('document.querySelectorAll("article input[readonly]").length'),1);
+    console.log("Valid backup and matching code rejected on a different account");
+  }
+  await signIn(token);
+  const fresh = await newTab(other.browser, base + "/collect", boot + SAVE_STUB);
+  await fresh.waitFor('document.body.innerText.includes("Restore a backup")', "missing key", 6000);
+  assert.equal(await fresh.evaluate('document.querySelectorAll("article input[readonly]").length'),0);
+  await fresh.evaluate('document.querySelector(".key-panel").open=true');
+  await inputs(fresh,copy.bytes,"A".repeat(43));
+  await wait(fresh,".restore + [role=alert]");
+  await inputs(fresh,copy.bytes.slice(0,-1),copy.code);
+  await wait(fresh,".restore + [role=alert]");
+  assert.equal(await fresh.evaluate('document.querySelectorAll("article input[readonly]").length'),0);
+  await inputs(fresh,copy.bytes,copy.code);
+  await fresh.waitFor('document.querySelectorAll("article input[readonly]").length===2', "both keys restored",8000);
+  assert.ok(await fresh.evaluate('document.querySelectorAll("article input[readonly]")[1].value') === url2);
+  await click(fresh,"Review files");
+  await wait(fresh,".receipt bdi");
+  await inputs(fresh,copy.bytes,copy.code);
+  await fresh.waitFor('document.querySelector(".key-panel [role=status]")?.innerText.includes("No missing keys")',"repeat import",6000);
+  await fresh.evaluate(`(() => {
+    const x=document.querySelector(".collection select");
+    x.selectedIndex=1; x.dispatchEvent(new Event("change",{bubbles:true}));
+  })()`);
+  await fresh.waitFor('document.querySelectorAll(".collection .receipt").length===1',"address filter",6000);
+  await fresh.evaluate('document.querySelector(".key-panel").open=false');
+  await fresh.evaluate("window.beforeReload = true");
+  await fresh.send("Page.reload");
+  await fresh.waitFor("!window.beforeReload && document.readyState==='complete'", "new document", 8000);
+  await fresh.waitFor('document.querySelectorAll("article input[readonly]").length===2',"keys after reload",8000);
+  assert.deepEqual(fresh.errors,[]);
+  console.log("Drag limit preserved selection, backup integrity, fresh browser recovery, idempotent import, address filter");
   await tab.evaluate('localStorage.setItem("relayium-lang","zh")');
   await tab.send("Page.reload");
   await tab.waitFor('document.querySelector(".collection h1")?.innerText==="文件收集"',"Chinese owner",8000);

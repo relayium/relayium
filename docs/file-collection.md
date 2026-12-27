@@ -21,25 +21,52 @@ devices. Collection submissions always wait for your review.
   interrupted uploads. Permanent closure frees the slot. Existing files
   keep their individual expiry dates.
 
-**Keep the browser profile that created the address.** Every address has its
-own private key in IndexedDB, wrapped with a non-extractable AES-GCM key.
-Clearing site data, ending a private browsing session or losing the profile
-can make received files unreadable. Signing into a second browser does not
-restore these keys. Close an inaccessible address and create a fresh one
-for future submissions. A PIN reset cannot recover private keys.
+## Moving to another browser
+
+Each address has a private key stored locally in IndexedDB, wrapped with a
+non-extractable AES-GCM key. Signing in alone cannot recover it. Before
+clearing site data or switching browsers, open **Back up or restore collection
+keys** on the original browser.
+
+1. Choose **Create encrypted backup** and check the number of included
+   addresses. Only keys available in this browser for listed addresses are
+   included. Create a new backup after adding an address.
+2. Save the `.rkeys` file and keep its recovery code separately. Each export
+   has its own code. The service cannot recover a lost code. The file contains
+   encrypted address keys and temporary invitations. It contains no submitted
+   files, login credentials, sender passwords or PINs.
+3. Sign in on the same site and account in the destination browser. Select
+   the file, enter its recovery code and choose **Restore in this browser**.
+   The app checks the file locally, matches keys to the current addresses
+   and adds only missing keys. Existing keys are preserved. Neither the
+   backup nor the code is uploaded.
+
+Keep both items private. Someone with both can recover invitation secrets
+and decrypt any corresponding ciphertext they can obtain. The original
+browser retains access after a restore. A PIN reset cannot recover or revoke
+a private key. If no browser or usable backup remains, close the inaccessible
+address and create a new one for future submissions.
 
 ## Receiving files
 
-The sender chooses files or a folder. Each file in a folder counts separately.
+The sender chooses or drops files or a folder. Each file counts separately.
+If a new selection exceeds the remaining allowance or the encrypted size
+limit, the previous selection stays in place.
 The web client encrypts the manifest and data, seals a fresh content key to
 the address public key, and submits one batch. It can resume a disrupted
-connection while the page stays open. A successful submission means the
+connection while the page stays open. Closing or reloading the tab ends
+the transfer. If final confirmation fails, check with the recipient before
+sending again. A successful submission means the
 server accepted the batch. It does not certify that the recipient saved it.
 
-Keep the collection page open for automatic updates, or refresh it manually.
+The visible collection page checks for updates every 20 seconds. You can
+also refresh manually. Filter by address, sort by expiry or check which
+batches still need saving. The page flags files expiring within one hour.
 Choose **Review files** to decrypt the list locally. Save one batch or select
 several to save together. For a multi-batch save, each batch has a separate
-directory. **Reject and delete** removes a submission without refunding usage.
+directory. A download handed to the browser still needs confirmation in
+your downloads list. Save indicators last for this visit only.
+**Reject and delete** removes a submission without refunding usage.
 Anyone with access can submit arbitrary content. Verify the sender and inspect
 files before opening them. The server cannot scan encrypted contents.
 
@@ -60,6 +87,8 @@ shares 5 submissions and 10 MB across both methods in any rolling 24 hours,
 and allows 3 new temporary links during that window. Address replacement is
 limited to 3 creations per 24 hours. Regular PIN rotation does not recreate
 an address. Concurrent submissions reserve capacity until settled or reaped.
+The dashboard includes reservations and shows when the next committed
+usage will leave the shared 24-hour window if that limit has been reached.
 
 Storage placement, encrypted object size, account quota, retention and metered
 traffic may reduce capacity further. Existing own-node billing rules apply.
@@ -75,11 +104,20 @@ shell at `/receive` and `/receive/<32 lowercase hexadecimal characters>`.
 The Go SPA handler supports these paths. Other front ends need equivalent
 routing and should not cache private APIs or log request bodies and secrets.
 
-The owner API uses `/api/collections`. Guest access uses a distinct
+The owner API uses `/api/collections`. The client keeps an ETag in memory
+for conditional requests. An unchanged response has no body. The server
+still computes the authorized snapshot. A backup uses a separate random
+256-bit recovery key and AES-GCM with version, origin and account bound as
+additional authenticated data. Files larger than 2 MiB are rejected.
+
+Guest access uses a distinct
 `/api/collect/` namespace and a per-upload credential. The holder cannot list
 or fetch submissions. Temporary invitations are stored as hashes. PINs and
 passwords are verified with bcrypt. PIN recovery for the creating browser
-uses a sealed copy. Scheduled cleanup rotates due PINs. Expired PINs are
+uses a sealed copy. After a lost start response, the client retries once
+with the same session and encrypted payload. The service only returns the
+pending upload ID before the first bytes arrive, for a matching request
+on the same live revision. Scheduled cleanup rotates due PINs. Expired PINs are
 rejected even between sweeps. Attempt throttles are per server process.
 
 The service sees the invitation title and instructions, declared file count,

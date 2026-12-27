@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { parseInvite, openInvite, prepare, size } from "./collection";
+import { dashboard, parseInvite, openInvite, prepare, selectionSize, size } from "./collection";
 import { routeFromLocation } from "./router.svelte";
+import { pickedFromInput } from "./drag";
 import { UploadError } from "./stored-file";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -40,9 +41,37 @@ it("counts each file in a folder and all bytes before sending anything", () => {
     Object.defineProperty(f, "webkitRelativePath", { value: "items/" + f.name });
     return f;
   });
-  expect(() => prepare(files, info)).toThrow(UploadError);
-  expect(() => prepare(files.slice(0,5), {...info,remaining:4})).toThrow(UploadError);
-  expect(prepare(files.slice(0,5), {...info,remaining:5})).toMatchObject({plain:5, names:files.slice(0,5).map(f => f.webkitRelativePath)});
+  const picked = pickedFromInput(files);
+  expect(() => prepare(picked, info)).toThrow(UploadError);
+  expect(() => prepare(picked.slice(0,5), {...info,remaining:4})).toThrow(UploadError);
+  expect(prepare(picked.slice(0,5), {...info,remaining:5})).toMatchObject({plain:5, names:files.slice(0,5).map(f => f.webkitRelativePath)});
   expect(size(info.remaining)).toBe("10 MB");
   expect(size(1e9)).toBe("1 GB");
+});
+
+it("uses a private validator on refresh and treats a 304 as unchanged", async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({owner: "me"}, { headers: { ETag: 'W/"snapshot"' } }))
+    .mockResolvedValueOnce(new Response(null, { status: 304 }))
+    .mockResolvedValueOnce(new Response(null, { status: 401 }));
+  vi.stubGlobal("fetch", fetch);
+  const previous = await dashboard();
+  expect(previous?.data.owner).toBe("me");
+  await expect(dashboard(previous?.tag)).resolves.toBeUndefined();
+  expect(fetch).toHaveBeenLastCalledWith("/api/collections", expect.objectContaining({
+    credentials: "same-origin", cache: "no-store", headers: { "If-None-Match": 'W/"snapshot"' },
+  }));
+  await expect(dashboard(previous?.tag)).rejects.toMatchObject({ status: 401 });
+});
+
+it.each(["busy", "full"])("distinguishes a %s invitation from throttling", async reason => {
+  vi.stubGlobal("fetch", async () => Response.json({reason}, { status: 429 }));
+  await expect(openInvite(token, "", publicKey)).rejects.toMatchObject({ status: 429, reason });
+});
+
+it("includes encryption overhead for every nonempty file at the wire limit", () => {
+  const picked = pickedFromInput([new File(["a"], "a"), new File(["b"], "b")]);
+  expect(selectionSize(picked)).toEqual({plain: 2, wire: 42});
+  expect(() => prepare(picked, { ...info, maxWire: 41 })).toThrow(UploadError);
+  expect(prepare(picked, { ...info, maxWire: 42 }).plain).toBe(2);
 });

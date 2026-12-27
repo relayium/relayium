@@ -1,7 +1,9 @@
 package account
 
 import (
+	"bytes"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"net/http"
 	"sync"
@@ -108,6 +110,41 @@ func (in collectRequest) validUpload() bool {
 	chunks := (in.Plain + storecrypto.ChunkSize - 1) / storecrypto.ChunkSize
 	return in.Wire >= in.Plain+20*chunks && in.Wire <= in.Plain+20*(chunks+in.Files-1) && (in.Wire-in.Plain)%20 == 0
 }
+
+// Recover only an exact repeat of an init whose acknowledgement was lost.
+// This endpoint never discloses a committed file or resumes another browser's
+// upload. PATCH and finalize still verify the session and the live revision.
+func (s *Service) replayCollectionInit(w http.ResponseWriter, r *http.Request, l collectLink, in collectRequest) bool {
+	ctx := r.Context()
+	e, err := readCollectEntry(s.collectDB().QueryRowContext(ctx, "SELECT "+collectEntryFields+" FROM collection_entries WHERE session_hash=? AND link=?", authx.HashToken(in.Session), l.ID))
+	if err == sql.ErrNoRows {
+		return false
+	}
+	if err != nil {
+		collectFail(w, 503)
+		return true
+	}
+	if e.Committed != 0 || e.Revision != l.Revision || e.Files != in.Files || e.Plain != in.Plain || e.Wire != in.Wire || e.Sealed != in.Sealed {
+		collectFail(w, 409)
+		return true
+	}
+	row, found, err := s.store.GetUploadSession(ctx, e.UploadID, l.Owner)
+	if err != nil {
+		collectFail(w, 503)
+		return true
+	}
+	if !found || row.Done || row.Purpose != collectionPurpose || row.Received != 0 || row.MaxSize != in.Wire || !bytes.Equal(row.EncManifest, in.Manifest) {
+		collectFail(w, 409)
+		return true
+	}
+	writeCollectInit(w, row.ID)
+	return true
+}
+
+func writeCollectInit(w http.ResponseWriter, id string) {
+	httpx.WriteJSON(w, 200, map[string]any{"uploadId": id, "chunkSize": chunkSizeFor(collectionPurpose)})
+}
+
 func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	ctx, db, now, ip := r.Context(), s.collectDB(), s.now().Unix(), s.rateLimitIP(r)
@@ -141,6 +178,16 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 		l.Bytes = p.Bytes
 		l.Submissions = p.Submissions
 	}
+	starting := r.URL.Path == "/api/collect/uploads"
+	if starting {
+		if !in.validUpload() {
+			collectFail(w, 400)
+			return
+		}
+		if s.replayCollectionInit(w, r, l, in) {
+			return
+		}
+	}
 	usage, err := usageForCollection(ctx, db, l.Owner, l.ID, now)
 	if err != nil {
 		collectFail(w, 503)
@@ -154,8 +201,12 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 	if p.SubmissionsDay > 0 {
 		count = min(count, p.SubmissionsDay-usage.DayCount)
 	}
+	if usage.Pending >= p.Concurrent {
+		httpx.WriteJSON(w, 429, map[string]string{"reason": "busy"})
+		return
+	}
 	if remaining <= 0 || count <= 0 || (!l.Fixed && usage.Open > p.Links) {
-		collectFail(w, 429)
+		httpx.WriteJSON(w, 429, map[string]string{"reason": "full"})
 		return
 	}
 	st, err := s.ResolveSettingsStrict(ctx)
@@ -163,12 +214,8 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 		collectFail(w, 503)
 		return
 	}
-	if r.URL.Path == "/api/collect/open" {
-		httpx.WriteJSON(w, 200, map[string]any{"title": l.Title, "description": l.Description, "files": min(p.Files, l.Files), "remaining": min(remaining, st.MaxFileSize), "expires": l.Expires, "publicKey": l.PublicKey})
-		return
-	}
-	if !in.validUpload() {
-		collectFail(w, 400)
+	if !starting {
+		httpx.WriteJSON(w, 200, map[string]any{"title": l.Title, "description": l.Description, "files": min(p.Files, l.Files), "remaining": min(remaining, st.MaxFileSize), "maxWire": st.MaxFileSize, "expires": l.Expires, "publicKey": l.PublicKey})
 		return
 	}
 	if in.Files > min(l.Files, p.Files) || in.Plain > remaining || in.Wire > st.MaxFileSize {
@@ -237,7 +284,7 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 		collectFail(w, 429)
 		return
 	}
-	httpx.WriteJSON(w, 200, map[string]any{"uploadId": row.ID, "chunkSize": chunkSizeFor(collectionPurpose)})
+	writeCollectInit(w, row.ID)
 }
 func (s *Service) withCollection(handler func(http.ResponseWriter, *http.Request, User)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

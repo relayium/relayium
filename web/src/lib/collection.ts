@@ -1,4 +1,5 @@
-import { pickedFromInput } from "./drag";
+import { type PickedFile } from "./drag";
+import { tokenHash, vault } from "./collection-keys";
 import { shareSelection } from "./share-selection";
 import { sealContentKey } from "./device-seal";
 import { INBOX_KEY_ALGORITHM } from "./device-inbox";
@@ -13,6 +14,7 @@ export interface Policy {
   createsDay: number; bytesDay: number; submissionsDay: number; concurrent: number;
 }
 export interface Link {
+  invitationHash: string; pending: number;
   id: string; publicKey: string; title: string; description: string; fixed: boolean; protected: boolean;
   pinUntil: number; pinBox?: string; state: string; tier: string; expires: number;
   files: number; bytes: number; submissions: number; usedCount: number; usedFiles: number; usedBytes: number;
@@ -22,10 +24,11 @@ export interface Receipt {
   committed: number; fileId: string; fileExpires: number;
 }
 export interface Dashboard {
+  day: { count: number; bytes: number; pending: number; next: number; creates: number; nextCreate: number };
   owner: string; tier: string; policy: Policy; links: Link[]; entries: Receipt[];
 }
 export interface Invite {
-  publicKey: string; title: string; description: string; files: number; remaining: number; expires: number;
+  publicKey: string; title: string; description: string; files: number; remaining: number; maxWire?: number; expires: number;
 }
 export interface Review { receipt: Receipt; manifest: StoredManifest; key: CryptoKey }
 export function size(n: number) {
@@ -36,12 +39,14 @@ export function size(n: number) {
 
 const hex = (a: Uint8Array) => Array.from(a, b => b.toString(16).padStart(2, "0")).join("");
 const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
-const utf8 = new TextEncoder();
-const hash = async (v: string) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", utf8.encode(v))));
 async function sodium() {
   const { default: s } = await import("libsodium-wrappers");
   await s.ready;
   return s;
+}
+
+export class CollectionLimit extends UploadError {
+  constructor(readonly reason: "busy" | "full") { super(429); }
 }
 
 async function api<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
@@ -51,50 +56,27 @@ async function api<T>(path: string, method = "GET", body?: unknown, signal?: Abo
     headers: body ? { "Content-Type": "application/json" } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
+  if (guest && r.status === 429) {
+    const reason = (await r.json().catch(() => null))?.reason;
+    if (reason === "busy" || reason === "full") throw new CollectionLimit(reason);
+  }
   if (!r.ok) throw new UploadError(r.status);
   return r.status === 204 ? undefined as T : r.json();
-}
-
-// Dedicated browser storage. A private key never goes into a URL, API payload,
-// or the device inbox. Store the envelope before publishing the public key.
-interface Secret { privateKey: string; token: string }
-interface Envelope { key: CryptoKey; iv: Uint8Array<ArrayBuffer>; data: ArrayBuffer }
-function request<T>(r: IDBRequest<T>) {
-  return new Promise<T>((resolve, reject) => {
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-}
-async function vault(owner: string, publicKey: string, secret?: Secret): Promise<Secret | undefined> {
-  const open = indexedDB.open("relayium-collection", 1);
-  open.onupgradeneeded = () => open.result.createObjectStore("links");
-  const db = await request(open);
-  const id = [owner, publicKey];
-  const additionalData = utf8.encode(JSON.stringify(id));
-  try {
-    if (secret) {
-      const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, key, utf8.encode(JSON.stringify(secret)));
-      const tx = db.transaction("links", "readwrite");
-      await new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onabort = tx.onerror = () => reject(tx.error);
-        tx.objectStore("links").put({ key, iv, data }, id);
-      });
-    }
-    const item: Envelope | undefined = await request(db.transaction("links").objectStore("links").get(id));
-    if (!item) return;
-    const raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: item.iv, additionalData }, item.key, item.data);
-    return JSON.parse(new TextDecoder().decode(raw));
-  } finally { db.close(); }
 }
 
 function id(value: string) {
   if (!/^[a-f0-9]{32}$/.test(value)) throw new Error("Invalid identifier");
   return value;
 }
-export const dashboard = () => api<Dashboard>("/api/collections");
+export async function dashboard(tag = "", signal?: AbortSignal) {
+  const r = await fetch("/api/collections", {
+    credentials: "same-origin", redirect: "error", cache: "no-store", signal,
+    headers: tag ? { "If-None-Match": tag } : {},
+  });
+  if (tag && r.status === 304) return;
+  if (!r.ok) throw new UploadError(r.status);
+  return { data: await r.json() as Dashboard, tag: r.headers.get("ETag") ?? "" };
+}
 export const modify = (link: Link, action: "pause" | "resume" | "close" | "weekly" | "reset" | "upgrade") =>
   api<void>("/api/collections/" + id(link.id) + "/" + action, "POST");
 export const discard = (entry: Receipt) => api("/api/collections/files/" + id(entry.fileId), "DELETE");
@@ -108,7 +90,7 @@ export async function createLink(owner: string, input: {
   const publicKey = encodeKey(pair.publicKey), token = random();
   const stored = await vault(owner, publicKey, { token, privateKey: encodeKey(pair.privateKey) });
   if (stored?.token !== token) throw new Error("Key storage unavailable");
-  return api<Link>("/api/collections", "POST", { ...input, tokenHash: await hash(token), publicKey });
+  return api<Link>("/api/collections", "POST", { ...input, tokenHash: await tokenHash(token), publicKey });
 }
 async function unseal(owner: string, link: Link, encoded: string) {
   const local = await vault(owner, link.publicKey);
@@ -139,18 +121,28 @@ export async function openInvite(token: string, password: string, expectedKey: s
   if (expectedKey && info.publicKey !== expectedKey) throw new UploadError(410);
   return info;
 }
-export function prepare(files: File[], info: Invite) {
-  const plain = files.reduce((total, f) => total + f.size, 0);
-  if (!plain || files.length > info.files || plain > info.remaining) throw new UploadError(413);
-  return { ...shareSelection(pickedFromInput(files)), plain };
+export function selectionSize(picked: PickedFile[]) {
+  const plain = picked.reduce((n, v) => n + v.file.size, 0);
+  const wire = picked.reduce((n, v) => n + v.file.size + FRAME_OVERHEAD * Math.ceil(v.file.size / STORE_CHUNK_SIZE), 0);
+  return { plain, wire };
 }
-export async function submit(token: string, password: string, info: Invite, chosen: File[], signal: AbortSignal, progress: (p: UploadProgress) => void) {
+export function prepare(picked: PickedFile[], info: Invite) {
+  const { plain, wire } = selectionSize(picked);
+  if (!plain || picked.length > info.files || plain > info.remaining || (info.maxWire !== undefined && wire > info.maxWire))
+    throw new UploadError(413);
+  return { ...shareSelection(picked), plain };
+}
+
+export type SubmissionStage = "preparing" | "sending" | "reconnecting" | "finishing";
+export async function submit(token: string, password: string, info: Invite, chosen: PickedFile[], signal: AbortSignal,
+  progress: (p: UploadProgress) => void, stage: (v: SubmissionStage) => void) {
   const { files, names, plain } = prepare(chosen, info);
   const session = random();
   let active = "";
   const transport: typeof fetch = (url, init) => {
     const base = "/api/uploads/" + id(active);
     if (url !== base && url !== base + "/finalize") throw new Error("Wrong upload");
+    if (init?.method !== "DELETE") stage(url.endsWith("/finalize") ? "finishing" : init?.method === "PATCH" ? "sending" : "reconnecting");
     const headers = new Headers(init?.headers);
     headers.set("X-Collect-Session", session);
     return fetch(url.replace("/api/uploads/", "/api/collect/uploads/"), { ...init, credentials: "omit", headers, redirect: "error" });
@@ -160,8 +152,15 @@ export async function submit(token: string, password: string, info: Invite, chos
       async start(key, encrypted, wire) {
         const sealed = await sealContentKey(key, INBOX_KEY_ALGORITHM, info.publicKey);
         const manifest = btoa(Array.from(encrypted, b => String.fromCharCode(b)).join(""));
-        const init = await api<{uploadId: string; chunkSize: number}>("/api/collect/uploads", "POST",
-          { token, password, session, files: files.length, plain, wire, sealed, manifest }, signal);
+        const body = { token, password, session, files: files.length, plain, wire, sealed, manifest };
+        const begin = () => api<{uploadId: string; chunkSize: number}>("/api/collect/uploads", "POST", body, signal);
+        // A lost acknowledgement must reuse the original capability, sealed key
+        // and ciphertext. Retrying the entire submission creates a new batch.
+        const init = await begin().catch(e => {
+          if (signal.aborted || (e instanceof UploadError && e.status < 500)) throw e;
+          stage("reconnecting");
+          return begin();
+        });
         active = id(init.uploadId);
         return init;
       },
@@ -197,7 +196,8 @@ export async function inspect(owner: string, link: Link, receipt: Receipt): Prom
   return { key, manifest, receipt };
 }
 
-export async function saveReviewed(reviews: Review[], signal: AbortSignal, progress: (n: number) => void) {
+export async function saveReviewed(reviews: Review[], signal: AbortSignal, progress: (n: number) => void,
+  onSaved: (entry: Receipt, local: boolean) => void) {
   const specs = reviews.map(({ manifest, receipt }) => storedSaveSpecs(manifest).map(f => reviews.length === 1
     ? f : { ...f, path: id(receipt.fileId) + "/" + (f.path ?? f.name) }));
   const target = await pickSaveTarget(specs.flat());
@@ -205,7 +205,9 @@ export async function saveReviewed(reviews: Review[], signal: AbortSignal, progr
   for (const [index, { key, manifest, receipt }] of reviews.entries()) {
     await writeStoredObject({ id: receipt.fileId, key, manifest, target, collection: true, specs: specs[index],
       signal, onProgress: n => progress(prior + n), finalize: index === reviews.length - 1 });
+    if (!target.bundled) onSaved(receipt, target.delivery === "localCommit");
     prior += receipt.plain;
   }
+  if (target.bundled) for (const item of reviews) onSaved(item.receipt, target.delivery === "localCommit");
   return target.delivery === "localCommit";
 }

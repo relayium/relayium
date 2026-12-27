@@ -63,3 +63,46 @@
   .collection input:not([type="checkbox"]), .collection textarea { font-size: 16px; }
   .collection button { min-height: 44px; }
 }
+
+.collection .usage {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-h);
+}
+.collection .usage .actions span {
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-bg);
+}
+.collection .drop-area {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  padding: 16px;
+  background: var(--surface-2);
+  border-radius: 12px;
+  border: 1px dashed var(--accent-border);
+}
+.collection .drop-area.dragging { background: var(--accent-bg); border-color: var(--accent-fg); }
+.collection label { min-width: 0; }
+.collection select {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  font-size: 15px;
+  color: var(--text-h);
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+}
+.collection strong.expiring { color: var(--danger); }
+.collection .receipt bdi { text-align: start; }
+@media (pointer: coarse) {
+  .collection .drag-note { display: none; }
+}
+@media (max-width: 400px) {
+  .collection .drop-area { padding: 12px; }
+  .collection .drop-area button { padding-inline: 8px; }
+}

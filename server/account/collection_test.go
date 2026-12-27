@@ -375,3 +375,106 @@ func TestCollectionStorageAndDailyQuota(t *testing.T) {
 	}
 	c.init(c.secret, "", 200)
 }
+
+func TestCollectionRecoverInitBySession(t *testing.T) {
+	c := newCollectTest(t)
+	link := c.create(false, 201)
+	in := collectRequest{Token: c.secret, Files: 1, Plain: 4, Wire: 24, Sealed: base64.RawURLEncoding.EncodeToString(make([]byte, 80)), Manifest: make([]byte, 48), Session: authx.RandToken()}
+	const endpoint = "/api/collect/uploads"
+	first := c.do("POST", endpoint, "", "", in, 200)
+	if again := c.do("POST", endpoint, "", "", in, 200); !bytes.Equal(first, again) {
+		t.Fatal("retry returned different session")
+	}
+	in.Manifest[1] = 1
+	c.do("POST", endpoint, "", "", in, 409)
+	in.Manifest[1] = 0
+	in.Files = 2
+	c.do("POST", endpoint, "", "", in, 409)
+	in.Files = 1
+	if b := c.do("POST", "/api/collect/open", "", "", collectRequest{Token: c.secret}, 429); !bytes.Contains(b, []byte("busy")) {
+		t.Fatal("expected concurrency feedback")
+	}
+	links, _ := c.list()
+	if links[0].UsedCount != 1 || links[0].Pending != 1 || links[0].InvitationHash != authx.HashToken(c.secret) {
+		t.Fatal("reservation count or invitation commitment")
+	}
+	c.do("POST", "/api/collections/"+link.ID+"/pause", c.token, "", nil, 204)
+	c.do("POST", "/api/collections/"+link.ID+"/resume", c.token, "", nil, 204)
+	c.do("POST", endpoint, "", "", in, 409)
+	c.init(c.secret, "", 200)
+}
+
+func TestCollectionPrivateRefreshAndRollingUsage(t *testing.T) {
+	c := newCollectTest(t)
+	check := func(token, tag string, code int) (string, []byte) {
+		t.Helper()
+		req, err := http.NewRequest("GET", c.ts.URL+"/api/collections", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		req.Header.Set("If-None-Match", tag)
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		body, _ := io.ReadAll(r.Body)
+		if r.StatusCode != code {
+			t.Fatalf("refresh status %d, want %d", r.StatusCode, code)
+		}
+		if code == 304 && len(body) != 0 {
+			t.Fatal("data on unchanged refresh")
+		}
+		if code != 401 && (r.Header.Get("Cache-Control") != "private, no-store" || r.Header.Get("ETag") == "") {
+			t.Fatal("missing private validator")
+		}
+		return r.Header.Get("ETag"), body
+	}
+	usage := func(body []byte, count, held, creates int64) {
+		t.Helper()
+		var result struct {
+			Day struct{ Count, Bytes, Pending, Creates, Next, NextCreate int64 }
+		}
+		if err := json.Unmarshal(body, &result); err != nil {
+			t.Fatal(err)
+		}
+		d := result.Day
+		if d.Count != count || d.Pending != held || d.Bytes != count*4 || d.Creates != creates || (d.Next > 0) != (count > held) || (d.NextCreate > 0) != (creates > 0) {
+			t.Fatalf("wrong rolling use %+v", d)
+		}
+	}
+	l := c.create(false, 201)
+	tag, body := check(c.token, "", 200)
+	usage(body, 0, 0, 1)
+	check(c.token, tag, 304)
+	check("", tag, 401)
+	other := c.bearer(t, c.user(t, "anon@example.test"), "browser")
+	_, body = check(other, tag, 200)
+	if bytes.Contains(body, []byte(l.PublicKey)) {
+		t.Fatal("cross-account disclosure")
+	}
+	path, secret := c.init(c.secret, "", 200)
+	tag, body = check(c.token, tag, 200)
+	usage(body, 1, 1, 1)
+	c.do("PATCH", path, "", secret, make([]byte, 24), 200)
+	c.do("POST", path+"/finalize", "", secret, nil, 200)
+	tag, body = check(c.token, tag, 200)
+	usage(body, 1, 0, 1)
+	if bytes.Contains(body, []byte(secret)) || bytes.Contains(body, []byte(c.secret)) {
+		t.Fatal("raw secrets in dashboard")
+	}
+	check(c.token, tag, 304)
+	_, entries := c.list()
+	c.do("DELETE", "/api/collections/files/"+entries[0].FileID, c.token, "", nil, 200)
+	tag, body = check(c.token, tag, 200)
+	usage(body, 1, 0, 1)
+	c.do("POST", "/api/collections/"+l.ID+"/close", c.token, "", nil, 204)
+	tag, body = check(c.token, tag, 200)
+	usage(body, 1, 0, 1)
+	c.advance(24 * time.Hour)
+	_, body = check(c.token, tag, 200)
+	usage(body, 0, 0, 0)
+}

@@ -3,9 +3,11 @@ package account
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -141,7 +143,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 	}
 	rows, err := db.QueryContext(ctx, `SELECT `+collectFields+` FROM collections WHERE owner=?
  AND ((expires>? AND state!='closed') OR EXISTS(SELECT 1 FROM collection_entries e JOIN stored_files f ON f.id=e.file_id WHERE e.link=collections.id AND f.expires_at>?))
- ORDER BY fixed DESC,created DESC`, u.ID, now, now)
+ ORDER BY fixed DESC,created DESC,id DESC`, u.ID, now, now)
 	if err != nil {
 		collectFail(w, 503)
 		return
@@ -153,28 +155,51 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 	}
 	// One grouped query for the dashboard. A closed address may still have
 	// many live submissions awaiting review.
-	totals, err := db.QueryContext(ctx, `SELECT e.link, count(*),sum(e.plain),sum(e.files)
+	totals, err := db.QueryContext(ctx, `SELECT e.link, count(*),sum(e.plain),sum(e.files),
+ count(*) FILTER(WHERE e.committed=0),
+ count(*) FILTER(WHERE e.committed=0 OR e.committed>?1),
+ coalesce(sum(e.plain) FILTER(WHERE e.committed=0 OR e.committed>?1),0),
+ coalesce(min(e.committed) FILTER(WHERE e.committed>?1),0)
  FROM collection_entries e JOIN collections c ON c.id=e.link
- WHERE c.owner=? AND ((e.committed>0 AND (c.fixed=0 OR e.committed>?))
+ WHERE c.owner=?2 AND ((e.committed>0 AND (c.fixed=0 OR e.committed>?1))
  OR (e.committed=0 AND e.revision=c.revision AND EXISTS(SELECT 1 FROM upload_sessions s WHERE s.id=e.upload_id)))
- GROUP BY e.link`, u.ID, now-dayWindow)
+ GROUP BY e.link`, now-dayWindow, u.ID)
 	if err != nil {
 		collectFail(w, 503)
 		return
+	}
+	var day struct {
+		Count      int64 `json:"count"`
+		Bytes      int64 `json:"bytes"`
+		Pending    int64 `json:"pending"`
+		Next       int64 `json:"next"`
+		Creates    int64 `json:"creates"`
+		NextCreate int64 `json:"nextCreate"`
 	}
 	counts := make(map[string]collectUsage)
 	for totals.Next() {
 		var id string
 		var usage collectUsage
-		if err := totals.Scan(&id, &usage.LinkCount, &usage.LinkBytes, &usage.LinkFiles); err != nil {
+		var first int64
+		if err := totals.Scan(&id, &usage.LinkCount, &usage.LinkBytes, &usage.LinkFiles, &usage.Pending, &usage.DayCount, &usage.DayBytes, &first); err != nil {
 			totals.Close()
 			collectFail(w, 503)
 			return
 		}
 		counts[id] = usage
+		day.Count += usage.DayCount
+		day.Bytes += usage.DayBytes
+		day.Pending += usage.Pending
+		if first > 0 && (day.Next == 0 || first+dayWindow < day.Next) {
+			day.Next = first + dayWindow
+		}
 	}
 	totals.Close()
 	if totals.Err() != nil {
+		collectFail(w, 503)
+		return
+	}
+	if err := db.QueryRowContext(ctx, `SELECT count(*),coalesce(min(created)+?,0) FROM collections WHERE owner=? AND fixed=0 AND created>?`, dayWindow, u.ID, now-dayWindow).Scan(&day.Creates, &day.NextCreate); err != nil {
 		collectFail(w, 503)
 		return
 	}
@@ -192,6 +217,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 			}
 		}
 		usage := counts[l.ID]
+		l.Pending = usage.Pending
 		l.UsedBytes = usage.LinkBytes
 		l.UsedCount = usage.LinkCount
 		l.UsedFiles = usage.LinkFiles
@@ -224,7 +250,21 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 		collectFail(w, 503)
 		return
 	}
-	httpx.WriteJSON(w, 200, map[string]any{"owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "entries": entries})
+	// Keep the response private and out of browser caches. The page holds
+	// the validator and the last successful snapshot in memory together.
+	body, err := json.Marshal(map[string]any{"owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "entries": entries, "day": day})
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
+	tag := fmt.Sprintf(`W/"%x"`, sha256.Sum256(body))
+	w.Header().Set("ETag", tag)
+	if r.Header.Get("If-None-Match") == tag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
 }
 
 type collectionCreate struct {
@@ -303,7 +343,7 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 		collectFail(w, 429)
 		return
 	}
-	createdRow, err := tx.ExecContext(ctx, `INSERT INTO collections (`+collectFields+`,token_hash)
+	createdRow, err := tx.ExecContext(ctx, `INSERT INTO collections (`+collectFields+`)
  SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND upload_epoch=? AND deleted_at=0)`,
 		l.ID, u.ID, l.PublicKey, l.PasswordHash, l.Title, l.Description, now, l.Expires, l.State, l.Tier, l.Files, l.Submissions, l.Bytes, epoch, 1, l.Fixed, l.PinUntil, l.PinBox, in.TokenHash, u.ID, epoch)
 	if err != nil {
@@ -314,6 +354,7 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 		collectFail(w, 409)
 		return
 	}
+	l.InvitationHash = in.TokenHash
 	l.Protected = l.PasswordHash != ""
 	httpx.WriteJSON(w, 201, l)
 }

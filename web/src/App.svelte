@@ -18,6 +18,7 @@
   import ConfirmModal from "./lib/ConfirmModal.svelte";
   import { confirmDialog } from "./lib/confirm-dialog.svelte";
   import Icon from "./lib/Icon.svelte";
+  import { collecting } from "./lib/collection-activity.svelte";
   import { createWakeLock } from "./lib/wakelock";
   import { registerServiceWorker, drainSharedFiles } from "./lib/share-target";
   import { progressPercent } from "./lib/progress-percent";
@@ -934,7 +935,7 @@
    * the page would end mid-file, with the ciphertext's only keys held in this
    * tab's memory and nothing on the server that could hand them over again.
    */
-  const busy = $derived(workspace.warnsOnLeave || storedReceiver.active());
+  const busy = $derived(workspace.warnsOnLeave || storedReceiver.active() || collecting());
   /**
    * Whether a drop has nowhere to go.
    *
@@ -1209,7 +1210,7 @@
     // that locks its screen while a pre-uploaded batch is downloading is a
     // suspended tab, and this transfer cannot be resumed from the other side —
     // the keys only exist here.
-    const active = (send && !send.done) || (recv && !recv.done) || storedReceiver.active();
+    const active = (send && !send.done) || (recv && !recv.done) || storedReceiver.active() || collecting();
     if (active) wake.acquire();
     else wake.release();
   });
