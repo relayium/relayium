@@ -244,6 +244,8 @@ struct RelayiumApp: App {
     /// view is watching. Its session observation is installed in `init` for the
     /// last of those — a sign-out can land while the window is closed, which on
     /// this app is an ordinary running state.
+    @Environment(\.openWindow) private var openMainWindow
+    @StateObject private var quickShortcut = QuickSendShortcut()
     @StateObject private var inboxActions = InboxActions()
     @StateObject private var inboxSend: InboxSendModel
     /// Who the inbox is receiving for. Subscribed in `init` and never from a
@@ -821,6 +823,19 @@ struct RelayiumApp: App {
                 // direct build has no purchase model, and `@EnvironmentObject`
                 // can only express that by crashing whoever asks.
                 .environment(\.appleSubscription, appleSubscription)
+                .onAppear {
+                    guard !UITestMode.isActive else { return }
+                    quickShortcut.connect { [openMainWindow, navigation, inboxActions, inboxSend,
+                                              versionSupport, session, inbox] in
+                        MenuBarActivation.activateApp()
+                        openMainWindow(id: "main")
+                        guard !versionSupport.isBlocked, inboxActions.panel == nil else { return }
+                        navigation.select(.deviceInbox)
+                        guard case .ready = session.state, let account = inbox.activeAccountID,
+                              inboxSend.library.account == account else { return }
+                        inboxActions.present(.send(target: nil, files: [], source: nil), using: inboxSend)
+                    }
+                }
                 .task { await session.restore() }
                 .task {
                     // The store's update stream, drained for as long as the
@@ -1024,6 +1039,7 @@ struct RelayiumApp: App {
         // account, the navigation model or the receiver.
         Settings {
             SettingsView(updates: updates)
+                .environmentObject(quickShortcut)
                 .environment(\.layoutDirection, appLayoutDirection)
                 .environmentObject(loginItem)
                 .environmentObject(verification)

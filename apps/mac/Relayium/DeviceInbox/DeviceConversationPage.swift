@@ -30,6 +30,9 @@ struct DeviceConversationPage: View {
     @State private var copiedEntryID: String?
     @State private var expandedEntries: Set<String> = []
     @State private var deletingEntry: InboxTimelineEntry?
+    @StateObject private var batch = InboxBatchSelection()
+    @State private var deleteSelection: InboxHistorySelection?
+    @State private var batchFailure = false
     @State private var isDropTargeted = false
     @State private var dropRefusal: String?
     @State private var stagedFor = StagedSelectionLifetime()
@@ -73,6 +76,7 @@ struct DeviceConversationPage: View {
             headerSection
                 .layoutPriority(1)
             Divider()
+            if batch.active { batchActions }
             timelineSection
                 .task(id: searchEntry) {
                     if let searchEntry { expandedEntries.insert(searchEntry) }
@@ -128,6 +132,44 @@ struct DeviceConversationPage: View {
         .onChange(of: peerID) { device in
             guard stagedFor.serving(FileDropContext(device)) else { return }
             discardStagedDevice()
+        }
+    }
+
+    @ViewBuilder private var batchActions: some View {
+        if let conversation {
+            let scope = InboxHistorySelection(conversation, selected: batch.ids)
+            let rows = conversation.entries.reversed().filter { scope.ids.contains($0.id) }
+            let starred = !rows.isEmpty && rows.allSatisfy { library.favorite($0) }
+            HStack(spacing: 8) {
+                Text(L10n.t(.inboxSelectedCount, [L10n.number(rows.count)])).monospacedDigit()
+                    .help(L10n.t(.inboxSelectionOnlySaved))
+                Spacer()
+                Group {
+                    Button(L10n.t(starred ? .inboxUnstar : .inboxStar)) {
+                        guard isCurrent, library === deliveries.library else { return }
+                        library.setFavorites(!starred, entries: rows)
+                        batch.reset()
+                    }
+                    Button(L10n.t(.inboxForward)) {
+                        if isCurrent { actions.present(.batch(rows, batch), using: deliveries) }
+                    }
+                    Button(L10n.t(.commonDelete), role: .destructive) { deleteSelection = scope }
+                }.disabled(rows.isEmpty)
+                Button(L10n.t(.commonCancel)) { batch.reset() }
+            }
+            .padding(8)
+            .confirmationDialog(InboxTimelinePresentation.conversationDeleteTitle(count: deleteSelection?.ids.count ?? 0),
+                isPresented: Binding(get: { deleteSelection != nil },
+                                     set: { if !$0 { deleteSelection = nil } }), presenting: deleteSelection) { frozen in
+                Button(L10n.t(.inboxDeleteConfirmAction), role: .destructive) {
+                    guard isCurrent else { return }
+                    if inbox.removeLocalHistory(frozen, library: library, deliveries: deliveries,
+                                                revision: focusRevision) { batch.reset() }
+                    else { batchFailure = true }
+                }
+                Button(L10n.t(.commonCancel), role: .cancel) {}
+            } message: { _ in Text(L10n.t(.inboxCleanExplain)) }
+            .alert(L10n.t(.inboxCleanFailed), isPresented: $batchFailure) { Button(L10n.t(.commonDone)) {} }
         }
     }
 
@@ -204,6 +246,13 @@ struct DeviceConversationPage: View {
                 .labelStyle(.iconOnly).help(L10n.t(.inboxFiles))
                 .accessibilityIdentifier("inbox-files")
             Menu {
+                if conversation?.entries.isEmpty == false {
+                    Button {
+                        if isCurrent { batch.reset(enabled: !batch.active) }
+                    } label: {
+                        Label(L10n.t(batch.active ? .commonCancel : .inboxSelectItems), systemImage: "checklist")
+                    }.accessibilityIdentifier("inbox-multiple")
+                }
                 if let conversation, conversation.hasReceivedFiles {
                     Button {
                         if isCurrent { actions.reveal(conversation, inbox: inbox, account: inbox.activeAccountID) }
@@ -548,14 +597,27 @@ struct DeviceConversationPage: View {
                     VStack(spacing: 0) {
                         if day { TimelineSeparator(date: entry.at) }
                         if entry.id == unreadStart { TimelineSeparator(date: nil) }
-                        TimelineRow(entry: entry, peerName: peerName, liveState: timelineState(entry),
+                        HStack(spacing: 4) {
+                            if batch.active {
+                                Toggle(L10n.t(.inboxSelectItems), isOn: Binding(
+                                    get: { batch.ids.contains(entry.id) },
+                                    set: { if $0 { batch.ids.insert(entry.id) } else { batch.ids.remove(entry.id) } }))
+                                    .labelsHidden().toggleStyle(.checkbox)
+                                    .disabled(entry.direction == .sent && !entry.isSavedOnTarget)
+                                    .accessibilityLabel(L10n.detail([L10n.t(.inboxSelectItems),
+                                        L10n.date(entry.at, dateStyle: .short, timeStyle: .short)]))
+                                    .accessibilityIdentifier("inbox-select." + entry.id)
+                            }
+                            TimelineRow(entry: entry, peerName: peerName, liveState: timelineState(entry),
                                     activity: deliveries.activity(for: entry),
                                     highlighted: entry.id == searchEntry && finishedHighlight != deliveries.searchRevision,
                                     matchedFile: entry.id == searchEntry ? deliveries.focusedFileIndex : nil,
                                     deliveries: deliveries, onAccount: onAccount,
                                     inbox: inbox, copiedEntryID: $copiedEntryID,
                                     expandedEntries: $expandedEntries, deletingEntry: $deletingEntry)
-                            .equatable()
+                                .equatable()
+                                .disabled(batch.active)
+                        }
                     }
                 }
                 .id(TimelineIdentity(account: inbox.activeAccountID, focus: searchEntry,

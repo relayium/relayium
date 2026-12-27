@@ -64,7 +64,7 @@ struct InboxReview: View {
                                 HStack {
                                     Image(systemName: target == candidate.id ? "checkmark.circle.fill" : "circle")
                                         .foregroundStyle(Palette.actionLabel)
-                                    Text(InboxSendPresentation.name(of: candidate))
+                                    Text(deliveries.recipientLabel(candidate))
                                         .lineLimit(1).truncationMode(.middle)
                                     Spacer()
                                     Text(InboxSendPresentation.detail(for: candidate))
@@ -121,7 +121,7 @@ struct InboxReview: View {
             HStack {
                 Spacer()
                 Button(L10n.t(.commonCancel)) { actions.panel = nil }.keyboardShortcut(.cancelAction)
-                let caption = selected.map { L10n.t(.inboxSendTarget, [InboxSendPresentation.name(of: $0)]) }
+                let caption = selected.map { L10n.t(.inboxSendTarget, [deliveries.recipientLabel($0)]) }
                 Button(caption ?? L10n.t(.commonSend)) { send() }
                     .buttonStyle(.referencePrimary).disabled(!eligible)
                     .accessibilityIdentifier("inbox-review-send")

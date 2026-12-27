@@ -107,7 +107,7 @@ struct MenuBarView: View {
                 let peers = library.ordered(InboxConversationPeer.list(candidates: deliveries.candidates,
                                                                         history: inbox.conversations))
                 ForEach(Array(peers.compactMap(\.candidate).filter(\.isSendable).prefix(6))) { device in
-                    Button(InboxSendPresentation.name(of: device)) {
+                    Button(deliveries.recipientLabel(device)) {
                         guard library === deliveries.library, account == inbox.activeAccountID else { return }
                         quickSend(device.id)
                     }
@@ -179,7 +179,7 @@ struct MenuBarView: View {
 /// A type rather than a method on `MenuBarView` because a `Scene`'s menu content
 /// is rebuilt freely and this holds no state; it also keeps the one deprecated
 /// call this app makes in a single declaration that can be marked as such.
-private enum MenuBarActivation {
+enum MenuBarActivation {
     /// Clicking a menu-bar item does not bring the app forward, so a window
     /// opened from one would otherwise appear behind whatever the user was
     /// using.

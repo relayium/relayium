@@ -954,8 +954,13 @@ final class InboxSurfaceGuardTests: XCTestCase {
             XCTAssertFalse(combined.contains(direct),
                            "a deletion fires without a confirmation: \(direct)")
         }
-        XCTAssertEqual(occurrences(of: ".confirmationDialog(", in: combined), 2,
-                       "the item and conversation deletions are not both confirmed")
+        XCTAssertEqual(occurrences(of: ".confirmationDialog(", in: combined), 3,
+                       "single, selected and conversation deletions each need confirmation")
+        XCTAssertEqual(occurrences(of: "inbox.removeLocalHistory(frozen", in: page), 1)
+        XCTAssertTrue(page.contains("presenting: deleteSelection"))
+        let management = try macSource("DeviceInbox/InboxBrowser.swift")
+        XCTAssertTrue(management.contains("presenting: confirmation"))
+        XCTAssertEqual(occurrences(of: "inbox.removeLocalHistory(frozen", in: management), 1)
         XCTAssertEqual(occurrences(of: "inbox.deleteTimelineEntry(", in: combined), 1)
         XCTAssertEqual(occurrences(of: "inbox.deleteConversation(", in: combined), 1)
         XCTAssertTrue(page.contains("role: .destructive"),

@@ -15,6 +15,8 @@ final class InboxActions: ObservableObject {
         enum Content {
             case browse(InboxBrowseMode, String?)
             case storage
+            case note(String, String)
+            case batch([InboxTimelineEntry], InboxBatchSelection)
             case images(String, [InboxImagePosition], Int)
             case send(target: String?, files: [SelectedFile], source: InboxTimelineEntry?)
         }
@@ -140,6 +142,10 @@ struct InboxPanelHost: ViewModifier {
                        request.revision == deliveries.focusRevision {
                         switch request.content {
                         case .storage: InboxStorageView()
+                        case let .batch(entries, selection):
+                            InboxBatchReview(request: request, entries: entries, selection: selection)
+                        case let .note(peer, label):
+                            DeviceNoteEditor(request: request, peer: peer, label: label)
                         case let .images(peer, images, start):
                             InboxImageBrowser(peer: peer, images: images, start: start)
                         case let .browse(mode, peer):
@@ -556,5 +562,42 @@ struct InboxFileDrag: NSViewRepresentable {
 
         func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint,
                              operation: NSDragOperation) { held = nil }
+    }
+}
+
+private struct DeviceNoteEditor: View {
+    let request: InboxActions.Request
+    let peer: String
+    let label: String
+    @EnvironmentObject private var actions: InboxActions
+    @EnvironmentObject private var deliveries: InboxSendModel
+    @EnvironmentObject private var inbox: InboxController
+    @State private var value = ""
+    @State private var failed = false
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.t(.inboxDeviceNote)).font(.title3.bold())
+            Text(label).lineLimit(2).truncationMode(.middle)
+            TextField(L10n.t(.inboxDeviceNoteLimit), text: $value)
+                .focused($editing).accessibilityIdentifier("inbox-nickname")
+            Text(L10n.t(.inboxDeviceNoteInfo)).foregroundStyle(Palette.textSecondary)
+            if failed { Text(L10n.t(.inboxDeviceNoteFailed)).foregroundStyle(.red) }
+            HStack {
+                Button(L10n.t(.commonClear)) { value = "" }.disabled(value.isEmpty)
+                Spacer()
+                Button(L10n.t(.commonCancel)) { actions.panel = nil }.keyboardShortcut(.cancelAction)
+                Button(L10n.t(.commonDone)) {
+                    guard actions.panel?.id == request.id, inbox.activeAccountID == request.library.account,
+                          deliveries.focusRevision == request.revision else { return }
+                    do {
+                        try deliveries.setNickname(value, for: peer, in: request.library)
+                        actions.panel = nil
+                    } catch { failed = true }
+                }.keyboardShortcut(.defaultAction).disabled(value.count > 40)
+            }
+        }
+        .onAppear { value = deliveries.nickname(peer); editing = true }
     }
 }

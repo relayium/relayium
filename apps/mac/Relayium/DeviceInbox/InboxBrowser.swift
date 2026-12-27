@@ -83,7 +83,7 @@ struct InboxBrowser: View {
                 Picker(L10n.t(.inboxAllPeers), selection: $selectedPeer) {
                     Text(L10n.t(.inboxAllPeers)).tag(String?.none)
                     ForEach(inbox.conversations) { peer in
-                        Text(inbox.displayName(for: peer)).tag(Optional(peer.id))
+                        Text(deliveries.localName(peer.id, original: inbox.displayName(for: peer))).tag(Optional(peer.id))
                     }
                 }.labelsHidden().frame(maxWidth: .infinity)
                 Picker(L10n.t(.inboxFiles), selection: $kind) {
@@ -178,7 +178,7 @@ struct InboxBrowser: View {
                     }
                     HStack {
                         Text(InboxTimelinePresentation.direction(of: hit.entry,
-                                 peerName: device.map { inbox.displayName(for: $0) } ?? ""))
+                                 peerName: device.map { deliveries.localName($0.id, original: inbox.displayName(for: $0)) } ?? ""))
                             .lineLimit(1).truncationMode(.middle)
                         Spacer()
                         Text(InboxTimelinePresentation.at(hit.entry)).fixedSize()
@@ -278,8 +278,10 @@ private extension InboxFileKind {
 }
 
 struct InboxStorageView: View {
+    @EnvironmentObject private var deliveries: InboxSendModel
     @EnvironmentObject private var inbox: InboxController
     @EnvironmentObject private var actions: InboxActions
+    @State private var managing: String?
     @State private var usage: [InboxController.DeviceStorage]?
     @State private var refresh = 0
 
@@ -294,16 +296,24 @@ struct InboxStorageView: View {
             Text(L10n.t(.inboxStorageDetails)).font(.callout).foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Divider()
-            if let usage {
+            if let managing, let peer = inbox.conversations.first(where: { $0.id == managing }),
+               let request = actions.panel {
+                InboxRangeCleanup(peer: peer, request: request) {
+                    self.managing = nil
+                    refresh &+= 1
+                }.id(managing)
+            } else if let usage {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         ForEach(usage) { row in
                             if let peer = inbox.conversations.first(where: { $0.id == row.id }) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
-                                        Text(inbox.displayName(for: peer)).fontWeight(.medium).lineLimit(1)
+                                        Text(deliveries.localName(peer.id, original: inbox.displayName(for: peer))).fontWeight(.medium).lineLimit(1)
                                         Spacer()
                                         Text(L10n.bytes(row.received + row.messages)).monospacedDigit()
+                                        Button(L10n.t(.inboxCleanRange)) { managing = peer.id }
+                                            .accessibilityIdentifier("inbox-clean-range." + peer.id)
                                     }
                                     if let first = peer.entries.last {
                                         Text(L10n.t(.inboxHistoryRange, [L10n.number(peer.entries.count),
@@ -334,5 +344,69 @@ struct InboxStorageView: View {
             let result = await inbox.storageUsage()
             if !Task.isCancelled { usage = result }
         }
+    }
+}
+
+private struct InboxRangeCleanup: View {
+    let peer: InboxConversation
+    let request: InboxActions.Request
+    let close: () -> Void
+    @EnvironmentObject private var deliveries: InboxSendModel
+    @EnvironmentObject private var inbox: InboxController
+    @State private var filter = InboxHistorySelection.Filter.all
+    @State private var limited = false
+    @State private var day = Date()
+    @State private var measured: InboxHistorySelection?
+    @State private var bytes: Int64 = 0
+    @State private var confirmation: InboxHistorySelection?
+    @State private var failed = false
+
+    var body: some View {
+        let scope = InboxHistorySelection(peer, filter: filter, through: limited ? day : nil)
+        let name = deliveries.localName(peer.id, original: inbox.displayName(for: peer))
+        VStack(alignment: .leading, spacing: 10) {
+            Text(name).font(.headline).lineLimit(2).truncationMode(.middle)
+            Picker(L10n.t(.inboxCleanScope), selection: $filter) {
+                Text(L10n.t(.inboxCleanAll)).tag(InboxHistorySelection.Filter.all)
+                Text(L10n.t(.inboxCleanMessages)).tag(InboxHistorySelection.Filter.messages)
+                Text(L10n.t(.inboxCleanFiles)).tag(InboxHistorySelection.Filter.files)
+            }
+            HStack {
+                Toggle(L10n.t(.inboxCleanThrough), isOn: $limited)
+                DatePicker(L10n.t(.inboxCleanThrough), selection: $day, in: ...Date(),
+                           displayedComponents: .date).labelsHidden().disabled(!limited)
+            }
+            Text(measured == scope
+                ? L10n.t(.inboxCleanPreview, [L10n.number(scope.ids.count), L10n.bytes(bytes)])
+                : L10n.t(.inboxMeasuringStorage)).fontWeight(.medium)
+            Text(L10n.t(.inboxCleanExplain)).foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if failed { Text(L10n.t(.inboxCleanFailed)).foregroundStyle(.red) }
+            HStack {
+                Button(L10n.t(.commonCancel), action: close)
+                Spacer()
+                Button(L10n.t(.inboxCleanTitle), role: .destructive) { confirmation = scope }
+                    .disabled(scope.ids.isEmpty || measured != scope)
+                    .accessibilityIdentifier("inbox-clean-preview")
+            }
+        }
+        .task(id: scope) {
+            measured = nil
+            let usage = await inbox.storageUsage(only: scope)
+            guard !Task.isCancelled, let row = usage.first, row.id == scope.peer else { return }
+            bytes = row.messages
+            measured = scope
+        }
+        .confirmationDialog(InboxTimelinePresentation.conversationDeleteTitle(count: confirmation?.ids.count ?? 0),
+                            isPresented: Binding(get: { confirmation != nil },
+                                                 set: { if !$0 { confirmation = nil } }),
+                            presenting: confirmation) { frozen in
+            Button(L10n.t(.inboxDeleteConfirmAction), role: .destructive) {
+                if inbox.removeLocalHistory(frozen, library: request.library, deliveries: deliveries,
+                                            revision: request.revision) { close() }
+                else { failed = true }
+            }
+            Button(L10n.t(.commonCancel), role: .cancel) {}
+        } message: { _ in Text(name + "\n" + L10n.t(.inboxCleanExplain)) }
     }
 }

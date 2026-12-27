@@ -77,6 +77,10 @@ struct GeneralSettingsView: View {
             // nothing was the alternative, and it is the worse one: the feature
             // is simply absent from the Share menu, with nothing anywhere
             // explaining why, which reads as broken rather than as off.
+            SectionCard(title: L10n.t(.inboxShortcutTitle)) {
+                QuickShortcutSettings()
+                caption(L10n.t(.inboxShortcutInfo))
+            }
             SectionCard(title: L10n.t(.settingsShareMenuHeading)) {
                 Text(L10n.t(.settingsShareExtension))
                     .font(.body)

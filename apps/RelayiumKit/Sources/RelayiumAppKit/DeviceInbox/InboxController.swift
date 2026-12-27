@@ -1128,6 +1128,19 @@ public final class InboxController: ObservableObject {
         deleteTimelineEntries(observedEntryIDs, peerDeviceID: peerDeviceID)
     }
 
+    #if os(macOS)
+    func finishedLocalDeletion(_ ids: Set<String>, observed: InboxConversation?) -> Bool {
+        guard let generation, let observed, ids.isSubset(of: deletedTimelineIDs),
+              let store = runtime.conversationStore(generation.account),
+              let cleanup = try? store.pendingPlaintextCleanup() else { return false }
+        return observed.entries.filter { ids.contains($0.id) }.allSatisfy { entry in
+            if let id = entry.messageID, cleanup.receivedMessageIDs.contains(id) { return false }
+            if let id = entry.sentMessageID, cleanup.sentMessageIDs.contains(id) { return false }
+            return true
+        }
+    }
+    #endif
+
     private func deleteTimelineEntries(_ ids: Set<String>, peerDeviceID: String) {
         guard let generation, let store = runtime.conversationStore(generation.account),
               !ids.isEmpty else { return }
@@ -1381,10 +1394,10 @@ public final class InboxController: ObservableObject {
         public var unavailable = 0
     }
 
-    public func storageUsage() async -> [DeviceStorage] {
+    public func storageUsage(only scope: InboxHistorySelection? = nil) async -> [DeviceStorage] {
         guard let generation else { return [] }
         let runtime = self.runtime
-        let rows = conversations
+        let rows = conversations.filter { scope == nil || scope?.peer == $0.id }
         let worker = Task.detached(priority: .utility) { () -> [DeviceStorage] in
             let received = runtime.messageStore(generation.account)
             let sent = runtime.sentMessageStore(generation.account)
@@ -1395,6 +1408,7 @@ public final class InboxController: ObservableObject {
                 var counted = Set<URL>()
                 for entry in peer.entries {
                     guard !Task.isCancelled else { return [] }
+                    if let scope, !scope.ids.contains(entry.id) { continue }
                     if entry.kind == .message {
                         let store = entry.direction == .received ? received : sent
                         guard let id = entry.messageID ?? entry.sentMessageID,

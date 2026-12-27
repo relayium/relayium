@@ -240,9 +240,64 @@ public final class InboxSendModel: ObservableObject {
     /// correct for A, but the view that accepted that drop has gone away.
     public private(set) var focusRevision = 0
     #if os(macOS)
+    public enum ForwardContent {
+        case message(String)
+        case files([SelectedFile])
+    }
+    public enum ForwardOutcome: Equatable { case submitted, pending, refused }
+
+    /// Wait for the exact staging task through its network commit. Never infer
+    /// success from an unrelated row, a draft mutation, or a receiver receipt.
+    public func forwardOne(_ content: ForwardContent, to peer: String, token: String,
+                           in expected: InboxLibrary) async -> ForwardOutcome {
+        guard !Task.isCancelled, expected === library, expected.account != nil,
+              work[Self.stagingKey] == nil else { return .refused }
+        let generation = accountGeneration
+        var job: String?
+        switch content {
+        case .message(let message):
+            prepareText(message, token: token, forwardingTo: peer, onJob: { job = $0 }, onStaged: {})
+        case .files(let files):
+            prepareFiles(files: files, sourceDraftId: nil, token: token,
+                         forwardingTo: peer, onJob: { job = $0 }, onStaged: {})
+        }
+        guard let task = work[Self.stagingKey] else { return .refused }
+        await task.value
+        guard let job else { return .refused }
+        guard generation == accountGeneration, expected === library,
+              let record = records[job], record.targetDeviceID == peer, record.result != nil else {
+            // A staged job owns the bytes even on ambiguous network failure.
+            // Recovery must use that job, not another upload of the selection.
+            return .pending
+        }
+        return .submitted
+    }
+
     private var compositions: [String: InboxConversationDraft] = [:]
 
     private var indicators: [String: InboxDraftIndicator] = [:]
+
+    @Published private var deviceNotes: InboxDeviceNotes?
+
+    public func nickname(_ peer: String) -> String { deviceNotes?.note(peer) ?? "" }
+
+    public func localName(_ peer: String, original: String) -> String {
+        guard let note = deviceNotes?.note(peer), note != original else { return original }
+        // The short identifier distinguishes aliases even if another device
+        // has been named after the combined note and original label.
+        return L10n.detail([L10n.token(note), original, L10n.token(String(peer.suffix(6)))])
+    }
+
+    public func recipientLabel(_ device: InboxSendCandidate) -> String {
+        localName(device.id, original: InboxSendPresentation.recipientName(device, among: candidates))
+    }
+
+    public func setNickname(_ text: String, for peer: String, in expected: InboxLibrary) throws {
+        guard expected === library, expected.account != nil, expected.account == accountId,
+              var next = deviceNotes else { throw CocoaError(.fileWriteNoPermission) }
+        try next.set(text, for: peer)
+        deviceNotes = next
+    }
 
     private var draftRoot: URL {
         pending.deviceStore.deviceTrackingRoot.deletingLastPathComponent()
@@ -329,7 +384,14 @@ public final class InboxSendModel: ObservableObject {
         accountGeneration += 1
         if changed { isolateFromPreviousAccount() }
         accountId = context.userId
-        if changed { library = InboxLibrary(account: context.userId) }
+        if changed {
+            library = InboxLibrary(account: context.userId)
+            #if os(macOS)
+            deviceNotes = context.userId.map {
+                InboxDeviceNotes(root: draftRoot.deletingLastPathComponent(), account: $0)
+            }
+            #endif
+        }
         guard context.userId != nil else { return }
         // An OFFER, made from disk and touching no network. Nothing is resumed,
         // retried or removed until the user asks for it.
@@ -716,6 +778,13 @@ public final class InboxSendModel: ObservableObject {
     /// exists on disk before a create could ever be attempted.
     public func send(files: [SelectedFile], sourceDraftId: String?, token: String,
                      forwardingTo destination: String? = nil, onStaged: (@MainActor () -> Void)? = nil) {
+        prepareFiles(files: files, sourceDraftId: sourceDraftId, token: token, forwardingTo: destination,
+                     onJob: nil, onStaged: onStaged)
+    }
+
+    private func prepareFiles(files: [SelectedFile], sourceDraftId: String?, token: String,
+                     forwardingTo destination: String?, onJob: (@MainActor (String) -> Void)?,
+                     onStaged: (@MainActor () -> Void)? = nil) {
         refusal = nil
         actionError = nil
         guard let accountId, !accountId.isEmpty, !token.isEmpty else {
@@ -809,6 +878,7 @@ public final class InboxSendModel: ObservableObject {
                 // And the same moment the local history may honestly say this
                 // Mac sent something: durable, before any byte leaves.
                 self.announceSentHistory(plan, state: .staged, accountId: accountId)
+                onJob?(plan.jobId)
                 onStaged?()
                 await self.run(plan, token: token, g: g)
             } catch {
@@ -858,6 +928,13 @@ public final class InboxSendModel: ObservableObject {
     /// ever produce a delivery no receiver accepts.
     public func sendText(_ message: String, token: String,
                          forwardingTo destination: String? = nil, onStaged: (@MainActor () -> Void)? = nil) {
+        prepareText(message, token: token, forwardingTo: destination,
+                     onJob: nil, onStaged: onStaged)
+    }
+
+    private func prepareText(_ message: String, token: String,
+                         forwardingTo destination: String?, onJob: (@MainActor (String) -> Void)?,
+                     onStaged: (@MainActor () -> Void)? = nil) {
         refusal = nil
         actionError = nil
         guard let accountId, !accountId.isEmpty, !token.isEmpty else {
@@ -940,6 +1017,7 @@ public final class InboxSendModel: ObservableObject {
                 // actually said rather than "a message, 42 bytes".
                 self.announceSentHistory(plan, state: .staged, accountId: accountId,
                                          messageText: message)
+                onJob?(plan.jobId)
                 onStaged?()
                 await self.run(plan, token: token, g: g)
             } catch {

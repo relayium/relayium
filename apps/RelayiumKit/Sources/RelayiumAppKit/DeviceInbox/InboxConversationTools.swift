@@ -47,6 +47,16 @@ public final class InboxLibrary: ObservableObject {
         defaults.set(Array(stars), forKey: key + ".stars")
     }
 
+    public func setFavorites(_ enabled: Bool, entries: [InboxTimelineEntry]) {
+        guard account != nil, !entries.isEmpty else { return }
+        let keys = Set(entries.map { Self.digest($0.id) })
+        let next = enabled ? stars.union(keys) : stars.subtracting(keys)
+        guard next != stars else { return }
+        stars = next
+        revision &+= 1
+        defaults.set(Array(stars), forKey: key + ".stars")
+    }
+
     public func remind(_ peer: String, _ enabled: Bool) {
         guard account != nil, reminder(peer) != enabled else { return }
         reminders.formSymmetricDifference([Self.digest(peer)])

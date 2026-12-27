@@ -307,6 +307,39 @@ final class InboxSendModelTests: XCTestCase {
         XCTAssertNil(model.selectedTargetID, "a blocked row must not become the selection")
     }
 
+    #if os(macOS)
+    func testSerialForwardUsesTheConfirmedDeviceAndNeverStagesForAnOldLibrary() async throws {
+        let (model, session) = await signedIn()
+        model.focusPeer("old-conversation", entryID: "previous")
+        let revision = model.focusRevision
+        let library = model.library
+        let text = model.composition(for: deviceID)
+        text.message = "preserve this"
+        sender.createOutcomes = ["a", "b"].map {
+            .success(InboxTaskCreation(task: task(idempotencyKey: $0), created: true))
+        }
+        sender.taskResults = ["a", "b"].map { .success(task(state: .saved, idempotencyKey: $0)) }
+        let first = await model.forwardOne(.message("one"), to: deviceID, token: "bearer", in: library)
+        XCTAssertEqual(first, .submitted)
+        XCTAssertEqual(sender.creates.count, 1)
+        // StubTransport models one upload ID and one remote byte buffer.
+        // A second session starts at zero, independent of the previous job.
+        transport.committed.removeAll()
+        let second = await model.forwardOne(.files(try selection()), to: deviceID, token: "bearer", in: library)
+        XCTAssertEqual(second, .submitted)
+        XCTAssertEqual(sender.creates.count, 2)
+        XCTAssertEqual(text.message, "preserve this")
+        XCTAssertEqual(model.focusRevision, revision)
+        XCTAssertEqual(model.focusedPeerID, "old-conversation")
+        let removed = await model.forwardOne(.message("x"), to: "removed", token: "bearer", in: library)
+        XCTAssertEqual(removed, .refused)
+        session.send(ready("acct-2"))
+        let stale = await model.forwardOne(.message("x"), to: deviceID, token: "bearer", in: library)
+        XCTAssertEqual(stale, .refused)
+        XCTAssertEqual(sender.creates.count, 2)
+    }
+    #endif
+
     func testForwardUsesOnlyTheConfirmedRecipientWithoutStealingConversationFocus() async throws {
         let (model, _) = await signedIn()
         model.focusPeer("history", entryID: "old")

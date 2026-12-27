@@ -274,7 +274,7 @@ struct DeviceInboxSurface: View {
         if conversation.peerDeviceID == InboxConversationStore.legacySenderID {
             return L10n.t(.inboxConversationLegacy)
         }
-        let name = inbox.displayName(for: conversation)
+        let name = deliveries.localName(conversation.peerDeviceID, original: inbox.displayName(for: conversation))
         return inbox.isRemoved(conversation.peerDeviceID)
             ? L10n.detail([name, L10n.t(.inboxConversationRemoved)]) : name
     }
@@ -291,7 +291,7 @@ struct DeviceInboxSurface: View {
             return (id, conversationName(conversation))
         }
         if let candidate = deliveries.candidates.first(where: { $0.id == id }) {
-            return (id, InboxSendPresentation.name(of: candidate))
+            return (id, deliveries.recipientLabel(candidate))
         }
         return nil
     }
@@ -1075,7 +1075,7 @@ private struct ConversationSidebar: View {
 
     private func name(_ peer: InboxConversationPeer) -> String {
         if let conversation = peer.conversation { return historyName(conversation) }
-        return peer.candidate.map { InboxSendPresentation.name(of: $0) } ?? ""
+        return peer.candidate.map { deliveries.recipientLabel($0) } ?? ""
     }
 
     var body: some View {
@@ -1127,6 +1127,15 @@ private struct ConversationSidebar: View {
                             }
                             .modifier(InboxPeerDrop(peer: peer, failure: $dropFailure))
                             .contextMenu {
+                                if peer.id != InboxConversationStore.legacySenderID {
+                                    Button {
+                                        if library === deliveries.library {
+                                            actions.present(.note(peer.id, name(peer)), using: deliveries)
+                                        }
+                                    } label: {
+                                        Label(L10n.t(.inboxDeviceNoteEdit), systemImage: "pencil")
+                                    }
+                                }
                                 let pinned = library.pinned(peer.id)
                                 Button {
                                     if library === deliveries.library { library.togglePin(peer.id) }
