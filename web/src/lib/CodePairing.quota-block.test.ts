@@ -481,13 +481,13 @@ describe("when the POST disagrees with the preflight", () => {
       "the staged batch is the user's work and is still sendable over LAN").toEqual(["report.pdf"]);
   });
 
-  // Any OTHER refusal is still the ordinary mint failure it always was. The
-  // per-IP rate limiter answers 429 too, and it means "try again in a moment",
-  // not "upgrade or use LAN".
-  it("leaves an unrelated 429 as a plain mint failure", async () => {
+  it.each([
+    [429, "rateLimited"],
+    [503, "mintFailed"],
+  ] as const)("distinguishes shared-IP throttling from an outage (%s)", async (status, message) => {
     await serve({
       preflight: () => json({ allowed: true }),
-      pair: () => json("too many pairing requests", 429),
+      pair: () => json("pairing request failed", status),
     });
     render();
     await settle();
@@ -496,7 +496,7 @@ describe("when the POST disagrees with the preflight", () => {
     await settle();
 
     expect(blockedCopy()).toBeNull();
-    expect(target.querySelector(".error")?.textContent).toBe(messages.en.pair.mintFailed);
+    expect(target.querySelector(".error")?.textContent).toBe(messages.en.pair[message]);
   });
 });
 

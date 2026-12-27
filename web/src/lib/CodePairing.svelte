@@ -390,7 +390,7 @@
       if (e instanceof HttpError && e.status === 401) { requireLogin?.(); return; }
       // Minting a brand-new code just failed; it was never issued, so "expired"
       // would be misleading — report a mint/network failure instead.
-      err = t.pair.mintFailed;
+      err = e instanceof HttpError && e.status === 429 ? t.pair.rateLimited : t.pair.mintFailed;
     }
   }
 
@@ -408,8 +408,8 @@
 
 <section class="pairing">
   {#if expired || timedOut}
-    <!-- timedOut is the minter's own code lapsing ("expired, regenerate"); `expired`
-         (a failed join) may equally be a typo'd code, so it reads "invalid or expired". -->
+    <!-- Only the minter knows the actual expiry. A rejected WebSocket
+         handshake also covers full rooms and shared-IP rate limits. -->
     <p class="error">{timedOut ? t.pair.expired : t.pair.errExpired}</p>
     <button class="btn btn-primary" onclick={() => { timedOut ? void send() : (sessionStorage.removeItem(EXP_KEY), enterRoom({})); }}>{timedOut ? t.pair.sendCode : t.pair.enterCode}</button>
   {:else if roomCode}

@@ -1465,6 +1465,7 @@ export interface Messages {
     copied: string;
     copyLink: string; // copies the full join link for forwarding
     errExpired: string;
+    rateLimited: string;
     joining: string;
     mintFailed: string; // minting a fresh code failed (network/server), not expiry
     back: string; // return from code entry to the send/receive choice
