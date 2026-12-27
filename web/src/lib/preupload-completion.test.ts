@@ -236,11 +236,42 @@ describe("posting a completion", () => {
     expect(seen.calls).toHaveLength(0);
   });
 
-  it("hands the caller's signal to fetch, and makes no request at all once aborted", async () => {
+  it("times out a stalled receipt without cancelling the room", async () => {
+    const proof = await aProof();
+    const live = new AbortController();
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => init.signal?.addEventListener("abort",
+          () => reject(new DOMException("timeout", "AbortError")), { once: true }))));
+      const result = completeStoredObject("obj1", proof, live.signal);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await result).toBe("retry");
+      expect(live.signal.aborted).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("aborts the active receipt when the caller leaves", async () => {
+    const live = new AbortController();
+    const proof = await aProof();
+    const send = vi.fn((_url: string, init: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => init.signal?.addEventListener("abort",
+        () => reject(new DOMException("cancelled", "AbortError")), { once: true })));
+    vi.stubGlobal("fetch", send);
+    const result = completeStoredObject("obj1", proof, live.signal);
+    expect(send).toHaveBeenCalledOnce();
+    live.abort();
+    await expect(result).rejects.toThrow();
+    expect(send.mock.calls[0][1].signal?.aborted).toBe(true);
+  });
+
+  it("makes no request at all once aborted", async () => {
     const seen = installCompleteCapture();
     const live = new AbortController();
     await completeStoredObject("obj1", await aProof(), live.signal);
-    expect(seen.calls[0].signal).toBe(live.signal);
+    expect(seen.calls[0].signal?.aborted).toBe(false);
 
     const dead = new AbortController();
     dead.abort();

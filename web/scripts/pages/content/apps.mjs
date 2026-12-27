@@ -700,7 +700,7 @@ if (ANDROID_AVAILABLE) {
 // The direct-download target also changes on archived language pages.
 const feedFile = resolve(process.cwd(), "public/apps/macos/appcast.xml");
 const feed = existsSync(feedFile) ? readFileSync(feedFile, "utf8") : "";
-const releaseDate = feed.match(/<pubDate>([^<]+)<\/pubDate>/)?.[1];
+const releaseDate = feed.match(/<item\b[^>]*>([\s\S]*?)<\/item>/)?.[1]?.match(/<pubDate>([^<]+)<\/pubDate>/)?.[1];
 const updated = [
   "2026-12-26",
   appleListing.publishedAt,

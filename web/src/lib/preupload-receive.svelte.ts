@@ -192,6 +192,8 @@ export interface StoredReceiver {
   /** How many objects are waiting behind the current batch. Shown so a user who
    *  finishes one batch is not surprised by a second prompt appearing. */
   readonly waitingCount: number;
+  /** Saved here, still posting proofs or waiting for a bounded retry. */
+  readonly receiptsPending: number;
   /**
    * How many files of a FAILED batch actually reached the user's disk.
    *
@@ -243,6 +245,7 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
   let total = $state(0);
   let received = $state(0);
   let waitingCount = $state(0);
+  let receiptsPending = $state(0);
   let savedCount = $state(0);
   let retryable = $state(false);
   let recovery = $state<{ attempt: number; max: number; rateWait?: number } | null>(null);
@@ -382,6 +385,8 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
   async function queueCompletions(items: readonly HandoffItem[]): Promise<void> {
     const mine = completionEpoch;
     const signal = completionLive.signal;
+    // Start with the whole committed batch, including proofs still being derived.
+    receiptsPending += items.length;
     for (const it of items) {
       let proof: Uint8Array;
       try {
@@ -393,6 +398,8 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
         // a file key, and a thrown message is the classic way one reaches a
         // console. Skipping costs the sender storage; it cannot cost the user a
         // file, which is already written.
+        if (mine !== completionEpoch) return;
+        receiptsPending--;
         console.error("relayium stored handoff completion proof error");
         continue;
       }
@@ -438,14 +445,17 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
             // Neither is worth another attempt, and neither is reported: no
             // error here is about the user's files.
             if (mine !== completionEpoch) return;
+            receiptsPending--;
             continue;
           }
           if (mine !== completionEpoch) return;
           // `completed`, `unsupported` and `refused` are all settled: the object
           // is gone, or no proof this receiver can derive will ever work on it.
-          if (outcome !== "retry") continue;
-          p.tries++;
-          if (p.tries <= backoff.length) keep.push(p);
+          if (outcome === "retry" && ++p.tries <= backoff.length) {
+            keep.push(p);
+          } else {
+            receiptsPending--;
+          }
         }
         if (mine !== completionEpoch) return;
         if (keep.length === 0) continue; // only fresh arrivals left, if anything
@@ -645,6 +655,7 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
     get total() { return total; },
     get received() { return received; },
     get waitingCount() { return waitingCount; },
+    get receiptsPending() { return receiptsPending; },
     get savedCount() { return savedCount; },
     get retryable() { return retryable; },
     get recovery() { return recovery; },
@@ -869,6 +880,7 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
       // will now never happen — nothing else ends a joined room's storage — but
       // it is only storage: the files were saved long ago.
       completionEpoch++;
+      receiptsPending = 0;
       completionLive.abort();
       completionLive = new AbortController();
       pending = [];
@@ -888,7 +900,9 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
     },
 
     active() {
-      return status === "resolving" || status === "prompt" || status === "receiving";
+      // Keep the leave guard and transfer surface while background receipts
+      // are still draining, even when the card was dismissed and the peer left.
+      return receiptsPending > 0 || status === "resolving" || status === "prompt" || status === "receiving";
     },
   };
 }

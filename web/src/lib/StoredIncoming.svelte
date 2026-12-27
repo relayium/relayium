@@ -44,6 +44,11 @@
   );
 </script>
 
+{#if receiver.receiptsPending > 0}
+  <!-- Independent of dismissal and later batches. Avoid an announcement per file. -->
+  <p class="si-note si-receipts">{t.storedRecv.receipts(receiver.receiptsPending)}</p>
+{/if}
+
 {#if receiver.status !== "idle"}
   <div class="ui-callout ui-callout-accent stored-incoming">
     {#if receiver.status === "prompt"}

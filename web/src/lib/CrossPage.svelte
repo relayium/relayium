@@ -21,8 +21,8 @@
   import Group from "./ui/Group.svelte";
   import Help from "./ui/Help.svelte";
 
-  let { roomCode = "", linkDead = false, joining = false, showTransfer = false, relayStatus = "ok", transferSurface, onDropInterrupted }:
-    { roomCode?: string; linkDead?: boolean; joining?: boolean; showTransfer?: boolean; relayStatus?: RelayAvailability; transferSurface?: Snippet; onDropInterrupted?: () => void } = $props();
+  let { roomCode = "", linkDead = false, joining = false, showTransfer = false, relayStatus = "ok", transferSurface, onDropInterrupted, beforeStartOver }:
+    { roomCode?: string; linkDead?: boolean; joining?: boolean; showTransfer?: boolean; relayStatus?: RelayAvailability; transferSurface?: Snippet; onDropInterrupted?: () => void; beforeStartOver?: () => Promise<boolean> } = $props();
 
   const t = $derived<Messages>(messages[lang()]);
   const inRoom = $derived(!!roomCode);
@@ -31,7 +31,18 @@
   // stale "I minted this code" flag makes the next method choice render the
   // wrong side (e.g. showing a waiting screen instead of the code entry). Key
   // mirrors CodePairing (EXP_KEY).
-  function startOver() {
+  let confirming = false;
+  async function startOver() {
+    if (confirming) return;
+    if (beforeStartOver) {
+      const leaving = roomCode;
+      confirming = true;
+      try {
+        if (!(await beforeStartOver()) || roomCode !== leaving) return;
+      } finally {
+        confirming = false;
+      }
+    }
     sessionStorage.removeItem("relayium_pair_exp");
     // Queued-but-unsent files belong to the abandoned pairing attempt — drop
     // them so they can't surprise-send to the next peer that appears. Any

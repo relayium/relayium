@@ -2058,12 +2058,26 @@ export async function completeStoredObject(
   throwIfAborted(signal);
   let res: Response;
   try {
-    res = await withBudgetWait(() => fetch(`/api/files/${encodeURIComponent(checked)}/complete`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ proof: encodeKey(proof) }),
-      signal,
-    }), signal, () => {});
+    res = await withBudgetWait(async () => {
+      // A stuck response must not block every subsequent receipt. The timeout
+      // belongs to this request only, outside the server's Retry-After wait.
+      throwIfAborted(signal);
+      const attempt = new AbortController();
+      const leave = () => attempt.abort();
+      signal?.addEventListener("abort", leave, { once: true });
+      const timeout = setTimeout(leave, 30_000);
+      try {
+        return await fetch(`/api/files/${encodeURIComponent(checked)}/complete`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ proof: encodeKey(proof) }),
+          signal: attempt.signal,
+        });
+      } finally {
+        clearTimeout(timeout);
+        signal?.removeEventListener("abort", leave);
+      }
+    }, signal, () => {});
   } catch {
     // A cancelled request rejects here too, and it is not a network fault: the
     // caller pulled the plug. Telling it "retry" would queue an attempt for a

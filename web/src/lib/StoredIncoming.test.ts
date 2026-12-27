@@ -43,6 +43,7 @@ function fakeReceiver(over: Partial<StoredReceiver> = {}): StoredReceiver {
     total: 0,
     received: 0,
     waitingCount: 0,
+    receiptsPending: 0,
     savedCount: 0,
     retryable: false,
     recovery: null,
@@ -62,6 +63,12 @@ function open(receiver: StoredReceiver) {
   flushSync();
   return target;
 }
+
+it("keeps saved-file receipt progress visible after the card closes", () => {
+  open(fakeReceiver({ status: "idle", receiptsPending: 30 }));
+  expect(target.querySelector(".si-receipts")?.textContent).toBe(messages.en.storedRecv.receipts(30));
+  expect(target.querySelector("button")).toBeNull();
+});
 
 const t = () => messages.en.storedRecv;
 const text = () => target.textContent ?? "";

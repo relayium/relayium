@@ -144,6 +144,25 @@ describe("the LAN page has one heading, and it names the page", () => {
 });
 
 describe("cross-network keeps its own hierarchy", () => {
+  it("keeps the room and its receipts when starting over is declined", async () => {
+    let calls = 0;
+    sessionStorage.setItem("relayium_pair_exp", "current");
+    try {
+      const page = render(CrossPage, {
+        roomCode: "123456",
+        beforeStartOver: async () => { calls++; return false; },
+      });
+      const button = page.querySelector<HTMLButtonElement>(".startover")!;
+      button.click();
+      button.click();
+      await Promise.resolve();
+      expect(calls).toBe(1);
+      expect(sessionStorage.getItem("relayium_pair_exp")).toBe("current");
+    } finally {
+      sessionStorage.removeItem("relayium_pair_exp");
+    }
+  });
+
   it("still opens with its own page title, which is not the roster title", () => {
     const page = render(CrossPage);
     const h1s = [...page.querySelectorAll("h1")];

@@ -1241,6 +1241,8 @@ const zh: Messages = {
     back: "返回",
   },
   storedRecv: {
+    leaveReceipts: "还有回执正在发送。离开会中断回执，已保存的文件会保留，发送方的临时存储空间可能稍后才会释放。仍要离开吗？",
+    receipts: (count) => `已保存到本机，还有 ${count} 个文件正在发送回执。请保持此页面打开，等待确认完成。`,
     rateWait: (seconds) => `下载请求较多，等待 ${seconds} 秒后自动继续…`,
     lead: (count, size) => `在你加入之前，对方已经把 ${count} 个文件（${size}）上传好了，可以直接下载。`,
     note: "文件在离开对方设备之前就已加密，Relayium 读不到内容。",

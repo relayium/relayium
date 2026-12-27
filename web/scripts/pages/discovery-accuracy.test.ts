@@ -44,7 +44,7 @@ it("corrects archived answers in place and dates the real download targets", () 
   const sitemap = buildSiteSitemap();
   // The localized download targets change on every direct release.
   // A later listing or editorial update can advance the date again.
-  const published = read("public/apps/macos/appcast.xml").match(/<pubDate>([^<]+)<\/pubDate>/)?.[1];
+  const published = read("public/apps/macos/appcast.xml").match(/<item\b[^>]*>([\s\S]*?)<\/item>/)?.[1]?.match(/<pubDate>([^<]+)<\/pubDate>/)?.[1];
   expect(published).toBeDefined();
   const updated = apps.updated;
   expect(updated).toMatch(/^\d{4}-\d{2}-\d{2}$/);

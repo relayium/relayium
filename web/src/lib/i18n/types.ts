@@ -1500,6 +1500,8 @@ export interface Messages {
    * at the end, so a batch that never finished produced no file at all.)
    */
   storedRecv: {
+    leaveReceipts: string;
+    receipts: (count: number) => string;
     rateWait: (seconds: number) => string;
     lead: (count: number, size: string) => string;
     note: string;

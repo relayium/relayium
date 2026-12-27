@@ -1711,11 +1711,19 @@ describe("completion: a continuation never outlives its room", () => {
     await r.accept();
     await until(() => server.completions.length === 1);
 
+    expect(r.receiptsPending).toBe(1);
+    r.dismiss();
+    expect(r.status).toBe("idle");
+    expect(r.active()).toBe(true); // keep the panel and leave guard after the peer disconnects
+    expect(r.receiptsPending).toBe(1);
     r.reset(); // left the room
+    expect(r.receiptsPending).toBe(0);
+    expect(r.active()).toBe(false);
     r.offer([b.item]); // a NEW room, a different object
     await until(() => r.status === "prompt");
     release(); // the old room's completion finally answers
     await settle();
+    expect(r.receiptsPending).toBe(0);
     expect(r.status).toBe("prompt"); // the new room's prompt is untouched
     expect(r.files.map((f) => f.name)).toEqual(["b.txt"]);
     expect(server.completions.filter((c) => c.id === "obj1")).toHaveLength(1);

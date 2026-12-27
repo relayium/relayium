@@ -1281,6 +1281,8 @@ const en: Messages = {
     back: "Back",
   },
   storedRecv: {
+    leaveReceipts: "Leaving will stop pending receipts. Saved files will stay on this device. The sender’s temporary storage may take longer to clear. Leave anyway?",
+    receipts: (count) => `Saved locally. Sending receipts for ${count} more ${count === 1 ? "file" : "files"}. Keep this page open to finish.`,
     rateWait: (seconds) => `Download limit reached. Continuing automatically after ${seconds} s…`,
     lead: (count, size) => `The other device uploaded ${count} ${count === 1 ? "file" : "files"} (${size}) before you joined, so they are ready to come straight to you.`,
     note: "They were encrypted on that device before they left it. Relayium cannot read them.",

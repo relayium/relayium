@@ -1977,7 +1977,9 @@
     // when the click was not judged a user gesture — which would silently drop
     // the guard on the one navigation that must ask. Returning the promise keeps
     // the transfer alive until the reader actually answers.
-    setNavGuard(() => (busy ? confirmDialog(messages[lang()].confirmLeave) : true));
+    setNavGuard(() => (busy ? confirmDialog(storedReceiver.receiptsPending > 0 && !workspace.warnsOnLeave && storedReceiver.status === "idle"
+        ? messages[lang()].storedRecv.leaveReceipts
+        : messages[lang()].confirmLeave) : true));
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (!busy) return;
       e.preventDefault();
@@ -2820,7 +2822,11 @@
     {/await}
   {:else if currentRoute() === "cross"}
     {#await routePage("cross") then { default: CrossPage }}
-      <CrossPage onDropInterrupted={() => flash(messages[lang()].workspace.dropChanged)} {roomCode} {linkDead} joining={!!roomCode && !joinedRoom} {showTransfer} {relayStatus} {transferSurface} />
+      <CrossPage
+        beforeStartOver={storedReceiver.receiptsPending > 0
+          ? () => confirmDialog(messages[lang()].storedRecv.leaveReceipts)
+          : undefined}
+        onDropInterrupted={() => flash(messages[lang()].workspace.dropChanged)} {roomCode} {linkDead} joining={!!roomCode && !joinedRoom} {showTransfer} {relayStatus} {transferSurface} />
     {/await}
   {:else if currentRoute() === "offline"}
     {#await routePage("offline") then { default: OfflinePage }}
