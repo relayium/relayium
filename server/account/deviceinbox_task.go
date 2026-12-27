@@ -492,6 +492,11 @@ func (s *Service) handleInboxPending(w http.ResponseWriter, r *http.Request, u U
 			s.writeInboxTaskError(w, err)
 			return
 		}
+		if count == 0 {
+			if reader, ok := s.store.(inboxWakeReader); ok {
+				s.inboxWake.watchShared(reader)
+			}
+		}
 		changed := count > 0 || awaitInboxChange(r.Context(), wake, seconds)
 		if r.Context().Err() != nil {
 			return
