@@ -825,23 +825,8 @@ export async function pickSaveTarget(files: FileMetaLite[], opts: SaveOptions = 
   // disk here, and per-file downloads would lose the tree, so bundle the batch
   // into one ZIP that preserves paths. Flat batches keep per-file downloads.
   if (isNestedFolderBatch(files)) {
-    const zip = new ZipWriter();
     const topDir = files.find((f) => f.path?.includes("/"))!.path!.split("/")[0];
-    return {
-      label: "将打包为 ZIP 下载",
-      // 整批攒在 zip 里，finish() 之前用户手上什么都没有。
-      bundled: true,
-      // 而 finish() 之后交出去的也只是一次浏览器下载：那一步失败我们看不见。
-      delivery: "browserHandoff",
-      file: async (name, _size, path) => {
-        const parts: Uint8Array[] = [];
-        return {
-          write: async (c) => { parts.push(c); },
-          close: async () => { zip.add(path || name, concat(parts)); },
-        };
-      },
-      done: async () => download(zip.finish(), `${topDir || "relayium"}.zip`),
-    };
+    return zipTarget(topDir);
   }
   return {
     label: "将逐个下载到默认下载目录",
@@ -884,4 +869,25 @@ function download(blob: Blob, name: string): void {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+
+/** Explicit ZIP and the folder fallback share identical safe path handling. */
+export function zipTarget(topDir="relayium"): SaveTarget {
+  const zip = new ZipWriter();
+  return {
+    label: "将打包为 ZIP 下载",
+    // 整批攒在 zip 里，finish() 之前用户手上什么都没有。
+    bundled: true,
+    // 而 finish() 之后交出去的也只是一次浏览器下载：那一步失败我们看不见。
+    delivery: "browserHandoff",
+    file: async (name, _size, path) => {
+      const parts: Uint8Array[] = [];
+      return {
+        write: async (c) => { parts.push(c); },
+        close: async () => { zip.add(path || name, concat(parts)); },
+      };
+    },
+    done: async () => download(zip.finish(), `${topDir || "relayium"}.zip`),
+  };
 }

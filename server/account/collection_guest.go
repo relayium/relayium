@@ -164,7 +164,20 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 		collectFail(w, 410)
 		return
 	}
+	var frozen int64
+	if err = db.QueryRowContext(ctx, "SELECT coalesce((SELECT frozen FROM collection_controls WHERE link=?),0)", l.ID).Scan(&frozen); err != nil {
+		collectFail(w, 503)
+		return
+	}
+	if frozen > now {
+		httpx.WriteJSON(w, 429, map[string]string{"reason": "frozen"})
+		return
+	}
 	if code := s.collectAttempts.verify(l, in.Password, ip, now); code != 0 {
+		if code == 401 && in.Password != "" {
+			_, _ = db.ExecContext(ctx, `INSERT INTO collection_controls(link,failures,last_denial) VALUES(?,1,?)
+    ON CONFLICT(link) DO UPDATE SET failures=failures+1,last_denial=excluded.last_denial`, l.ID, now)
+		}
 		collectFail(w, code)
 		return
 	}
@@ -220,6 +233,8 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 			collectFail(w, 503)
 			return
 		}
+		_, _ = db.ExecContext(ctx, `INSERT INTO collection_controls(link,opens) VALUES(?,1)
+   ON CONFLICT(link) DO UPDATE SET opens=opens+1`, l.ID)
 		httpx.WriteJSON(w, 200, map[string]any{"style": profile.collectionStyle, "title": l.Title, "description": l.Description, "files": min(p.Files, l.Files), "remaining": min(remaining, st.MaxFileSize), "maxWire": st.MaxFileSize, "expires": l.Expires, "publicKey": l.PublicKey})
 		return
 	}
@@ -301,6 +316,10 @@ func (s *Service) withCollection(handler func(http.ResponseWriter, *http.Request
 			return
 		}
 		e, err := readCollectEntry(db.QueryRowContext(ctx, "SELECT "+collectEntryFields+" FROM collection_entries WHERE upload_id=? AND session_hash=?", id, authx.HashToken(secret)))
+		if err != nil && err != sql.ErrNoRows {
+			collectFail(w, 503)
+			return
+		}
 		if err != nil {
 			collectFail(w, 404)
 			return
@@ -314,7 +333,11 @@ func (s *Service) withCollection(handler func(http.ResponseWriter, *http.Request
 			return
 		}
 		var owner string
-		if db.QueryRowContext(ctx, "SELECT owner FROM collections WHERE id=?", e.Link).Scan(&owner) != nil {
+		if err = db.QueryRowContext(ctx, "SELECT owner FROM collections WHERE id=?", e.Link).Scan(&owner); err != nil {
+			if err != sql.ErrNoRows {
+				collectFail(w, 503)
+				return
+			}
 			collectFail(w, 410)
 			return
 		}
@@ -335,6 +358,7 @@ func (s *Service) withCollection(handler func(http.ResponseWriter, *http.Request
 		if r.Method == http.MethodPost {
 			s.collectionWake.notify(inboxWakeKey{user: owner})
 			s.wakeCollectionMail()
+			s.wakeCollectionPush()
 		}
 	}
 }

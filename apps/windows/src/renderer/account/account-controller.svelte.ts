@@ -74,6 +74,14 @@ export class AccountSummaryController {
   renameDraft = $state("");
   /** The last "open my account page" attempt failed. */
   manageFailed = $state(false);
+  collectionResult=$state<"saved"|"failed"|"local"|"busy"|null>(null);
+  async receive(reference:string,code:string):Promise<void> {
+    if (this.#destroyed || this.collectionResult==="busy" || !this.bridge.receive) return;
+    const epoch=this.#epoch;
+    this.collectionResult="busy";
+    const result=await this.bridge.receive({reference,code,epoch}).catch(()=>({status:"failed" as const}));
+    if (!this.#destroyed && this.#epoch===epoch) this.collectionResult=result.status;
+  }
   /** A resend is in flight. One address, so one flag rather than a map. */
   resending = $state(false);
   /**
@@ -156,6 +164,7 @@ export class AccountSummaryController {
    */
   #forgetAccount(epoch: number): void {
     this.#epoch = epoch;
+    this.collectionResult=null;
     this.#viewSeq += 1;
     // Every row's in-flight operation is invalidated, then the map is emptied:
     // bumping first means an answer already on its way back cannot re-create the

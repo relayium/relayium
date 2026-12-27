@@ -1,12 +1,13 @@
 <script lang="ts">
+  import CollectionPush from "./CollectionPush.svelte";
   import { untrack } from "svelte";
   import { lang } from "./i18n.svelte";
   import { confirmDialog } from "./confirm-dialog.svelte";
   import { collectionHistory, saveProfile, size, type Daily, type Link, type Profile } from "./collection";
   import { connectSync, disableSync, newSyncCode, syncAddresses } from "./collection-keys";
 
-  let { owner, profile, links, browserAlerts = $bindable(), keyVersion, restored, refresh }: {
-    owner: string; profile: Profile; links: Link[]; browserAlerts: boolean; keyVersion: number;
+  let { owner, profile, links, browserAlerts = $bindable(), pushAlerts=$bindable(), keyVersion, restored, refresh }: {
+    owner: string; profile: Profile; links: Link[]; browserAlerts: boolean; pushAlerts:boolean; keyVersion: number;
     restored: () => void; refresh: () => Promise<void>;
   } = $props();
   const zh = $derived(lang() === "zh");
@@ -111,6 +112,7 @@
         <small>{zh ? "适用于所有地址。访客通过验证后可见，请勿填写敏感信息。" : "Shown after access checks on all addresses. Keep private details out."}</small>
         <button disabled={busy} onclick={save} class="primary">{zh ? "保存样式" : "Save appearance"}</button>
       {:else if panel === "notice"}
+        {#key owner}<CollectionPush {owner} bind:connected={pushAlerts}/>{/key}
         <button onclick={notifications} disabled={busy}>{browserAlerts ? (zh ? "关闭浏览器通知" : "Turn off browser alerts") : (zh ? "开启浏览器通知" : "Enable browser alerts")}</button>
         <small>{zh ? "请保持收件页打开。切到其他标签页时提醒，后台休眠时可能延迟。" : "Keep this page open. Alerts appear in the background and may be delayed during sleep."}</small>
         {#if profile.mailAvailable || profile.email}

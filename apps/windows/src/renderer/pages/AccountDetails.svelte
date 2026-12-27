@@ -65,6 +65,8 @@
   let { controller }: { controller: AccountSummaryController } = $props();
 
   const view = $derived(controller.view);
+  let code=$state(""), reference=$state("");
+  $effect(()=>{void view.epoch; code=""; reference="";});
   const profile = $derived(view.profile);
   const usage = $derived(view.usage);
   const devices = $derived(view.devices);
@@ -589,6 +591,16 @@
             {#if usage.value.collectionStats}
               {@const stats = usage.value.collectionStats}
               <p>{at("collectionStats",{ files:String(stats.files),bytes:formatBytes(stats.bytes,locale),date:formatDateTime(stats.expiry,locale) ?? "—" })}</p>
+            {/if}
+            {#if usage.value.collectionBatches>0}
+              <form onsubmit={e=>{e.preventDefault();void controller.receive(reference.trim().toUpperCase(),code);code="";}}>
+                <label>{at("collectRef")}<input autocomplete="off" maxlength="12" required pattern="[A-Fa-f0-9]{12}" bind:value={reference}/></label>
+                <label>{at("collectCode")}<input autocomplete="off" type="password" minlength="43" maxlength="43" required bind:value={code}/></label>
+                <button disabled={controller.collectionResult==="busy"}>{at("collectReceive")}</button>
+                {#if controller.collectionResult}
+                  <p role="status">{at(controller.collectionResult==="saved"?"collectOK":controller.collectionResult==="local"?"collectLocal":controller.collectionResult==="busy"?"collectBusy":"collectFail")}</p>
+                {/if}
+              </form>
             {/if}
             <button data-test="open-collection" onclick={() => void controller.manage("file-collection")}>
               {at("openCollection")}

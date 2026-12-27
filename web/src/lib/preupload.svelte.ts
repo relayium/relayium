@@ -371,16 +371,20 @@ function reserveLiveBatch() {
   const list = outbox();
   if (list.length < 256 || list.length > MAX_FILES) return;
   let bytes = 0;
+  const candidates: string[] = [];
   const files = [];
   for (const [i, {file,path}] of list.entries()) {
-    if (outboxState(i) !== "staged" || path || file.size > SMALL_FILE_BYTES) return;
+    if (outboxState(i) !== "staged") continue;
+    // Include folders and the fallback files in the worst-case live manifest.
+    files.push({name:file.name,size:file.size,...(path ? {path} : {})});
+    if (path || file.size > SMALL_FILE_BYTES || bytes + file.size > 32 * 1024 * 1024) continue;
     bytes += file.size;
-    if (bytes > 32 * 1024 * 1024) return;
-    files.push({name:file.name,size:file.size});
+    candidates.push(outboxToken(i));
   }
+  if (candidates.length < 256) return;
   try { validateManifestFiles(files); } catch { return; }
   if (new TextEncoder().encode(JSON.stringify({files})).length + 16 > MANIFEST_MAX_BYTES) return;
-  for (let i = 0; i < list.length; i++) skipped.add(outboxToken(i));
+  for (const token of candidates) skipped.add(token);
 }
 
 function nextStaged(): number {

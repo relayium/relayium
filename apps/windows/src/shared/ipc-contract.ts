@@ -385,6 +385,7 @@ export const IPC = {
   accountResendVerification: "relayium:account-resend-verification",
   /** Open the account page, from MAIN, at an address only main composes. */
   accountManage: "relayium:account-manage",
+  collectionReceive: "relayium:collection-receive",
 
   // -------------------------------------------------------------------------
   // Help

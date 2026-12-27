@@ -8,13 +8,22 @@ import (
 	"strings"
 )
 
+const collectMark = "coalesce((SELECT m.status FROM collection_marks m WHERE m.upload=e.upload_id),'unread')"
+
 type collectionPage struct {
+	Status              string
 	Limit               int
 	Order, Link, Cursor string
 	From, Until         int64
 }
 
 func parseCollectionPage(q url.Values) (p collectionPage, ok bool) {
+	p.Status = q.Get("status")
+	switch p.Status {
+	case "", "unread", "read", "saved", "done":
+	default:
+		return
+	}
 	p.Order, p.Link, p.Cursor = q.Get("order"), q.Get("link"), q.Get("cursor")
 	if p.Order != "" && p.Order != "recent" && p.Order != "expiry" || p.Link != "" && !validCollectHex(p.Link, 32) {
 		return
@@ -52,6 +61,10 @@ func (p collectionPage) filter(owner string, now int64) (string, []any) {
  AND link IN (SELECT id FROM collections WHERE owner=?) AND EXISTS (
  SELECT 1 FROM stored_files f WHERE f.id=e.file_id AND f.user_id=? AND f.purpose=? AND f.expires_at>?)`
 	args := []any{now, owner, owner, collectionPurpose, now}
+	if p.Status != "" {
+		where += " AND " + collectMark + "=?"
+		args = append(args, p.Status)
+	}
 	if p.Link != "" {
 		where += " AND link=?"
 		args = append(args, p.Link)
@@ -82,14 +95,14 @@ func (p collectionPage) list(ctx context.Context, db *sql.DB, where string, args
 		where += " LIMIT ?"
 		args = append(args, p.Limit+1)
 	}
-	rows, err := db.QueryContext(ctx, "SELECT "+collectEntryFields+where, args...)
+	rows, err := db.QueryContext(ctx, "SELECT "+collectEntryFields+","+collectMark+where, args...)
 	if err != nil {
 		return nil, "", err
 	}
 	defer rows.Close()
 	items := []collectEntry{}
 	for rows.Next() {
-		e, err := readCollectEntry(rows)
+		e, err := scanCollectionEntry(rows, true)
 		if err != nil {
 			return nil, "", err
 		}

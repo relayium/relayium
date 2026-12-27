@@ -17,6 +17,7 @@ import {
   FRAME_OVERHEAD,
   type StoredManifest,
 } from "./store-crypto";
+import type {StoreSource} from "./store-crypto";
 import { DOWNLOAD_PREFIX } from "./transfer-link";
 import { UploadFrameAhead, UPLOAD_AHEAD_BYTES } from "./upload-frame-ahead";
 import { uploadPipeline, UPLOAD_PIPELINE_V1, UPLOAD_PIPELINE_WAIT_MS } from "./upload-pipeline";
@@ -117,7 +118,7 @@ export type UploadOptions = RetainedUploadOptions | PairRoomUploadOptions;
 
 /** Whether these options describe a pre-upload into a pairing room. Narrows the
  *  union for every branch that has to treat one differently. */
-function storedManifest(files: File[], opts: UploadOptions): StoredManifest {
+function storedManifest(files: StoreSource[], opts: UploadOptions): StoredManifest {
   const names = !isPairRoom(opts) ? opts.shareNames : undefined;
   return { files: files.map((file, i) => ({ name: names?.[i] ?? file.name, size: file.size })) };
 }
@@ -420,7 +421,7 @@ export interface UploadProgress {
 
 /** Encrypt files in-browser and POST the ciphertext; returns the link parts. */
 export async function uploadFile(
-  files: File[],
+  files: StoreSource[],
   opts: UploadOptions,
   onProgress?: (p: UploadProgress) => void,
   signal?: AbortSignal,
@@ -503,7 +504,7 @@ const FALLBACK_MAX_CIPHER_BYTES = 64 << 20;
  *  回落有体积闸门：见 FALLBACK_MAX_CIPHER_BYTES。密文超过它就把原始错误原样抛出，
  *  因为单发路径的 2× 峰值会直接把标签页打崩 —— 报错好过崩溃。 */
 export async function uploadFileResumable(
-  files: File[],
+  files: StoreSource[],
   opts: UploadOptions,
   onProgress?: (p: UploadProgress) => void,
   signal?: AbortSignal,
@@ -593,11 +594,12 @@ export interface CollectionTransport {
 
 export async function uploadCollection(files: File[], shareNames: string[], signal: AbortSignal, progress: (p: UploadProgress) => void, transport: CollectionTransport,
   recovery?: { owner: string; previous: SavedShare | null; guest: CollectionSpool }) {
-  await chunkedUpload(files, { burnAfterRead: false, ttl: 0, shareNames }, progress, signal, undefined, recovery, transport);
+  const {id} = await chunkedUpload(files, { burnAfterRead: false, ttl: 0, shareNames }, progress, signal, undefined, recovery, transport);
+  return id;
 }
 
 async function chunkedUpload(
-  files: File[],
+  files: StoreSource[],
   opts: UploadOptions,
   onProgress?: (p: UploadProgress) => void,
   signal?: AbortSignal,

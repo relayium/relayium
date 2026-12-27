@@ -126,3 +126,10 @@
 .collection details.manage-links {display:block}
 .collection .manage-links summary {cursor:pointer;color:var(--accent-fg)}
 .collection .manage-links[open] > *, .collection .manage-links form > * {margin-block:10px}
+
+.collection .edit-collection {display:grid;gap:12px;width:100%;padding-block:8px}
+.collection .display-controls button {font-size:.85rem;padding:5px 10px}
+.collection .receipt .line select {width:auto;max-width:100%}
+.collection .receipt li bdi {flex:1;min-width:96px;overflow-wrap:anywhere}
+.collection .deliveries .line {gap:10px;flex-wrap:wrap}
+.collection code {user-select:all;overflow-wrap:anywhere}

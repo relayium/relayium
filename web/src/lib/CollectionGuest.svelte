@@ -22,6 +22,7 @@
   let stage = $state<SubmissionStage>("preparing");
   let recover = $state(false), pending = $state<GuestOffer>();
   const supported = recoveryAvailable() && typeof indexedDB !== "undefined";
+  let reference = $state("");
   let done = $state(false);
   let filePicker = $state<HTMLInputElement>();
   let directoryPicker = $state<HTMLInputElement>();
@@ -36,7 +37,8 @@
     if (e instanceof RecoverySpace || (e instanceof DOMException && e.name === "QuotaExceededError"))
       return zh ? "本机可用空间不足。请释放空间，或取消勾选暂存后重新提交。" : "Insufficient local storage. Free space or turn off recovery and submit again.";
     if (e instanceof CollectionLimit)
-      return e.reason === "busy" ? (zh ? "收件人正在接收其他文件，请稍后重试。" : "The recipient has other uploads in progress. Try again shortly.")
+      return e.reason === "frozen" ? (zh ? "收件人已暂时冻结此地址，请稍后再试。" : "This address is temporarily frozen. Try again later.")
+        : e.reason === "busy" ? (zh ? "收件人正在接收其他文件，请稍后重试。" : "The recipient has other uploads in progress. Try again shortly.")
         : (zh ? "此地址暂时没有剩余额度，请联系收件人。" : "This address is at its limit. Contact the recipient.");
     if (e instanceof UploadError) {
       if (e.status === 410 || e.status === 404) return zh ? "收件地址已失效或暂停。请联系收件人。" : "This address is inactive. Contact the recipient.";
@@ -118,7 +120,7 @@
         error = zh ? "请移除留言中的特殊控制字符。" : "Remove control characters from your message.";
         return;
       }
-      await submit(address.token, password, info, files, upload.signal, p => progress = p, phase => stage = phase, recover, pending, sender);
+      reference = await submit(address.token, password, info, files, upload.signal, p => progress = p, phase => stage = phase, recover, pending, sender);
       done = true; password = ""; name = contact = note = ""; files = []; pending = undefined;
     } catch (e) {
       if (recover || pending) pending = await guestOffer(address.token).catch(() => pending);
@@ -151,11 +153,29 @@
   {#if done}
     <div class="box" role="status">
       <h2>{zh ? "提交成功" : "Files submitted"}</h2>
+      {#if reference}
+        <p>{zh ? "回执编号" : "Reference"} <code>{reference}</code></p>
+        <small>{zh?"可把编号告诉收件人，方便核对。凭编号无法下载文件。":"Share this reference with the recipient to identify the batch. It cannot download files."}</small>
+      {/if}
       <p>{zh ? "收件人现在可以查看这批文件。你可以关闭当前页面。" : "The recipient can now review your files. You can close this page."}</p>
     </div>
   {:else if pending}
     {@const item = pending}
     <div class="box resume">
+      {#if item.expired}
+        <h2>{zh ? "上次上传已失效" : "Upload expired"}</h2>
+        <p>{zh ? "请清除本机暂存，重新选择文件。已完成的提交不受影响。" : "Clear the temporary copy to choose files again. Completed submissions are unaffected."}</p>
+        <button class="primary" disabled={busy} onclick={async () => {
+          if (!address || busy) return;
+          busy=true;
+          try {
+            await discardGuest(address.token,item);
+            pending=undefined; info=undefined; files=[]; password=""; error=""; busy=false;
+            await enter();
+          } catch { error=zh?"请先关闭其他传输页面。":"Close other upload tabs first."; }
+          finally {busy=false;}
+        }}>{zh?"清除并重新选文件":"Clear and choose files again"}</button>
+      {:else}
       <h2>{zh ? "继续上次的提交" : "Resume your submission"} · {size(item.bytes)}</h2>
       <p>{zh ? "密文已保存在此浏览器。空闲约一小时、地址关闭或 PIN 更换后，传输可能失效。" : "An encrypted copy is stored in this browser. The upload can expire after an idle hour, address closure or PIN rotation."}</p>
       {#if upload}
@@ -175,6 +195,7 @@
             finally { busy = false; }
           }}>{zh ? "清除本机任务" : "Discard local task"}</button>
         </div>
+      {/if}
       {/if}
     </div>
   {:else if info}

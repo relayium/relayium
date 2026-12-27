@@ -107,6 +107,7 @@ class OkHttpAccountTransport(
         val body = request.json?.toRequestBody(JSON)
         when (request.method) {
             "GET" -> builder.get()
+            "PUT" -> builder.put(body ?: EMPTY)
             "POST" -> builder.post(body ?: EMPTY)
             "DELETE" -> builder.delete(body)
             else -> throw IllegalArgumentException("unsupported method")

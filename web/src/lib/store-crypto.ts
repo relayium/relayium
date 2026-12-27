@@ -164,7 +164,14 @@ export const FRAME_OVERHEAD = 4 + 16;
 // 密文总长（不含 manifest，manifest 走 init 的 body）。每个文件独立按
 // STORE_CHUNK_SIZE 分块、末块不补齐、文件之间没有分隔帧，所以总长可以在加密之前
 // 精确算出来——上传流式化之后没有 Blob 可以问 .size，而 init 的 ?size= 需要它。
-export function cipherSizeFor(files: File[]): number {
+// File and the encrypted forwarding spool share this bounded read surface.
+export interface StoreSource {
+  name:string;
+  size:number;
+  slice(start:number,end:number):{arrayBuffer():Promise<ArrayBuffer>};
+}
+
+export function cipherSizeFor(files: StoreSource[]): number {
   let n = 0;
   for (const f of files) {
     n += f.size + FRAME_OVERHEAD * Math.ceil(f.size / STORE_CHUNK_SIZE);
@@ -179,7 +186,7 @@ export function cipherSizeFor(files: File[]): number {
 // that later needs it still receives the original error. A synchronous throw
 // from slice() is turned into that same rejection, so it surfaces at the same
 // point it did before the read-ahead existed.
-function readSlice(file: File, off: number): Promise<ArrayBuffer> | undefined {
+function readSlice(file: StoreSource, off: number): Promise<ArrayBuffer> | undefined {
   if (off >= file.size) return undefined;
   let read: Promise<ArrayBuffer>;
   try {
@@ -200,7 +207,7 @@ function readSlice(file: File, off: number): Promise<ArrayBuffer> | undefined {
 // order and frame bytes are exactly the serial ones. File reads cannot be
 // aborted: after an early return the one outstanding read may still settle,
 // but its result is dropped and nothing is sealed or sent from it.
-export async function* encryptFiles(files: File[], key: CryptoKey, signal?: AbortSignal): AsyncGenerator<Bytes> {
+export async function* encryptFiles(files: StoreSource[], key: CryptoKey, signal?: AbortSignal): AsyncGenerator<Bytes> {
   let seq = 1;
   for (const file of files) {
     if (signal?.aborted) throw new DOMException("aborted", "AbortError");

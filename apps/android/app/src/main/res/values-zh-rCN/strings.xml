@@ -461,4 +461,10 @@
     <string name="account_collect_files">文件数 · %1$d · %2$s</string>
     <string name="account_collect_expiry">最早到期 · %1$s</string>
     <string name="account_collect_open">在网页查看</string>
+    <string name="collect_ref">提交回执编号</string>
+    <string name="collect_code">网页密钥同步码</string>
+    <string name="collect_review">在应用中查看清单</string>
+    <string name="collect_save">保存至文件夹</string>
+    <string name="collect_failure">请检查回执编号、密钥同步、网络及目标文件夹。</string>
+    <string name="collect_saved">已保存到本机</string>
 </resources>

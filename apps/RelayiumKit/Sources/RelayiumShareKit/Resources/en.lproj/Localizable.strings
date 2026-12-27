@@ -1396,3 +1396,16 @@
 "inbox.finderHint" = "To send to one of your devices, choose “Send to Device…” below the files in Relayium.";
 "inbox.iosEntryDelete" = "Delete from This Device…";
 "inbox.iosConversationDelete" = "Delete History on This Device…";
+
+"account.collectNative" = "Receive in app";
+"account.collectSync" = "Web key sync code";
+"account.collectHelp" = "Enable key sync on the web first. The code is used only while this panel is open.";
+"account.collectReview" = "Review files";
+"account.collectNext" = "Next page";
+"account.collectRefresh" = "Refresh";
+"account.collectSave" = "Save reviewed files";
+"account.collectDismiss" = "Close and forget code";
+"account.collectError" = "Check the account, sync code, connection and free space. Existing files cannot be overwritten.";
+"account.collectSaved" = "Files saved";
+"account.collectNotSynced" = "Saved locally. Status not synced.";
+"account.collectCancel" = "Cancel";

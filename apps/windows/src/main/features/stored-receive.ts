@@ -218,7 +218,7 @@ export class StoredReceiveService {
    * runs at any point after this call returns finds the job, and one that runs
    * during the awaited body finds it too.
    */
-  start(request: StoredReceiveStart): { refusal: StoredReceiveRefusal } | { jobId: string; outcome: Promise<StoredReceiveOutcome> } {
+  start(request: StoredReceiveStart, source?: StoredReceiveOptions["transport"]): { refusal: StoredReceiveRefusal } | { jobId: string; outcome: Promise<StoredReceiveOutcome> } {
     if (this.disposed || this.fenced) return { refusal: "unavailable" };
     // Cheap shape checks before anything expensive, and before the link is even
     // parsed. The length bound is the parser's own, restated here so an
@@ -238,7 +238,7 @@ export class StoredReceiveService {
     const job: Job = { ref, control, settled };
     this.jobs.set(id, job);
 
-    const outcome = this.run(job, request.link)
+    const outcome = this.run(job, request.link, source)
       .then((settledOutcome) => {
         this.remember(id, settledOutcome);
         this.deps.onOutcome?.(ref, settledOutcome);
@@ -254,7 +254,7 @@ export class StoredReceiveService {
     return { jobId: id, outcome };
   }
 
-  private async run(job: Job, link: string): Promise<StoredReceiveOutcome> {
+  private async run(job: Job, link: string, source?: StoredReceiveOptions["transport"]): Promise<StoredReceiveOutcome> {
     const receive = this.deps.receive ?? receiveStoredLink;
     const report = await receive({
       link,
@@ -302,6 +302,7 @@ export class StoredReceiveService {
           }
         : {}),
       ...(this.deps.transport ? { transport: this.deps.transport } : {}),
+      ...(source ? { transport: source } : {}),
       ...(this.deps.destination ? { destination: this.deps.destination } : {}),
       ...(this.deps.runtime ? { runtime: this.deps.runtime } : {}),
       ...(this.deps.hosts ? { hosts: this.deps.hosts } : {}),

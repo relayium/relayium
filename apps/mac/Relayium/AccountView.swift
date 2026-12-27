@@ -317,6 +317,7 @@ struct AccountView: View {
                                         expiry.formatted(date: .abbreviated, time: .shortened))
                                 }
                             }
+                            CollectionPanel(owner: user.id, bearer: scope.token).id(scope)
                             Button(L10n.t(.accountCollectOpen)) {
                                 NSWorkspace.shared.open(AppEnvironment.collectionWebURL)
                             }

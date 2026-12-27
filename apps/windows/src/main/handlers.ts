@@ -36,6 +36,7 @@ import {
   type SignalingRoom,
 } from "../shared/ipc-contract.js";
 import { AppService, type AppServiceDeps, type CleanupOutcome, type ReceiveOwner } from "./app-service.js";
+import { receiveCollection } from "./features/collection-receive.js";
 import { StoredReceiveService, type StoredReceiveDeps } from "./features/stored-receive.js";
 import { InboxService, type InboxServiceDeps } from "./features/inbox.js";
 import { AccountIdentity } from "./features/account-identity.js";
@@ -1327,6 +1328,28 @@ export function registerHandlers(
   );
   // A closed TOKEN, never a URL. A channel that took an address from a page
   // would be script-triggered navigation carrying the user's real session.
+  let collecting = false;
+  router.handle(IPC.collectionReceive, async payload => {
+    const body = expectObject(payload);
+    const reference = expectString(body["reference"],12);
+    const code = expectString(body["code"],43);
+    const doc = router.generation;
+    const epoch = service.accountEpoch;
+    const current = () => service.accountEpoch === epoch && router.generation === doc;
+    if (collecting || body["epoch"] !== epoch) return {status:"failed"};
+    collecting = true;
+    const control = new AbortController();
+    const release = service.onAccountChanged(()=>control.abort());
+    try {
+      const auth = await service.captureAccountAuthority();
+      if (auth.kind !== "ok" || !current() || auth.epoch !== epoch) return {status:"failed"};
+      const status = await receiveCollection({reference,code,origin,bearer:auth.bearer,document:doc,
+        service:storedReceive,signal:control.signal,current});
+      return {status};
+    } catch { return {status:"failed"}; }
+    finally { release(); collecting=false; }
+  });
+
   router.handle(IPC.accountManage, async (payload) => {
     const target = expectObject(payload)["target"];
     if (!isAccountExternalTarget(target)) throw new IpcRefusal("unknown account target");

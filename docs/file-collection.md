@@ -1,4 +1,4 @@
-# Collect files on the web
+# Collect files
 
 Sign in at `/collect` to receive files from people who do not have a Relayium
 account. Device Inbox remains the destination for deliveries between your own
@@ -93,7 +93,13 @@ open the same complete invitation in the same browser profile and choose
 from the server-confirmed position. A pending final acknowledgement can
 also be checked without uploading again.
 
-The server can reap uploads after an idle hour. A changed PIN, pause,
+After success, the sender can share a 12-character reference with the
+recipient. The reference identifies a submission and grants no access to it.
+
+The server can reap uploads after an idle hour. When a status check confirms
+a non-finalizing upload is gone, **Clear and choose files again** removes that
+local copy. A network error leaves recovery available. A finalizing checkpoint
+uses the original acknowledgement path to check for a completed submission. A changed PIN, pause,
 expiry or closure can also invalidate them. Recovery cannot bypass these
 checks. The browser removes the checkpoint on success. If a task is stale
 or unwanted, use **Discard local task** from the original link. When a collection page
@@ -119,6 +125,17 @@ back to periodic checks. You can also refresh manually.
   directory per batch. A handoff to the browser remains unconfirmed until
   you check the download and mark it saved. The browser keeps receipt IDs,
   expiry and status for this account and filters out expired marks on return.
+- To search beyond the first page, choose **Search all matching submissions**.
+  This follows the current filters and unlocks lists three at a time. Stop at
+  any time or retry just the lists that failed. A duplicate hint compares
+  names and sizes across unlocked lists. Only you can decide what to delete.
+- Mark a batch unread, read, saved or done. These states follow your account.
+  The separate saved-here label describes this browser. Marking a batch done
+  takes precedence over automatic read and save updates.
+- **Save this file** writes just one selected file after verifying the entire
+  batch. The full download counts towards transfer usage. Explicit ZIP export
+  holds up to 128 MiB and 10,000 files in memory. The retry button skips
+  completed batches. Check for partial files in the interrupted batch first.
 - **Reject and delete** removes a submission. Bulk deletion requires explicit
   confirmation. Deleting files does not refund usage.
 - **Manage addresses and limits** can pause, resume or permanently close
@@ -130,6 +147,20 @@ back to periodic checks. You can also refresh manually.
 Anyone with access can submit arbitrary content. Verify the sender and inspect
 files before opening them. The server cannot scan encrypted contents.
 
+Pin addresses to the top or collapse them in this browser. **Edit settings**
+changes the title, description, optional password and expiry. Fixed addresses
+keep their PIN controls. The total lifetime of a temporary link remains
+bounded by its original and current plans. You can freeze either type of
+address for 15 minutes to one day and set a lower rate of new submissions.
+Edits invalidate in-progress uploads. Completed files keep their own expiry.
+
+Per-address counters cover successful opens, accepted upload starts,
+completions and failed password submissions since tracking began. Retries
+of an acknowledged start or finish reuse the same submission. A rate of
+zero uses the existing default limits. A recent password failure after three
+or more failures on the address prompts a reminder. The counters contain
+no sender addresses, passcodes or filenames.
+
 ## Personalization, notifications and history
 
 Open **Preferences and history** on the owner page.
@@ -139,7 +170,15 @@ Open **Preferences and history** on the owner page.
   by the recipient and are not verified identity information.
 - **Alerts** can ask the browser to show a generic notification while this
   page is open in the background. Browser sleep or throttling can delay it.
-  Closing the page stops checks. Separately, verified accounts on an
+  The collection page also warns when PIN rotation is due within a day,
+  a rotation has been observed, or an address or pending file on the page
+  expires within an hour. Closing the page stops those checks.
+- **Notify after closing this page** appears when Web Push is configured
+  and available. Subscribing allows a generic notification through the
+  browser vendor. The service sends a wake-up with no message body.
+  Signing out or revoking the session stops future dispatch. Notifications
+  already accepted by the browser provider may still arrive.
+- Separately, verified accounts on an
   SMTP-enabled service can opt into email alerts. The service coalesces
   messages with a 15-minute minimum interval per account. Delayed mail
   is retried by the cleanup worker. The durable claim keeps a notice pending
@@ -151,17 +190,35 @@ Open **Preferences and history** on the owner page.
   the service. Deleting or expiring a file leaves its aggregate counts.
   Daily history and rolling quota windows have different boundaries.
 
-Supported macOS, iOS, Android and Windows builds show the available batch
-count, file count, bytes and first expiry on the account screen when the
-server provides them. After review, **Send to my device** can forward a
-batch up to 32 MiB to your own enabled Device Inbox. This decrypts the
-files in browser memory, encrypts them again for the chosen device and
-uses additional storage and transfer. The recipient device gets just the
-files. The browser keeps the address key and sender note private. Queued
-files still need delivery and confirmation by the destination.
-**Review on the web** opens the collection page in the system browser.
-Sign in there separately if needed and restore or sync keys before saving.
-The handoff includes no sign-in token or invitation.
+## Receiving on another device
+
+Sign in to the same account on the device. Enable key sync first in the
+browser that has the address key. Use the **key sync code** for in-app
+review. The backup recovery code and the six-digit sender PIN serve
+different purposes. The app uses the code for the current operation or
+open panel only. It fetches an encrypted copy of the selected address key
+and verifies and decrypts the original submission locally.
+
+- On macOS or iOS choose **Receive in app**. Choose a reference, review
+  the file list and confirm saving. On macOS choose a parent folder.
+  On iOS the app uses its received-files location.
+- On Android and Windows enter the reference from the sender or web
+  dashboard and the sync code. Android shows the reviewed list. Windows
+  asks you to confirm a destination after validating the file count and
+  manifest. Only save files you trust.
+- Disabling key sync removes server copies. It cannot erase a key already
+  opened on another device or recall a saved file. **Review on the web**
+  is also available and opens a separate browser sign-in.
+
+Alternatively choose **Send to my device** after web review. Device Inbox
+uses fresh encryption and additional transfer and storage. Only files go
+to the chosen device. The address key and sender note stay in the browser.
+Above 32 MiB, the browser requires private storage for an encrypted
+temporary copy. An interrupted copy is cleaned on the next visit when
+its lock is free. The browser lists up to 20 recent delivery references.
+A queued delivery can be cancelled while waiting. **Saved on device**
+requires the device's confirmed save. Check the destination before
+retrying a transfer with an unknown outcome.
 
 ## Default limits
 
@@ -206,6 +263,22 @@ The authenticated change listener holds a request for up to 45 seconds.
 It returns a hint only. The normal authenticated list supplies the data. A backup uses a separate random
 256-bit recovery key and AES-GCM with version, origin and account bound as
 additional authenticated data. Files larger than 2 MiB are rejected.
+
+The settings endpoint `PUT /api/collections/{link}/settings` requires
+the observed revision. A stale edit returns 409. `PUT /api/collections/marks`
+updates up to 100 submissions in one transaction. `status` filters the
+owner list before pagination. Search terms and decrypted names remain local.
+
+Web Push defaults to off. The HTTPS service can optionally load a dedicated
+P-256 private key as unpadded base64url of the raw 32 bytes from
+`RELAYIUM_COLLECTION_VAPID_KEY`. Keep it in the deployment secret store
+and use the same key across instances. Rotating it requires resubscription.
+`/api/collections/push` uses a current browser session. Treat the subscription
+endpoint as sensitive. Supported providers are Apple Web Push, Mozilla
+Autopush and Google FCM. Redirects are refused. A revoked session cannot
+claim a new dispatch. Invalid subscriptions are removed on 404 or 410.
+Delivery depends on vendor support for empty pushes and OS notification
+permissions. A private mail server and Web Push are independent options.
 
 Guest access uses a distinct
 `/api/collect/` namespace and a per-upload credential. The holder cannot list

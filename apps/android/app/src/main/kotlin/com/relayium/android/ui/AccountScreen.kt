@@ -1,6 +1,9 @@
 package com.relayium.android.ui
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.relayium.android.cloud.CloudDownloadModel.State as CollectionState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -572,6 +575,7 @@ private fun ReadyCards(ready: AccountState.Ready, viewModel: TransferViewModel) 
                     Text(stringResource(R.string.account_collect_expiry, date.format(java.util.Date(it * 1000L))))
                 }
             }
+            if (batches > 0) key(ready.user.id, viewModel.accountGeneration()) { CollectionForm(viewModel) }
             TertiaryAction(
                 label = stringResource(R.string.account_collect_open),
                 onClick = {
@@ -875,3 +879,47 @@ private fun accountErrorText(failure: AccountFailure): Int = when (failure.kind)
 internal fun formatDate(epochSeconds: Long): String =
     java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
         .format(java.util.Date(epochSeconds * 1000L))
+
+
+@Composable
+private fun CollectionForm(model: TransferViewModel) {
+    var reference by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var ticket by remember { mutableStateOf<Int?>(null) }
+    val download = model.collectionDownload
+    val state by download.state.collectAsStateWithLifecycle()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        ticket?.let { model.collectionFolder(uri, it) }
+        ticket = null
+    }
+    when (val current = state) {
+        is CollectionState.Ready -> {
+            Text(current.names.joinToString("\n"))
+            Button(onClick = { ticket = download.currentTransfer(); picker.launch(null) }, enabled = ticket == null) {
+                Text(stringResource(R.string.collect_save))
+            }
+        }
+        is CollectionState.Loading, is CollectionState.Saving -> CircularProgressIndicator()
+        else -> {
+            if (current is CollectionState.Failed) Text(stringResource(R.string.collect_failure))
+            if (current is CollectionState.Done) Text(stringResource(R.string.collect_saved))
+            OutlinedTextField(
+                value = reference, onValueChange = { reference = it.trim().uppercase().take(12) },
+                singleLine = true, label = { Text(stringResource(R.string.collect_ref)) },
+            )
+            OutlinedTextField(
+                value = code, onValueChange = { code = it.trim() }, singleLine = true,
+                label = { Text(stringResource(R.string.collect_code)) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            )
+            Button(onClick = { model.reviewCollection(reference, code); code = "" },
+                enabled = reference.length == 12 && code.length == 43) {
+                Text(stringResource(R.string.collect_review))
+            }
+        }
+    }
+    if (state is CollectionState.Ready || state is CollectionState.Loading || state is CollectionState.Saving) {
+        TextButton(onClick = { download.reset() }) { Text(stringResource(android.R.string.cancel)) }
+    }
+}

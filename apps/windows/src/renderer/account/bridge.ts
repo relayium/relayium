@@ -51,6 +51,7 @@ export interface AccountSummaryBridge {
    */
   resendVerification(): Promise<AccountResendOutcome>;
   /** Open the fixed account page in the user's browser. Main validates it. */
+  receive?(payload:{reference:string; code:string; epoch:number}):Promise<{status:"failed"|"saved"|"local"}>;
   manage(payload: { target: AccountExternalTarget }): Promise<{ ok: boolean }>;
   /** Main pushed a new snapshot — an account change, or a read landing. */
   onState(cb: (payload: unknown) => void): () => void;

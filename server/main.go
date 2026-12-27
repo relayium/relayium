@@ -976,6 +976,7 @@ func main() {
 		acct := account.NewService(store, mailer, account.Config{
 			RateLimitDivisor:     div,
 			BaseURL:              *baseURL,
+			CollectionVAPID:      os.Getenv("RELAYIUM_COLLECTION_VAPID_KEY"),
 			SessionTTL:           sessionTTL,
 			MagicTTL:             15 * time.Minute,
 			VerifyTTL:            24 * time.Hour,

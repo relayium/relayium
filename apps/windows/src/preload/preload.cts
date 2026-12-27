@@ -195,6 +195,7 @@ contextBridge.exposeInMainWorld("relayium", {
     revoke: invoke("relayium:account-device-revoke"),
     resendVerification: invoke("relayium:account-resend-verification"),
     manage: invoke("relayium:account-manage"),
+    receive: invoke("relayium:collection-receive"),
     onState: subscribe("relayium:account-summary"),
   },
   help: {

@@ -527,4 +527,10 @@
     <string name="account_collect_files">Files · %1$d · %2$s</string>
     <string name="account_collect_expiry">First expiry · %1$s</string>
     <string name="account_collect_open">Review on the web</string>
+    <string name="collect_ref">Submission reference</string>
+    <string name="collect_code">Web key sync code</string>
+    <string name="collect_review">Review in app</string>
+    <string name="collect_save">Save to folder</string>
+    <string name="collect_failure">Check the reference, key sync, connection and destination.</string>
+    <string name="collect_saved">Saved on this device</string>
 </resources>

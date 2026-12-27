@@ -6,7 +6,7 @@ import { sealContentKey } from "./device-seal";
 import { INBOX_KEY_ALGORITHM } from "./device-inbox";
 import { decodeKey, encodeKey, importStoreKey, decryptManifest, FRAME_OVERHEAD, STORE_CHUNK_SIZE, type StoredManifest } from "./store-crypto";
 import { uploadCollection, UploadError, type UploadProgress } from "./stored-file";
-import { pickSaveTarget } from "./filesink";
+import { pickSaveTarget, zipTarget, type FileSink, type SaveTarget } from "./filesink";
 import { storedSaveSpecs, storedTotalBytes, writeStoredObject } from "./stored-download";
 import { safeSegments } from "./zip";
 
@@ -14,13 +14,17 @@ export interface Policy {
   enabled: boolean; links: number; files: number; bytes: number; hours: number; submissions: number;
   createsDay: number; bytesDay: number; submissionsDay: number; concurrent: number;
 }
+export type Mark = "unread" | "read" | "saved" | "done";
 export interface Link {
+  controls?: {opens:number; starts:number; finishes:number; failures:number; lastDenial:number; frozen:number; rate:number; changes:number};
+  revision?: number; created?: number;
   copied?: boolean; invitationHash: string; pending: number;
   id: string; publicKey: string; title: string; description: string; fixed: boolean; protected: boolean;
   pinUntil: number; pinBox?: string; state: string; tier: string; expires: number;
   files: number; bytes: number; submissions: number; usedCount: number; usedFiles: number; usedBytes: number;
 }
 export interface Receipt {
+  status?: Mark; reference?: string;
   link: string; sealed: string; files: number; plain: number; wire: number;
   committed: number; fileId: string; fileExpires: number;
 }
@@ -54,7 +58,7 @@ async function sodium() {
 }
 
 export class CollectionLimit extends UploadError {
-  constructor(readonly reason: "busy" | "full") { super(429); }
+  constructor(readonly reason: "busy" | "full" | "frozen") { super(429); }
 }
 
 async function api<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
@@ -66,7 +70,7 @@ async function api<T>(path: string, method = "GET", body?: unknown, signal?: Abo
   });
   if (guest && r.status === 429) {
     const reason = (await r.json().catch(() => null))?.reason;
-    if (reason === "busy" || reason === "full") throw new CollectionLimit(reason);
+    if (reason === "busy" || reason === "full" || reason === "frozen") throw new CollectionLimit(reason);
   }
   if (!r.ok) throw new UploadError(r.status);
   return r.status === 204 ? undefined as T : r.json();
@@ -84,6 +88,14 @@ export async function dashboard(tag = "", signal?: AbortSignal, query?: URLSearc
   if (tag && r.status === 304) return;
   if (!r.ok) throw new UploadError(r.status);
   return { data: await r.json() as Dashboard, tag: r.headers.get("ETag") ?? "" };
+}
+export const editLink = (link: Link, changes: {
+    title:string; description:string; rate:number; password?:string; expires?:number; freezeMinutes?:number;
+  }) => api<void>("/api/collections/"+id(link.id)+"/settings","PUT",{...changes,revision:link.revision});
+export async function markReceipts(entries:Receipt[],status:Mark|"seen",signal?:AbortSignal) {
+  for (let i=0;i<entries.length;i+=100) {
+    await api<void>("/api/collections/marks","PUT",{files:entries.slice(i,i+100).map(e=>id(e.fileId)),status},signal);
+  }
 }
 export const collectionHistory = () => api<Daily[]>("/api/collections/history");
 export const saveProfile = (owner: string, input: CollectionStyle | {email: boolean}) =>
@@ -159,7 +171,7 @@ export type SubmissionStage = "preparing" | "sending" | "reconnecting" | "finish
 type GuestProgress = (p: UploadProgress) => void;
 type GuestStage = (v: SubmissionStage) => void;
 interface PendingUpload { saved: SavedShare; session: string; updated: number }
-export interface GuestOffer { file: string; bytes: number; finishing: boolean }
+export interface GuestOffer { expired?:boolean; file: string; bytes: number; finishing: boolean }
 const guestDirectory = (binding: string) => "relayium.collect." + binding;
 const bindingFor = (token: string) => tokenHash("guest-v1/" + token);
 
@@ -226,7 +238,20 @@ export async function guestOffer(token: string): Promise<GuestOffer | undefined>
   const binding = await bindingFor(token);
   const item = await pendingUpload(binding);
   if (!item) return;
-  return {file:item.saved.file,bytes:item.saved.plaintext,finishing:item.saved.finishing};
+  const offer: GuestOffer = {file:item.saved.file,bytes:item.saved.plaintext,finishing:item.saved.finishing};
+  if (!offer.finishing) {
+    // A finalized upload also returns 404 for status. A finishing checkpoint
+    // must replay finalize instead, even after a lost HTTP acknowledgement.
+    await withUploadLock(binding,offer,async current => {
+      if (!current || current.saved.finishing) return;
+      const r = await fetch("/api/collect/uploads/"+id(current.saved.uploadId),{
+        method:"GET",credentials:"omit",cache:"no-store",redirect:"error",
+        headers:{"X-Collect-Session":current.session},signal:AbortSignal.timeout(5000),
+      });
+      if (r.status===404 || r.status===410) offer.expired=true;
+    }).catch(()=>{}); // Offline, locked or service error: preserve recovery.
+  }
+  return offer;
 }
 
 async function cancelGuest(active: string, session: string) {
@@ -238,7 +263,7 @@ async function withUploadLock<T>(binding: string, expected: GuestOffer | undefin
   return navigator.locks.request(guestDirectory(binding), {ifAvailable:true}, async lock => {
     if (!lock) throw new Error("In use in another tab");
     const item = await pendingUpload(binding);
-    if (item?.saved.file !== expected?.file) throw new Error("Upload changed");
+    if (item?.saved.file !== expected?.file || item?.saved.finishing !== expected?.finishing) throw new Error("Upload changed");
     return run(item);
   });
 }
@@ -246,7 +271,7 @@ async function withUploadLock<T>(binding: string, expected: GuestOffer | undefin
 export async function discardGuest(token: string, expected: GuestOffer) {
   const binding = await bindingFor(token);
   await withUploadLock(binding,expected,async item => {
-    if (item && !item.saved.finishing) await cancelGuest(item.saved.uploadId,item.session);
+    if (item && !item.saved.finishing && !expected.expired) await cancelGuest(item.saved.uploadId,item.session);
     await retire(binding);
   });
 }
@@ -257,10 +282,11 @@ export async function submit(token: string, password: string, info: Invite | und
   const binding = await bindingFor(token);
   return withUploadLock(binding,resume,async previous => {
     if (!previous) await checkRecoverySpace(selectionSize(chosen).wire);
-    await sendBatch(token,password,info,chosen,signal,progress,stage,binding,previous,sender);
+    const reference = await sendBatch(token,password,info,chosen,signal,progress,stage,binding,previous,sender);
     // An unavailable local store cannot turn a confirmed submission into
     // a failure. A remaining finishing checkpoint can only replay finalize.
     await retire(binding).catch(() => {});
+    return reference;
   });
 }
 
@@ -286,7 +312,7 @@ async function sendBatch(token: string, password: string, info: Invite | undefin
     return fetch(url.replace("/api/uploads/", "/api/collect/uploads/"), { ...init, credentials: "omit", headers, redirect: "error" });
   };
   try {
-    await uploadCollection(files, names, signal, progress, {
+    const fileId = await uploadCollection(files, names, signal, progress, {
       sender: checkedSender(sender),
       async start(key, encrypted, wire) {
         if (!info || previous) throw new Error("Unexpected init");
@@ -306,16 +332,19 @@ async function sendBatch(token: string, password: string, info: Invite | undefin
       },
       request: transport,
     }, guest && binding ? {owner:binding,previous:previous?.saved ?? null,guest} : undefined);
+    // The receipt is for comparison only. Never turn a confirmed upload
+    // into a retry if this local presentation step fails.
+    return (await tokenHash("receipt/"+fileId).catch(()=>"")).slice(0,12).toUpperCase();
   } catch (e) {
     if (active && !resumable) await cancelGuest(active,session);
     throw e;
   }
 }
 
-export async function inspect(owner: string, link: Link, receipt: Receipt): Promise<Review> {
+export async function inspect(owner: string, link: Link, receipt: Receipt, signal?:AbortSignal): Promise<Review> {
   const raw = await unseal(owner, link, receipt.sealed);
   const key = await importStoreKey(raw);
-  const meta = await api<{encManifest: string; size: number}>("/api/collections/files/" + id(receipt.fileId) + "/meta");
+  const meta = await api<{encManifest: string; size: number}>("/api/collections/files/" + id(receipt.fileId) + "/meta","GET",undefined,signal);
   const manifest = await decryptManifest(key, Uint8Array.from(atob(meta.encManifest), c => c.charCodeAt(0)));
   const wire = manifest.files.reduce((n, f) => n + f.size + FRAME_OVERHEAD * Math.ceil(f.size / STORE_CHUNK_SIZE), 0);
   if (manifest.files.length !== receipt.files || storedTotalBytes(manifest) !== receipt.plain ||
@@ -336,11 +365,41 @@ export async function inspect(owner: string, link: Link, receipt: Receipt): Prom
   return { key, manifest: { ...manifest, sender: checkedSender(manifest.sender) }, receipt };
 }
 
+export function canZip(reviews:Review[]) {
+  return !!reviews.length && reviews.reduce((n,r)=>n+r.receipt.plain,0)<=128*1024*1024 &&
+    reviews.reduce((n,r)=>n+r.receipt.files,0)<=10000;
+}
+
+// Consume the complete authenticated stream in manifest order. Closing the
+// real sink is deferred until verification of the other files also succeeds.
+export async function saveOne(review:Review,index:number,signal:AbortSignal,progress:(n:number)=>void) {
+  const {manifest,receipt,key}=review;
+  const spec=storedSaveSpecs(manifest)[index];
+  if (!spec) throw new Error("No such file");
+  const destination=await pickSaveTarget([{name:spec.name,size:spec.size}]);
+  let next=0, selected: FileSink|undefined;
+  const target: SaveTarget={
+    label:destination.label,
+    async file(name,size) {
+      if (next++!==index) return {async write(){},async close(){}};
+      const sink=selected=await destination.file(name,size);
+      return {write:chunk=>sink.write(chunk),async close(){}};
+    },
+  };
+  await writeStoredObject({id:receipt.fileId,key,manifest,signal,collection:true,target,onProgress:progress});
+  signal.throwIfAborted();
+  if (!selected) throw new Error("File missing");
+  await selected.close();
+  await destination.done?.();
+  return destination.delivery==="localCommit";
+}
+
 export async function saveReviewed(reviews: Review[], signal: AbortSignal, progress: (n: number) => void,
-  onSaved: (entry: Receipt, local: boolean) => void) {
+  onSaved: (entry: Receipt, local: boolean) => void, zip=false) {
+  if (zip && !canZip(reviews)) throw new Error("Archive too large");
   const specs = reviews.map(({ manifest, receipt }) => storedSaveSpecs(manifest).map(f => reviews.length === 1
     ? f : { ...f, path: id(receipt.fileId) + "/" + (f.path ?? f.name) }));
-  const target = await pickSaveTarget(specs.flat());
+  const target = zip ? zipTarget("relayium-collection") : await pickSaveTarget(specs.flat());
   let prior = 0;
   for (const [index, { key, manifest, receipt }] of reviews.entries()) {
     await writeStoredObject({ id: receipt.fileId, key, manifest, target, collection: true, specs: specs[index],

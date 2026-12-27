@@ -1,3 +1,4 @@
+import {withForwardSpool} from "./collection-spool";
 import type { Review } from "./collection";
 import { parseDeviceInbox } from "./device-inbox";
 import { isSendable, supportedDevices, type DeviceRow } from "./device-list";
@@ -18,7 +19,16 @@ export async function forward(review: Review, device: DeviceRow, signal: AbortSi
     progress: (sending:boolean, bytes:number) => void) {
   const key = parseDeviceInbox(device.Inbox)?.Key;
   const { receipt, manifest } = review;
-  if (!isSendable(device) || !key || receipt.plain > forwardLimit) throw new Error("Device or size unsupported");
+  if (!isSendable(device) || !key) throw new Error("Device or size unsupported");
+  const send=(files:OutgoingFile[])=>{
+    signal.throwIfAborted();
+    if (files.length!==receipt.files) throw new Error("Incomplete submission");
+    return sendFilesToDevice({
+      deviceID:device.ID,keyID:key.ID,keyGeneration:key.Generation,algorithm:key.Algorithm,publicKey:key.PublicKey,
+    },files,{ttl:604800,idempotencyKey:newIdempotencyKey(),signal,onProgress:p => progress(true,p.sent)});
+  };
+  if (receipt.plain>forwardLimit) return withForwardSpool(receipt.plain,signal,target=>
+    writeStoredObject({id:receipt.fileId,collection:true,key:review.key,manifest,signal,target,onProgress:n=>progress(false,n)}),send);
   const files: OutgoingFile[] = [];
   let total = 0;
   await writeStoredObject({
@@ -46,7 +56,5 @@ export async function forward(review: Review, device: DeviceRow, signal: AbortSi
   });
   signal.throwIfAborted();
   if (files.length !== receipt.files || total !== receipt.plain) throw new Error("Incomplete submission");
-  await sendFilesToDevice({
-    deviceID:device.ID,keyID:key.ID,keyGeneration:key.Generation,algorithm:key.Algorithm,publicKey:key.PublicKey,
-  },files,{ttl:604800,idempotencyKey:newIdempotencyKey(),signal,onProgress:p => progress(true,p.sent)});
+  return send(files);
 }

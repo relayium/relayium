@@ -141,7 +141,7 @@ class CloudDownloadModel(
      *  was shown. Never persisted, never logged. Confined to [storage]. */
     private var pending: Pending? = null
 
-    private class Pending(val link: StoredLink, val manifest: StoredManifest)
+    private class Pending(val link: StoredLink, val manifest: StoredManifest, val source: CloudClient, val access: CollectionAccess?)
 
     private var generation = 0
 
@@ -190,7 +190,12 @@ class CloudDownloadModel(
 
     /** Read what a link points at. Nothing is written and no folder is asked
      *  for until the user has seen this. */
-    fun open(rawLink: String) {
+    fun open(rawLink: String) = openRequest(null) { parseStoredLink(rawLink, origin) }
+
+    internal fun openCollection(access: CollectionAccess, reference: String, code: String) =
+        openRequest(access) { access.resolve(reference, code) }
+
+    private fun openRequest(access: CollectionAccess?, resolve: suspend () -> StoredLink?) {
         // FIRST, before anything is cancelled or queued: any folder result for
         // the previous transfer is now stale, whether or not the work below has
         // had a chance to run.
@@ -202,14 +207,19 @@ class CloudDownloadModel(
             generation += 1
             val mine = generation
             pending = null
-            val link = parseStoredLink(rawLink, origin)
+            _state.value = State.Loading
+            val link = try {
+                resolve()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { null }
             if (link == null) {
                 _state.value = State.Failed(CloudFailure(CloudFailure.Kind.LINK_INVALID))
                 return@launch
             }
-            _state.value = State.Loading
+            val source = access?.client(storage) ?: client
             val meta = try {
-                client.fetchMeta(link.id)
+                source.fetchMeta(link.id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: CloudException) {
@@ -233,6 +243,10 @@ class CloudDownloadModel(
                 )
                 return@launch
             }
+            if (access != null && !runCatching { access.accepts(meta, manifest) }.getOrDefault(false)) {
+                _state.value = State.Failed(CloudFailure(CloudFailure.Kind.DAMAGED))
+                return@launch
+            }
             val plan = StoredDestinations.plan(manifest.asFileMetas())
             if (plan is StoredDestinations.Refuse) {
                 _state.value = State.Failed(
@@ -245,7 +259,7 @@ class CloudDownloadModel(
                 )
                 return@launch
             }
-            pending = Pending(link, manifest)
+            pending = Pending(link, manifest, source, access)
             _state.value = State.Ready(
                 names = manifest.displayNames(),
                 totalBytes = manifest.files.sumOf { it.size },
@@ -313,7 +327,7 @@ class CloudDownloadModel(
             }
 
             try {
-                client.downloadBlob(
+                job.source.downloadBlob(
                     job.link,
                     job.manifest,
                     // The recovery WINDOW, not progress: `received` and `total`
@@ -351,6 +365,11 @@ class CloudDownloadModel(
             store.finish()
             pending = null
             _state.value = State.Done(job.manifest.files.size)
+            if (job.access != null) {
+                job.link.key.fill(0)
+                try { job.access.markSaved() } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* The local commit stands. */ }
+            }
         }
     }
 

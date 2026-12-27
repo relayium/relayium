@@ -1,7 +1,10 @@
 <script lang="ts">
+  import CollectionEditor from "./CollectionEditor.svelte";
   import { lang } from "./i18n.svelte";
   import { reveal, size, type Link, type Policy, type modify } from "./collection";
-  let { link, owner, busy, manage, tier, policy, sharedFull }: {
+  let { link, owner, busy, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
+    pinned:boolean;folded:boolean;time:number;toggle:(key:"folded"|"pinned")=>void;
+    change:(action:()=>Promise<unknown>,note?:string)=>Promise<void>;
     link: Link; sharedFull: boolean; owner: string; busy: boolean; tier: string; policy: Policy;
     manage: (l: Link, action: Parameters<typeof modify>[1]) => Promise<void>;
   } = $props();
@@ -9,6 +12,8 @@
   const full = $derived(sharedFull || link.usedCount >= Math.min(link.submissions, policy.submissions) || link.usedBytes >= Math.min(link.bytes, policy.bytes));
   const open = $derived(link.state === "open");
   const live = $derived(open || link.state === "paused");
+  let editing=$state(false);
+  const frozen=$derived((link.controls?.frozen??0)>time);
   let box = $state<string>();
   let qr = $state(""), result = $state(""), shown = $state(false);
   let access = $state<{url: string; pin: string}>();
@@ -40,10 +45,31 @@
     <small>{link.fixed ? (zh ? "固定收件地址" : "Permanent address") : (zh ? "临时链接" : "Temporary link")}
       {#if !link.fixed && link.protected} · {zh ? "已设密码" : "Password protected"}{/if}
     </small>
-    <strong>{!policy.enabled && live ? (zh ? "已停用" : "Disabled") : open && full ? (zh ? "额度已满" : "At limit") : open ? (zh ? "接收中" : "Open") : live ? (zh ? "已暂停" : "Paused") :
+    <strong>{!policy.enabled && live ? (zh ? "已停用" : "Disabled") : open && frozen ? (zh?"冻结中":"Frozen") : open && full ? (zh ? "额度已满" : "At limit") : open ? (zh ? "接收中" : "Open") : live ? (zh ? "已暂停" : "Paused") :
       link.state === "expired" ? (zh ? "已到期" : "Expired") : (zh ? "已关闭" : "Closed")}</strong>
   </div>
   <div class="line"><h2>{link.title}</h2><small>#{link.id.slice(-6)}</small></div>
+  <div class="actions display-controls">
+    <button aria-pressed={pinned} onclick={()=>toggle("pinned")}>{pinned?(zh?"取消置顶":"Unpin"):(zh?"置顶":"Pin to top")}</button>
+    <button aria-expanded={!folded} onclick={()=>{editing=false;shown=false;qr="";toggle("folded");}}>{folded?(zh?"展开":"Expand"):(zh?"收起":"Collapse")}</button>
+    {#if !folded && live && link.revision}
+      <button disabled={busy} onclick={()=>editing=!editing}>{editing?(zh?"取消编辑":"Cancel editing"):(zh?"编辑设置":"Edit settings")}</button>
+    {/if}
+  </div>
+  {#if !folded}
+  {#if editing && live}<CollectionEditor {link} {change} {busy} close={()=>editing=false}/>{/if}
+  {#if link.description}<p dir="auto">{link.description}</p>{/if}
+  {#if link.controls}
+    {@const c=link.controls}
+    {#if frozen}<strong>{zh?"冻结至 ":"Frozen until "}{new Date(c.frozen*1000).toLocaleString()}</strong>{/if}
+    {#if c.rate}<small>{zh?"每分钟新提交上限":"Starts per minute"} · {c.rate}</small>{/if}
+    <details class="manage-links">
+      <summary>{zh?"访问和提交统计":"Access and submissions"} · {c.finishes}/{c.starts}</summary>
+      <small>{zh?"成功打开":"Opens"} {c.opens} · {zh?"开始":"Started"} {c.starts} · {zh?"完成":"Completed"} {c.finishes}
+      · {zh?"完成率":"Completion"} {c.starts?Math.round(100*c.finishes/c.starts)+"%":"—"}</small>
+      <small>{zh?"密码错误":"Password failures"} {c.failures}{c.lastDenial?" · "+new Date(c.lastDenial*1000).toLocaleString():""}</small>
+    </details>
+  {/if}
   <small>
     {link.fixed ? (zh ? "最近 24 小时" : "Last 24 hours") : (zh ? "到期 " : "Expires ") + new Date(link.expires * 1000).toLocaleString()}
     · {Math.min(policy.files,link.files)}{zh ? " 个文件/次" : " files per submission"}
@@ -54,7 +80,7 @@
   {#if live}
     {#if missing}
       <p>{zh ? "请在上方恢复密钥，或使用创建地址时的浏览器。" : "Restore a backup above or use the original browser."}</p>
-    {:else if access && open && policy.enabled && box === link.pinBox}
+    {:else if access && open && !frozen && policy.enabled && box === link.pinBox}
       {@const a = access}
       <input readonly value={a.url} onfocus={e => e.currentTarget.select()} aria-label={zh ? "收件网址" : "Receiving URL"} />
       <div class="actions">
@@ -84,5 +110,6 @@
       <button disabled={busy} onclick={() => manage(link,open ? "pause" : "resume")}>{open ? (zh ? "暂停" : "Pause") : (zh ? "恢复" : "Resume")}</button>
       <button disabled={busy} onclick={() => manage(link,"close")}>{zh ? "永久关闭" : "Close permanently"}</button>
     </div>
+  {/if}
   {/if}
 </article>

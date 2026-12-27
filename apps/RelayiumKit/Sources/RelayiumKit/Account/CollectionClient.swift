@@ -1,0 +1,155 @@
+import CryptoKit
+import Foundation
+
+public struct CollectionPage: Decodable {
+    public struct Address: Decodable {
+        public let id, publicKey, title: String
+        public let copied: Bool
+    }
+    public struct Entry: Decodable, Identifiable {
+        public let fileId, link, reference, sealed, status: String
+        public let files, plain, wire: Int
+        public var id: String { fileId }
+    }
+    public struct Profile: Decodable { public let syncId: String }
+    public let links: [Address]
+    public let entries: [Entry]
+    public let owner, next: String
+    public let profile: Profile
+}
+
+private final class NoCollectionRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+/// A copy is opened in memory for one selected submission. The sync code,
+/// address private key and unsealed file key have no persistence or network API.
+public final class CollectionClient {
+    public struct Review {
+        public let manifest: StoredManifest
+        public let entry: CollectionPage.Entry
+        fileprivate let key: [UInt8]
+        fileprivate let owner, generation: String
+    }
+
+    let origin: URL
+    let owner, bearer: String
+    private let session: URLSession
+    public init(origin: URL, owner: String, bearer: String) {
+        self.origin = origin
+        self.owner = owner
+        self.bearer = bearer
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCache = nil
+        session = URLSession(configuration: config, delegate: NoCollectionRedirect(), delegateQueue: nil)
+    }
+    deinit { session.invalidateAndCancel() }
+
+    private func request(_ path: String, query: [URLQueryItem] = []) throws -> URLRequest {
+        guard !bearer.isEmpty, !owner.isEmpty,
+              var parts = URLComponents(url: origin.appendingPathComponent("api/collections" + path),
+                                        resolvingAgainstBaseURL: false) else { throw CloudError.unauthorized }
+        parts.queryItems = query.isEmpty ? nil : query
+        guard let url = parts.url else { throw CloudError.decoding }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    private func fetch<T: Decodable>(_ req: URLRequest) async throws -> T {
+        try Task.checkCancellation()
+        let (data, response) = try await session.data(for: req)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              data.count <= 8 * 1024 * 1024 else { throw CloudError.decoding }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    public func page(cursor: String = "") async throws -> CollectionPage {
+        let result: CollectionPage = try await fetch(request("", query: [
+            URLQueryItem(name: "limit", value: "20"), URLQueryItem(name: "cursor", value: cursor)
+        ]))
+        guard result.owner == owner, result.entries.count <= 20 else { throw CloudError.decoding }
+        return result
+    }
+
+    static func openCopy(_ value: String, code: String, owner: String, origin: String,
+                         generation: String, address: CollectionPage.Address) throws -> InboxDeviceKeyPair {
+        struct Copy: Decodable { let id, privateKey: String }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        let scope = ["relayium-collection-sync-v1", origin, owner]
+        let digest = SHA256.hash(data: try encoder.encode(scope + [code]))
+        guard digest.map({ String(format: "%02x", $0) }).joined() == generation,
+              value.count <= 4096, let bytes = Data(base64Encoded:
+                value.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+                + String(repeating: "=", count: (4 - value.utf8.count % 4) % 4)) else { throw CloudError.decoding }
+        let raw = try InboxKeyMaterial.decode(code, expecting: 32)
+        let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: bytes), using: SymmetricKey(data: Data(raw)),
+            authenticating: encoder.encode(scope + [generation, address.id, address.publicKey]))
+        let copy = try JSONDecoder().decode(Copy.self, from: plain)
+        guard copy.id == address.id else { throw CloudError.decoding }
+        let secret = try InboxKeyMaterial.decode(copy.privateKey, expecting: 32)
+        let pub = try InboxKeyMaterial.validatePublicKey(algorithm: InboxProtocol.keyAlgorithm, encoded: address.publicKey)
+        guard try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: Data(secret)).publicKey.rawRepresentation == Data(pub)
+        else { throw CloudError.decoding }
+        return InboxDeviceKeyPair(publicKey: pub, privateKey: secret)
+    }
+
+    public func review(_ entry: CollectionPage.Entry, page: CollectionPage, code: String) async throws -> Review {
+        struct Meta: Decodable { let encManifest: String; let size: Int }
+        guard page.owner == owner, !page.profile.syncId.isEmpty,
+              let link = page.links.first(where: { $0.id == entry.link && $0.copied }) else { throw CloudError.decoding }
+        let id = try StoredObjectID.checked(entry.fileId)
+        let generation = page.profile.syncId
+        let copies: [String: String] = try await fetch(request("/sync", query: [
+            URLQueryItem(name: "generation", value: generation), URLQueryItem(name: "link", value: link.id)
+        ]))
+        guard let encoded = copies[link.id] else { throw CloudError.decoding }
+        let pair = try Self.openCopy(encoded, code: code, owner: owner,
+                                     origin: origin.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")),
+                                     generation: generation, address: link)
+        let key = try InboxKeyMaterial.unsealContentKey(algorithm: InboxProtocol.keyAlgorithm,
+                                                        wrappedKey: entry.sealed, keyPair: pair)
+        let meta: Meta = try await fetch(request("/files/\(id)/meta"))
+        guard meta.size == entry.wire, let ciphertext = Data(base64Encoded: meta.encManifest) else { throw CloudError.decoding }
+        let manifest = try decryptManifestRaw(key: key, [UInt8](ciphertext))
+        guard manifest.files.count == entry.files, try validateManifestFiles(manifest.files) == entry.plain,
+              cipherSizeFor(manifest.files.map(\.size)) == entry.wire else { throw CloudError.decoding }
+        return Review(manifest: manifest, entry: entry, key: key, owner: owner, generation: generation)
+    }
+
+    public func download(_ review: Review, write: ([UInt8]) throws -> Void) async throws {
+        guard review.owner == owner, try await page().profile.syncId == review.generation else { throw CloudError.unauthorized }
+        let id = try StoredObjectID.checked(review.entry.fileId)
+        let req = try request("/files/\(id)/blob")
+        let (http, chunks) = try await CloudClient(baseURL: origin, session: session).streamedChunks(req, redirects: false)
+        defer { chunks.cancel() }
+        guard http.statusCode == 200 else { throw CloudError.downloadUnavailable(status: http.statusCode) }
+        let decryptor = StoreDecryptor(key: review.key)
+        var count = 0
+        for try await bytes in chunks {
+            try Task.checkCancellation()
+            count += bytes.count
+            guard count <= review.entry.wire else { throw CloudError.decoding }
+            for piece in try decryptor.push([UInt8](bytes)) { try write(piece) }
+        }
+        guard count == review.entry.wire else { throw CloudError.decoding }
+        try decryptor.end(expectedBytes: review.entry.plain)
+    }
+
+    public func markSaved(_ review: Review) async throws {
+        guard review.owner == owner else { throw CloudError.unauthorized }
+        var req = try request("/marks")
+        req.httpMethod = "PUT"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["status":"saved","files":[review.entry.fileId]])
+        let (_, response) = try await session.data(for: req)
+        guard (response as? HTTPURLResponse)?.statusCode == 204 else { throw CloudError.decoding }
+    }
+}

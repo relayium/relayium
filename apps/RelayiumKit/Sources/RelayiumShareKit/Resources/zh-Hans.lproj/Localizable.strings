@@ -1372,3 +1372,16 @@
 "inbox.finderHint" = "发给自己的设备时，在 Relayium 的文件列表下方点“发送到设备…”。";
 "inbox.iosEntryDelete" = "从本机删除…";
 "inbox.iosConversationDelete" = "删除本机会话记录…";
+
+"account.collectNative" = "在应用中查收";
+"account.collectSync" = "网页密钥同步码";
+"account.collectHelp" = "请先在网页启用密钥同步。同步码仅在此面板打开期间使用。";
+"account.collectReview" = "查看清单";
+"account.collectNext" = "下一页";
+"account.collectRefresh" = "刷新";
+"account.collectSave" = "保存已核对的文件";
+"account.collectDismiss" = "关闭并清除同步码";
+"account.collectError" = "请检查账号、同步码、网络和可用空间。已有文件不会被覆盖。";
+"account.collectSaved" = "文件已保存";
+"account.collectNotSynced" = "已保存到本机，状态未同步。";
+"account.collectCancel" = "取消";

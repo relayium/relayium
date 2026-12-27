@@ -168,6 +168,8 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opening a stored link somebody sent. */
     val cloudDownload: CloudDownloadModel
+    internal val collectionDownload: CloudDownloadModel
+    private var collectionGeneration: Int? = null
 
     /** The files this account is storing, and the links this device can still
      *  rebuild for them. */
@@ -518,6 +520,14 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
             store = ReceiveStore(File(app.cacheDir, "cloud-incoming")),
         )
 
+        collectionDownload = CloudDownloadModel(
+            scope = viewModelScope,
+            storage = storage,
+            clientFor = { io -> CloudClient(origin, cloudUserAgent, io = io) },
+            origin = origin,
+            store = ReceiveStore(File(app.cacheDir, "collection-incoming")),
+        )
+
         // A shown upload link is a capability for ONE account's files, and so
         // is a staged job and a file list. When the session changes under them —
         // a sign-out, or a sign-in as somebody else — they stop being this
@@ -528,6 +538,10 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
         // on the user's behalf.
         viewModelScope.launch {
             account.state.collect { state ->
+                if (collectionGeneration != null && collectionGeneration != account.authority()?.generation) {
+                    collectionGeneration = null
+                    collectionDownload.reset()
+                }
                 cloudUpload.accountChanged()
                 cloudHistory.accountChanged()
                 if (state is com.relayium.android.account.AccountState.Ready) {
@@ -838,6 +852,27 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
      * folder was chosen FOR, and the model rechecks it at the save — a folder
      * picked for one link must not receive another.
      */
+    internal fun reviewCollection(reference: String, code: String) {
+        val auth = account.authority() ?: return
+        collectionGeneration = auth.generation
+        val access = com.relayium.android.cloud.CollectionAccess(
+            backendOrigin.trimEnd('/'), auth.accountId, auth.token, "Relayium-Android/collection",
+        )
+        collectionDownload.openCollection(access, reference, code)
+    }
+
+    internal fun collectionFolder(tree: Uri?, transfer: Int) {
+        if (tree == null || collectionGeneration != account.authority()?.generation) return
+        viewModelScope.launch {
+            val node = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                runCatching { RealDeps.resolveTree(saf, tree) }.getOrNull()
+            }
+            if (collectionGeneration == null || collectionGeneration != account.authority()?.generation) return@launch
+            if (node == null) collectionDownload.destinationUnavailable(transfer)
+            else collectionDownload.save(saf, node, transfer)
+        }
+    }
+
     fun cloudFolderPicked(tree: Uri?, transfer: Int) {
         if (tree == null) return
         viewModelScope.launch(Dispatchers.IO) {

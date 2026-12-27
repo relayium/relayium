@@ -35,8 +35,13 @@ func (s *Service) registerCollectionRoutes(mux *http.ServeMux) {
 		}))
 	}
 	owner("GET /api/collections", s.listCollections)
+	for _, method := range []string{"GET", "PUT", "DELETE"} {
+		owner(method+" /api/collections/push", s.collectionPush)
+	}
 	owner("GET /api/collections/changes", s.collectionChanges)
 	owner("GET /api/collections/history", s.collectionHistory)
+	owner("PUT /api/collections/{link}/settings", s.editCollection)
+	owner("PUT /api/collections/marks", s.markCollection)
 	owner("PUT /api/collections/profile", s.updateCollectionProfile)
 	owner("PUT /api/collections/sync", s.collectionSync)
 	owner("GET /api/collections/sync", s.collectionCopies)
@@ -264,7 +269,11 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 			return
 		}
 	}
-	// Committed entries are immutable. Every new submission increments
+	if err = enrichCollectionControls(ctx, db, u.ID, links); err != nil {
+		collectFail(w, 503)
+		return
+	}
+	// Committed entries are immutable. Link counters include status changes. Every new submission increments
 	// version, and removal or expiry reduces total within a filter.
 	result := map[string]any{"profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "version": version, "total": total, "day": day}
 	body, err := json.Marshal([]any{page, result})

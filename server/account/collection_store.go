@@ -2,9 +2,11 @@ package account
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 )
 
 // Collection uploads never inherit public share, pair-room or device-task permissions.
@@ -37,7 +39,7 @@ CREATE TABLE IF NOT EXISTS collection_entries (
 );
 CREATE INDEX IF NOT EXISTS collection_by_link ON collection_entries(link,committed);
 CREATE UNIQUE INDEX IF NOT EXISTS collection_by_file ON collection_entries(file_id) WHERE file_id <> '';
-`
+` + collectionManagementSchema + collectionPushSchema
 
 type collectPolicy struct {
 	Enabled        bool  `json:"enabled"`
@@ -71,33 +73,36 @@ type collectLink struct {
 	Copied bool `json:"copied"`
 	// Only the owner sees this commitment. Validate a recovered URL locally
 	// without transmitting the invitation or needing its optional password.
-	InvitationHash string `json:"invitationHash,omitempty"`
-	Pending        int64  `json:"pending"`
-	ID             string `json:"id"`
-	Owner          string `json:"-"`
-	PublicKey      string `json:"publicKey"`
-	PasswordHash   string `json:"-"`
-	Title          string `json:"title"`
-	Description    string `json:"description"`
-	Created        int64  `json:"created"`
-	Expires        int64  `json:"expires"`
-	State          string `json:"state"`
-	Tier           string `json:"tier"`
-	Files          int64  `json:"files"`
-	Submissions    int64  `json:"submissions"`
-	Bytes          int64  `json:"bytes"`
-	Epoch          int64  `json:"-"`
-	Revision       int64  `json:"-"`
-	Fixed          bool   `json:"fixed"`
-	PinUntil       int64  `json:"pinUntil"`
-	PinBox         string `json:"pinBox,omitempty"`
-	Protected      bool   `json:"protected"`
-	UsedBytes      int64  `json:"usedBytes"`
-	UsedFiles      int64  `json:"usedFiles"`
-	UsedCount      int64  `json:"usedCount"`
+	InvitationHash string             `json:"invitationHash,omitempty"`
+	Pending        int64              `json:"pending"`
+	ID             string             `json:"id"`
+	Owner          string             `json:"-"`
+	PublicKey      string             `json:"publicKey"`
+	PasswordHash   string             `json:"-"`
+	Title          string             `json:"title"`
+	Description    string             `json:"description"`
+	Created        int64              `json:"created"`
+	Expires        int64              `json:"expires"`
+	State          string             `json:"state"`
+	Tier           string             `json:"tier"`
+	Files          int64              `json:"files"`
+	Submissions    int64              `json:"submissions"`
+	Bytes          int64              `json:"bytes"`
+	Epoch          int64              `json:"-"`
+	Revision       int64              `json:"revision"`
+	Controls       collectionControls `json:"controls"`
+	Fixed          bool               `json:"fixed"`
+	PinUntil       int64              `json:"pinUntil"`
+	PinBox         string             `json:"pinBox,omitempty"`
+	Protected      bool               `json:"protected"`
+	UsedBytes      int64              `json:"usedBytes"`
+	UsedFiles      int64              `json:"usedFiles"`
+	UsedCount      int64              `json:"usedCount"`
 }
 
 type collectEntry struct {
+	Status      string `json:"status"`
+	Reference   string `json:"reference"`
 	UploadID    string `json:"-"`
 	Link        string `json:"link"`
 	SessionHash string `json:"-"`
@@ -155,8 +160,19 @@ func readCollectLink(row interface{ Scan(...any) error }) (l collectLink, err er
 
 const collectEntryFields = "upload_id,link,session_hash,sealed,files,plain,wire,created,revision,committed,file_id,file_expires"
 
-func readCollectEntry(row interface{ Scan(...any) error }) (e collectEntry, err error) {
-	err = row.Scan(&e.UploadID, &e.Link, &e.SessionHash, &e.Sealed, &e.Files, &e.Plain, &e.Wire, &e.Created, &e.Revision, &e.Committed, &e.FileID, &e.FileExpires)
+func readCollectEntry(row interface{ Scan(...any) error }) (collectEntry, error) {
+	return scanCollectionEntry(row, false)
+}
+func scanCollectionEntry(row interface{ Scan(...any) error }, withStatus bool) (e collectEntry, err error) {
+	fields := []any{&e.UploadID, &e.Link, &e.SessionHash, &e.Sealed, &e.Files, &e.Plain, &e.Wire, &e.Created, &e.Revision, &e.Committed, &e.FileID, &e.FileExpires}
+	if withStatus {
+		fields = append(fields, &e.Status)
+	}
+	err = row.Scan(fields...)
+	if err == nil && withStatus {
+		hash := sha256.Sum256([]byte("receipt/" + e.FileID))
+		e.Reference = fmt.Sprintf("%X", hash[:6])
+	}
 	return
 }
 
@@ -256,6 +272,9 @@ func reserveCollection(ctx context.Context, tx *sql.Tx, r UploadSessionRow) erro
 		return err
 	}
 	e := a.Entry
+	if err := recordCollectionStart(ctx, tx, e.Link, r.CreatedAt); err != nil {
+		return err
+	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO collection_entries(upload_id,link,session_hash,sealed,files,plain,wire,created,revision) VALUES(?,?,?,?,?,?,?,?,?)`,
 		r.ID, e.Link, e.SessionHash, e.Sealed, e.Files, e.Plain, e.Wire, r.CreatedAt, e.Revision)
 	return err
@@ -281,6 +300,10 @@ func commitCollection(ctx context.Context, tx *sql.Tx, f StoredFile, now int64) 
 	if n != 1 {
 		return errCollectUnavailable
 	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO collection_controls(link,finishes) VALUES(?,1)
+ ON CONFLICT(link) DO UPDATE SET finishes=finishes+1`, a.Entry.Link); err != nil {
+		return err
+	}
 	return recordCollectionDay(ctx, tx, f.UserID, a.Entry, now)
 }
 
@@ -292,6 +315,7 @@ func (s *Service) reapCollections(ctx context.Context, now int64) error {
 		return nil
 	}
 	s.wakeCollectionMail()
+	s.wakeCollectionPush()
 	if _, err := db.ExecContext(ctx, `DELETE FROM collection_daily WHERE day<?`, now/dayWindow-29); err != nil {
 		return err
 	}
