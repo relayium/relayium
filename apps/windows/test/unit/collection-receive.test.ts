@@ -1,6 +1,6 @@
 import {createCipheriv, createHash} from "node:crypto";
 import {expect,it,vi} from "vitest";
-import {collectionRows,collectionSlot,openCollectionCopy} from "../../src/main/features/collection-receive.js";
+import {collectionBody,collectionRows,collectionSlot,openCollectionCopy} from "../../src/main/features/collection-receive.js";
 
 it("opens the browser envelope only for its owner, origin, generation and address",()=>{
   const raw = Buffer.alloc(32,41), code=raw.toString("base64url");
@@ -33,4 +33,21 @@ it("lists only display fields, checks pagination and isolates the secure-store s
     await expect(collectionRows(origin,"fixture","../bad",new AbortController().signal)).rejects.toThrow();
     expect(request).toHaveBeenCalledOnce();
   }finally{vi.unstubAllGlobals();}
+});
+
+it.each([206,200,416])("resumes a short collection stream only at the exact offset (%i)",async status=>{
+  const requests:(string|undefined)[]=[];
+  const body=await collectionBody(4,true,new AbortController().signal,()=>true,async range=>{
+    requests.push(range);
+    return range?new Response(new Uint8Array([3,4]),{status,headers:{
+      "Content-Range":"bytes 2-3/4","Content-Length":"2"
+    }}):new Response(new Uint8Array([1,2]));
+  });
+  expect(await body.read()).toEqual(new Uint8Array([1,2]));
+  if(status===206){
+    expect(await body.read()).toEqual(new Uint8Array([3,4]));
+    expect(await body.read()).toBeNull();
+  }else await expect(body.read()).rejects.toThrow();
+  expect(requests).toEqual([undefined,"bytes=2-3"]);
+  await body.close();
 });

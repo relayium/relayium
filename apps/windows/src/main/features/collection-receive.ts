@@ -61,12 +61,12 @@ export async function receiveCollection(opts:{
   const {origin,reference,signal}=opts;
   let code=opts.code;
   if (!/^[A-F0-9]{12}$/.test(reference) || (code!==""&&!/^[\w-]{43}$/.test(code))) return "failed";
-  const send=async (path:string,controller:AbortSignal=signal,body?:string)=>{
+  const send=async (path:string,controller:AbortSignal=signal,body?:string,range?:string)=>{
     if (!opts.current()) throw Error("Session changed");
     const response=await fetch(origin+"/api/collections"+path,{
       method:body?"PUT":"GET",redirect:"error",cache:"no-store",
       signal:AbortSignal.any([controller,signal,AbortSignal.timeout(path.endsWith("/blob")?3600000:20000)]),
-      headers:{Authorization:"Bearer "+opts.bearer,...(body?{"Content-Type":"application/json"}:{})},
+      headers:{Authorization:"Bearer "+opts.bearer,...(range?{Range:range}:{}),...(body?{"Content-Type":"application/json"}:{})},
       ...(body?{body}:{}),
     });
     if (!response.ok || !opts.current()) throw Error("Unavailable");
@@ -99,7 +99,7 @@ export async function receiveCollection(opts:{
   const base="/files/"+target;
   const encoded=Buffer.from(key).toString("base64url");
   key.fill(0);
-  const meta=await (await send(base+"/meta")).json() as StoredObjectMeta;
+  const meta=await (await send(base+"/meta")).json() as StoredObjectMeta & {slices?:boolean};
   const runtime=await storedRuntime();
   const manifest=await runtime.decryptManifest(await runtime.importKeyFromFragment(encoded),Buffer.from(meta.encManifest,"base64"));
   const {frameOverhead,storeChunkSize}=runtime.constants;
@@ -116,16 +116,9 @@ export async function receiveCollection(opts:{
     },
     async blob(file,max,abort) {
       if (file!==target || max!==wire) throw Error("Wrong object");
-      const r=await send(base+"/blob",abort);
-      if (r.status!==200 || !r.body) throw Error("Missing body");
-      const reader=r.body.getReader();
-      return {
-        async read() {
-          const chunk=await reader.read();
-          return chunk.done?null:chunk.value;
-        },
-        async close(){await reader.cancel().catch(()=>{});}
-      };
+      return collectionBody(wire, meta.slices === true && !meta.burnAfterRead,
+        abort ? AbortSignal.any([abort, signal]) : signal, opts.current,
+        range => send(base+"/blob",abort,undefined,range));
     }
   };
   // The local parser consumes the key and inert id. Only this authenticated
@@ -140,4 +133,63 @@ export async function receiveCollection(opts:{
     try {await send("/marks",signal,JSON.stringify({files:[target],status:"saved"}));return "saved";}
     catch {return "local";}
   } finally {signal.removeEventListener("abort",cancel);}
+}
+
+// Keep one consumer and decryptor. Only interruptions while reading the
+// body may resume. A write failure must never be mistaken for a short body.
+export async function collectionBody(wire:number, slices:boolean, signal:AbortSignal,
+  current:()=>boolean, request:(range?:string)=>Promise<Response>) {
+  let offset=0, retries=0, closed=false;
+  const check=()=>{
+    signal.throwIfAborted();
+    if(closed || !current()) throw Error("Collection session ended");
+  };
+  async function open(){
+    check();
+    const r=await request(offset ? "bytes="+offset+"-"+(wire-1) : undefined);
+    try {
+      check();
+      if (!r.body || r.status !== (offset ? 206 : 200) ||
+          (r.headers.get("content-encoding") ?? "identity") !== "identity" ||
+          (offset && (r.headers.get("content-range") !== "bytes "+offset+"-"+(wire-1)+"/"+wire ||
+                      r.headers.get("content-length") !== String(wire-offset)))) {
+        throw Error("Invalid collection response");
+      }
+      return r.body.getReader();
+    } catch(error) {
+      await r.body?.cancel().catch(()=>{});
+      throw error;
+    }
+  }
+  let reader=await open();
+  return {
+    async read():Promise<Uint8Array|null> {
+      for (;;) {
+        check();
+        const active=reader;
+        let timedOut=false;
+        const timer=setTimeout(()=>{ timedOut=true; void active.cancel().catch(()=>{}); },30000);
+        let chunk;
+        try { chunk=await active.read(); }
+        catch(error) { if(offset===wire)throw error; }
+        finally {clearTimeout(timer);}
+        check();
+        if(chunk && !chunk.done){
+          if(chunk.value.length>wire-offset) throw Error("Oversized collection response");
+          offset+=chunk.value.length;
+          return chunk.value;
+        }
+        if(offset===wire && chunk?.done && !timedOut) return null;
+        if(offset===wire) throw Error("Missing end of collection response");
+        if(!slices || !offset || ++retries>3) throw Error("Interrupted collection download");
+        await active.cancel().catch(()=>{});
+        await new Promise(resolve=>setTimeout(resolve,retries*250));
+        reader=await open();
+      }
+    },
+    async close(){
+      closed=true;
+      await reader.cancel().catch(()=>{});
+    }
+  };
 }

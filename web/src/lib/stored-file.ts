@@ -178,6 +178,7 @@ function checkedManifest(opts: UploadOptions): Uint8Array | undefined {
 }
 
 export interface StoredFileMeta {
+  restartable?: boolean;
   encManifest: string; // base64 (standard)
   size: number;
   burnAfterRead: boolean;
@@ -1549,7 +1550,11 @@ async function fetchMetaChecked(id: string, signal?: AbortSignal): Promise<Store
     throw new DownloadNetworkError(e);
   }
   if (!res.ok) throw new StoredDownloadHttpError(res.status, "metadata");
-  return res.json();
+  const meta = { ...await res.json() };
+  if (header(res, "X-Relayium-Resume") === "bytes" && meta.burnAfterRead === false)
+    meta.restartable = true;
+  else delete meta.restartable;
+  return meta;
 }
 
 function base64ToBytes(b64: string): Uint8Array {
@@ -1630,6 +1635,7 @@ async function withBudgetWait(
 }
 
 export interface DownloadBlobOptions {
+  prefix?: import("./download-prefix").DownloadPrefix;
   collection?: boolean;
   /** Pre-upload batches only. Zero clears the temporary waiting indicator. */
   onRateWait?: (seconds: number) => void;
@@ -1814,6 +1820,8 @@ export async function downloadBlob(
     finally { clearTimeout(timer); }
   };
   let res: Response;
+  const prefix = opts?.collection ? undefined : opts?.prefix;
+  const start = prefix?.offset ?? 0;
   // A direct-download 302 hands us a one-shot token, so a request the browser
   // itself replayed (a retried idle connection, say) comes back 403 from the
   // storage node. Nothing has streamed yet, so ask central again for a fresh
@@ -1824,7 +1832,7 @@ export async function downloadBlob(
     // not be the reason central mints another token.
     throwIfAborted(signal);
     try {
-      res = await withBudgetWait(() => request(), signal, opts?.onRateWait);
+      res = await withBudgetWait(() => request(start ? {Range: `bytes=${start}-`} : undefined), signal, opts?.onRateWait);
     } catch (e) {
       throwIfAborted(signal); // cancelled, not a transport fault — see fetchMetaChecked
       throw new DownloadNetworkError(e); // offline / DNS / connection refused
@@ -1843,13 +1851,40 @@ export async function downloadBlob(
   // Decided ONCE, from the response that started this download, and never
   // re-read from a later one: a continuation that changes the terms is what
   // `continuesAt` exists to refuse.
-  const total = resumableTotal(res);
+  if (start && prefix && !continuesAt(res,start,prefix.wire)) {
+    await discard(res);
+    await prefix.clear().catch(()=>{});
+    throw new DownloadNetworkError(new Error("Invalid saved download range"));
+  }
+  const total = start && prefix ? prefix.wire : resumableTotal(res);
   let body: ReadableStream<Uint8Array> = res.body;
   const decryptor = new StoreDecryptor(key);
   let received = 0; // plaintext delivered to the sink
   // Ciphertext fed to the decryptor, drained, and seen through the sink. This is
   // where a continuation must start, so it moves at exactly one place below.
   let consumed = 0;
+  if (prefix && start) {
+    let writing = false;
+    try {
+      for await (const bytes of prefix.replay()) {
+        throwIfAborted(signal);
+        for await (const pt of decryptor.push(bytes)) {
+          throwIfAborted(signal);
+          writing = true;
+          await onChunk(pt);
+          writing = false;
+          received += pt.length;
+          throwIfAborted(signal);
+          onProgress?.(received);
+        }
+        consumed += bytes.length;
+      }
+    } catch (e) {
+      await discard(res);
+      if (!writing && !signal?.aborted) await prefix.clear().catch(()=>{});
+      throw e;
+    }
+  }
   let reconnects = 0;
   for (;;) {
     // The fault this body ended with, kept as the cause a failed recovery
@@ -1944,6 +1979,7 @@ export async function downloadBlob(
         // right twice over: none of those are resumed, and a chunk credited
         // without being consumed would start a continuation past bytes the
         // decryptor never saw.
+        if (prefix && total === prefix.wire) await prefix.append(value);
         consumed += value.length;
       }
     } finally {

@@ -36,6 +36,7 @@ public final class CollectionClient {
         public let entry: CollectionPage.Entry
         fileprivate let key: [UInt8]
         fileprivate let owner, generation: String
+        fileprivate let slices: Bool
     }
 
     let origin: URL
@@ -113,7 +114,7 @@ public final class CollectionClient {
     }
 
     public func review(_ entry: CollectionPage.Entry, page: CollectionPage, code: String) async throws -> Review {
-        struct Meta: Decodable { let encManifest: String; let size: Int }
+        struct Meta: Decodable { let encManifest: String; let size: Int; let slices: Bool? }
         guard page.owner == owner, !page.profile.syncId.isEmpty,
               let link = page.links.first(where: { $0.id == entry.link && $0.copied }) else { throw CloudError.decoding }
         let id = try StoredObjectID.checked(entry.fileId)
@@ -132,26 +133,69 @@ public final class CollectionClient {
         let manifest = try decryptManifestRaw(key: key, [UInt8](ciphertext))
         guard manifest.files.count == entry.files, try validateManifestFiles(manifest.files) == entry.plain,
               cipherSizeFor(manifest.files.map(\.size)) == entry.wire else { throw CloudError.decoding }
-        return Review(manifest: manifest, entry: entry, key: key, owner: owner, generation: generation)
+        return Review(manifest: manifest, entry: entry, key: key, owner: owner, generation: generation, slices: meta.slices == true)
     }
 
     public func download(_ review: Review, write: ([UInt8]) throws -> Void) async throws {
         guard review.owner == owner, try await page().profile.syncId == review.generation else { throw CloudError.unauthorized }
         let id = try StoredObjectID.checked(review.entry.fileId)
         let req = try request("/files/\(id)/blob")
-        let (http, chunks) = try await CloudClient(baseURL: origin, session: session).streamedChunks(req, redirects: false)
-        defer { chunks.cancel() }
-        guard http.statusCode == 200 else { throw CloudError.downloadUnavailable(status: http.statusCode) }
-        let decryptor = StoreDecryptor(key: review.key)
+        let cloud = CloudClient(baseURL: origin, session: session)
+        try await Self.stream(wire: review.entry.wire, plain: review.entry.plain, key: review.key,
+                              slices: review.slices, open: { offset in
+            var request = req
+            request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+            if offset > 0 {
+                request.setValue("bytes=\(offset)-\(review.entry.wire - 1)", forHTTPHeaderField: "Range")
+            }
+            return try await cloud.streamedChunks(request, redirects: false)
+        }, write: write)
+    }
+
+    static func stream(wire: Int, plain: Int, key: [UInt8], slices: Bool,
+                       open: (Int) async throws -> (HTTPURLResponse, BoundedDataStream),
+                       write: ([UInt8]) throws -> Void) async throws {
+        let decryptor = StoreDecryptor(key: key)
         var count = 0
-        for try await bytes in chunks {
+        for attempt in 0...3 {
             try Task.checkCancellation()
-            count += bytes.count
-            guard count <= review.entry.wire else { throw CloudError.decoding }
-            for piece in try decryptor.push([UInt8](bytes)) { try write(piece) }
+            if attempt > 0 { try await Task.sleep(nanoseconds: UInt64(attempt) * 250_000_000) }
+            let http: HTTPURLResponse
+            let chunks: BoundedDataStream
+            do { (http, chunks) = try await open(count) }
+            catch CloudError.network where attempt > 0 && attempt < 3 { continue }
+            defer { chunks.cancel() }
+            guard http.statusCode == (count == 0 ? 200 : 206) else {
+                throw CloudError.downloadUnavailable(status: http.statusCode)
+            }
+            let encoding = http.value(forHTTPHeaderField: "Content-Encoding") ?? "identity"
+            guard encoding.lowercased() == "identity" else { throw CloudError.decoding }
+            if count > 0 {
+                guard http.value(forHTTPHeaderField: "Content-Range") == "bytes \(count)-\(wire - 1)/\(wire)",
+                      http.expectedContentLength == Int64(wire - count) else { throw CloudError.decoding }
+            }
+            chunks.monitorNetworkIdle(for: 30)
+            let reader = chunks.makeAsyncIterator()
+            while true {
+                let next: Data?
+                do { next = try await reader.next() }
+                catch {
+                    try Task.checkCancellation()
+                    guard slices, count > 0, count < wire, attempt < 3 else { throw error }
+                    break
+                }
+                guard let bytes = next else { break }
+                try Task.checkCancellation()
+                guard bytes.count <= wire - count else { throw CloudError.decoding }
+                for piece in try decryptor.push([UInt8](bytes)) { try write(piece) }
+                // The same decryptor keeps any partial frame across requests.
+                count += bytes.count
+            }
+            try Task.checkCancellation()
+            if count == wire { return try decryptor.end(expectedBytes: plain) }
+            guard slices, count > 0 else { throw CloudError.network }
         }
-        guard count == review.entry.wire else { throw CloudError.decoding }
-        try decryptor.end(expectedBytes: review.entry.plain)
+        throw CloudError.network
     }
 
     public func markSaved(_ review: Review) async throws {

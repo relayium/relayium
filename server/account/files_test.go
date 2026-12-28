@@ -653,3 +653,23 @@ func TestBurnDownloadCountsInStats(t *testing.T) {
 		t.Fatalf("burn stats = %+v, want downloads=1 downloadBytes=2", st)
 	}
 }
+
+func TestFileMetaRestartEligibility(t *testing.T) {
+	ts, _, _, mail := newFileServer(t)
+	cookie := loginCookie(t, ts, mail, "eligibility@example.com")
+	for _, tc := range []struct{ query, want string }{
+		{"?ttl=0", "bytes"}, {"?ttl=0&maxDownloads=1", ""}, {"?ttl=0&burnAfterRead=1", ""},
+	} {
+		resp := postUpload(t, ts, cookie, tc.query, uploadBody([]byte("m"), []byte("abc")))
+		var up struct{ ID string }
+		decodeJSON(t, resp, &up)
+		meta, err := ts.Client().Get(ts.URL + "/api/files/" + up.ID + "/meta")
+		if err != nil {
+			t.Fatal(err)
+		}
+		meta.Body.Close()
+		if meta.StatusCode != 200 || meta.Header.Get("X-Relayium-Resume") != tc.want {
+			t.Fatalf("unexpected restart eligibility for %s: %d %q", tc.query, meta.StatusCode, meta.Header.Get("X-Relayium-Resume"))
+		}
+	}
+}

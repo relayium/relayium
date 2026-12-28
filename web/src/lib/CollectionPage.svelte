@@ -1059,6 +1059,8 @@
                     {#each state.saved as i}<div><bdi>{item.manifest.files[i]?.name}</bdi></div>{/each}
                   </details>
                   {#each state.failed as i}<div><bdi>{item.manifest.files[i]?.name}</bdi></div>{/each}
+                  <button disabled={busy} onclick={()=>independent(item,"compare")}>{zh?"重新核对目录并补齐文件":"Recheck folder and save missing files"}</button>
+                  <small>{zh?"重新读取整批数据，可能消耗流量。逐字节核对同名文件，内容不同则另存。":"Reads the entire batch again and may use data. Compares matching names byte by byte and saves differences separately."}</small>
                   <button disabled={busy} onclick={()=>independent(item,policy,true)}>{zh?"确认已保存项，重选位置并重试剩余文件":"Confirm saved files and retry remaining in a new location"}</button>
                 {/if}
                 <button disabled={busy} onclick={()=>independent(item,policy)}>{zh?"选择位置并逐个保存全部":"Choose location and save each file"}</button>

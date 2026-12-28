@@ -748,6 +748,11 @@ func (s *Service) handleFileMeta(w http.ResponseWriter, r *http.Request) {
 		"burnAfterRead": sf.BurnAfterRead,
 		"expiresAt":     sf.ExpiresAt,
 	}
+	// Positive opt-in for browser restart. Never trial a Range GET on a
+	// limited object: even a refused Range can consume a download.
+	if sf.Purpose == StoredPurposeShare && sf.MaxDownloads == 0 && !sf.BurnAfterRead {
+		w.Header().Set("X-Relayium-Resume", "bytes")
+	}
 	if sf.Purpose == collectionPurpose {
 		meta["slices"] = sf.MaxDownloads == 0 && !sf.BurnAfterRead
 	}

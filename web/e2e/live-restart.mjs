@@ -6,6 +6,7 @@ import { apiFixtureScript } from "./a11y-fixtures.mjs";
 import { CODE_ROOM_ROUTES, codeRoomSignalingScript } from "./code-room-fixture.mjs";
 import {createServer} from "node:net";
 
+const large=process.argv.includes("--large");
 const cwd=fileURLToPath(new URL("../",import.meta.url));
 for(const port of [9487,4197])await new Promise((resolve,reject)=>{
   const server=createServer().once("error",reject);
@@ -20,12 +21,12 @@ try{
     localStorage.setItem("relayium-lang","en");
     window.saved=[];
     const handle=name=>({createWritable:async()=>({
-      write:async bytes=>saved.push([name,new TextDecoder().decode(bytes)]),
+      write:async bytes=>saved.push([name,${large?"bytes.length":"new TextDecoder().decode(bytes)"}]),
       close:async()=>{},abort:async()=>{}
     })});
     window.showSaveFilePicker=async o=>handle(o.suggestedName);
     window.showDirectoryPicker=async()=>({async getFileHandle(name,opts){
-      if(!opts.create||name==="b.txt")throw new DOMException("Drive gone","NotFoundError");
+      if(!opts.create||name==="b.txt"||name.endsWith(".0002.0002.relaypart"))throw new DOMException("Drive gone","NotFoundError");
       return handle(name);
     }});
   `;
@@ -52,7 +53,23 @@ try{
     }
     const sas=await Promise.all([a,b].map(t=>t.evaluate("document.querySelector('.workspace-head .sas code').textContent")));
     assert.equal(sas[0],sas[1]);
-    if(!restart){
+    if(large){
+      if(!restart)await b.evaluate("("+panel+").querySelector('input[type=checkbox]').click()");
+      else{
+        await b.evaluate(button("Show last receipt")+".click()");
+        const receipt=await b.evaluate("("+panel+").querySelector('input[readonly]').value");
+        assert.ok(receipt.startsWith("R1-1-"));
+        await a.evaluate("(()=>{const el=("+panel+").querySelector('input[placeholder]');el.value="+JSON.stringify(receipt)+";el.dispatchEvent(new Event('input',{bubbles:true}));})()");
+      }
+      await a.evaluate(`(()=>{
+        const dt=new DataTransfer();
+        dt.items.add(new File([new Uint8Array(16*1024*1024),"end"],"sample.bin"));
+        const input=document.querySelector('input[aria-label="Split to send"]');
+        input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}));
+      })()`);
+      await a.waitFor("!!"+button("Send parts"),"verified parts");
+      await a.evaluate(button("Send parts")+".click()");
+    }else if(!restart){
       await b.evaluate("("+panel+").querySelector('input[type=checkbox]').click()");
       await a.evaluate(pick(".msgpanel .attach-file"));
     }else{
@@ -67,10 +84,14 @@ try{
     await b.waitFor("!!document.querySelector('.request .btn-primary')","file consent");
     assert.equal(await b.evaluate("saved.length"),0);
     await b.evaluate("document.querySelector('.request .btn-primary').click()");
-    await b.waitFor("saved.length===1","written");
+    if(!large)await b.waitFor("saved.length===1","written");
+    if(large&&restart)await b.waitFor("saved.length===1","tail only");
     if(!restart)await b.waitFor('!!localStorage.getItem("relayium.live.receipt.1")',"verified first close");
     const expected=restart?"b.txt":"a.txt";
-    assert.deepEqual(await b.evaluate("saved"),[[expected,expected]]);
+    if(large){
+      assert.equal(await b.evaluate("saved.reduce((n,p)=>n+p[1],0)"),restart?3:16*1024*1024);
+      assert.ok(await b.evaluate("saved.every(p=>p[0].endsWith('"+(restart?".0002":".0001")+".0002.relaypart'))"));
+    }else assert.deepEqual(await b.evaluate("saved"),[[expected,expected]]);
     for(const t of [a,b])await browser.send("Target.closeTarget",{targetId:t.targetId});
   }
   console.log("PASS new peers, fresh consent, one verified saved file skipped, only remaining file written");

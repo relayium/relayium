@@ -1391,7 +1391,7 @@
 "account.collectRetryMark" = "重试同步已保存状态";
 "account.collectReveal" = "在访达中显示";
 "account.collectSearch" = "按链接标题或回执筛选本页";
-"account.collectWatch" = "在此面板打开期间提醒新收件";
+"account.collectWatch" = "本次登录期间，应用运行时提醒新收件";
 "account.collectNew" = "有新文件待查收。";
 "account.collectNotSynced" = "已保存到本机，状态未同步。";
 "account.collectCancel" = "取消";

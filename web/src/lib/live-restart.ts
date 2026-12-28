@@ -1,3 +1,4 @@
+import {partStart} from "./live-parts";
 import {chainHash,CHUNK_SIZE,type FileMeta} from "./transfer";
 import type {PickedFile} from "./drag";
 import {sanitizeNames} from "./filename";
@@ -16,7 +17,7 @@ export function enableReceipt(value:boolean){enabled=value;}
 export function lastReceipt(){
   try{
     const value=JSON.parse(localStorage.getItem(storageKey)??"null");
-    if(value?.expires>Date.now()&&typeof value.code==="string"&&parse(value.code))return value.code as string;
+    if(value?.expires>Date.now()&&typeof value.code==="string"&&parse(value.code.replace(/^P1-[1-9]\d{0,2}-/,"")))return value.code as string;
     localStorage.removeItem(storageKey);
   }catch{/* Storage disabled. */}
   return "";
@@ -44,6 +45,8 @@ export function beginReceipt(files:FileMeta[]){
         return;
       }
       own=["R1",written,salt,hash].join("-");
+      const offset=partStart(files[0].name);
+      if(offset>0 && offset<1000)own="P1-"+offset+"-"+own;
       localStorage.setItem(storageKey,JSON.stringify({code:own,expires:Date.now()+lifetime}));
     }catch{/* Optional local receipts cannot stop a live transfer. */}
   };
@@ -52,6 +55,13 @@ export function beginReceipt(files:FileMeta[]){
 // Re-read the selected originals. A changed prefix, wrong order or different
 // folder layout must never silently skip an item. No network activity here.
 export async function remainingFiles(code:string,picked:PickedFile[],signal:AbortSignal){
+  const suffix=/^P1-([1-9]\d{0,2})-(R1-.*)$/.exec(code.trim());
+  if(suffix){
+    const offset=Number(suffix[1]);
+    if(!picked[offset] || partStart(picked[offset].file.name)!==offset)throw Error("Different parts");
+    picked=picked.slice(offset);
+    code=suffix[2];
+  }
   const parts=parse(code);
   if(!parts||Number(parts[1])>=picked.length||picked.length>1000)throw new Error("Invalid receipt");
   const count=Number(parts[1]);

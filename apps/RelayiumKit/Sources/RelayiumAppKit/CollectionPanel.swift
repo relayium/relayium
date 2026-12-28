@@ -17,7 +17,7 @@ public struct CollectionPanel: View {
     @State private var note: L10nKey?
     @State private var task: Task<Void, Never>?
     @State private var generation = 0
-    @State private var alerts = false
+    @EnvironmentObject private var session: AccountSession
     @State private var trust = false
     @State private var remembered = false
     @State private var query = ""
@@ -50,28 +50,9 @@ public struct CollectionPanel: View {
                 SecureField(L10n.t(.collectSync), text: $code)
                     .textFieldStyle(.roundedBorder).disabled(task != nil)
                     .onChange(of: code) { _ in review = nil }
-                Toggle(L10n.t(.collectWatch), isOn: $alerts)
-                    .task(id: alerts) {
-                        guard alerts else { return }
-                        let center = UNUserNotificationCenter.current()
-                        guard (try? await center.requestAuthorization(options: [.alert])) == true else {
-                            if !Task.isCancelled { alerts = false; note = .collectError }
-                            return
-                        }
-                        var version = page?.version
-                        let client = CollectionClient(origin: AppEnvironment.transferBaseURL, owner: owner, bearer: bearer)
-                        while !Task.isCancelled {
-                            do { try await Task.sleep(nanoseconds: 60_000_000_000) } catch { return }
-                            guard let current = try? await client.arrivalVersion(), !Task.isCancelled else { continue }
-                            if let prior = version, current > prior {
-                                let message = UNMutableNotificationContent()
-                                message.title = "Relayium"
-                                message.body = L10n.t(.collectNew)
-                                try? await center.add(UNNotificationRequest(identifier: "collection-arrival", content: message, trigger: nil))
-                            }
-                            version = current
-                        }
-                    }
+                Toggle(L10n.t(.collectWatch), isOn: Binding(
+                    get: { session.collectionAlerts }, set: setAlerts))
+                if session.collectionAlertsDenied { Text(L10n.t(.collectError)).font(.callout) }
                 Toggle(L10n.t(.collectTrust), isOn: $trust).disabled(task != nil)
                 if remembered {
                     Button(L10n.t(.collectForget)) {
@@ -160,6 +141,21 @@ public struct CollectionPanel: View {
         .onDisappear { if preview == nil { reset() } }
     }
 
+    private func setAlerts(_ enabled: Bool) {
+        guard enabled else { session.stopCollectionAlerts(); return }
+        guard session.bearerToken == bearer else { return }
+        let client = CollectionClient(origin: AppEnvironment.transferBaseURL, owner: owner, bearer: bearer)
+        let center = UNUserNotificationCenter.current()
+        session.startCollectionAlerts(owner: owner, version: page?.version, authorize: {
+            (try? await center.requestAuthorization(options: [.alert])) == true
+        }, poll: { try await client.arrivalVersion() }, notify: {
+            let message = UNMutableNotificationContent()
+            message.title = "Relayium"
+            message.body = L10n.t(.collectNew)
+            try? await center.add(UNNotificationRequest(identifier: "collection-arrival", content: message, trigger: nil))
+        })
+    }
+
     private func reset() {
         generation += 1
         task?.cancel()
@@ -172,7 +168,6 @@ public struct CollectionPanel: View {
         preview = nil
         unsynced = nil
         remembered = false
-        alerts = false
         trust = false
         query = ""
         open = false
@@ -232,6 +227,8 @@ public struct CollectionPanel: View {
     nonisolated private static func write(_ selected: CollectionClient.Review, client: CollectionClient,
                                           parent: URL) async throws -> [URL] {
         let files = selected.manifest.files.map { WritableFile(name: $0.name, size: $0.size) }
+        guard InboxSpace.hasRoom(at: parent, for: Int64(selected.entry.plain), freeBytes: InboxSpace.freeBytes)
+        else { throw DownloadDestinationError.systemError(ENOSPC) }
         let dir = try destinationDirectory(parent: parent, id: selected.entry.fileId)
         let writer = try openWriterInOwnedContainer(dir, files: files)
         do {

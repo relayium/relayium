@@ -1961,6 +1961,38 @@ describe("downloadBlob 断线续传", () => {
     vi.useRealTimers();
   });
 
+  it("reopens an encrypted prefix only after an exact range response", async () => {
+    const {DownloadPrefix} = await import("./download-prefix");
+    const {key,plain,cipher} = await fixture([(1<<20)+200000]);
+    const data = new Map<number,Uint8Array>();
+    const reopen = () => new DownloadPrefix(cipher.length,{
+      offsets:new Set(data.keys()), read:async at=>data.get(at),
+      write:async (at,bytes)=>{data.set(at,bytes.slice());},
+      clear:async ()=>{data.clear();}, close:()=>{}
+    });
+    const first = reopen();
+    const controller = new AbortController();
+    serve(cipher);
+    await expect(downloadBlob("test-id",key,async()=>{},()=>{
+      if(first.offset) controller.abort();
+    },plain.length,controller.signal,{prefix:first})).rejects.toThrow();
+    expect(reopen().offset).toBe(1<<20);
+    serve(cipher);
+    await expect(downloadBlob("test-id",key,async()=>{throw Error("Disk removed");},
+      undefined,plain.length,undefined,{prefix:reopen()})).rejects.toThrow("Disk removed");
+    expect(reopen().offset).toBe(1<<20);
+    const {ranges} = serve(cipher);
+    const sink = collector();
+    await downloadBlob("test-id",key,sink.onChunk,undefined,plain.length,undefined,{prefix:reopen()});
+    expect(ranges).toEqual(["bytes=1048576-"]);
+    expect(Buffer.compare(concat(sink.parts),plain)).toBe(0);
+    serve(cipher,[{status:200}]);
+    const rejected = collector();
+    await expect(downloadBlob("test-id",key,rejected.onChunk,undefined,plain.length,undefined,{prefix:reopen()})).rejects.toThrow();
+    expect(rejected.parts).toHaveLength(0);
+    expect(data.size).toBe(0);
+  });
+
   it("abandons a silent resumable body and requests only its missing tail",async()=>{
     const {key,plain,cipher}=await fixture([17,19,23]);
     const {ranges}=serve(cipher,[{deliver:9,end:"stall"}]);

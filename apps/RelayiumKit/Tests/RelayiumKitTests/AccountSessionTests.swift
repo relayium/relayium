@@ -42,6 +42,21 @@ final class AccountSessionTests: XCTestCase {
         XCTAssertNil(StubURLProtocol.lastRequest)
     }
 
+    func testCollectionAlertsFollowSession() async throws {
+        try routeLoggedIn(loginBody: try fixture("login-success"))
+        let s = session(store: InMemoryTokenStore())
+        await s.logIn(email: "a@b.co", password: "pw")
+        guard case let .ready(user, _) = s.state else { return XCTFail("want ready") }
+        var notifications = 0
+        s.startCollectionAlerts(owner: user.id, version: 1, authorize: { true },
+                                poll: { 2 }, notify: { notifications += 1 })
+        for _ in 0..<100 where notifications == 0 { await Task.yield() }
+        XCTAssertEqual(notifications, 1)
+        XCTAssertTrue(s.collectionAlerts)
+        await s.logOut()
+        XCTAssertFalse(s.collectionAlerts)
+    }
+
     func testSuccessfulLoginSavesTokenAndLandsReady() async throws {
         let store = InMemoryTokenStore()
         try routeLoggedIn(loginBody: try fixture("login-success"))

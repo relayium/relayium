@@ -166,8 +166,11 @@ back to periodic checks. You can also refresh manually.
   within a batch. This browser periodically records the number of confirmed
   writes in encrypted local storage. After reloading, unlock the list and
   check the previously written files before choosing to resume. The browser
-  cannot check their current location. Save the whole batch again if any
-  are missing. You can forget the local progress without deleting files.
+  needs fresh access to check a folder. For interrupted individual saves,
+  choose **Recheck folder and save missing files** and select the destination
+  again. This reads the whole batch and may use network data. Files with
+  identical names and bytes are kept. Differences are saved under new names.
+  You can forget the local progress without deleting files.
   A browser
   download or an unfinished ZIP cannot confirm individual file saves.
 - **Reject and delete** removes a submission. Bulk deletion requires explicit
@@ -237,10 +240,12 @@ different purposes. By default, the app uses the code only for the current
 operation or open panel. On a private device you can explicitly remember a
 verified code in platform-protected storage and forget it later. The app
 fetches an encrypted copy of the selected address key and verifies and
-decrypts the submission locally. Opt in to new arrival checks in the receiving view. On Windows and
-Android these continue after leaving the view for the current app session.
-On Apple devices leave the receiving panel open. Checks run about once a
-minute while the OS allows execution. Signing out stops the checks.
+decrypts the submission locally. Opt in to new arrival checks in the receiving view. On Windows,
+Android and Apple devices these continue after leaving the view for the
+current app session. Checks run about once a minute while the OS allows
+execution. Signing out stops the checks. A suspended or closed app may miss
+alerts. On Apple devices and Windows, eligible downloads can reconnect
+up to three times during a save. Closing the app ends that save.
 
 - On macOS or iOS choose **Receive in app**. Choose a reference, review
   the file list and confirm saving. On macOS choose a parent folder.

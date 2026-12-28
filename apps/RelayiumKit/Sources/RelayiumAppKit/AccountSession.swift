@@ -96,7 +96,49 @@ public final class AccountSession: ObservableObject {
     /// keychain is persistence only. A swallowed `save()` failure (locked keychain,
     /// failing `SecItemAdd`) must not be able to sign a working session out from
     /// under it just because the store comes back empty on the next refresh.
-    private var sessionToken: String?
+    private var sessionToken: String? {
+        didSet { if oldValue != sessionToken { stopCollectionAlerts() } }
+    }
+    @Published private(set) var collectionAlerts = false
+    @Published private(set) var collectionAlertsDenied = false
+    private var collectionMonitor: Task<Void, Never>?
+    deinit { collectionMonitor?.cancel() }
+
+    func stopCollectionAlerts() {
+        collectionMonitor?.cancel()
+        collectionMonitor = nil
+        collectionAlerts = false
+        collectionAlertsDenied = false
+    }
+
+    func startCollectionAlerts(owner: String, version: Int?,
+                               authorize: @escaping () async -> Bool,
+                               poll: @escaping () async throws -> Int,
+                               notify: @escaping () async -> Void) {
+        guard case let .ready(user, _) = state, user.id == owner, sessionToken != nil else { return }
+        stopCollectionAlerts()
+        collectionAlerts = true
+        collectionMonitor = Task { [weak self] in
+            let allowed = await authorize()
+            guard !Task.isCancelled else { return }
+            guard allowed else {
+                self?.stopCollectionAlerts()
+                self?.collectionAlertsDenied = true
+                return
+            }
+            var prior = version
+            while !Task.isCancelled {
+                if case let .ready(user, _) = self?.state, user.id == owner,
+                   let next = try? await poll(), !Task.isCancelled,
+                   case let .ready(current, _) = self?.state, current.id == owner {
+                    if let prior, next > prior { await notify() }
+                    prior = next
+                }
+                do { try await Task.sleep(nanoseconds: 60_000_000_000) } catch { return }
+            }
+        }
+    }
+
 
     /// The bearer token for callers that must authenticate their own requests —
     /// G2's uploader, which needs it at `POST /api/uploads`.
@@ -518,6 +560,7 @@ public final class AccountSession: ObservableObject {
     }
 
     public func logOut() async {
+        stopCollectionAlerts()
         // Bumping the generation is the load-bearing half: an in-flight refresh or
         // sign-in must not be able to resume afterwards and undo this.
         let g = beginSessionOperation()

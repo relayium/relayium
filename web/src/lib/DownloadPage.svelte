@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { DownloadPrefix, shareCacheOwner } from "./download-prefix";
+  import { clearDownloads, expireDownloads } from "./collection-cache";
   import { onMount, onDestroy } from "svelte";
   import { fetchMeta, parseDownloadKey, keyFromFragment, DownloadNetworkError, InvalidStoredObjectIdError, StoredDownloadHttpError } from "./stored-file";
   import { decryptManifest, type StoredManifest } from "./store-crypto";
@@ -86,6 +88,19 @@
     ticker = setTimeout(tickExpiry, Math.min(nextBoundary, 30_000));
   }
 
+  let restartSize = $state(0);
+  let cacheDownload = $state(false);
+  let cacheMessage = $state("");
+  function cacheFailure() {
+    cacheMessage = lang()==="zh" ? "缓存不可用或空间不足，请检查浏览器存储。" : "Cache unavailable. Check browser storage.";
+  }
+  async function clearCache() {
+    try {
+      await clearDownloads(shareCacheOwner,id);
+      cacheMessage = lang()==="zh" ? "缓存已清除" : "Cache cleared";
+    } catch { cacheFailure(); }
+  }
+
   /**
    * 页面被拆掉时用来掐断还在跑的那次下载。
    *
@@ -140,6 +155,9 @@
       expiresAt = Number.isSafeInteger(meta.expiresAt) && meta.expiresAt > 0 && meta.expiresAt <= endOfYear9999
         ? meta.expiresAt : 0;
       burnAfterRead = meta.burnAfterRead === true;
+      restartSize = meta.restartable && !burnAfterRead && expiresAt && Number.isSafeInteger(meta.size)
+        && meta.size > (1<<20) ? meta.size : 0;
+      if (restartSize) void expireDownloads().catch(()=>{});
       tickExpiry();
       pageState = "ready";
     } catch (e) {
@@ -363,7 +381,12 @@
     displayedBytes = 0;
     let latest = 0;
     recovery = null;
+    let prefix: DownloadPrefix | undefined;
     try {
+      if (cacheDownload && restartSize && !target.bundled) {
+        prefix = await DownloadPrefix.open(id,restartSize,expiresAt,cacheFailure)
+          .catch(()=>{cacheFailure(); return undefined;});
+      }
       // The whole "plaintext is the concatenation, split it by the manifest"
       // job — including the zero-byte tail and the sink-open failure mode —
       // lives in stored-download.ts, shared with the pre-upload receiver so the
@@ -374,6 +397,7 @@
         manifest,
         target,
         specs: saveSpecs,
+        ...(prefix ? {prefix} : {}),
         onProgress: (received) => {
           // 封顶 99。这条数字是"收到的明文字节"，而"下载完成"还差两件事：最后一帧的
           // 认证校验（StoreDecryptor.end）和把文件真正交给磁盘（close / done()）。
@@ -417,6 +441,7 @@
       if (destroyed) return;
       recovery = null;
       pageState = "done";
+      await prefix?.clear().catch(cacheFailure);
     } catch (e) {
       // 页面已经没了：这里的 e 多半就是我们自己 abort 出来的 AbortError，而且没有任何
       // 界面在等着被写。照常归因只会把一次卸载说成一次失败。
@@ -428,7 +453,7 @@
       // 被别的接收方 burn、GC 撞上）、限流闸门落下、节点正在重启、用户自己取消。
       // 两个阶段共用一个判据，正是为了不让其中一边悄悄少认一类错误。
       errKey = classifyError(e);
-    }
+    } finally { prefix?.close(); }
   }
 
 </script>
@@ -540,6 +565,12 @@
         <button class="btn btn-ghost" onclick={() => startDownload(true)}>{t.download.memWarnContinue}</button>
       </div>
     {:else}
+      {#if restartSize}
+        <label><input type="checkbox" bind:checked={cacheDownload}/>
+          {lang()==="zh"?"缓存加密分块以便续传（最长 24 小时）":"Cache encrypted blocks for up to 24 hours"}</label>
+        <small>{lang()==="zh"?"中断后在本浏览器重开完整链接，再次勾选并选择保存位置。ZIP 除外。":"Reopen the full link in this browser, check again and choose a destination. Excludes ZIP."}</small>
+        <button class="btn btn-ghost" onclick={clearCache}>{lang()==="zh"?"清除此链接缓存":"Clear cache for this link"}</button>
+      {/if}
       <ConflictOptions enabled={supportsSharedFolder() && !isFlatSingleFile(saveSpecs)}>
         {#snippet children(policy)}
           <button class="btn btn-primary" onclick={() => download(policy)}>{t.download.downloadBtn}</button>
@@ -547,6 +578,7 @@
       </ConflictOptions>
     {/if}
 
+    {#if cacheMessage}<small role="status">{cacheMessage}</small>{/if}
     <!-- 终端那条路。只在手里真有密钥时才出现 —— 没有 fragKey 就拼不出能用的
          命令，给一条缺密钥的命令等于让用户在终端里再失败一次。
 

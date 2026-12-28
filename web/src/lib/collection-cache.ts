@@ -63,7 +63,7 @@ export async function expireDownloads(){
   }finally{db.close();}
 }
 
-export async function openBlocks(recovery:Recovery,receipt:Receipt,index:number):Promise<Blocks>{
+export async function openBlocks(recovery:Recovery,receipt:Pick<Receipt,"fileId"|"committed"|"wire"|"fileExpires">,index:number):Promise<Blocks>{
   const path=[recovery.owner,receipt.fileId,receipt.committed,receipt.wire,index];
   const until=Math.min(Date.now()+86400000,receipt.fileExpires*1000);
   if(!Number.isFinite(until)||until<=Date.now())throw new Error("Expired download");

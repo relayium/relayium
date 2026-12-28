@@ -3,6 +3,36 @@ import CryptoKit
 @testable import RelayiumKit
 
 final class CollectionClientTests: XCTestCase {
+    func testResumeAcrossPartialFrameAndRefuseIgnoredRange() async throws {
+        let key = [UInt8](repeating: 4, count: 32)
+        let plain = [UInt8](repeating: 7, count: STORE_CHUNK_SIZE + 64)
+        let data = Data(encryptChunks(key: key, files: [plain]))
+        let cut = data.count - 12
+        for status in [206, 200] {
+            var offsets = [Int]()
+            var result = [UInt8]()
+            do {
+                try await CollectionClient.stream(wire: data.count, plain: plain.count, key: key, slices: true, open: { start in
+                    offsets.append(start)
+                    let stream = BoundedDataStream()
+                    stream.yield(start == 0 ? data.prefix(cut) : data.suffix(data.count - start))
+                    stream.finish()
+                    return (HTTPURLResponse(url: URL(string: "https://example.invalid")!,
+                        statusCode: start == 0 ? 200 : status, httpVersion: nil, headerFields: [
+                            "Content-Length": String(data.count - start),
+                            "Content-Range": "bytes \(start)-\(data.count - 1)/\(data.count)"
+                        ])!, stream)
+                }) { result += $0 }
+                XCTAssertEqual(status, 206)
+                XCTAssertEqual(result, plain)
+            } catch CloudError.downloadUnavailable {
+                XCTAssertEqual(status, 200)
+                XCTAssertEqual(result.count, STORE_CHUNK_SIZE)
+            }
+            XCTAssertEqual(offsets, [0, cut])
+        }
+    }
+
     func testBoundCopy() throws {
         let key = try InboxKeyMaterial.generateKeyPair()
         let pub = InboxKeyMaterial.encode(key.publicKey)
