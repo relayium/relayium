@@ -439,6 +439,9 @@ export async function saveReviewed(reviews: Review[], signal: AbortSignal, progr
   }));
   const pending=specs.flatMap((files,i)=>files.slice(completed.get(reviews[i].receipt.fileId)??0));
   const target = zip ? zipTarget("relayium-collection") : await pickSaveTarget(pending,{boundedCollection:true,swStream:true});
+  // A folder picker can fall back to ZIP. Closing a ZIP entry only
+  // buffers it, so keep any recovery blocks until a separate local save.
+  const fileRecovery = target.bundled ? undefined : recovery;
   let prior = 0;
   for (const [index,review] of reviews.entries()){
     const {key,manifest,receipt}=review;
@@ -447,13 +450,13 @@ export async function saveReviewed(reviews: Review[], signal: AbortSignal, progr
       completed.set(receipt.fileId,++closed);
       if(closed < receipt.files) checkpoint?.(receipt,closed);
     } };
-    if(review.slices && (closed || (recovery && !zip && specs[index].some(f=>f.size>=blockSize)))){
+    if(review.slices && (closed || (fileRecovery && specs[index].some(f=>f.size>=blockSize)))){
       const files=specs[index];
       const open=(i:number)=>target.file(files[i].name,files[i].size,files[i].path);
       for(let i=closed;i<files.length;){
         signal.throwIfAborted();
         if(files[i].size>=blockSize){
-          await readSelected(review,i,signal,n=>progress(prior+n),await open(i),recovery);
+          await readSelected(review,i,signal,n=>progress(prior+n),await open(i),fileRecovery);
           prior+=files[i++].size;
           record();
         }else{

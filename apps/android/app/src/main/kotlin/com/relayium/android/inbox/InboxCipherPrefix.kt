@@ -18,9 +18,12 @@ internal class InboxCipherPrefix private constructor(
             if (!InboxId.isValid(task) || size !in (1L shl 20)..(4L shl 30)) return null
             val file = File(directory, "$task.cipherpart")
             return runCatching {
-                if (directory.usableSpace < size * 2 + (32L shl 20)) return null
-                if (Files.exists(file.toPath(), NOFOLLOW_LINKS) &&
-                    (!Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS) || file.length() > size)) return null
+                val cached = if (Files.exists(file.toPath(), NOFOLLOW_LINKS)) {
+                    if (!Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS)) return null
+                    file.length()
+                } else 0L
+                // Rebuild all plaintext, but only the missing ciphertext takes new space.
+                if (cached > size || directory.usableSpace < size + (size - cached) + (32L shl 20)) return null
                 InboxCipherPrefix(file, FileChannel.open(file.toPath(), READ, WRITE, CREATE, NOFOLLOW_LINKS))
             }.getOrNull()
         }

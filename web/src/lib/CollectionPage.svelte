@@ -70,7 +70,7 @@
   let linkList=$state(true);
   import ConflictOptions from "./ConflictOptions.svelte";
   import {pickSaveTarget as folderTarget, type ConflictPolicy} from "./filesink";
-  import {saveIndependently} from "./collection-independent";
+  import {saveIndependently,finishIndependentSave,type SaveRetry} from "./collection-independent";
   type BatchState={saved:number[];failed:number[];expires:number};
   let separate=$state<Record<string,BatchState>>({});
   async function independent(item:Review,policy:ConflictPolicy,retry=false){
@@ -95,6 +95,7 @@
         (files,opts)=>folderTarget(files,{...opts,conflict:policy}));
       if(id===owner&&separate[key]?.saved.length===entry.files){
         delete separate[key];
+        retrySave=finishIndependentSave(key,partial,retrySave);
         checkpoint(id,entry,0);
         mark(entry,"local");
         await setMark([entry],"saved");
@@ -229,7 +230,7 @@
   });
   let filterStatus=$state(""), loadedQuery="";
   let readFailed=$state<string[]>([]);
-  let retrySave=$state<{ids:string[]; zip:boolean; single?:number}>();
+  let retrySave=$state<SaveRetry>();
   let reviewing=$state(false);
   const duplicates=$derived(possibleDuplicates(inspected));
   const marks=$derived<Record<Mark,string>>({unread:zh?"未读":"Unread",read:zh?"已读":"Read",saved:zh?"已保存":"Saved",done:zh?"已处理":"Done"});

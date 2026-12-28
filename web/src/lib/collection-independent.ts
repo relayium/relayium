@@ -41,3 +41,14 @@ export async function saveIndependently(item:Review, prior:readonly number[], si
   }
   await target.done?.();
 }
+
+export type SaveRetry = {ids:string[]; zip:boolean; single?:number};
+
+// Saving a whole submission independently supersedes its earlier batch
+// checkpoint. Other submissions in the failed batch still need their retry.
+export function finishIndependentSave(id:string, partial:Map<string,number>, retry?:SaveRetry) {
+  partial.delete(id);
+  if (!retry) return;
+  const ids = retry.ids.filter(key => key !== id);
+  return ids.length ? {...retry, ids} : undefined;
+}

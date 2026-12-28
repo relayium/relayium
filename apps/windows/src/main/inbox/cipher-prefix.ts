@@ -14,7 +14,8 @@ export class CipherPrefix {
   private readonly buffer = new Uint8Array(BLOCK);
   private writable = true;
 
-  constructor(private files: Files, private base: string, private size: number) {}
+  constructor(private files: Files, private base: string, private size: number,
+              private cacheBudget = size) {}
 
   static async prune(files: Files, directory: string) {
     const cutoff = Date.now() - 86400000;
@@ -26,10 +27,12 @@ export class CipherPrefix {
     }
   }
 
-  static async open(files: Files, directory: string, id: string, size: number) {
+  static async open(files: Files, directory: string, id: string, size: number, availableBytes?: number) {
     if (size <= BLOCK || size > 4 * 2 ** 30) return;
-    const disk = await statfs(directory).catch(() => null);
-    if (!disk || disk.bavail * disk.bsize < size * 2 + (32 << 20)) return;
+    const free = availableBytes ?? await statfs(directory)
+      .then(disk => disk.bavail * disk.bsize).catch(() => 0);
+    const cacheBudget = free - size - (32 << 20);
+    if (cacheBudget < 0) return;
     const tag = createHash("sha256").update(JSON.stringify([id, size])).digest("hex");
     const base = directory + "/" + tag;
     return new CipherPrefix({
@@ -40,7 +43,7 @@ export class CipherPrefix {
       },
       writeAtomic: (path, data) => files.writeAtomic(path, data),
       remove: path => files.remove(path),
-    }, base, size);
+    }, base, size, cacheBudget);
   }
 
   private path(at: number) { return this.base + "." + at + ".cipherpart"; }
@@ -55,6 +58,9 @@ export class CipherPrefix {
   }
 
   async append(data: Uint8Array) {
+    // Only count contiguous blocks actually replayed. A missing block
+    // must not give us credit for later files still on disk.
+    if (this.size - this.offset > this.cacheBudget) this.writable = false;
     for (let i = 0; this.writable && i < data.length && this.offset + BLOCK < this.size;) {
       const n = Math.min(BLOCK - this.used, data.length - i);
       this.buffer.set(data.subarray(i, i + n), this.used);

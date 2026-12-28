@@ -1,6 +1,6 @@
 import {it,expect,vi} from "vitest";
 import type {Review} from "./collection";
-import {saveIndependently} from "./collection-independent";
+import {saveIndependently,finishIndependentSave} from "./collection-independent";
 
 function fixture(){
   const item={slices:true,receipt:{fileId:"c".repeat(32),wire:0},
@@ -31,4 +31,13 @@ it("stops on drive removal, picks a fresh destination and preserves the old pref
   expect(seen).toEqual(["dir/a","dir/b"]);
   await save([0]);
   expect(seen).toEqual(["dir/a","dir/b","dir/b","dir/c"]);
+});
+
+it("retires only the completed submission from an earlier batch retry", async () => {
+  const partial = new Map([["a", 2], ["b", 1]]);
+  const retry = finishIndependentSave("a", partial, {ids:["a","b"], zip:false});
+  expect(retry).toEqual({ids:["b"], zip:false});
+  expect([...partial]).toEqual([["b",1]]);
+  expect(finishIndependentSave("b", partial, retry)).toBeUndefined();
+  expect(partial.size).toBe(0);
 });

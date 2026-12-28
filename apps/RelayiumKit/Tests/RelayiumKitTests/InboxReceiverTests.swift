@@ -345,8 +345,29 @@ final class InboxReceiverTests: XCTestCase {
             XCTFail("incomplete delivery committed")
         } catch is InboxFailure {}
         XCTAssertEqual(try delivered(h.root), [])
-        let second = receiver(h)
+        h.transport.reportErrors[.downloading] = [InboxError.api(status: 409, code: "stale_claim")]
+        let refusedClock = TickingClock(start: epoch, step: 60)
+        do {
+            _ = try await receiver(h, renewInterval: 100, now: { refusedClock.next() }).deliver(built.delivery)
+            XCTFail("expired claim must not publish staging")
+        } catch let abandon as InboxAbandon {
+            XCTAssertEqual(abandon.cause, .leaseRenewalRefused)
+        }
+        XCTAssertEqual(try delivered(h.root), [])
+        h.transport.reportErrors[.downloading] = []
+        let priorCalls = h.transport.calls.count
+        let clock = TickingClock(start: epoch, step: 60)
+        let second = receiver(h, renewInterval: 100, now: { clock.next() })
         _ = try await second.deliver(built.delivery)
+        let replayCalls = h.transport.calls.dropFirst(priorCalls).prefix {
+            if case .blob = $0 { return false }
+            return true
+        }
+        // Twelve 256 KiB reads span more than two five-minute leases.
+        XCTAssertGreaterThanOrEqual(replayCalls.filter {
+            if case .report(_, .downloading, _, _) = $0 { return true }
+            return false
+        }.count, 5)
         let offsets = h.transport.calls.compactMap { call -> Int64? in
             if case .blob(_, _, let offset) = call { return offset }
             return nil

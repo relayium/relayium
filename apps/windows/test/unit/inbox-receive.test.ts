@@ -1967,20 +1967,27 @@ it("reopens only complete atomic blocks and sweeps expired cache entries",async(
   const directory=await mkdtemp(join(tmpdir(),"inbox-prefix-"));
   try {
     const files=new InboxFiles({...CONTEXT,directory});
-    const size=2<<20;
+    const size=3<<20;
     const writer=await CipherPrefix.open(files,directory,"abc",size);
     expect(writer).toBeDefined();
     await writer!.append(new Uint8Array((1<<20)+8).fill(5));
-    const reader=await CipherPrefix.open(files,directory,"abc",size);
+    const budget = size * 2 + (32 << 20) - (1 << 20);
+    const reader=await CipherPrefix.open(files,directory,"abc",size, budget);
+    expect(reader).toBeDefined();
     let replayed=0;
     for await(const data of reader!.replay()){
       expect(data.every(x=>x===5)).toBe(true);
       replayed+=data.length;
     }
     expect(replayed).toBe(1<<20);
+    const tight=await CipherPrefix.open(files,directory,"abc",size,budget-1);
+    for await(const data of tight!.replay()) expect(data.length).toBe(1<<20);
+    await tight!.append(new Uint8Array(1<<20));
+    expect(await readdir(directory)).toHaveLength(1);
+    await reader!.append(new Uint8Array(1<<20));
     const paths=await readdir(directory);
-    expect(paths).toHaveLength(1);
-    await utimes(join(directory,paths[0]!),1,1);
+    expect(paths).toHaveLength(2);
+    for(const path of paths) await utimes(join(directory,path),1,1);
     await writeFile(join(directory,"unrelated.cipherpart"),"retain");
     await CipherPrefix.prune(files,directory);
     expect(await readdir(directory)).toEqual(["unrelated.cipherpart"]);

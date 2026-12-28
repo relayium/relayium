@@ -467,6 +467,23 @@ class InboxReceiverTest {
         }
     }
 
+    @Test
+    fun `resume reserves only missing ciphertext and full staging space`() {
+        val size = 4L shl 20
+        var free = (32L shl 20) + size * 2
+        val dir = object : File(folder.newFolder().path) {
+            override fun getUsableSpace() = free
+        }
+        val bytes = ByteArray(3 shl 20) { 7 }
+        requireNotNull(InboxCipherPrefix.open(dir, taskId, size)).use { it.append(bytes, bytes.size) }
+        free -= bytes.size
+        requireNotNull(InboxCipherPrefix.open(dir, taskId, size)).use {
+            assertEquals(bytes.size, it.read(ByteArray(bytes.size)))
+        }
+        free--
+        assertNull(InboxCipherPrefix.open(dir, taskId, size))
+    }
+
     // ── resume ──────────────────────────────────────────────────────────────
 
     /**
