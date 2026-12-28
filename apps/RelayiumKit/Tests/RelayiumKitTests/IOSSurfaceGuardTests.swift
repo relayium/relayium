@@ -1490,7 +1490,11 @@ final class IOSSurfaceGuardTests: XCTestCase {
         let child = parts[1]
         XCTAssertTrue(child.contains("@ObservedObject var files: LinkFilePresentationModel"),
                       "the child must observe LinkFilePresentationModel itself")
-        XCTAssertTrue(child.contains("ForEach(files.batchesNewestFirst.filter { $0.state != .offered })"),
+        XCTAssertTrue(child.contains("batchRow(latest).id(latest.id)"))
+        XCTAssertTrue(child.contains("ForEach(history.dropFirst())"))
+        XCTAssertTrue(child.contains(".contentShape(Rectangle())"))
+        XCTAssertTrue(child.contains("files.batches.first(where: { $0.state == .offered })?.id == batch.id"))
+        XCTAssertTrue(child.contains("let history = files.batchesNewestFirst.filter { $0.state != .offered }"),
                       "the batch loop must read the model the child observes, newest first")
         XCTAssertTrue(child.contains("files.batches.contains(where: { $0.state != .offered }) || !link.armedFiles.isEmpty"),
                       "the card's visibility must be decided under the same observation")
@@ -5024,12 +5028,13 @@ final class IOSSurfaceGuardTests: XCTestCase {
         XCTAssertTrue(exit.contains("leaveOrConfirmLocalTextDiscard()"))
         XCTAssertFalse(exit.contains("{ leave() }"),
                        "the exit button tears the link down without asking")
-        XCTAssertTrue(exit.contains("Button(exitTitle, role: .destructive) { leaveDiscardingLocalText() }"))
+        XCTAssertTrue(exit.contains("Button(confirmationTitle, role: .destructive) { leaveDiscardingLocalText() }"))
         for copy in [".textDiscardLocalContentConfirmTitle", ".textDiscardLocalContentConfirmBody",
                      ".textDiscardDraftConfirmTitle", ".textDiscardDraftConfirmBody"] {
             XCTAssertTrue(exit.contains(copy), "the confirmation lost \(copy)")
         }
-        XCTAssertTrue(source.contains("link.leaveDiscardingLocalText()"),
+        XCTAssertTrue(source.contains("confirmingDone = isEnded"))
+        XCTAssertTrue(source.contains("link.leaveDiscardingLocalText(dismissIfEnded: confirmingDone)"),
                       "the confirmed exit clears holders by hand instead of through the model")
         // Both destinations draw THIS view, so the rule holds on both.
         for name in ["NearbyView.swift", "DirectView.swift"] {

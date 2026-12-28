@@ -191,6 +191,7 @@ struct NearbyView: View {
                 // work, last on the page and collapsed — see `IOSHelpCard`.
                 IOSHelpCard(surface: .lanTransfer)
             }
+            .scrollDismissesKeyboard(link.hasSession ? .immediately : .automatic)
             .navigationTitle(L10n.t(.navNearby))
         }
         // `[.item, .folder]`, so a folder is choosable and its contents are

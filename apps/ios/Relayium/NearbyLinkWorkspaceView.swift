@@ -83,6 +83,8 @@ struct NearbyLinkWorkspaceView: View {
     // scrambled what was typed — see `LinkWorkspaceModel.mirrorComposerDraft`.
     // Everything this view derives from the draft reads `composerText`.
     @State private var composerText: String
+    @FocusState private var composerFocused: Bool
+    @State private var confirmingDone = false
     @State private var isChoosingFiles = false
     @State private var actionError: String?
     /// The one question this view asks before tearing anything down. Leave and
@@ -208,7 +210,9 @@ struct NearbyLinkWorkspaceView: View {
             // The phone may have a keyboard and a full transcript on screen.
             // Never wait for a lazy history row to appear before offering consent.
             if let files = link.fileModel {
-                LinkTransfersSection(link: link, files: files, offersOnly: true)
+                LinkTransfersSection(link: link, files: files, offersOnly: true) {
+                    composerFocused = false
+                }
             }
             conversation
             fileSend
@@ -298,6 +302,7 @@ struct NearbyLinkWorkspaceView: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: Metrics.tight) {
             TextField(L10n.t(.linkComposerPlaceholder), text: $composerText, axis: .vertical)
+                .focused($composerFocused)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(2...6)
                 .accessibilityLabel(L10n.t(.linkComposerLabel))
@@ -391,7 +396,7 @@ struct NearbyLinkWorkspaceView: View {
                                                  : .textDiscardDraftConfirmTitle),
                             isPresented: $confirmingLocalTextDiscard,
                             titleVisibility: .visible) {
-            Button(exitTitle, role: .destructive) { leaveDiscardingLocalText() }
+            Button(confirmationTitle, role: .destructive) { leaveDiscardingLocalText() }
                 .accessibilityIdentifier("link-discard-local-text-confirm")
             Button(L10n.t(.commonCancel), role: .cancel) {
                 confirmingLocalTextDiscard = false
@@ -416,6 +421,10 @@ struct NearbyLinkWorkspaceView: View {
     private var isEnded: Bool {
         if case .ended = link.connection { return true }
         return false
+    }
+
+    private var confirmationTitle: String {
+        confirmingDone ? L10n.t(.commonDone) : L10n.t(.linkLeaveConnection)
     }
 
     private var exitTitle: String {
@@ -445,7 +454,11 @@ struct NearbyLinkWorkspaceView: View {
         actionError = nil
         // What is on screen is what is sent, even if the mirror has not run.
         link.mirrorComposerDraft(composerText)
-        link.submitDraft()
+        // A completed transfer in the history must not interrupt a later chat.
+        if link.submitDraft(), let files = link.fileModel,
+           files.batches.contains(where: { !$0.isTerminal }) {
+            composerFocused = false
+        }
     }
 
     /// The picker's result, staged and enqueued on the open link.
@@ -478,6 +491,7 @@ struct NearbyLinkWorkspaceView: View {
             leave()
             return
         }
+        confirmingDone = isEnded
         confirmingLocalTextDiscard = true
     }
 
@@ -485,7 +499,7 @@ struct NearbyLinkWorkspaceView: View {
     /// included — in one operation: leaving an open link, dismissing an ended
     /// one.
     private func leaveDiscardingLocalText() {
-        link.leaveDiscardingLocalText()
+        link.leaveDiscardingLocalText(dismissIfEnded: confirmingDone)
     }
 
     private func leave() {
@@ -644,6 +658,7 @@ private struct LinkTransfersSection: View {
     @ObservedObject var files: LinkFilePresentationModel
 
     var offersOnly = false
+    var onAccept: () -> Void = {}
 
     var body: some View {
         if offersOnly {
@@ -662,14 +677,19 @@ private struct LinkTransfersSection: View {
                         .foregroundStyle(Palette.supportingLabel)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                LazyVStack(alignment: .leading, spacing: Metrics.inner) {
-                    // Newest first, the macOS `LinkTransferListView` rule: the
-                    // batch just started belongs at the top, not under every
-                    // batch already finished. `batchesNewestFirst` reverses
-                    // without renaming, so each row's Accept/Cancel stays bound
-                    // to its own batch id as the list grows.
-                    ForEach(files.batchesNewestFirst.filter { $0.state != .offered }) { batch in
-                        batchRow(batch)
+                // Keep the latest status accessible even when the keyboard
+                // pushes this section below the fold. Older rows stay lazy.
+                let history = files.batchesNewestFirst.filter { $0.state != .offered }
+                VStack(alignment: .leading, spacing: Metrics.inner) {
+                    if let latest = history.first {
+                        batchRow(latest).id(latest.id)
+                    }
+                    if history.count > 1 {
+                        LazyVStack(alignment: .leading, spacing: Metrics.inner) {
+                            ForEach(history.dropFirst()) { batch in
+                                batchRow(batch)
+                            }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -752,7 +772,16 @@ private struct LinkTransfersSection: View {
                 // Accepting a manifest releases a write to this user's disk, so
                 // it stays behind the verification boundary — `acceptsWork` —
                 // exactly as an outbound batch does.
-                Button(L10n.t(.linkAcceptFiles)) { link.acceptInboundBatch() }
+                Button {
+                    guard link.acceptsWork,
+                          files.batches.first(where: { $0.state == .offered })?.id == batch.id else { return }
+                    onAccept()
+                    link.acceptInboundBatch()
+                } label: {
+                    Text(L10n.t(.linkAcceptFiles))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(maxWidth: .infinity)

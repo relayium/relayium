@@ -3550,6 +3550,12 @@ public final class LinkWorkspaceModel: ObservableObject, NearbyRoomObserver {
     /// text anybody was warned about, and discarding them would be a second
     /// unannounced loss in the other direction.
     public func leaveDiscardingLocalText() {
+        leaveDiscardingLocalText(dismissIfEnded: true)
+    }
+
+    /// A Leave confirmation can outlive the connection. Only an explicit
+    /// Done confirmation authorizes dismissing the terminal file results.
+    public func leaveDiscardingLocalText(dismissIfEnded: Bool) {
         // **All three holders, in one place.** The view used to clear the draft
         // itself and then dismiss, which missed `returnedDraft` — a message the
         // lane handed back after a refusal survived a user-CONFIRMED destructive
@@ -3559,7 +3565,7 @@ public final class LinkWorkspaceModel: ObservableObject, NearbyRoomObserver {
         replaceDraft(with: "")
         returnedDraft = nil
         pendingMessage = nil
-        if case .ended = connection {
+        if dismissIfEnded, case .ended = connection {
             // Already terminal: there is nothing left to end, and the confirmed
             // action on that page is Done — the user is finished looking. So
             // this dismisses, exactly as an ordinary Done does, including the

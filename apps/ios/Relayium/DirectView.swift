@@ -239,6 +239,7 @@ struct DirectView: View {
                 // A20: last on the page and collapsed — see `IOSHelpCard`.
                 IOSHelpCard(surface: .crossNetworkTransfer)
             }
+            .scrollDismissesKeyboard(link.hasSession ? .immediately : .automatic)
             .navigationTitle(L10n.t(.navCrossNetworkShort))
             // **Always inline.** "Cross-network" is the widest destination name,
             // and a one-line large title truncates it at accessibility text sizes.
