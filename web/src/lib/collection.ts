@@ -9,7 +9,8 @@ import { uploadCollection, UploadError, type UploadProgress } from "./stored-fil
 import { pickSaveTarget, zipTarget, type FileSink, type SaveTarget } from "./filesink";
 import { storedSaveSpecs, storedTotalBytes, writeStoredObject } from "./stored-download";
 import {rememberContent} from "./collection-library";
-import { readSelected } from "./collection-slice";
+import type { Recovery } from "./collection-cache";
+import { blockSize, readSelected, readSmallRun } from "./collection-slice";
 import { safeSegments } from "./zip";
 
 export interface Policy {
@@ -392,7 +393,7 @@ export function canZip(reviews:Review[]) {
 
 // Consume the complete authenticated stream in manifest order. Closing the
 // real sink is deferred until verification of the other files also succeeds.
-export async function saveOne(review:Review,index:number,signal:AbortSignal,progress:(n:number)=>void) {
+export async function saveOne(review:Review,index:number,signal:AbortSignal,progress:(n:number)=>void,recovery?:Recovery) {
   const {manifest,receipt,key}=review;
   const spec=storedSaveSpecs(manifest)[index];
   if (!spec) throw new Error("No such file");
@@ -403,7 +404,7 @@ export async function saveOne(review:Review,index:number,signal:AbortSignal,prog
     let offset=0;
     await readSelected(review,index,signal,progress,{...sink,async write(chunk){
       hash?.set(chunk,offset);offset+=chunk.length;await sink.write(chunk);
-    }});
+    }},recovery);
     if(hash)await rememberContent(review,index,hash.buffer).catch(()=>{});
     await destination.done?.();
     return destination.delivery==="localCommit";
@@ -428,7 +429,7 @@ export async function saveOne(review:Review,index:number,signal:AbortSignal,prog
 export async function saveReviewed(reviews: Review[], signal: AbortSignal, progress: (n: number) => void,
   onSaved: (entry: Receipt, local: boolean) => void, zip=false,
   completed=new Map<string,number>(), organize?:(review:Review,name:string,index:number)=>string,
-  checkpoint?:(entry:Receipt,closed:number)=>void) {
+  checkpoint?:(entry:Receipt,closed:number)=>void,recovery?:Recovery) {
   if (zip && !canZip(reviews)) throw new Error("Archive too large");
   const specs=reviews.map(review=>storedSaveSpecs(review.manifest).map((f,i)=>{
     const path=organize?.(review,f.path??f.name,i);
@@ -446,13 +447,20 @@ export async function saveReviewed(reviews: Review[], signal: AbortSignal, progr
       completed.set(receipt.fileId,++closed);
       if(closed < receipt.files) checkpoint?.(receipt,closed);
     } };
-    if(closed && review.slices){
-      for(const [i,f] of specs[index].entries()){
-        if(i<closed)continue;
+    if(review.slices && (closed || (recovery && !zip && specs[index].some(f=>f.size>=blockSize)))){
+      const files=specs[index];
+      const open=(i:number)=>target.file(files[i].name,files[i].size,files[i].path);
+      for(let i=closed;i<files.length;){
         signal.throwIfAborted();
-        await readSelected(review,i,signal,n=>progress(prior+n),await target.file(f.name,f.size,f.path));
-        prior+=f.size;
-        record();
+        if(files[i].size>=blockSize){
+          await readSelected(review,i,signal,n=>progress(prior+n),await open(i),recovery);
+          prior+=files[i++].size;
+          record();
+        }else{
+          const first=i;
+          while(i<files.length && files[i].size<blockSize)i++;
+          await readSmallRun(review,first,i,signal,open,n=>progress(prior+=n),record);
+        }
       }
       if(index===reviews.length-1) await target.done?.();
     }else{

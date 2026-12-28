@@ -37,6 +37,23 @@
   let files = $state(1), count = $state(1), mb = $state(1), hours = $state(1), weekly = $state(true);
   let inspected = $state.raw<Review[]>([]);
   let chosen = $state<string[]>([]);
+  import {clearDownloads,expireDownloads,hasDownloads} from "./collection-cache";
+  let recover=$state(false);
+  let hasCache=$state(false);
+  function refreshCache(id:string){
+    void hasDownloads(id).then(found=>{if(id===owner)hasCache=found;}).catch(()=>{});
+  }
+  let cacheWarning=$state(false);
+  async function clearLocal(){
+    const id=owner;
+    if(!id||busy)return;
+    busy=true;
+    try{
+      await clearDownloads(id);
+      if(owner===id){hasCache=false;cacheWarning=false;status=zh?"已清除本账号的下载缓存。":"Download cache cleared for this account.";}
+    }catch{if(owner===id)cacheWarning=true;}
+    finally{busy=false;}
+  }
   let saving = $state<AbortController>();
   let latest = 0, tag = "";
   let refresh: AbortController | undefined;
@@ -322,6 +339,9 @@
     try { browserAlerts = localStorage.getItem("collect-notify:"+id) === "on"; }
     catch { browserAlerts = false; }
     pushAlerts=false; notices=[]; prefs=linkPreferences(id);
+    recover=false;cacheWarning=false;
+    hasCache=false;
+    void expireDownloads().then(()=>refreshCache(id)).catch(()=>{});
     void sweepForward().catch(()=>{});
     saved = savedHere(id);
     void sweepGuest().catch(() => {});
@@ -561,12 +581,14 @@
         if (owner !== id) return;
         try {
           await discard(entry);
+          await clearDownloads(id,entry.fileId).catch(()=>{if(id===owner)cacheWarning=true;});
           if (owner !== id) return;
           mark(entry);
           chosen = chosen.filter(k => k !== entry.fileId);
         } catch { failed++; }
       }
       if (owner!==id) return;
+      refreshCache(id);
       if (failed) error = zh ? failed+" 批未确认删除，请刷新核对。" : "Unconfirmed deletions · "+failed+". Refresh to check.";
       else status = zh ? "已删除 "+n+" 批文件。" : "Deleted submissions · "+n;
       await sync(id,true);
@@ -587,10 +609,25 @@
     retrySave=undefined;
     saving = new AbortController(); busy = true; error = ""; status = "";
     try {
+      cacheWarning=false;
+      const recovery=recover&&!zip?{owner:id,unavailable:()=>{if(owner===id)cacheWarning=true;}}:undefined;
+      // Legacy servers stream the entire submission even for one file.
+      const total=single!==undefined&&batch[0].slices?batch[0].manifest.files[single].size:batch.reduce((sum,item)=>
+        sum+item.manifest.files.slice(item.slices?(plan.get(item.receipt.fileId)??0):0).reduce((s,f)=>s+f.size,0),0);
+      let last=performance.now(),bytes=0,rate=0;
+      status=zh?"准备保存…":"Preparing to save…";
       const progress=(n:number)=>{
-        if (owner === id) status = (zh ? "正在下载 " : "Downloading ") + size(n);
+        if(owner!==id)return;
+        if(n>=total){status=zh?"正在验证并保存…":"Verifying and saving…";return;}
+        const now=performance.now(),elapsed=now-last;
+        if(elapsed<500)return;
+        const sample=(n-bytes)*1000/elapsed;
+        rate=rate?rate*0.75+sample*0.25:sample;
+        last=now;bytes=n;
+        status=(zh?"正在保存 ":"Saving ")+size(n)+" / "+size(total)+
+          (rate>0?" · "+size(Math.round(rate))+"/s · "+(zh?"约 ":"~")+Math.ceil((total-n)/rate)+(zh?" 秒":" s"):"");
       };
-      const committed=single!==undefined ? await saveOne(batch[0],single,saving.signal,progress) :
+      const committed=single!==undefined ? await saveOne(batch[0],single,saving.signal,progress,recovery) :
         await saveReviewed(batch, saving.signal, progress, (entry, local) => {
         remaining.delete(entry.fileId);
         if(entry.files>1)checkpoint(id,entry,0);
@@ -600,7 +637,7 @@
         chosen = chosen.filter(k => k !== entry.fileId);
       },zip,plan,organize,(entry,n)=>{
         if(n===1||n%16===0)checkpoint(id,entry,n);
-      });
+      },recovery);
       if (id===owner)hashes++;
       if (id === owner) status = committed ? (zh ? "文件已保存。" : "Files saved.") :
         (zh ? "已交给浏览器下载，请检查下载记录。" : "Download handed to the browser. Check your downloads.");
@@ -619,6 +656,7 @@
         error=zh?"没有写入权限，请重新授权或选择其他文件夹。":"Write access denied. Grant access or select another folder.";
       else if (id === owner) error = zh ? "保存中止，部分文件可能已经写入。" : "Save interrupted. Some files may already be on disk.";
     } finally {
+      if(owner===id&&recover)refreshCache(id);
       if (owner===id && localSaved.length) await setMark(localSaved,"saved");
       release(); saving = undefined; busy = false;
     }
@@ -820,6 +858,13 @@
       {/if}
     </div>
     <small>{zh ? "请先检查文件清单，只保存信任的文件。不会自动下载。" : "Review each list and save only files you trust. Nothing downloads automatically."}</small>
+    <div class="line">
+      <label><input class="recover-download" type="checkbox" disabled={busy} bind:checked={recover}/>{zh?"缓存加密分块以便续传":"Cache encrypted blocks for resume"}</label>
+      {#if hasCache||recover}<button disabled={busy} onclick={clearLocal}>{zh?"清除下载缓存":"Clear download cache"}</button>{/if}
+    </div>
+    {#if hasCache&&!recover}<small>{zh?"本机有未完成的下载缓存。勾选续传后重新保存对应文件。":"Unfinished downloads on this browser. Enable resume and save the matching files again."}</small>{/if}
+    {#if recover}<small>{zh?"支持分段下载的文件从 1.5 MiB 起可用，ZIP 除外。中断后在同一浏览器重新勾选并保存。缓存最多可用 24 小时，可能提前失效。":"For range-enabled files from 1.5 MiB, excluding ZIP. Check again and save in this browser to resume. Cached blocks are usable for up to 24 hours and may expire earlier."}</small>{/if}
+    {#if cacheWarning}<small role="alert">{zh?"无法完整读写缓存，请检查浏览器存储权限和剩余空间。":"Cache unavailable or incomplete. Check browser storage permissions and free space."}</small>{/if}
     {#if retrySave}
       {@const retry=retrySave}
       {@const items=retry.ids.flatMap(k=>reviewById.get(k)??[])}

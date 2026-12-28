@@ -345,6 +345,7 @@ export interface SampleRoom {
 }
 
 export interface FinishedBatch {
+  writeMs?: number;
   dir: "send" | "recv";
   bytes: number;
   activeMs: number;
@@ -381,6 +382,9 @@ export async function recordTransferSample(
     return outcome;
   };
   if (batch.bytes < MIN_SAMPLE_BYTES) return done("too-small");
+  // A disk-bound transfer says little about relay capacity. Still keep
+  // diagnostics for the transfer, but do not bias the next room's choice.
+  if ((batch.writeMs ?? 0) + batch.finalizeMs > batch.activeMs * 0.75) return done("rejected");
   if (room.pool.length === 0) return done("no-pool");
   let stats: RTCStatsReport;
   try { stats = await batch.stats(); } catch { return done("no-stats"); }

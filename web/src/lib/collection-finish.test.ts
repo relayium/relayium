@@ -1,6 +1,6 @@
 import { it,expect,vi,afterEach } from "vitest";
 import { generateStoreKey,encryptFiles,STORE_CHUNK_SIZE } from "./store-crypto";
-import { readSelected,fileRange } from "./collection-slice";
+import { readSelected,fileRange,readSmallRun } from "./collection-slice";
 import { accepts,checkedSender,type Review,type Dashboard } from "./collection";
 import { library,archiveName,indexedText,previewType,verifiedMatch,rememberContent } from "./collection-library";
 import { groupOffers,identifyOffer,sameOfferSource } from "./mixed-consent";
@@ -128,4 +128,41 @@ it("prepends a new batch without requesting the loaded tail, but continues expli
   const added=await loadWindow("o",new URLSearchParams("order=recent"),new AbortController().signal,"",prior);
   expect(added?.data.entries.map(e=>e.fileId)).toEqual(["new","a","b","c"]);
   expect(fetch).toHaveBeenCalledOnce();
+});
+
+it("opens a single range for a run with empty and nonempty files after a checkpoint",async()=>{
+  const {item,slice,content}=await fixture();
+  const from=fileRange(item,1).start,to=item.receipt.wire;
+  const body=new Uint8Array(to-from);body.set(slice);
+  const fetch=vi.fn(async()=>new Response(body,{status:206,headers:{
+    "Content-Length":String(to-from),"Content-Range":"bytes "+from+"-"+(to-1)+"/"+to
+  }}));
+  vi.stubGlobal("fetch",fetch);
+  const open=vi.fn(async()=>({write:vi.fn(),close:vi.fn()}));
+  const record=vi.fn(),progress=vi.fn();
+  await expect(readSmallRun(item,1,4,new AbortController().signal,open,progress,record)).rejects.toThrow();
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(record).toHaveBeenCalledTimes(2);
+  expect(progress).toHaveBeenCalledWith(content.length);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("retries a temporary server outage without exposing partial plaintext",async()=>{
+  const {headers,slice,run,sink}=await fixture();
+  const fetch=vi.fn().mockResolvedValueOnce(new Response(null,{status:503}))
+    .mockResolvedValueOnce(new Response(slice,{status:206,headers}));
+  vi.stubGlobal("fetch",fetch);
+  await run();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(sink.write).toHaveBeenCalledOnce();
+});
+
+it("does not retry a revoked download",async()=>{
+  const {run,sink}=await fixture();
+  const fetch=vi.fn(async()=>new Response(null,{status:403}));
+  vi.stubGlobal("fetch",fetch);
+  await expect(run()).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(sink.write).not.toHaveBeenCalled();
+  expect(sink.abort).toHaveBeenCalledOnce();
 });

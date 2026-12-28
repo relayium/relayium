@@ -143,7 +143,7 @@ try {
   await wait(tab,".collection-options li");
   assert.ok(await tab.evaluate('document.querySelector(".collection-options li").innerText.includes("1 batch")'));
   await login(guest.browser);
-  const connected=await newTab(guest.browser,base+"/collect",boot);
+  let connected=await newTab(guest.browser,base+"/collect",boot);
   await options(connected);
   await click(connected,"Key sync");
   await fill(connected,".sync-code","A".repeat(43));
@@ -167,10 +167,98 @@ try {
   await click(connected,"Review files");
   await wait(connected,".receipt bdi");
   await shape(connected);
+  if(process.env.COLLECTION_RECOVERY){
+    const cut=Number(process.env.COLLECTION_RECOVERY);
+    assert.ok([10,50,90].includes(cut));
+    const sizes=await connected.evaluate("window.copySizes");
+    await connected.evaluate(`(()=>{
+      const pick=window.showSaveFilePicker;
+      window.showSaveFilePicker=async opts=>{
+        const handle=await pick(opts),create=handle.createWritable;
+        handle.createWritable=async()=>{
+          const sink=await create(),write=sink.write;
+          sink.write=async chunk=>{
+            await write(chunk);
+            if(window.__e2e.bytes>=${Math.floor(size*cut/100)})await new Promise(()=>{});
+          };
+          return sink;
+        };
+        return handle;
+      };
+      document.querySelector(".recover-download").click();
+    })()`);
+    await click(connected,"Save files");
+    await connected.waitFor("window.__e2e.bytes>="+Math.floor(size*cut/100),"partial encrypted blocks",40000);
+    await guest.browser.send("Target.closeTarget",{targetId:connected.targetId});
+    connected=await newTab(guest.browser,base+"/collect",boot);
+    await options(connected);
+    await click(connected,"Review files");
+    await wait(connected,".receipt bdi");
+    await connected.waitFor('document.body.innerText.includes("Unfinished downloads on this browser")',"rediscovered cache",5000);
+    const block=8*(192*1024+20);
+    const count=await connected.evaluate(`(async()=>{
+      const db=await new Promise(resolve=>{
+        const req=indexedDB.open("collection-download-v1");
+        req.onsuccess=()=>resolve(req.result);
+      });
+      const tx=db.transaction("blocks","readwrite");
+      const store=tx.objectStore("blocks");
+      const keys=await new Promise(resolve=>{
+        const req=store.getAllKeys();
+        req.onsuccess=()=>{
+          const key=req.result[1],get=store.get(key);
+          get.onsuccess=()=>{
+            const row=get.result;
+            row.data[row.data.length-1]^=1;
+            store.put(row,key);
+          };
+          resolve(req.result);
+        };
+      });
+      await new Promise(resolve=>tx.oncomplete=resolve);
+      db.close();
+      return keys.length;
+    })()`);
+    assert.equal(count,Math.ceil(size*cut/100/(8*192*1024)));
+    await connected.evaluate(`(()=>{
+      window.copySizes=${JSON.stringify(sizes)};
+      window.ranges=[];
+      window.refuse=true;
+      const real=window.fetch;
+      window.fetch=async(u,i)=>{
+        if(window.refuse&&String(u).endsWith("/meta"))return new Response(null,{status:403});
+        if(String(u).endsWith("/blob"))window.ranges.push(i.headers.Range);
+        const r=await real(u,i);
+        if(String(u).startsWith("/api/collections/sync?"))
+          window.copySizes.push([new URL(u,location.origin).searchParams.getAll("link").length,Object.keys(await r.clone().json()).length]);
+        return r;
+      };
+      document.querySelector(".recover-download").click();
+    })()`);
+    await click(connected,"Save files");
+    await connected.waitFor('document.body.innerText.includes("Retry unfinished downloads")',"refused cached data",8000);
+    assert.deepEqual(await connected.evaluate("[window.__e2e.bytes,window.__e2e.closed,window.ranges.length]"),[0,false,0]);
+    await connected.evaluate("window.refuse=false");
+    await click(connected,"Retry unfinished downloads");
+    await connected.waitFor("window.__e2e.closed","repair and resume",40000);
+    assert.deepEqual(await connected.evaluate("window.ranges"),[
+      "bytes="+block+"-"+(2*block-1),"bytes="+count*block+"-"+(size+Math.ceil(size/(192*1024))*20-1)
+    ]);
+    console.log("Interrupted at",cut,"percent, repaired one block, reused",count-1);
+  }
   const downloadStart = Date.now();
-  await click(connected,"Save files");
+  if(!process.env.COLLECTION_RECOVERY)await click(connected,"Save files");
   await connected.waitFor("window.__e2e.closed","restored download",40000);
-  console.log("Download (ms)",Date.now()-downloadStart);
+  if(!process.env.COLLECTION_RECOVERY)console.log("Download (ms)",Date.now()-downloadStart);
+  else await connected.waitFor(`(async()=>{
+    const db=await new Promise(resolve=>{
+      const req=indexedDB.open("collection-download-v1");
+      req.onsuccess=()=>resolve(req.result);
+    });
+    const req=db.transaction("blocks").objectStore("blocks").count();
+    db.close();
+    return new Promise(resolve=>req.onsuccess=()=>resolve(req.result===0));
+  })()`,"completed cache removed",5000);
   assert.equal(await connected.evaluate("window.__e2e.bytes"),size);
   assert.equal(await connected.evaluate("window.__e2e.chunks.every(c=>c.every(b=>b===93))"),true);
   await click(tab,"Create link");
@@ -183,6 +271,7 @@ try {
   assert.equal(await connected.evaluate("window.__e2e.bytes"),size);
   assert.deepEqual(await connected.evaluate("window.copySizes"),[[1,1],[1,1]]);
   console.log("Incremental sync fetched only the missing address each time");
+  if(process.env.COLLECTION_RECOVERY)await click(connected,"Key sync");
   await click(connected,"Disable and delete synced copies");
   await wait(connected,".modal .btn-primary");
   await connected.evaluate('document.querySelector(".modal .btn-primary").click()');

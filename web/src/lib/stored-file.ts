@@ -1855,8 +1855,19 @@ export async function downloadBlob(
         throwIfAborted(signal);
         let chunk: ReadableStreamReadResult<Uint8Array>;
         try {
-          chunk = await (nextRead ?? reader.read());
-          nextRead = undefined;
+          // Bound only the wait for network data. A prefetched read may
+          // sit behind a slow sink or permission dialog for much longer.
+          // Cancel a stalled resumable body to surface the verified short
+          // EOF below. Never replay an initial or limited-use download.
+          const timeout = total !== null && consumed > 0 && consumed < total
+            ? setTimeout(() => { void reader.cancel().catch(() => {}); }, 30_000)
+            : undefined;
+          try {
+            chunk = await (nextRead ?? reader.read());
+            nextRead = undefined;
+          } finally {
+            clearTimeout(timeout);
+          }
         } catch (e) {
           throwIfAborted(signal); // our own abort tearing the stream down
           interrupted = e;

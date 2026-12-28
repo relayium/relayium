@@ -122,7 +122,35 @@ interface LocalBatch extends QueuedFileBatch {
 type OutboundPhase = "offering" | "waitingAccept" | "sending" | "finishing" | "resuming";
 type Decision = "accept" | "reject" | "busy" | "yield" | "timeout";
 
+// Track durable goodput, including receiver storage pressure. Wait for
+// multiple ACKs before shrinking, and retain four ACK intervals of headroom.
+// A long suspension or a resumed generation invalidates the rate estimate.
+export class DurableWindow {
+  bytes=FLOW_WINDOW;
+  private sample?:{at:number;ack:number};
+  private rate=0;
+
+  advance(ack:number,at:number){
+    const prev=this.sample;
+    if(!prev||at<prev.at||at-prev.at>5000){
+      this.sample={ack,at};
+      this.rate=0;
+      this.bytes=FLOW_WINDOW;
+      return;
+    }
+    const elapsed=at-prev.at;
+    if(elapsed<250||ack<=prev.ack)return;
+    const rate=(ack-prev.ack)/elapsed;
+    this.sample={ack,at};
+    if(!this.rate){this.rate=rate;return;}
+    this.rate=0.6*this.rate+0.4*rate;
+    const target=Math.ceil(this.rate*1500/FLOW_ACK_INTERVAL)*FLOW_ACK_INTERVAL;
+    this.bytes=Math.min(FLOW_WINDOW,Math.max(4*FLOW_ACK_INTERVAL,target));
+  }
+}
+
 interface Outbound {
+  window:DurableWindow;
   batch: LocalBatch;
   link: MixedPeerLink;
   generation: number;
@@ -915,6 +943,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       if ((current.phase === "sending" || current.phase === "finishing")
           && nextAck !== current.acked) {
         current.acked = nextAck;
+        if(current.batch.total>FLOW_WINDOW)current.window.advance(nextAck,now());
         // Reaching this branch IS the proof of durable progress: advanceAck has
         // already clamped a duplicate, a rewind and a forged value beyond what
         // this batch emitted back to `acked`. Only that progress buys the
@@ -1661,7 +1690,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
    */
   async function waitForCredit(current: Outbound) {
     while (current.phase !== "resuming" && !current.cancelRequested && !current.remoteStop && !current.terminal
-        && current.sentBytes - current.acked > FLOW_WINDOW) {
+        && current.sentBytes - current.acked > current.window.bytes) {
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => {
           current.creditWake = null;
@@ -1953,6 +1982,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       const base = batchOffset(batch.files, point);
       current.sentBytes = base;
       current.acked = base;
+      current.window = new DurableWindow();
       if (send && !send.done) {
         send = { ...send, status: "sending", sent: base, index: point.index, speed: 0 };
       }
@@ -2069,6 +2099,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       remoteStop: false,
       sentBytes: 0,
       acked: 0,
+      window: new DurableWindow(),
       creditWake: null,
       decide,
       complete,

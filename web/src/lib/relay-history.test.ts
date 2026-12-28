@@ -239,6 +239,12 @@ describe("recordTransferSample: a finished batch becomes evidence the next room 
     epoch: 1, pool, builtIds: new Set(["near", "far"]), ownRtt: { near: 20, far: 200 }, net: "unknown", ...over,
   });
 
+  it("excludes disk-bound samples from route selection",async()=>{
+    const {history}=setup();
+    expect(await recordTransferSample(history,batch({dir:"recv",writeMs:800}),room(),()=>1)).toBe("rejected");
+    expect(history.entries()).toHaveLength(0);
+  });
+
   it("records an attributed batch and explains every refusal", async () => {
     const { history } = setup();
     expect(await recordTransferSample(history, batch({ bytes: MIN_SAMPLE_BYTES - 1 }), room(), () => 1)).toBe("too-small");

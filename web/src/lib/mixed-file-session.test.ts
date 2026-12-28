@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHROME_MAX_MESSAGE_BYTES } from "./wire-limit";
 import { deriveSession, generateKeyPair, ready, type SessionKeys } from "./crypto";
 import {
-  createMixedFileSession,
+  createMixedFileSession, DurableWindow,
   MIXED_FILE_COMPLETE_STALL_MS,
   MIXED_FILE_GAP_TIMEOUT_MS,
   MIXED_FILE_SEND_PROGRESS_STALL_MS,
@@ -3168,4 +3168,17 @@ describe("mixed file session transfer samples", () => {
     expect(sa).toEqual([]);
     expect(sb).toEqual([]);
   }, 30_000);
+});
+
+it("bounds outstanding data on slow writes and reopens on recovery",()=>{
+  const window=new DurableWindow();
+  const step=512*1024;
+  for(let i=1;i<=4;i++)window.advance(i*step,i*1000);
+  expect(window.bytes).toBe(4*step);
+  window.advance(20*step,4300);
+  expect(window.bytes).toBe(FLOW_WINDOW);
+  for(let i=1;i<=8;i++)window.advance((20+i)*step,4300+i*1000);
+  expect(window.bytes).toBeLessThan(FLOW_WINDOW);
+  window.advance(30*step,20000);
+  expect(window.bytes).toBe(FLOW_WINDOW);
 });

@@ -458,14 +458,15 @@
       creditWaitMs: sample.creditWaitMs,
       bufferWaitMs: sample.bufferWaitMs,
       finalizeMs: sample.finalizeMs,
+      writeMs: sample.writeMs,
       stats: () => sample.link.conn.stats(),
     }, {
-      epoch: relayMeasureEpoch,
+      epoch: relayMeasureEpoch + networkEpoch,
       pool: relayPool,
       builtIds: new Set(builtRelayIds),
       ownRtt: relaySelection.mine,
       net: networkClass(),
-    }, () => relayMeasureEpoch);
+    }, () => relayMeasureEpoch + networkEpoch);
   }
 
   // ── nearest-relay selection ──────────────────────────────────────────────────────
@@ -483,6 +484,7 @@
   let offline = $state(false);
   const probes = relayProbes(undefined, 5000);
   let relayMeasureEpoch = 0;
+  let networkEpoch = 0;
   // The room's exchange, gate and choice. Plain (non-reactive) state on purpose:
   // rtcConfig() must read the value that is true at the instant a connection is
   // built, not the one a render happened to observe. The three $state fields
@@ -1129,6 +1131,7 @@
     offline = navigator.onLine === false;
     const changed = () => {
       offline = navigator.onLine === false;
+      networkEpoch++; // invalidate pending getStats across network changes
       probes.reset();
       relayHistory.noteNetworkChange();
     };

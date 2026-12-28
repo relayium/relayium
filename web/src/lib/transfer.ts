@@ -406,13 +406,15 @@ export class Sender {
           const read = joined
             ? joined.then(buffer => new Uint8Array(buffer, start, size) as Bytes)
             : readSlice(candidate, 0);
-          if (joined) {
-            const digest = read.then(bytes => chainHash(new Uint8Array(32), bytes));
-            void digest.catch(() => {}); // cancellation can abandon the window
-            tinyReads.push({read, digest});
-          } else {
+          if (batch.length === 1) {
             tinyReads.push({read});
+            continue;
           }
+          // Each file starts a fresh chain. Hash the bounded read window
+          // concurrently even when the adapter cannot join Blob parts.
+          const digest = read.then(bytes => chainHash(new Uint8Array(32), bytes));
+          void digest.catch(() => {}); // cancellation can abandon the window
+          tinyReads.push({read, digest});
         }
       }
       const tiny = tinyReads.shift();
