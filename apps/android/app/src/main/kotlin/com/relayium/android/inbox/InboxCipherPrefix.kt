@@ -14,8 +14,9 @@ internal class InboxCipherPrefix private constructor(
     private val file: File, private val channel: FileChannel,
 ) : Closeable {
     companion object {
-        fun open(directory: File, task: String, size: Long): InboxCipherPrefix? {
-            if (!InboxId.isValid(task) || size !in (1L shl 20)..(4L shl 30)) return null
+        fun open(directory: File, task: String, size: Long, free: Long?): InboxCipherPrefix? {
+            // When capacity is unknown, leave the optional cache off and continue streaming.
+            if (free == null || !InboxId.isValid(task) || size !in (1L shl 20)..(4L shl 30)) return null
             val file = File(directory, "$task.cipherpart")
             return runCatching {
                 val cached = if (Files.exists(file.toPath(), NOFOLLOW_LINKS)) {
@@ -23,7 +24,7 @@ internal class InboxCipherPrefix private constructor(
                     file.length()
                 } else 0L
                 // Rebuild all plaintext, but only the missing ciphertext takes new space.
-                if (cached > size || directory.usableSpace < size + (size - cached) + (32L shl 20)) return null
+                if (cached > size || free < size + (size - cached) + (32L shl 20)) return null
                 InboxCipherPrefix(file, FileChannel.open(file.toPath(), READ, WRITE, CREATE, NOFOLLOW_LINKS))
             }.getOrNull()
         }

@@ -471,17 +471,16 @@ class InboxReceiverTest {
     fun `resume reserves only missing ciphertext and full staging space`() {
         val size = 4L shl 20
         var free = (32L shl 20) + size * 2
-        val dir = object : File(folder.newFolder().path) {
-            override fun getUsableSpace() = free
-        }
+        val dir = folder.newFolder()
+        assertNull(InboxCipherPrefix.open(dir, taskId, size, null))
         val bytes = ByteArray(3 shl 20) { 7 }
-        requireNotNull(InboxCipherPrefix.open(dir, taskId, size)).use { it.append(bytes, bytes.size) }
+        requireNotNull(InboxCipherPrefix.open(dir, taskId, size, free)).use { it.append(bytes, bytes.size) }
         free -= bytes.size
-        requireNotNull(InboxCipherPrefix.open(dir, taskId, size)).use {
+        requireNotNull(InboxCipherPrefix.open(dir, taskId, size, free)).use {
             assertEquals(bytes.size, it.read(ByteArray(bytes.size)))
         }
         free--
-        assertNull(InboxCipherPrefix.open(dir, taskId, size))
+        assertNull(InboxCipherPrefix.open(dir, taskId, size, free))
     }
 
     // ── resume ──────────────────────────────────────────────────────────────
@@ -498,9 +497,9 @@ class InboxReceiverTest {
         val payload = ByteArray(2 shl 20) { (it % 253).toByte() }
         val d = delivery(InboxManifest.files(listOf("big.bin" to payload.size.toLong())), listOf(payload))
         transport.breakAfterBytes = 300_000
-        failure { receiver(attempts = 1).deliver(d) }
+        failure { receiver(attempts = 1, freeBytes = { 64L shl 20 }).deliver(d) }
         assertEquals(emptyList<String>(), publishedEntries())
-        receiver().deliver(d)
+        receiver(freeBytes = { 64L shl 20 }).deliver(d)
         assertTrue(transport.blobOffsets[1] > 0)
         val directory = requireNotNull(journals.load(taskId)).taskDirectory
         assertArrayEquals(payload, File(directory, "big.bin").readBytes())

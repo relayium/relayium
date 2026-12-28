@@ -164,7 +164,8 @@ class InboxReceiver(
         }
         if (recovered != null) return Outcome.ALREADY_COMMITTED
 
-        if (!hasRoom(total)) {
+        val free = withContext(io) { freeBytes() }
+        if (free != null && free < total + SPACE_HEADROOM) {
             throw InboxFailure.attention(
                 InboxDeviceErrorCode.DISK_FULL, InboxFailure.Reason.NOT_ENOUGH_SPACE,
             )
@@ -184,7 +185,9 @@ class InboxReceiver(
         var prefix: InboxCipherPrefix? = null
         try {
             writer.use {
-                withContext(io) { prefix = InboxCipherPrefix.open(journals.directory, task.id, task.ciphertextBytes) }
+                withContext(io) {
+                    prefix = InboxCipherPrefix.open(journals.directory, task.id, task.ciphertextBytes, free)
+                }
                 stream(delivery, contentKey, it, total, prefix)
                 digests = it.fileDigests.toMap()
             }
@@ -621,11 +624,6 @@ class InboxReceiver(
                 InboxDeviceErrorCode.INTERNAL, InboxFailure.Reason.UNEXPECTED,
             )
         }
-    }
-
-    private fun hasRoom(total: Long): Boolean {
-        val free = freeBytes() ?: return true
-        return free >= total + SPACE_HEADROOM
     }
 
     private suspend fun loadJournal(taskId: String): InboxJournal? = try {
