@@ -320,6 +320,7 @@ class CloudDownloadModel(
 
             val router = StoredStreamRouter(job.manifest.files.map { it.size })
             var received = 0L
+            var lastProgress: Long? = null
             var failed: ReceiveStore.Outcome.Failed? = null
             val sink = object : StoredStreamRouter.Sink {
                 override fun write(index: Int, bytes: ByteArray): Boolean {
@@ -329,7 +330,12 @@ class CloudDownloadModel(
                         return false
                     }
                     received += bytes.size
-                    if (mine == generation) _state.value = State.Saving(received, total)
+                    val now = System.nanoTime()
+                    val last = lastProgress
+                    if (mine == generation && (last == null || received == total || now - last >= 100_000_000L)) {
+                        lastProgress = now
+                        _state.value = State.Saving(received, total)
+                    }
                     return true
                 }
 

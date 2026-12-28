@@ -34,7 +34,8 @@
 -->
 <script lang="ts">
   import { untrack } from "svelte";
-  import { t } from "../i18n/index.svelte.js";
+  import { t, lang } from "../i18n/index.svelte.js";
+  import TransferDetails from "../../../../../web/src/lib/TransferDetails.svelte";
   import Card from "../shell/Card.svelte";
   import { pickedFromInput, pickedFromDrop } from "../send/picked-files.js";
   import { MAX_FILES } from "../../../../../web/src/lib/manifest";
@@ -746,6 +747,9 @@
         {xfer.files[xfer.index]?.name ?? ""} · {percent(xfer)}%
       </p>
       <progress max="100" value={percent(xfer)}></progress>
+      {#key xfer.files}
+        <TransferDetails transfer={xfer} zh={lang()==="zh"} route={pathKey ? t(pathKey) : ""}/>
+      {/key}
       {#if !xfer.done}
         <button data-test={`abort-${xfer.dir}`} onclick={() => workspace.abortFile(xfer.dir)}>
           {t("recvDecline")}

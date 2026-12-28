@@ -514,6 +514,7 @@ struct SendView: View {
 
     private func uploading(sent: Int, total: Int) -> some View {
         VStack(alignment: .leading, spacing: Metrics.inner) {
+            TransferRateView(bytes: sent, total: total).id(total)
             ProgressView(value: Double(sent), total: Double(max(total, 1))) {
                 Text(L10n.t(.uploadHeading))
             } currentValueLabel: {

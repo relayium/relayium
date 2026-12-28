@@ -42,6 +42,7 @@ import {
 import { completionProof, decodeKey } from "./store-crypto";
 import { storedSaveSpecs, storedTotalBytes, finishStoredSave, writeStoredObject } from "./stored-download";
 import {
+  type ConflictPolicy,
   pickSaveTarget as defaultPickSaveTarget,
   SaveCancelledError,
   SinkCancelledError,
@@ -224,7 +225,7 @@ export interface StoredReceiver {
   /** Fold a freshly received handoff in. Ids already settled are no-ops. */
   offer(items: readonly HandoffItem[]): void;
   /** MUST be called from the user's own click: the save picker needs the gesture. */
-  accept(shared?:Promise<SaveTarget>): Promise<void>;
+  accept(shared?:Promise<SaveTarget>, conflict?:ConflictPolicy): Promise<void>;
   reject(): void;
   /** Attempt a retryably-failed batch again, now, without waiting for a resend
    *  from a peer that may already be gone. */
@@ -678,7 +679,7 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
       void advance();
     },
 
-    async accept(shared) {
+    async accept(shared, conflict) {
       if (accepting || status !== "prompt" || batch.length === 0) return;
       accepting = true;
       const mine = epoch;
@@ -693,7 +694,7 @@ export function createStoredReceiver(deps: StoredReceiveDeps = {}): StoredReceiv
         // Inside the caller's click. Cancelling the picker is not a failure:
         // nothing happened, and the prompt stays exactly where it was so the
         // user can answer it again.
-        target = await (shared ?? choose(files.slice(), STORED_RECEIVE_SAVE_OPTS));
+        target = await (shared ?? choose(files.slice(), conflict ? {...STORED_RECEIVE_SAVE_OPTS, conflict} : STORED_RECEIVE_SAVE_OPTS));
       } catch (e) {
         // A stale run leaves `accepting` alone: reset()/reject() already cleared
         // it, and clearing it again could unlatch a run the NEW epoch started.

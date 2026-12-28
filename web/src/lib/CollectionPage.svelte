@@ -68,10 +68,12 @@
   let groupBy=$state("day"),archive=$state(""),rename=$state(false);
   let quietFrom=$state(""),quietTo=$state("");
   let linkList=$state(true);
+  import ConflictOptions from "./ConflictOptions.svelte";
+  import {pickSaveTarget as folderTarget, type ConflictPolicy} from "./filesink";
   import {saveIndependently} from "./collection-independent";
   type BatchState={saved:number[];failed:number[];expires:number};
   let separate=$state<Record<string,BatchState>>({});
-  async function independent(item:Review,retry=false){
+  async function independent(item:Review,policy:ConflictPolicy,retry=false){
     const id=owner,entry=item.receipt,key=entry.fileId;
     if(!id||busy||reviewById.get(key)!==item)return;
     const prior=retry?separate[key]?.saved??[]:[];
@@ -89,7 +91,8 @@
             .catch(()=>{if(owner===id)cacheWarning=true;});
         }
         status=(zh?"已保存 ":"Saved ")+saved.length+"/"+entry.files+(zh?" · 失败 ":" · Failed ")+failed.length;
-      },recover?{owner:id,unavailable:()=>{if(id===owner)cacheWarning=true;}}:undefined);
+      },recover?{owner:id,unavailable:()=>{if(id===owner)cacheWarning=true;}}:undefined,
+        (files,opts)=>folderTarget(files,{...opts,conflict:policy}));
       if(id===owner&&separate[key]?.saved.length===entry.files){
         delete separate[key];
         checkpoint(id,entry,0);
@@ -1046,15 +1049,21 @@
               <details class="collect-rules">
                 <summary>{zh?"逐个保存与失败重试":"Save individually and retry failures"}</summary>
                 <small>{zh?"按原目录结构逐个保存。单个失败会跳过，连续失败或磁盘断开会暂停。":"Save original paths separately. Skip individual errors and stop on repeated errors or a disconnected drive."}</small>
+                {#key item}
+                <ConflictOptions enabled={true} disabled={busy}>
+                  {#snippet children(policy)}
                 {#if state}
                   <p>{zh?"已保存 ":"Saved "}{state.saved.length}/{entry.files}</p>
                   <details><summary>{zh?"核对已保存文件":"Review saved files"}</summary>
                     {#each state.saved as i}<div><bdi>{item.manifest.files[i]?.name}</bdi></div>{/each}
                   </details>
                   {#each state.failed as i}<div><bdi>{item.manifest.files[i]?.name}</bdi></div>{/each}
-                  <button disabled={busy} onclick={()=>independent(item,true)}>{zh?"确认已保存项，重选位置并重试剩余文件":"Confirm saved files and retry remaining in a new location"}</button>
+                  <button disabled={busy} onclick={()=>independent(item,policy,true)}>{zh?"确认已保存项，重选位置并重试剩余文件":"Confirm saved files and retry remaining in a new location"}</button>
                 {/if}
-                <button disabled={busy} onclick={()=>independent(item)}>{zh?"选择位置并逐个保存全部":"Choose location and save each file"}</button>
+                <button disabled={busy} onclick={()=>independent(item,policy)}>{zh?"选择位置并逐个保存全部":"Choose location and save each file"}</button>
+                  {/snippet}
+                </ConflictOptions>
+                {/key}
               </details>
             {/if}
             {#if item && restored[entry.fileId] && !retrySave?.ids.includes(entry.fileId)}

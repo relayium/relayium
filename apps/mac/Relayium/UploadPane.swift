@@ -325,6 +325,7 @@ struct UploadPane: View {
 
     private func uploadingCard(sent: Int, total: Int) -> some View {
         SectionCard(title: L10n.t(.uploadHeading)) {
+            TransferRateView(bytes: sent, total: total).id(total)
             ProgressView(value: total > 0 ? Double(sent) / Double(total) : 0)
                 .accessibilityLabel(L10n.t(.uploadHeading))
                 .accessibilityValue(

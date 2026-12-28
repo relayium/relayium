@@ -166,6 +166,7 @@ struct ReceiveView: View {
 
         case .downloading(let received, let total):
             VStack(alignment: .leading, spacing: Metrics.inner) {
+                TransferRateView(bytes: received, total: total).id(total)
                 ProgressView(value: Double(received), total: Double(max(total, 1))) {
                     Text(L10n.t(.downloadInProgress))
                 } currentValueLabel: {

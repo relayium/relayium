@@ -1165,3 +1165,81 @@ describe("带目录层级的单文件", () => {
     }
   });
 });
+
+describe("directory conflict policies", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  function drive(error?: string) {
+    let old = new File(["abc"], "a.txt", {lastModified: 10});
+    const commits: string[] = [];
+    const events: string[] = [];
+    const root = {
+      async getFileHandle(name: string, opts: {create:boolean}) {
+        events.push((opts.create ? "+" : "?") + name);
+        if (error) throw new DOMException("", error);
+        if (!opts.create && name !== old.name) throw new DOMException("", "NotFoundError");
+        return {
+          async getFile() { return name === old.name ? old : new File([],name); },
+          async createWritable() {
+            let content = "";
+            return {
+              async write(b: Uint8Array) { content += new TextDecoder().decode(b); },
+              async close() { commits.push(name + ":" + content); },
+              async abort() { events.push("abort"); },
+            };
+          }
+        };
+      },
+    };
+    vi.stubGlobal("showDirectoryPicker", async () => root);
+    return {events, commits, change: () => {old = new File(["xyz"],"a.txt",{lastModified:11});}};
+  }
+  const files = [{name:"a.txt",size:3},{name:"b",size:0}];
+  const encode = (s:string) => new TextEncoder().encode(s);
+
+  it.each(["abc","abd"])("compares actual bytes, including a matching prefix for %s",async value=>{
+    const d = drive();
+    const target = await pickSaveTarget(files,{conflict:"compare"});
+    const sink = await target.file("a.txt",3);
+    await sink.write(encode("ab"));
+    await sink.write(encode(value[2]));
+    await sink.close();
+    expect(d.commits).toEqual(value==="abc" ? [] : ["a (1).txt:abd"]);
+  });
+  it("refuses a changed original between consent and commit",async()=>{
+    const d = drive();
+    const target = await pickSaveTarget(files,{conflict:async()=>true});
+    const sink = await target.file("a.txt",3);
+    await sink.write(encode("new"));
+    d.change();
+    await expect(sink.close()).rejects.toThrow("changed");
+    expect(d.commits).toEqual([]);
+    expect(d.events).toContain("abort");
+  });
+  it("only replaces an explicitly accepted original once per batch",async()=>{
+    const d = drive();
+    const ask = vi.fn(async()=>true);
+    const target = await pickSaveTarget(files,{conflict:ask});
+    for (const value of ["one","two"]) {
+      const sink = await target.file("a.txt",3);
+      await sink.write(encode(value));
+      await sink.close();
+    }
+    expect(ask).toHaveBeenCalledOnce();
+    expect(d.commits).toEqual(["a.txt:one","a (1).txt:two"]);
+  });
+  it("does not mistake permission loss for a free name",async()=>{
+    const d = drive("NotAllowedError");
+    const target = await pickSaveTarget(files);
+    await expect(target.file("a.txt",3)).rejects.toMatchObject({name:"NotAllowedError"});
+    expect(d.events).toEqual(["?a.txt"]);
+  });
+  it("keeps folder-only retries in a folder even for one remaining flat file",async()=>{
+    const d = drive();
+    const save = vi.fn();
+    vi.stubGlobal("showSaveFilePicker",save);
+    const target = await pickSaveTarget(files.slice(0,1),{directoryOnly:true});
+    await target.file("a.txt",3);
+    expect(save).not.toHaveBeenCalled();
+    expect(d.events.at(-1)).toBe("+a (1).txt");
+  });
+});

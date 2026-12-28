@@ -82,7 +82,8 @@
   import LanPathRail from "./lib/LanPathRail.svelte";
   import QuotaNotice from "./lib/QuotaNotice.svelte";
   import {sameOfferSource,mixedDestination} from "./lib/mixed-consent";
-  import {supportsSharedFolder} from "./lib/filesink";
+  import TransferDetails from "./lib/TransferDetails.svelte";
+  import {pickSaveTarget, supportsSharedFolder} from "./lib/filesink";
   import ReceiveActions from "./lib/ReceiveActions.svelte";
   import WorkspaceHeader from "./lib/WorkspaceHeader.svelte";
   import QueuedBatches from "./lib/QueuedBatches.svelte";
@@ -2606,13 +2607,17 @@
         </div>
         {/key}
       {/if}
+      {#key incoming.files}
+      {@const offer = incoming}
       <ReceiveActions
         files={incoming.files}
         total={incoming.total}
         retry={incoming.retry === true}
         onAccept={() => workspace.acceptFile()}
+        onConflict={(conflict) => workspace.acceptFile(pickSaveTarget(offer.files, {conflict}))}
         onReject={() => workspace.rejectFile()}
       />
+      {/key}
     </section>
   {/if}
 
@@ -2666,6 +2671,10 @@
           </span>
         </div>
       {/if}
+      {#key xf.files}
+        {@const route = mixed ? workspace.linkPath : xf.dir === "send" ? workspace.sendPath : workspace.recvPath}
+        <TransferDetails zh={lang()==="zh"} transfer={xf} route={route ? pathLabel(t,route) : ""}/>
+      {/key}
     </section>
   {/each}
 

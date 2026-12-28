@@ -36,6 +36,7 @@ export interface Xfer {
   status: StatusKey; // translated at render time so it follows the language switch
   done: boolean;
   ok: boolean;
+  unreadable?: boolean;
   speed: number; // bytes/sec
 }
 

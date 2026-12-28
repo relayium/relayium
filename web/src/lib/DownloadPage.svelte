@@ -2,7 +2,9 @@
   import { onMount, onDestroy } from "svelte";
   import { fetchMeta, parseDownloadKey, keyFromFragment, DownloadNetworkError, InvalidStoredObjectIdError, StoredDownloadHttpError } from "./stored-file";
   import { decryptManifest, type StoredManifest } from "./store-crypto";
-  import { pickSaveTarget, warnsAboutMemory, LARGE_DOWNLOAD_WARN_BYTES, SaveCancelledError, SinkCancelledError, SinkTransportError, type SaveOptions, type SaveTarget } from "./filesink";
+  import ConflictOptions from "./ConflictOptions.svelte";
+  import TransferDetails from "./TransferDetails.svelte";
+  import { isFlatSingleFile, supportsSharedFolder, type ConflictPolicy, pickSaveTarget, warnsAboutMemory, LARGE_DOWNLOAD_WARN_BYTES, SaveCancelledError, SinkCancelledError, SinkTransportError, type SaveOptions, type SaveTarget } from "./filesink";
   import { lang, messages, legalUrl, type Messages } from "./i18n.svelte";
   import { holdRefresh } from "./app-update.svelte";
   import { formatRemaining, formatSize } from "./format";
@@ -235,8 +237,9 @@
    */
   let downloadInFlight = false;
 
-  async function download() {
-    await startDownload(false);
+  let displayedBytes = $state(0);
+  async function download(conflict: ConflictPolicy = "rename") {
+    await startDownload(false, conflict);
   }
 
   /**
@@ -248,7 +251,7 @@
    * 这是提示不是硬拦：桌面 Firefox 上内存管够的用户比我们更清楚自己的情况，
    * 给一个明确的「仍要下载」（force=true）。默认不继续。
    */
-  async function startDownload(force: boolean) {
+  async function startDownload(force: boolean, conflict: ConflictPolicy = "rename") {
     if (!manifest || !key) return;
     if (downloadInFlight) return; // 见 downloadInFlight：第二下当场丢掉
     // A suspended tab can deliver a click before its timer catches up.
@@ -272,7 +275,7 @@
     // 看不见它。**只显示内存提示的那次早退不占闸门**：那时候一个字节都还没取。
     const releaseRefresh = holdRefresh();
     try {
-      await runDownload();
+      await runDownload(conflict);
     } finally {
       // 两个闸门在同一个 finally 里一起放：选择器取消、选择器失败、下载成功、下载
       // 失败，以及 runDownload 万一漏出来的抛出，走的都是这里。漏放一次这一页的
@@ -311,7 +314,7 @@
 
   /** startDownload 的破坏性那一段。单独拆出来只为让 holdRefresh 的释放落在一个
    *  finally 上，而不用给下面每一条 return / catch 各补一次。 */
-  async function runDownload() {
+  async function runDownload(conflict: ConflictPolicy) {
     if (!manifest || !key) return;
     // 闸门在**选保存位置之前**就开。那一步是系统对话框（或 SW 握手），是这一页最长
     // 的一个 await —— 它开着的时候页面完全可能被拆掉（返回、切走、SPA 导航）。开在
@@ -320,7 +323,7 @@
     const ac = new AbortController();
     run = ac;
     try {
-      await runWith(ac);
+      await runWith(ac, conflict);
     } finally {
       // 这一次的句柄只归这一次：重试会开一个新的 AbortController，晚落地的 finally
       // 不能把新那次的句柄清掉。
@@ -329,11 +332,11 @@
   }
 
   /** runDownload 的正文，句柄的生命周期由上面那一层统一收口。 */
-  async function runWith(ac: AbortController) {
+  async function runWith(ac: AbortController, conflict: ConflictPolicy) {
     if (!manifest || !key) return;
     let target: SaveTarget;
     try {
-      target = await pickSaveTarget(saveSpecs, SAVE_OPTS);
+      target = await pickSaveTarget(saveSpecs, conflict === "rename" ? SAVE_OPTS : {...SAVE_OPTS, conflict});
     } catch (e) {
       if (destroyed) return;
       // 用户自己取消保存位置：什么都没发生，回到按钮那一屏就是最诚实的表达。
@@ -357,6 +360,7 @@
     lastDataAt = performance.now();
     let sampledAt = lastDataAt;
     let sampledBytes = 0;
+    displayedBytes = 0;
     let latest = 0;
     recovery = null;
     try {
@@ -376,7 +380,7 @@
           // 最后一块交付完、这两件事还没做的那一瞬间，四舍五入出来的 100% 就是一句
           // 提前说出口的"好了"——这时候失败，用户会以为文件已经到手。100% 只由
           // pageState = "done" 那一屏来说。
-          latest = received;
+          displayedBytes = latest = received;
           saving = received === totalBytes;
           const now = performance.now();
           if (stalled) {
@@ -526,6 +530,7 @@
           <p class="summary">{formatSize(rate)}/s · {t.speed.etaLine(remaining)}</p>
         {/if}
       {/if}
+      <TransferDetails showRates={rate > 0 && !stalled && !saving} zh={lang()==="zh"} transfer={{sent:displayedBytes,total:totalBytes,status:recovery?"resuming":"receiving",done:false}}/>
     {:else if pageState === "done"}
       <p class="ok">{t.download.done}</p>
     {:else if memWarn}
@@ -535,7 +540,11 @@
         <button class="btn btn-ghost" onclick={() => startDownload(true)}>{t.download.memWarnContinue}</button>
       </div>
     {:else}
-      <button class="btn btn-primary" onclick={download}>{t.download.downloadBtn}</button>
+      <ConflictOptions enabled={supportsSharedFolder() && !isFlatSingleFile(saveSpecs)}>
+        {#snippet children(policy)}
+          <button class="btn btn-primary" onclick={() => download(policy)}>{t.download.downloadBtn}</button>
+        {/snippet}
+      </ConflictOptions>
     {/if}
 
     <!-- 终端那条路。只在手里真有密钥时才出现 —— 没有 fragKey 就拼不出能用的

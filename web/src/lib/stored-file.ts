@@ -1803,6 +1803,16 @@ export async function downloadBlob(
   throwIfAborted(signal);
   const expected = expectedBytes ?? (await expectedPlaintextBytes(checked, key, signal));
   const url = opts?.collection ? "/api/collections/files/" + encodeURIComponent(checked) + "/blob" : `/api/files/${encodeURIComponent(checked)}/blob`;
+  // Each attempt has a separate header deadline. Stop its clock as soon
+  // as headers arrive so neither a long transfer nor a slow disk is killed.
+  const request = async (headers?: HeadersInit) => {
+    if (signal && typeof AbortSignal.any !== "function") return fetch(url, {signal, headers});
+    const deadline = new AbortController();
+    const combined = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+    const timer = setTimeout(() => deadline.abort(), 30_000);
+    try { return await fetch(url, {signal:combined, headers}); }
+    finally { clearTimeout(timer); }
+  };
   let res: Response;
   // A direct-download 302 hands us a one-shot token, so a request the browser
   // itself replayed (a retried idle connection, say) comes back 403 from the
@@ -1814,7 +1824,7 @@ export async function downloadBlob(
     // not be the reason central mints another token.
     throwIfAborted(signal);
     try {
-      res = await withBudgetWait(() => fetch(url, { signal }), signal, opts?.onRateWait);
+      res = await withBudgetWait(() => request(), signal, opts?.onRateWait);
     } catch (e) {
       throwIfAborted(signal); // cancelled, not a transport fault — see fetchMetaChecked
       throw new DownloadNetworkError(e); // offline / DNS / connection refused
@@ -1857,14 +1867,17 @@ export async function downloadBlob(
         try {
           // Bound only the wait for network data. A prefetched read may
           // sit behind a slow sink or permission dialog for much longer.
-          // Cancel a stalled resumable body to surface the verified short
-          // EOF below. Never replay an initial or limited-use download.
-          const timeout = total !== null && consumed > 0 && consumed < total
-            ? setTimeout(() => { void reader.cancel().catch(() => {}); }, 30_000)
-            : undefined;
+          // A timeout is never a clean EOF, even after the advertised
+          // byte count. Only verified partial ranges can be retried below.
+          let stalled = false;
+          const timeout = setTimeout(() => {
+            stalled = true;
+            void Promise.resolve(reader.cancel?.()).catch(() => {});
+          }, 30_000);
           try {
             chunk = await (nextRead ?? reader.read());
             nextRead = undefined;
+            if (stalled) throw new Error("Download stalled");
           } finally {
             clearTimeout(timeout);
           }
@@ -1985,7 +1998,7 @@ export async function downloadBlob(
       let r: Response;
       try {
         r = await withBudgetWait(
-          () => fetch(url, { signal, headers: { Range: `bytes=${consumed}-` } }),
+          () => request({ Range: `bytes=${consumed}-` }),
           signal, opts?.onRateWait,
         );
       } catch {

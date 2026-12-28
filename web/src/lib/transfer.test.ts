@@ -584,3 +584,10 @@ it("uses one bounded browser read per eight tiny files",async()=>{
     expect(reads).toEqual([36,100,17]);
   } finally { Blob.prototype.arrayBuffer=original; }
 });
+
+it("fails a short source read before producing a truncated frame",async()=>{
+  const {ka}=await session();
+  const file=new File(["original"],"changed.bin");
+  file.slice=()=>new Blob(["x"]);
+  await expect(new Sender().dataFrames([file],ka).next()).rejects.toThrow("Source file changed");
+});

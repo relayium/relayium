@@ -1,0 +1,4 @@
+<resources>
+    <string name="rate_details">传输详情</string>
+    <string name="rate_summary">平均 %1$s/s · 峰值 %2$s/s</string>
+</resources>

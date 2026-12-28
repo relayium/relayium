@@ -90,6 +90,19 @@ try {
     const panel='[...document.querySelectorAll(".receipt details")].find(x=>x.textContent.includes('+JSON.stringify(confirm)+'))';
     await wait(owner,"!!"+panel,"restored progress");
     await owner.evaluate(panel+".open=true");
+    if(independent) {
+      // Even one remaining file must use the newly authorized folder.
+      await owner.evaluate(`(()=>{
+        const handle = window.showSaveFilePicker;
+        window.showSaveFilePicker = async()=>{ throw Error("Unexpected save-as"); };
+        window.showDirectoryPicker = async()=>({
+          async getFileHandle(name,opts) {
+            if(!opts.create) throw new DOMException("Missing","NotFoundError");
+            return handle({suggestedName:name});
+          }
+        });
+      })()`);
+    }
     await click(owner,confirm);
     console.log("Recovered confirmed files after a full page reload.");
   } else await click(owner,"Retry unfinished downloads");

@@ -1373,6 +1373,9 @@
 "inbox.iosEntryDelete" = "从本机删除…";
 "inbox.iosConversationDelete" = "删除本机会话记录…";
 
+"transfer.rateDetails" = "传输详情";
+"transfer.rateAverage" = "平均";
+"transfer.ratePeak" = "峰值";
 "account.collectNative" = "在应用中查收";
 "account.collectSync" = "网页密钥同步码";
 "account.collectHelp" = "请先在网页启用密钥同步。默认仅在当前面板使用。可选择在本机钥匙串保存。";

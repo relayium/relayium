@@ -1417,7 +1417,7 @@ describe("downloadBlob 的取消", () => {
     const ac = new AbortController();
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
       ac.abort();
-      expect(init?.signal).toBe(ac.signal);
+      expect(init?.signal?.aborted).toBe(true);
       throw new DOMException("aborted", "AbortError");
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -2264,4 +2264,22 @@ describe("downloadBlob 断线续传", () => {
     // 取消之后不该再往界面上写"正在重连"。
     expect(phases).toEqual(["waiting"]);
   });
+});
+
+it.each(["headers","first byte"])("limits a stalled %s wait without replaying a one-shot download", async where => {
+  const {key} = await generateStoreKey();
+  const request = vi.fn(async (_url:string, init:RequestInit) => {
+    if (where === "headers") return new Promise<Response>((_,reject)=>{
+      init.signal?.addEventListener("abort",()=>reject(new DOMException("timeout","AbortError")));
+    });
+    return new Response(new ReadableStream<Uint8Array>({}));
+  });
+  vi.stubGlobal("fetch", request);
+  vi.useFakeTimers();
+  try {
+    const task = downloadBlob("test-id",key,async()=>{},undefined,12).catch(e=>e);
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(await task).toBeInstanceOf(DownloadNetworkError);
+    expect(request).toHaveBeenCalledOnce();
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });

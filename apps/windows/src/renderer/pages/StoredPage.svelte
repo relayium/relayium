@@ -18,7 +18,8 @@
   What this page shows about a failure is a closed code from main.
 -->
 <script lang="ts">
-  import { t } from "../i18n/index.svelte.js";
+  import { t, lang } from "../i18n/index.svelte.js";
+  import TransferDetails from "../../../../../web/src/lib/TransferDetails.svelte";
   import Card from "../shell/Card.svelte";
   import type { StoredController, StoredFailure } from "../stored/stored-controller.svelte.js";
   import {
@@ -212,6 +213,9 @@
   {#if stored.busy}
     <p class="dim small" data-test="stored-progress">{t("storedProgress", { percent })}</p>
     <progress max="100" value={percent}></progress>
+    {#if stored.total > 0}
+      <TransferDetails zh={lang()==="zh"} transfer={{sent:stored.received,total:stored.total,status:"receiving",done:false}}/>
+    {/if}
     <button data-test="stored-cancel" onclick={() => void stored.cancel()}>{t("storedCancel")}</button>
   {/if}
 
@@ -466,6 +470,9 @@
       {:else}{t("sendUploading", { percent: send.total > 0 ? Math.min(100, Math.round((send.committed / send.total) * 100)) : 0 })}{/if}
     </p>
     <progress value={send.committed} max={Math.max(1, send.total)}></progress>
+    {#if send.total > 0}
+      <TransferDetails zh={lang()==="zh"} transfer={{sent:send.committed,total:send.total,status:send.phase==="finalizing"?"finishing":"sending",done:false}}/>
+    {/if}
     <button type="button" data-test="send-cancel" onclick={() => void send.cancel()}>{t(send.phase === "preparing" ? "sendCancel" : "sendPause")}</button>
   {:else}
     <div class="row">

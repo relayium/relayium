@@ -119,7 +119,11 @@ function pickersAllowed(): boolean {
  * 开关必须显式传，不能靠「有没有 path」「是不是单文件」这类隐式判别——那种判别会在
  * 下一次有人改调用方形状时悄悄把实时路也打开。filesink.test.ts 有用例钉住这一点。
  */
+export type ConflictPolicy = "rename" | "compare" |
+  ((path: string, existing: File, incomingSize: number) => Promise<boolean>);
+
 export interface SaveOptions {
+  conflict?: ConflictPolicy;
   swStream?: boolean;
   boundedCollection?: boolean;
   directoryOnly?: boolean;
@@ -186,10 +190,11 @@ export interface SaveTarget {
 
 interface SavePickerWindow {
   showSaveFilePicker?: (o: { suggestedName: string }) => Promise<FsFileHandle>;
-  showDirectoryPicker?: () => Promise<FsDirHandle>;
+  showDirectoryPicker?: (options?: {mode: "readwrite"}) => Promise<FsDirHandle>;
 }
-interface FsFileHandle { createWritable: () => Promise<FsWritable>; }
+interface FsFileHandle { getFile?: () => Promise<File>; createWritable: () => Promise<FsWritable>; }
 interface FsDirHandle {
+  queryPermission?(options: {mode: "readwrite"}): Promise<PermissionState>;
   getFileHandle: (name: string, o: { create: boolean }) => Promise<FsFileHandle>;
   getDirectoryHandle: (name: string, o: { create: boolean }) => Promise<FsDirHandle>;
 }
@@ -521,6 +526,7 @@ async function openSwStream(name: string, cd: string): Promise<FileSink> {
   document.body.appendChild(iframe);
 
   return {
+    abort: async () => { fail(new SinkTransportError("download cancelled")); },
     write: async (chunk) => {
       if (failure) throw failure;
       // slice 拷一份：chunk 常常是更大缓冲区的 subarray（DownloadPage 就是这么切的），
@@ -662,53 +668,109 @@ function blobSink(name: string): FileSink {
   const parts: Uint8Array[] = [];
   return {
     write: async (chunk) => { parts.push(chunk); },
+    abort: async () => { parts.length = 0; },
     close: async () => download(new Blob(parts as BlobPart[]), name),
   };
 }
 
-/** 用户挑好的目录 → 这一批的写入端。原样搬出 pickSaveTarget，只是为了让选择器
- *  那一层能在「拿到句柄」和「回落」之间干净地二选一。 */
-function directoryTarget(root: FsDirHandle): SaveTarget {
-  // Never silently clobber: dedupe both against files already on disk and
-  // against earlier files in this same batch ("name (1).ext", "name (2).ext", …).
-  // Dedup is scoped per destination directory, keyed by full relative path.
+// Compare incrementally. Identical files keep their original timestamp.
+// On the first difference, replay only the matched prefix from disk using
+// bounded reads, then stream the rest to a newly allocated sibling.
+function comparingSink(old: File, verify: () => Promise<void>, create: () => Promise<FileSink>): FileSink {
+  let offset = 0;
+  let copy: FileSink | undefined;
+  return {
+    async write(bytes) {
+      if (!copy) {
+        const prior = new Uint8Array(await old.slice(offset, offset + bytes.length).arrayBuffer());
+        if (prior.length === bytes.length && prior.every((v, i) => v === bytes[i])) {
+          offset += bytes.length;
+          return;
+        }
+        copy = await create();
+        const block = 256 * 1024;
+        for (let i = 0; i < offset; i += block) {
+          const end = Math.min(i + block, offset);
+          const part = new Uint8Array(await old.slice(i, end).arrayBuffer());
+          if (part.length !== end - i) throw new Error("Original changed");
+          await copy.write(part);
+        }
+      }
+      await copy.write(bytes);
+    },
+    async abort() { await copy?.abort?.(); },
+    async close() {
+      if (copy) return copy.close();
+      if (offset !== old.size) throw new Error("Incomplete comparison");
+      await verify();
+    },
+  };
+}
+
+function directoryTarget(root: FsDirHandle, policy: ConflictPolicy = "rename"): SaveTarget {
   const claimed = new Set<string>();
-  const existsInDir = async (d: FsDirHandle, n: string): Promise<boolean> => {
-    try {
-      await d.getFileHandle(n, { create: false });
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  // Resolve (creating as needed) the nested subdirectory a relative path lives in.
-  const dirFor = async (segments: string[]): Promise<FsDirHandle> => {
-    let d = root;
-    for (const seg of segments) d = await d.getDirectoryHandle(seg, { create: true });
-    return d;
-  };
+  const suffix = new Map<string, number>();
+  const dirs = new Map<string, FsDirHandle>();
   return {
     label: "已选择目标文件夹",
-    // 原生 writable：close() 返回时文件就在用户选的文件夹里，没有后续会失败的一步。
     delivery: "localCommit",
-    file: async (name, _size, path) => {
-      // safeSegments drops any ".."/absolute components so a hostile peer
-      // path can't escape the chosen directory (matches the ZIP sink).
-      const segs = safeSegments(path || name);
-      const base = segs.pop() ?? name;
-      const dir = segs.length ? await dirFor(segs) : root;
-      const prefix = segs.join("/");
-      const key = (n: string) => (prefix ? `${prefix}/${n}` : n);
-      // Resolve claimed-in-batch synchronously, then probe the folder; loop in
-      // case a probed variant is itself already on disk.
-      let unique = nextAvailableName(base, (n) => claimed.has(key(n)));
-      while (await existsInDir(dir, unique)) {
-        claimed.add(key(unique)); // force the next candidate past this on-disk name
-        unique = nextAvailableName(base, (n) => claimed.has(key(n)));
+    async file(name, size, path) {
+      if (/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(path || name)) {
+        throw new SaveUnavailableError("Unsafe destination name");
       }
-      claimed.add(key(unique));
-      const fh = await dir.getFileHandle(unique, { create: true });
-      return nativeSink(await fh.createWritable());
+      const segments = safeSegments(path || name);
+      const base = segments.pop() ?? "file";
+      let dir = root;
+      let prefix = "";
+      for (const segment of segments) {
+        prefix += segment + "/";
+        dir = dirs.get(prefix) ?? await dir.getDirectoryHandle(segment, {create:true});
+        dirs.set(prefix, dir);
+      }
+      const key = prefix + base;
+      const {base: stem, ext} = splitExtension(base);
+      const allocate = async (): Promise<FileSink> => {
+        for (let i = suffix.get(key) ?? 0; ; i++) {
+          const candidate = i ? stem + " (" + i + ")" + ext : base;
+          suffix.set(key, i + 1);
+          const relative = prefix + candidate;
+          const reservation = relative.normalize("NFC").toLowerCase();
+          if (claimed.has(reservation)) continue;
+          claimed.add(reservation);
+          let handle: FsFileHandle;
+          try {
+            handle = await dir.getFileHandle(candidate, {create:false});
+          } catch (error) {
+            const reason = (error as Error)?.name;
+            if (reason === "TypeMismatchError") continue;
+            if (reason !== "NotFoundError") throw error;
+            const fresh = await dir.getFileHandle(candidate, {create:true});
+            if (fresh.getFile && (await fresh.getFile()).size !== 0) continue;
+            return nativeSink(await fresh.createWritable());
+          }
+          // Never replace a generated sibling, a normalized unsafe path or
+          // an earlier file from this batch. Consent is scoped to one file.
+          if (i || policy === "rename" || !handle.getFile || key !== (path || name)) continue;
+          const old = await handle.getFile();
+          const verify = async () => {
+            const now = await handle.getFile!();
+            if (now.size !== old.size || now.lastModified !== old.lastModified) {
+              throw new Error("Destination changed during transfer");
+            }
+          };
+          if (policy === "compare") {
+            if (old.size === size) return comparingSink(old, verify, allocate);
+          } else if (await policy(key, old, size)) {
+            await verify();
+            const sink = nativeSink(await handle.createWritable());
+            return {...sink, async close() {
+              try { await verify(); await sink.close(); }
+              catch (e) { await sink.abort?.(); throw e; }
+            }};
+          }
+        }
+      };
+      return allocate();
     },
   };
 }
@@ -737,7 +799,7 @@ export async function pickSaveTarget(files: FileMetaLite[], opts: SaveOptions = 
     // **扁平**单文件才用 Save As：它交付的是一个文件名，容不下 solo/only.txt 里的
     // solo/。带路径的单文件因此跳过这里，落到下面的目录选择器，由
     // directoryTarget 的 safeSegments(path || name) 把目录建出来。
-    if (isFlatSingleFile(files) && w.showSaveFilePicker) {
+    if (!opts.directoryOnly && isFlatSingleFile(files) && w.showSaveFilePicker) {
       // Open the Save As dialog now, while the gesture is live.
       const writable = await attemptPicker("showSaveFilePicker", async () => {
         const handle = await w.showSaveFilePicker!({ suggestedName: files[0].name });
@@ -765,8 +827,13 @@ export async function pickSaveTarget(files: FileMetaLite[], opts: SaveOptions = 
 
     if (!pickerBroke && w.showDirectoryPicker) {
       // Grant folder access now; per-file handles afterwards need no further gesture.
-      const root = await attemptPicker("showDirectoryPicker", () => w.showDirectoryPicker!());
-      if (root) return directoryTarget(root);
+      const root = await attemptPicker("showDirectoryPicker", () => w.showDirectoryPicker!({mode: "readwrite"}));
+      if (root) {
+        if (root.queryPermission && await root.queryPermission({mode:"readwrite"}) !== "granted") {
+          throw new SaveUnavailableError("Folder is not writable");
+        }
+        return directoryTarget(root, opts.conflict);
+      }
       pickerBroke = true;
     }
   }
@@ -897,6 +964,7 @@ export function zipTarget(topDir="relayium"): SaveTarget {
       const parts: Uint8Array[] = [];
       return {
         write: async (c) => { parts.push(c); },
+        abort: async () => { parts.length = 0; },
         close: async () => { zip.add(path || name, concat(parts)); },
       };
     },

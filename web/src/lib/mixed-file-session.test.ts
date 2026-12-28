@@ -334,6 +334,35 @@ describe("live file sending shares the chosen upload cap", () => {
 });
 
 describe("mixed file session", () => {
+  it.each(["unreadable","unsafe"])("rejects %s sources before asking for consent",async kind=>{
+    const {a,b}=await harness();
+    try {
+      const file=new File([new Uint8Array(1024*1024)],"source.bin");
+      if (kind==="unreadable") file.slice=()=>{ throw new Error("offline"); };
+      a.enqueue("b",[{file,path:kind==="unsafe"?"../source.bin":undefined}]);
+      await until(()=>a.send?.done===true);
+      expect(a.send).toMatchObject({status:"sendFail",unreadable:true});
+      expect(b.incoming).toBeFalsy();
+    } finally { a.detach(); b.detach(); }
+  });
+
+  it("reuses the checked first slice for the actual send",async()=>{
+    const {a,b,bTarget}=await harness();
+    try {
+      const file=new File([new Uint8Array(1024*1024)],"source.bin");
+      let starts=0;
+      const slice=file.slice.bind(file);
+      file.slice=(...args)=>{ if(!args[0]) starts++; return slice(...args); };
+      a.enqueue("b",[{file}]);
+      await until(()=>!!b.incoming);
+      expect(starts).toBe(1);
+      b.accept();
+      await until(()=>a.send?.done===true);
+      expect(bTarget.output.get(file.name)?.length).toBe(file.size);
+      expect(starts).toBe(1);
+    } finally { a.detach(); b.detach(); }
+  });
+
   it("publishes exact completion across coalesced tiny-file updates",async()=>{
     const {a,b,bTarget}=await harness();
     try {
@@ -421,7 +450,14 @@ describe("mixed file session", () => {
   });
 
   it("reports integrity failure with REJECT and waits for BATCH_ABORT instead of sending COMPLETE", async () => {
-    const { b, aLink, file } = await harness();
+    const events: string[] = [];
+    const { b, aLink, file } = await harness({pickB: async () => ({
+      label: "disk", async file() { return {
+        async write() { events.push("write"); },
+        async abort() { events.push("abort"); },
+        async close() { events.push("publish"); },
+      }; },
+    })});
     const good = new File(["good"], "same.txt");
     const evil = new File(["evil"], "same.txt");
     const sender = aLink.fileSender;
@@ -440,6 +476,7 @@ describe("mixed file session", () => {
     file.a.send(goodFrames[0]);
     file.a.send(evilFrames[1]); // valid ciphertext/seq, deliberately wrong file hash
     await until(() => b.recv?.status === "integrityFail");
+    expect(events).toEqual(["write", "abort"]);
     expect(file.b.sent.some((frame) => new Uint8Array(frame)[0] === REJECT[0])).toBe(true);
     expect(file.b.sent.some((frame) => new Uint8Array(frame)[0] === COMPLETE[0])).toBe(false);
     expect(b.active()).toBe(true);

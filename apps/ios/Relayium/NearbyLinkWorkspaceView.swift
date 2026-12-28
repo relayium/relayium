@@ -703,6 +703,9 @@ private struct LinkTransfersSection: View {
             // stopping on an unlabelled image and then on each fragment.
             .accessibilityElement(children: .combine)
 
+            if batch.state == .transferring {
+                TransferRateView(bytes: batch.transferredBytes, total: batch.totalBytes).id(batch.id)
+            }
             if let fraction = batch.fractionCompleted, !batch.isTerminal {
                 ProgressView(value: fraction)
             }

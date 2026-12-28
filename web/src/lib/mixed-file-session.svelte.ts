@@ -16,6 +16,7 @@ import {
   ACCEPT,
   BATCH_ABORT,
   CHUNK_OVERHEAD,
+  CHUNK_SIZE,
   COMPLETE,
   FILE_BUSY,
   FLOW_ACK_INTERVAL,
@@ -117,6 +118,7 @@ export interface QueuedFileBatch {
 
 interface LocalBatch extends QueuedFileBatch {
   readonly picked: PickedFile[];
+  firstChunks?: Map<File, Uint8Array<ArrayBuffer>>;
 }
 
 type OutboundPhase = "offering" | "waitingAccept" | "sending" | "finishing" | "resuming";
@@ -201,7 +203,6 @@ interface Inbound {
   fileIndex: number;
   fileOffset: number;
   got: number;
-  allOk: boolean;
   startedAt: number;
   firstByte?:number;
   lastUiAt: number;
@@ -1258,11 +1259,11 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         return;
       }
       const closeStart = now();
-      if (!await closeSink(current)) { saveFailed(current); return; }
+      if (!await closeSink(current, out.done.ok)) { saveFailed(current); return; }
       current.finalizeMs += now() - closeStart;
       if (!stillReceiving(current)) return;
-      current.allOk = current.allOk && out.done.ok;
-      if(current.allOk&&current.receipt){
+      if (!out.done.ok) { beginDrain(current, "integrityFail"); return; }
+      if(current.receipt){
         await current.receipt(current.fileIndex,current.checkpoint.chain);
         if(!stillReceiving(current))return;
       }
@@ -1286,7 +1287,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         // checkpoint, is exactly the durable state the resume request must name.
         // Cancellation, detach and any terminal loss of ownership still close it.
         if (!stillOwned(current) || current.cancelRequested) {
-          try { await nextSink.close(); } catch { /* cancelled path owns status */ }
+          try { await (nextSink.abort?.() ?? nextSink.close()); } catch { /* cancelled path owns status */ }
           return;
         }
         current.sink = nextSink;
@@ -1320,16 +1321,12 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         index: Math.max(0, current.files.length - 1),
         sent: current.total,
         total: current.total,
-        status: current.allOk ? "recvDone" : "integrityFail",
+        status: "recvDone",
         done: true,
-        ok: current.allOk,
+        ok: true,
         speed: 0,
       };
       recv = finished;
-      if (!current.allOk) {
-        beginDrain(current, "integrityFail");
-        return;
-      }
       if (!sendBarrier(COMPLETE, candidate, current.generation)) return;
       if (!current.interrupted && !current.senderLimited) {
         if(current.firstByte!==undefined && typeof performance.measure==="function"){
@@ -1403,7 +1400,6 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       fileIndex: 0,
       fileOffset: 0,
       got: 0,
-      allOk: true,
       startedAt: 0,
       lastUiAt: 0,
       lastAckSent: 0,
@@ -1465,7 +1461,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         rejectInbound(current, "saveFail");
         return;
       }
-      if (inbound !== current || current.phase !== "picking" || current.link !== link) {
+      if (inbound !== current || current.phase !== "picking" || current.link !== link || current.consentExpired) {
         await closeSink(current);
         return;
       }
@@ -1596,11 +1592,11 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
     }
   }
 
-  async function closeSink(current: Inbound) {
+  async function closeSink(current: Inbound, commit = false) {
     const sink = current.sink;
     current.sink = undefined;
     if (sink) {
-      try { await sink.close(); } catch { return false; }
+      try { await (commit || !sink.abort ? sink.close() : sink.abort()); } catch { return false; }
     }
     return true;
   }
@@ -1877,7 +1873,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       let creditWaitMs = 0;
       let bufferWaitMs = 0;
       for await (const data of candidate.fileSender.dataFrames(
-        batch.picked.map((picked) => picked.file), candidate.keys, undefined, () => realtimeFileFrameBudget(limit), () => current.userLimited === true,
+        batch.picked.map((picked) => picked.file), candidate.keys, undefined, () => realtimeFileFrameBudget(limit), () => current.userLimited === true, batch.firstChunks,
       )) {
         // dataFrames consumed a nonce before yielding. If a stop crossed that
         // await, this one frame must still enter the channel before BATCH_ABORT.
@@ -2149,7 +2145,9 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
     const expectedPumpToken = pumpToken;
     const launch = async () => {
       try {
-        const candidate = await deps.ensureLink(batch.peerId);
+        const connection = deps.ensureLink(batch.peerId);
+        const probe = probeSources(batch, () => expectedPumpToken === pumpToken);
+        const candidate = probe ? (await Promise.all([connection, probe]))[0] : await connection;
         if (expectedPumpToken !== pumpToken) return;
         launching = null;
         // `suspended` included deliberately: ensureLink can hand back the held
@@ -2171,7 +2169,8 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         send = {
           peer: batch.peerId, dir: "send", files: batch.files,
           index: 0, sent: 0, total: batch.total,
-          status: "connectFail", done: true, ok: false, speed: 0,
+          status: err instanceof SourceUnavailable ? "sendFail" : "connectFail",
+          unreadable: err instanceof SourceUnavailable, done: true, ok: false, speed: 0,
         };
         pump();
       }
@@ -2498,4 +2497,43 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       errorKey = "";
     },
   };
+}
+
+
+class SourceUnavailable extends Error {}
+
+// Large disk-backed selections can go stale in the queue (unplugged volume,
+// permissions revoked). Warm the first four reads alongside link setup.
+// Additional files get one-byte probes, never an unbounded plaintext queue.
+function probeSources(batch: LocalBatch, current: () => boolean) {
+  const picked = batch.picked;
+  batch.firstChunks = undefined;
+  if (picked.some(({file,path}) => [file.name, path ?? file.name].some(value =>
+    /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(value) ||
+    value.split(/[\\/]/).some(segment => segment === "." || segment === "..")))) {
+    return Promise.reject(new SourceUnavailable());
+  }
+  const large = picked.filter(({file}) => file.size >= 1024 * 1024 &&
+    typeof File !== "undefined" && file instanceof File);
+  if (!large.length) return;
+  const prepared = new Map<File, Uint8Array<ArrayBuffer>>();
+  let next = 0;
+  const worker = async () => {
+    while (current() && next < large.length) {
+      const index = next++;
+      const {file} = large[index];
+      try {
+        const size = index < 4 ? CHUNK_SIZE : 1;
+        const bytes = await file.slice(0, size).arrayBuffer();
+        if (bytes.byteLength !== size) throw new SourceUnavailable();
+        if (size === CHUNK_SIZE) prepared.set(file, new Uint8Array(bytes));
+      } catch {
+        next = large.length;
+        throw new SourceUnavailable();
+      }
+    }
+  };
+  return Promise.all(Array.from({length: Math.min(4, large.length)}, worker)).then(() => {
+    if (current()) batch.firstChunks = prepared;
+  });
 }

@@ -1397,6 +1397,9 @@
 "inbox.iosEntryDelete" = "Delete from This Device…";
 "inbox.iosConversationDelete" = "Delete History on This Device…";
 
+"transfer.rateDetails" = "Transfer details";
+"transfer.rateAverage" = "Average";
+"transfer.ratePeak" = "Peak";
 "account.collectNative" = "Receive in app";
 "account.collectSync" = "Web key sync code";
 "account.collectHelp" = "Enable key sync on the web first. The code is temporary unless you choose to remember it in Keychain.";
