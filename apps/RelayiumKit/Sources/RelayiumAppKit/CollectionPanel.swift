@@ -62,14 +62,14 @@ public struct CollectionPanel: View {
                         let client = CollectionClient(origin: AppEnvironment.transferBaseURL, owner: owner, bearer: bearer)
                         while !Task.isCancelled {
                             do { try await Task.sleep(nanoseconds: 60_000_000_000) } catch { return }
-                            guard let next = try? await client.page(), !Task.isCancelled else { continue }
-                            if let prior = version, let current = next.version, current > prior {
+                            guard let current = try? await client.arrivalVersion(), !Task.isCancelled else { continue }
+                            if let prior = version, current > prior {
                                 let message = UNMutableNotificationContent()
                                 message.title = "Relayium"
                                 message.body = L10n.t(.collectNew)
                                 try? await center.add(UNNotificationRequest(identifier: "collection-arrival", content: message, trigger: nil))
                             }
-                            version = next.version
+                            version = current
                         }
                     }
                 Toggle(L10n.t(.collectTrust), isOn: $trust).disabled(task != nil)

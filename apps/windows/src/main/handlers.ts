@@ -1329,6 +1329,7 @@ export function registerHandlers(
   // A closed TOKEN, never a URL. A channel that took an address from a page
   // would be script-triggered navigation carrying the user's real session.
   let collecting = false;
+  let pollingCollection = false;
   router.handle(IPC.collectionReceive, async payload => {
     const body = expectObject(payload);
     const listing=body["action"]==="list"||body["action"]==="forget"||body["action"]==="watch";
@@ -1337,8 +1338,11 @@ export function registerHandlers(
     const doc = router.generation;
     const epoch = service.accountEpoch;
     const current = () => service.accountEpoch === epoch && router.generation === doc;
-    if (collecting || body["epoch"] !== epoch) return {status:"failed"};
-    collecting = true;
+    // One low-cost version check must not block a foreground save.
+    const poll = body["action"] === "watch";
+    if ((poll ? pollingCollection : collecting) || body["epoch"] !== epoch) return {status:"failed"};
+    if (poll) pollingCollection = true;
+    else collecting = true;
     const control = new AbortController();
     const release = service.onAccountChanged(()=>control.abort());
     try {
@@ -1347,7 +1351,7 @@ export function registerHandlers(
       const action=body["action"];
       if(listing){
         const cursor=body["cursor"]===""?"":expectString(body["cursor"],64);
-        const page=await collectionRows(origin,auth.bearer,cursor,control.signal);
+        const page=await collectionRows(origin,auth.bearer,cursor,control.signal,action==="watch");
         if(action==="watch" && current()){
           if(typeof body["since"]==="number" && Number.isSafeInteger(body["since"]) && body["since"]>=0 &&
             page.version>body["since"])events.onNotice?.("attention");
@@ -1375,7 +1379,11 @@ export function registerHandlers(
       if(status==="reviewed")return names?{status,names}:{status:"failed"};
       return {status};
     } catch { return {status:"failed"}; }
-    finally { release(); collecting=false; }
+    finally {
+      release();
+      if (poll) pollingCollection = false;
+      else collecting = false;
+    }
   });
 
   router.handle(IPC.accountManage, async (payload) => {

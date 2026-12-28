@@ -540,6 +540,6 @@
     <string name="collect_next">Next page</string>
     <string name="collect_trust">Remember verified sync code on this device</string>
     <string name="collect_forget">Forget sync code</string>
-    <string name="collect_watch">Notify me about new files while this page is open</string>
+    <string name="collect_watch">Notify me while the app is running (may pause in background)</string>
     <string name="collect_new">New file submissions</string>
 </resources>

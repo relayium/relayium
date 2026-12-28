@@ -147,6 +147,18 @@ func readCollectLinks(rows *sql.Rows) ([]collectLink, error) {
 }
 func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User) {
 	ctx, db, now := r.Context(), s.collectDB(), s.now().Unix()
+	// Poll the authenticated owner's event counter without materializing a
+	// dashboard. The query can also be sent to older servers as a 1-row page.
+	if r.URL.Query().Get("versionOnly") == "1" {
+		version, err := collectionVersion(ctx, db, u.ID)
+		if err != nil {
+			collectFail(w, 503)
+			return
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		httpx.WriteJSON(w, 200, map[string]any{"owner": u.ID, "version": version, "entries": []any{}, "links": []any{}, "next": ""})
+		return
+	}
 	plan, p, err := s.collectPolicyFor(ctx, u.ID)
 	if err != nil {
 		collectFail(w, 503)
@@ -265,11 +277,6 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 		where += " AND e.file_id=?"
 		args = append(args, match)
 	}
-	var total int
-	if err = db.QueryRowContext(ctx, "SELECT count(*)"+where, args...).Scan(&total); err != nil {
-		collectFail(w, 503)
-		return
-	}
 	profile, err := s.collectionProfileFor(ctx, u.ID)
 	if err != nil {
 		collectFail(w, 503)
@@ -289,10 +296,23 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 	}
 	// Committed entries are immutable. Link counters include status changes. Every new submission increments
 	// version, and removal or expiry reduces total within a filter.
-	overview, err := collectionOverview(ctx, db, u.ID, now, links)
+	var total int
+	overview, err := collectionOverview(ctx, db, u.ID, now, links, &total)
 	if err != nil {
 		collectFail(w, 503)
 		return
+	}
+	simple := page.Link == "" && page.From == 0 && page.Until == 0 && r.URL.Query().Get("reference") == ""
+	switch {
+	case simple && page.Status == "":
+		// total already covers all live entries.
+	case simple && (page.Status == "pending" || page.Status == "soon"):
+		total = overview[page.Status]
+	default:
+		if err = db.QueryRowContext(ctx, "SELECT count(*)"+where, args...).Scan(&total); err != nil {
+			collectFail(w, 503)
+			return
+		}
 	}
 	result := map[string]any{"overview": overview, "slices": true, "profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "version": version, "total": total, "day": day}
 	body, err := json.Marshal([]any{page, result, r.URL.Query().Get("reference")})

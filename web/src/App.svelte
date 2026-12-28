@@ -481,7 +481,7 @@
   // there is no second, non-waiting reader left to record as a consumer that never was.
   // No effect on LAN either way (empty pool).
   let offline = $state(false);
-  const probes = relayProbes();
+  const probes = relayProbes(undefined, 5000);
   let relayMeasureEpoch = 0;
   // The room's exchange, gate and choice. Plain (non-reactive) state on purpose:
   // rtcConfig() must read the value that is true at the instant a connection is

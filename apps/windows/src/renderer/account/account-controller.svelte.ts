@@ -75,7 +75,19 @@ export class AccountSummaryController {
   /** The last "open my account page" attempt failed. */
   manageFailed = $state(false);
   collectionResult=$state<"saved"|"failed"|"local"|"busy"|null>(null);
-  watchingCollection=$state(false);
+  #watching = $state(false);
+  #collectionPoll?: AbortController;
+  get watchingCollection() { return this.#watching; }
+  set watchingCollection(value: boolean) {
+    if (value === this.#watching) return;
+    this.#collectionPoll?.abort();
+    this.#collectionPoll = undefined;
+    this.#watching = value && !this.#destroyed;
+    if (this.#watching) {
+      this.#collectionPoll = new AbortController();
+      void this.watchCollection(this.#collectionPoll.signal);
+    }
+  }
   collectionSession=$state(0);
   async watchCollection(signal:AbortSignal){
     const epoch=this.#epoch;
@@ -470,6 +482,7 @@ export class AccountSummaryController {
 
   /** Only the app's own teardown calls this. A page never does. */
   destroy(): void {
+    this.watchingCollection = false;
     this.#destroyed = true;
     // Everything in flight is invalidated: a read, a push or a mutation
     // answering after this point must write nothing.

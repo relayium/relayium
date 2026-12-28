@@ -2,15 +2,21 @@ import { FRAME_OVERHEAD, STORE_CHUNK_SIZE, StoreDecryptor } from "./store-crypto
 import type { Review } from "./collection";
 import type { FileSink } from "./filesink";
 
+// A verified manifest is immutable. Build prefix sums lazily, once per
+// unlocked list, so repeated individual reads and late retries stay linear.
+const offsets = new WeakMap<Review["manifest"], {start:number; sequence:number}[]>();
 export function fileRange({manifest,receipt}:Review,index:number) {
   const files=manifest.files;
   if (!Number.isSafeInteger(index) || !files[index]) throw new Error("Invalid file");
-  let start=0, sequence=1;
-  for(const f of files.slice(0,index)){
-    const frames=Math.ceil(f.size/STORE_CHUNK_SIZE);
-    sequence+=frames;
-    start+=f.size+frames*FRAME_OVERHEAD;
+  const table = offsets.get(manifest) ?? [{start:0, sequence:1}];
+  offsets.set(manifest,table);
+  while (table.length <= index) {
+    const prev = table[table.length - 1];
+    const bytes = files[table.length - 1].size;
+    const frames = Math.ceil(bytes / STORE_CHUNK_SIZE);
+    table.push({start:prev.start + bytes + frames * FRAME_OVERHEAD, sequence:prev.sequence + frames});
   }
+  const {start,sequence}=table[index];
   const size=files[index].size;
   const end=start+size+Math.ceil(size/STORE_CHUNK_SIZE)*FRAME_OVERHEAD;
   if(!Number.isSafeInteger(end)||end>receipt.wire||!/^[a-f0-9]{32}$/.test(receipt.fileId)) throw new Error("Bad offsets");

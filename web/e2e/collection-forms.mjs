@@ -43,7 +43,10 @@ try {
   await click(owner,"Refresh");
   await click(owner,"Review files");
   await wait(owner,'document.body.innerText.includes("Student A")',"encrypted answer");
-  await owner.evaluate('(()=>{const old=window.fetch;window.transfers=[];window.fetch=async (u,o)=>{const r=await old(u,o);if(String(u).endsWith("/blob"))window.transfers.push([r.status,r.headers.get("content-length")]);return r}})()');
+  const watchTransfers=async()=>{
+    await owner.evaluate('(()=>{const old=window.fetch;window.transfers=[];window.fetch=async (u,o)=>{const r=await old(u,o);if(String(u).endsWith("/blob"))window.transfers.push([r.status,r.headers.get("content-length")]);return r}})()');
+  };
+  await watchTransfers();
   await owner.evaluate('[...document.querySelectorAll(".receipt li button")].filter(x=>x.textContent.includes("Save this file"))[1].click()');
   await wait(owner,'window.__e2e.closed',"selected file");
   assert.equal(await owner.evaluate("new TextDecoder().decode(window.__e2e.chunks[0])"),"selected");
@@ -70,9 +73,21 @@ try {
     window.__e2e.chunks=[];
   })()`);
   await click(owner,"Save files");
-  await click(owner,"Retry unfinished downloads");
+  if(process.env.COLLECTION_RELOAD_RETRY==="1"){
+    await wait(owner,'document.body.innerText.includes("Retry unfinished downloads")',"interrupted");
+    assert.deepEqual(await owner.evaluate("window.folderWrites"),["large.txt","small.txt"]);
+    await owner.evaluate('window.beforeRetry=true');
+    await owner.send("Page.reload",{});
+    await wait(owner,'!window.beforeRetry && !!document.querySelector(".receipt")',"fresh owner page");
+    await click(owner,"Review files");
+    await watchTransfers();
+    await wait(owner,'[...document.querySelectorAll(".receipt details")].some(x=>x.textContent.includes("Confirm these files"))',"restored progress");
+    await owner.evaluate('[...document.querySelectorAll(".receipt details")].find(x=>x.textContent.includes("Confirm these files")).open=true');
+    await click(owner,"Confirm these files");
+    console.log("Recovered confirmed files after a full page reload.");
+  } else await click(owner,"Retry unfinished downloads");
   await wait(owner,'window.__e2e.closed',"only the unfinished file");
-  assert.deepEqual(await owner.evaluate("window.folderWrites"),["large.txt","small.txt"]);
+  if(process.env.COLLECTION_RELOAD_RETRY!=="1")assert.deepEqual(await owner.evaluate("window.folderWrites"),["large.txt","small.txt"]);
   assert.equal(await owner.evaluate("window.__e2e.name"),"small.txt");
   assert.equal(await owner.evaluate("new TextDecoder().decode(window.__e2e.chunks[0])"),"selected");
   assert.deepEqual(await owner.evaluate("window.transfers.at(-1)"),[206,"28"]);

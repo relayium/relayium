@@ -57,7 +57,10 @@ func parseCollectionPage(q url.Values) (p collectionPage, ok bool) {
 	return p, true
 }
 func (p collectionPage) filter(owner string, now int64) (string, []any) {
-	where := ` FROM collection_entries e WHERE committed>0 AND file_expires>?
+	return p.filterFrom(owner, now, " FROM collection_entries e")
+}
+func (p collectionPage) filterFrom(owner string, now int64, from string) (string, []any) {
+	where := from + ` WHERE committed>0 AND file_expires>?
  AND link IN (SELECT id FROM collections WHERE owner=?) AND EXISTS (
  SELECT 1 FROM stored_files f WHERE f.id=e.file_id AND f.user_id=? AND f.purpose=? AND f.expires_at>?)`
 	args := []any{now, owner, owner, collectionPurpose, now}

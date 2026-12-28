@@ -474,6 +474,6 @@
     <string name="collect_next">下一页</string>
     <string name="collect_trust">在本设备记住验证通过的同步码</string>
     <string name="collect_forget">忘记同步码</string>
-    <string name="collect_watch">打开本页期间提醒新收件</string>
+    <string name="collect_watch">应用运行时提醒新收件（后台可能暂停）</string>
     <string name="collect_new">有新文件待查收</string>
 </resources>

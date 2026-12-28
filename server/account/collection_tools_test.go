@@ -21,6 +21,23 @@ func TestCollectionEditContinuityAndSlices(t *testing.T) {
 	c.do("POST", p+"/finalize", "", k, nil, 200)
 	_, rows := c.list()
 	x := rows[0]
+	hint := c.do("GET", "/api/collections?limit=1&versionOnly=1", c.token, "", nil, 200)
+	if !bytes.Contains(hint, []byte(`"version":1`)) || bytes.Contains(hint, []byte(x.FileID)) || len(hint) > 200 {
+		t.Fatal("unexpected poll response")
+	}
+	db := c.svc.collectDB()
+	if _, err := db.Exec("DELETE FROM collection_references"); err != nil {
+		t.Fatal(err)
+	}
+	for round := 0; round < 2; round++ {
+		if err := backfillReferences(t.Context(), db); err != nil {
+			t.Fatal(err)
+		}
+		var ref string
+		if err := db.QueryRow("SELECT ref FROM collection_references").Scan(&ref); err != nil || ref != x.Reference {
+			t.Fatal("historical reference", err)
+		}
+	}
 	other := c.bearer(t, c.user(t, "second@example.test"), "browser")
 	for _, token := range []string{c.token, other} {
 		res := c.do("GET", "/api/collections?reference="+x.Reference, token, "", nil, 200)

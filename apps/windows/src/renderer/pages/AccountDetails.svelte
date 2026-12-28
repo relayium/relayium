@@ -69,12 +69,7 @@
     void controller.collectionSession;
     reference=code=query="";trust=false;
   });
-  $effect(()=>{
-    if(!controller.watchingCollection)return;
-    const control=new AbortController();
-    void controller.watchCollection(control.signal);
-    return ()=>control.abort();
-  });
+  // The account controller owns polling across page navigation.
   let code=$state(""), reference=$state(""), query=$state(""),trust=$state(false);
   $effect(()=>{void view.epoch; code=""; reference="";});
   const profile = $derived(view.profile);

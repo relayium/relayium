@@ -329,6 +329,13 @@ func (s *Service) reapCollections(ctx context.Context, now int64) error {
 	}
 	s.wakeCollectionMail()
 	s.wakeCollectionPush()
+	if err := backfillReferences(ctx, db); err != nil {
+		return err
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM collection_denials WHERE rowid IN
+      (SELECT rowid FROM collection_denials WHERE at<=? ORDER BY at LIMIT 512)`, now-3600); err != nil {
+		return err
+	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM collection_daily WHERE day<?`, now/dayWindow-29); err != nil {
 		return err
 	}

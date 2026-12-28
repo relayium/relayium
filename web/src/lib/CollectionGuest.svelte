@@ -28,6 +28,20 @@
   let duplicate=$state(false), confirmed=$state(false);
   let offline=$state(false), resumeWhenOnline=false;
   let stamp="";
+  let submittedNames=$state.raw<string[]>([]);
+  let opens=$state(0), remaining=$state(0);
+  $effect(()=>{
+    if(!opens)return;
+    const tick=()=>{
+      remaining=Math.max(0,opens-Math.floor(Date.now()/1000));
+      if(!remaining && !busy && !offline){
+        opens=0;
+        void unlock(true);
+      }
+    };
+    const timer=setInterval(tick,1000);
+    return ()=>clearInterval(timer);
+  });
   function checkRepeat(list:PickedFile[]){
     duplicate=confirmed=false;
     if(!address||!list.length)return;
@@ -82,9 +96,15 @@
   }
   async function unlock(silent = false) {
     if (!address || busy) return;
+    opens=0;
     busy = true; error = "";
     try { info = await openInvite(address.token, password, address.key); }
     catch (e) {
+      if(e instanceof CollectionLimit && e.reason==="scheduled" && e.start){
+        // If this device's clock is fast, do not hammer an unopened link.
+        remaining=Math.max(15,e.start-Math.floor(Date.now()/1000));
+        opens=Math.floor(Date.now()/1000)+remaining;
+      }
       const denied = e instanceof UploadError && e.status === 401;
       if (denied) challenge = true;
       if (!silent || !denied) error = message(e);
@@ -161,6 +181,7 @@
       reference = await submit(address.token, password, info, files, upload.signal, p => progress = p, phase => stage = phase, recover, pending, sender);
       proof=[reference,new Date().toLocaleString(),(pending?.files??files.length)+(zh?" 个文件":" files"),size(pending?.bytes??total)].join(" · ");
       if(stamp)try{sessionStorage.setItem("collect-confirmed/"+stamp,String(Date.now()));}catch{/* optional */}
+      submittedNames=files.map(item=>item.path??item.file.name);
       done = true; answers=[]; password = ""; name = contact = note = ""; files = []; pending = undefined;
     } catch (e) {
       if (recover || pending) pending = await guestOffer(address.token).catch(() => pending);
@@ -191,10 +212,18 @@
     <p class="tagline">{zh ? "无需登录。文件在本机加密，只有收件人能打开。" : "No account needed. Files are encrypted here for the recipient."}</p>
   </header>
   {#if error}<p role="alert">{error}</p>{/if}
+  {#if opens}
+    <p>{zh?"自动重新检查倒计时":"Checking again in"} {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,"0")}</p>
+  {/if}
   {#if done}
     <div class="box" role="status">
       {#if info?.form?.thanks}<p class="note"><bdi>{info.form.thanks}</bdi></p>{/if}
       <h2>{zh ? "提交成功" : "Files submitted"}</h2>
+      {#if submittedNames.length}
+        <details><summary>{zh?"本次提交的文件":"Submitted files"} · {submittedNames.length}</summary>
+          <ul>{#each submittedNames as file}<li><bdi>{file}</bdi></li>{/each}</ul>
+        </details>
+      {/if}
       {#if reference}
         <p>{zh ? "回执编号" : "Reference"} <code>{reference}</code></p>
         <small>{proof}</small>
@@ -319,6 +348,8 @@
       {/if}
       <small>{zh ? "请确认这是你认识的收件人。提交后无法查看或撤回文件。" : "Check that you trust the recipient. You cannot view or recall files after sending."}</small>
     </div>
+  {:else if opens}
+    <small>{zh?"保持本页打开即可自动重试。":"Keep this page open to retry automatically."}</small>
   {:else if address && challenge}
     <form class="box" onsubmit={e => {e.preventDefault(); void unlock();}}>
       {#if address.fixed}

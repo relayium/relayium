@@ -102,10 +102,14 @@ func (s *Service) collectionManifests(w http.ResponseWriter, r *http.Request, u 
 	httpx.WriteJSON(w, 200, result)
 }
 
-func collectionOverview(ctx context.Context, db *sql.DB, owner string, now int64, links []collectLink) (map[string]int, error) {
-	where, args := (collectionPage{}).filter(owner, now)
+func collectionOverview(ctx context.Context, db *sql.DB, owner string, now int64, links []collectLink, total *int) (map[string]int, error) {
+	where, args := (collectionPage{}).filterFrom(owner, now, " FROM collection_entries e LEFT JOIN collection_marks m ON m.upload=e.upload_id")
 	var pending, soon int
-	err := db.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE file_expires<=?)`+where+" AND "+collectMark+" IN ('unread','read')", append([]any{now + 3600}, args...)...).Scan(&pending, &soon)
+	// Reuse the live-set walk for the dashboard count. A LEFT JOIN on the
+	// unique upload mark avoids looking up the same mark for each aggregate.
+	pendingSQL := "coalesce(m.status,'unread') IN ('unread','read')"
+	err := db.QueryRowContext(ctx, `SELECT count(*),count(*) FILTER (WHERE `+pendingSQL+`),
+        count(*) FILTER (WHERE file_expires<=? AND `+pendingSQL+`)`+where, append([]any{now + 3600}, args...)...).Scan(total, &pending, &soon)
 	if err != nil {
 		return nil, err
 	}
@@ -162,4 +166,53 @@ func findCollectionReference(ctx context.Context, db *sql.DB, owner string, ref 
 		}
 	}
 	return found, rows.Err()
+}
+
+// Incremental migration of immutable historical receipts. New commits write
+// their own index entry. Keep legacy lookup working during a rolling update.
+func backfillReferences(ctx context.Context, db *sql.DB) error {
+	var cursor string
+	var done bool
+	if err := db.QueryRowContext(ctx, "SELECT cursor,done FROM collection_ref_migration WHERE id=1").Scan(&cursor, &done); err != nil || done {
+		return err
+	}
+	const batch = 128
+	rows, err := db.QueryContext(ctx, `SELECT upload_id,file_id FROM collection_entries
+      WHERE upload_id>? ORDER BY upload_id LIMIT ?`, cursor, batch)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type entry struct{ upload, file string }
+	var entries []entry
+	for rows.Next() {
+		var e entry
+		if err := rows.Scan(&e.upload, &e.file); err != nil {
+			return err
+		}
+		entries = append(entries, e)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	last := cursor
+	for _, e := range entries {
+		last = e.upload
+		if e.file == "" {
+			continue
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO collection_references(upload,ref)
+        SELECT upload_id,? FROM collection_entries WHERE upload_id=? AND file_id=? AND committed>0`, collectionReference(e.file), e.upload, e.file); err != nil {
+			return err
+		}
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE collection_ref_migration SET cursor=?,done=? WHERE id=1 AND cursor=?", last, len(entries) < batch, cursor); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

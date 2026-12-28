@@ -24,7 +24,7 @@
   import CollectionWindow from "./CollectionWindow.svelte";
   import CollectionFormFields from "./CollectionFormFields.svelte";
   import type {CollectionForm} from "./collection";
-  import {verifiedMatch,library,archiveName,previewType,previewFile,indexedText,type Memo,type CollectionTemplate} from "./collection-library";
+  import {matchIndex,library,archiveName,previewType,previewFile,indexedText,type Memo,type CollectionTemplate} from "./collection-library";
   import {SaveUnavailableError} from "./filesink";
 
   const zh = $derived(lang() === "zh");
@@ -47,15 +47,60 @@
   let memos=$state<Record<string,Memo>>({});
   let singleForward=$state<number>();
   let hashes=$state(0);
+  const matches=$derived(hashes ? matchIndex(inspected) : undefined);
   let groupBy=$state("day"),archive=$state(""),rename=$state(false);
   let quietFrom=$state(""),quietTo=$state("");
   let linkList=$state(true);
   let partial=new Map<string,number>();
+  let restored=$state<Record<string,number>>({});
+  let journal=Promise.resolve();
+  // Keep only confirmed local closes. Never retain paths, handles or keys.
+  function checkpoint(account:string,entry:Receipt,count:number) {
+    const key=entry.fileId;
+    if(account===owner) restored[key]=count;
+    journal=journal.then(async()=>{
+      await library(account,"resume/"+key,count?{count,expires:entry.fileExpires}:null);
+    }).catch(()=>{
+      if(account===owner)error=zh?"未能记录进度，刷新前请核对下载。":"Could not save progress. Check your files before reloading.";
+    });
+  }
+  async function restoreProgress(account:string,entry:Receipt) {
+    if(entry.files<2)return;
+    const key=entry.fileId;
+    const prior=await library<{count:number;expires:number}>(account,"resume/"+key).catch(()=>undefined);
+    if(prior && account===owner && restored[key]===undefined && prior.expires===entry.fileExpires &&
+        prior.expires>Date.now()/1000 && Number.isInteger(prior.count) && prior.count>0 && prior.count<entry.files){
+      restored[key]=prior.count;
+    }
+  }
+  function continueLocal(item:Review,count:number){
+    if(busy||reviewById.get(item.receipt.fileId)!==item||restored[item.receipt.fileId]!==count)return;
+    partial=new Map([[item.receipt.fileId,count]]);
+    void save([item],false,undefined,true);
+  }
   let preview=$state<Awaited<ReturnType<typeof previewFile>>>();
   let viewer=$state<HTMLDialogElement>();
+  let gallery=$state.raw<{item:Review;index:number}>();
+  let zoom=$state(false);
+  let extension=$state(""), senderFilter=$state("");
+  let minMiB=$state<number|undefined>();
+  const galleryFiles=$derived(gallery?.item.manifest.files.flatMap((_,i)=>
+    previewType(gallery!.item,i)?.startsWith("image/")?[i]:[])??[]);
+  function movePhoto(delta:number){
+    if(!gallery||busy||galleryFiles.length<2)return;
+    const target=(galleryFiles.indexOf(gallery.index)+delta+galleryFiles.length)%galleryFiles.length;
+    void showFile(gallery.item,galleryFiles[target]);
+  }
+  function exportRows(){
+    const rows=visible.map(e=>[e.reference??"",new Date(e.committed*1000).toISOString(),e.files,e.plain,e.status??""]);
+    const blob=new Blob(["\uFEFF",["reference,utc,files,bytes,status",...rows.map(r=>r.join(","))].join("\r\n")],{type:"text/csv;charset=utf-8"});
+    const url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.download="Relayium-receipts.csv";a.href=url;a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
   function closePreview(){
     if(preview)URL.revokeObjectURL(preview.url);
-    preview=undefined;
+    preview=undefined;gallery=undefined;zoom=false;
   }
   onDestroy(closePreview);
   async function showFile(item:Review,index:number){
@@ -65,7 +110,8 @@
     try{
       const result=await previewFile(item,index,saving.signal);
       if(account!==owner){URL.revokeObjectURL(result.url);return;}
-      closePreview();preview=result;hashes++;await tick();viewer?.showModal();
+      closePreview();preview=result;gallery={item,index};hashes++;
+      await tick();if(!viewer?.open)viewer?.showModal();
     }catch{error=zh?"预览失败，请尝试保存查看。":"Preview unavailable. Try saving the file.";}
     finally{busy=false;saving=undefined;}
   }
@@ -145,11 +191,16 @@
     return day.getTime()===today.getTime()?(zh?"昨天":"Yesterday"):day.toLocaleDateString();
   }
   const visible = $derived.by(() => {
+    const ext=extension.trim().toLowerCase().replace(/^\./,"");
+    const sender=senderFilter.trim().normalize("NFC").toLowerCase();
     const query = search.trim().normalize("NFC").toLowerCase();
     return (data?.entries ?? []).filter(e => {
       if ((filterLink && e.link !== filterLink) || (sort === "pending" && saved[e.fileId] === "local")) return false;
-      if (!query) return true;
       const item=reviewById.get(e.fileId);
+      if(sender&&!item?.manifest.sender?.name?.normalize("NFC").toLowerCase().includes(sender))return false;
+      if(ext&&!item?.manifest.files.some(f=>f.name.toLowerCase().endsWith("."+ext)))return false;
+      if(minMiB && e.plain<minMiB*1048576)return false;
+      if (!query) return true;
       return !!item&&indexedText(item).includes(query)||[e.reference,linksById.get(e.link)?.title,memos[e.fileId]?.tag,memos[e.fileId]?.note]
         .some(field=>field?.normalize("NFC").toLowerCase().includes(query));
     });
@@ -260,7 +311,8 @@
     filterStatus=""; loadedQuery=""; readFailed=[]; retrySave=undefined;
     linkChoices = []; targets = []; forDevice = "";
     refreshError = ""; thisVisit = {}; dateFilter = ""; search = ""; sort = "recent"; form = ""; status = ""; error = ""; password = "";
-    templates=[];memos={};archive="";rename=false;quietFrom=quietTo="";partial.clear();rules={};
+    extension=senderFilter="";minMiB=undefined;
+    templates=[];memos={};archive="";rename=false;quietFrom=quietTo="";partial.clear();restored={};rules={};
     untrack(closePreview);
     if (!id) return;
     void library<{templates:CollectionTemplate[];archive:string;rename:boolean;quietFrom:string;quietTo:string}>(id,"settings").then(p=>{
@@ -359,6 +411,7 @@
         if (owner!==id) return;
         if(item){
           buffer.push(item);
+          void restoreProgress(id,entry);
           void library<Memo>(id,"memo/"+entry.fileId).then(m=>{if(m&&id===owner&&!memos[entry.fileId])memos[entry.fileId]=m;}).catch(()=>{});
         } else failures.push(entry.fileId);
         if (++n%20===0) flush();
@@ -485,6 +538,7 @@
       const v = await inspect(id, link, entry);
       if (id === owner) {
         inspected = [...inspected, v];
+        void restoreProgress(id,entry);
         const memo=await library<Memo>(id,"memo/"+entry.fileId).catch(()=>undefined);
         if(memo&&owner===id)memos[entry.fileId]=memo;
         if (entry.status==="unread" && filterStatus!=="unread") await setMark([entry],"seen");
@@ -519,7 +573,7 @@
     } finally { busy=false; }
   }
   async function save(batch: Review[], zip=false, single?:number, retry=false) {
-    if (!batch.length || busy) return;
+    if (!batch.length || busy || !owner) return;
     const id = owner;
     const release = holdCollection();
     const remaining=new Set(batch.map(item=>item.receipt.fileId));
@@ -539,18 +593,30 @@
       const committed=single!==undefined ? await saveOne(batch[0],single,saving.signal,progress) :
         await saveReviewed(batch, saving.signal, progress, (entry, local) => {
         remaining.delete(entry.fileId);
+        if(entry.files>1)checkpoint(id,entry,0);
         if (local) localSaved.push(entry);
         if (owner !== id) return;
         mark(entry,local ? "local" : "browser");
         chosen = chosen.filter(k => k !== entry.fileId);
-      },zip,plan,organize);
+      },zip,plan,organize,(entry,n)=>{
+        if(n===1||n%16===0)checkpoint(id,entry,n);
+      });
       if (id===owner)hashes++;
       if (id === owner) status = committed ? (zh ? "文件已保存。" : "Files saved.") :
         (zh ? "已交给浏览器下载，请检查下载记录。" : "Download handed to the browser. Check your downloads.");
     } catch (failure) {
       status = "";
+      if(single===undefined&&!zip)for(const {receipt} of batch){
+        const count=plan.get(receipt.fileId);
+        if(count && count<receipt.files && remaining.has(receipt.fileId))checkpoint(id,receipt,count);
+      }
+      await journal;
       if (id===owner && remaining.size) retrySave={ids:[...remaining],zip,single};
       if (id===owner && failure instanceof SaveUnavailableError)error=zh?"浏览器无法安全保存这么多文件，请分批保存或使用支持文件夹选择的浏览器。":"This browser cannot safely save this many files. Choose fewer files or use a folder picker.";
+      else if(id===owner && failure instanceof DOMException && failure.name==="QuotaExceededError")
+        error=zh?"存储空间不足，请释放空间或更换位置后重试。":"Not enough space. Free space or retry in another location.";
+      else if(id===owner && failure instanceof DOMException && failure.name==="NotAllowedError")
+        error=zh?"没有写入权限，请重新授权或选择其他文件夹。":"Write access denied. Grant access or select another folder.";
       else if (id === owner) error = zh ? "保存中止，部分文件可能已经写入。" : "Save interrupted. Some files may already be on disk.";
     } finally {
       if (owner===id && localSaved.length) await setMark(localSaved,"saved");
@@ -578,10 +644,10 @@
     {@const sharedFull = (p.submissionsDay > 0 && d.count >= p.submissionsDay) || (p.bytesDay > 0 && d.bytes >= p.bytesDay)}
     {#if data.overview}
       <nav class="collect-summary" aria-label={zh?"收件概览":"Collection overview"}>
-        <button disabled={busy} onclick={()=>{filterStatus="pending";filterLink=dateFilter=search="";sort="recent";filtersChanged();received?.scrollIntoView();}}>
+        <button disabled={busy} onclick={()=>{filterStatus="pending";extension=senderFilter="";minMiB=undefined;filterLink=dateFilter=search="";sort="recent";filtersChanged();received?.scrollIntoView();}}>
           <strong>{data.overview.pending}</strong>{zh?"待处理":"Pending"}
         </button>
-        <button disabled={busy} onclick={()=>{filterStatus="soon";filterLink=dateFilter=search="";sort="expiry";filtersChanged();received?.scrollIntoView();}}>
+        <button disabled={busy} onclick={()=>{filterStatus="soon";extension=senderFilter="";minMiB=undefined;filterLink=dateFilter=search="";sort="expiry";filtersChanged();received?.scrollIntoView();}}>
           <strong>{data.overview.soon}</strong>{zh?"一小时内到期":"Expiring within 1h"}
         </button>
         <button onclick={()=>linkList=!linkList} aria-expanded={linkList}>
@@ -794,6 +860,19 @@
           <input type="search" bind:value={search} placeholder={zh ? "标题、已解密的文件名和留言" : "Title, unlocked names and notes"}/>
         </label>
       </div>
+      <details class="collect-rules">
+        <summary>{zh?"更多筛选与导出":"More filters and export"} · {visible.length}</summary>
+        <div class="fields">
+          <label>{zh?"文件扩展名":"Extension"}<input placeholder="pdf" bind:value={extension}/></label>
+          <label>{zh?"提交人":"Sender"}<input bind:value={senderFilter}/></label>
+          <label>{zh?"每批最小体积 (MiB)":"Minimum batch MiB"}<input type="number" min="0" step="any" bind:value={minMiB}/></label>
+        </div>
+        <small>{zh?"扩展名和提交人仅匹配已解密的清单。导出只包含筛选出的已加载记录，不含文件名与留言。":"Sender and extension require unlocked lists. Export covers loaded matches without names or notes."}</small>
+        <div class="actions">
+          <button onclick={()=>{extension=senderFilter="";minMiB=undefined;}}>{zh?"重置更多筛选":"Reset extra filters"}</button>
+          <button disabled={!visible.length} onclick={exportRows}>{zh?"导出收件记录 CSV":"Export receipts CSV"} · {visible.length}</button>
+        </div>
+      </details>
       {#if data.next || data.entries.some(e => !reviewById.has(e.fileId))}
         <div class="actions">
           <button disabled={busy} onclick={()=>reviewPage()}>{zh ? "在本机解密已加载的清单" : "Unlock loaded lists locally"}</button>
@@ -855,7 +934,7 @@
             </details>
             {#if entry.files>1&&!item.slices}<small>{zh?"另存单个文件也需下载整批以校验内容。":"Saving one file downloads the batch for verification."}</small>{/if}
             <ul>{#each item.manifest.files as file,i}<li class="line"><bdi>{file.name}</bdi><small>{size(file.size)}</small>
-              {#if hashes && verifiedMatch(item,i,inspected)}<small>{zh?"与其他收件中的文件内容相同":"Content matches a file in another submission"}</small>{/if}
+              {#if matches?.(item,i)}<small>{zh?"与其他收件中的文件内容相同":"Content matches a file in another submission"}</small>{/if}
               {#if item.slices && file.size && entry.files>1}<button disabled={busy} onclick={()=>chooseDevice(entry,i)}>{zh?"仅转交此文件":"Forward only this file"}</button>{/if}
               {#if previewType(item,i)}<button disabled={busy} onclick={()=>showFile(item,i)}>{zh?"预览":"Preview"}</button>{/if}
               {#if entry.files>1}<button title={item.slices?size(file.size):zh?"会下载整批以完成验证":"Downloads the batch for verification"} disabled={busy} onclick={()=>save([item],false,i)}>{zh?"仅保存此文件":"Save this file"}</button>{/if}
@@ -863,6 +942,16 @@
             <label class="check"><input type="checkbox" disabled={busy} value={entry.fileId} bind:group={chosen} />{zh ? "选择此批" : "Select submission"}</label>
           {/if}
           <div class="actions">
+            {#if item && restored[entry.fileId] && !retrySave?.ids.includes(entry.fileId)}
+              {@const count=restored[entry.fileId]}
+              <details class="collect-rules">
+                <summary>{zh?"上次未完成":"Interrupted download"} · {count}/{entry.files}</summary>
+                <p>{zh?"请核对以下文件仍在本机。若有缺失，请重新保存整批。":"Check that these files are still present. Save the full batch if any are missing."}</p>
+                <ul>{#each item.manifest.files.slice(0,count) as f}<li><bdi>{f.name}</bdi> · {size(f.size)}</li>{/each}</ul>
+                <button disabled={busy} onclick={()=>continueLocal(item,count)}>{zh?"确认已保存以上文件，继续剩余下载":"Confirm these files and resume"}</button>
+                <button disabled={busy} onclick={()=>owner&&checkpoint(owner,entry,0)}>{zh?"忘记进度":"Forget progress"}</button>
+              </details>
+            {/if}
             {#if item}<button class="primary" disabled={busy} onclick={() => save([item])}>{zh ? "保存文件" : "Save files"}</button>
             {:else}<button disabled={busy} onclick={() => review(link, entry)}>{zh ? "查看清单" : "Review files"}</button>{/if}
             {#if item && canZip([item])}<button disabled={busy} onclick={()=>save([item],true)}>{zh?"下载 ZIP":"Download ZIP"}</button>{/if}
@@ -895,10 +984,23 @@
   {:else}
     <p role="status">{zh ? "正在加载…" : "Loading…"}</p>
   {/if}
-  <dialog bind:this={viewer} class="collect-viewer" onclose={closePreview}>
+  <dialog bind:this={viewer} class="collect-viewer" onclose={()=>{if(gallery && busy)saving?.abort();closePreview();}}
+    onkeydown={e=>{if(preview?.type.startsWith("image/")){
+      if(e.key==="ArrowLeft")movePhoto(-1);
+      if(e.key==="ArrowRight")movePhoto(1);
+    }}}>
     {#if preview}
       <div class="line"><bdi>{preview.name}</bdi><button onclick={()=>viewer?.close()}>{zh?"关闭":"Close"}</button></div>
-      {#if preview.type.startsWith("image/")}<img src={preview.url} alt={preview.name}/>
+      {#if preview.type.startsWith("image/")}
+        <div class="actions">
+          {#if gallery && galleryFiles.length>1}
+            <button disabled={busy} onclick={()=>movePhoto(-1)}>{zh?"上一张":"Previous"}</button>
+            <span>{galleryFiles.indexOf(gallery.index)+1}/{galleryFiles.length}</span>
+            <button disabled={busy} onclick={()=>movePhoto(1)}>{zh?"下一张":"Next"}</button>
+          {/if}
+          <button onclick={()=>zoom=!zoom}>{zoom?(zh?"适应窗口":"Fit"):(zh?"原图":"Actual size")}</button>
+        </div>
+        <div class="photo-scroll"><img class:actual={zoom} src={preview.url} alt={preview.name}/></div>
       {:else if preview.type.startsWith("audio/")}<audio src={preview.url} controls></audio>
       {:else if preview.type.startsWith("video/")}<video controls src={preview.url}><track kind="captions"/></video>
       {:else}

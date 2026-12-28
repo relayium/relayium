@@ -569,3 +569,18 @@ it("groups tiny reads within the existing prefetch budget without reordering fil
   while (!(await frames.next()).done) { /* drain */ }
   expect(reads).toEqual(files.map((_,i)=>i));
 });
+
+it("uses one bounded browser read per eight tiny files",async()=>{
+  const {ka}=await session();
+  const files=Array.from({length:17},(_,i)=>new File([new Uint8Array(i+1)],i+".bin"));
+  const original=Blob.prototype.arrayBuffer;
+  const reads:number[]=[];
+  Blob.prototype.arrayBuffer=function(){
+    reads.push(this.size);
+    return original.call(this);
+  };
+  try {
+    for await(const frame of new Sender().dataFrames(files,ka)) expect(frame.byteLength).toBeGreaterThan(0);
+    expect(reads).toEqual([36,100,17]);
+  } finally { Blob.prototype.arrayBuffer=original; }
+});

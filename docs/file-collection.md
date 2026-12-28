@@ -145,6 +145,9 @@ back to periodic checks. You can also refresh manually.
   can search decrypted names, answers and local annotations. Suspected
   duplicates use names and sizes. Content matches require local reads of
   both files via preview or individual saves of up to 8 MiB.
+- Filter unlocked submissions by extension and sender, or specify the
+  minimum batch size. CSV export covers loaded matches and includes receipt,
+  UTC time, file count, total bytes and status. The export is unencrypted.
 - Notes, tags and templates are encrypted locally for this account and
   browser. Clearing site data removes them. When saving batches, optionally
   group by date, address or sender and apply a naming pattern. Check the
@@ -160,7 +163,12 @@ back to periodic checks. You can also refresh manually.
   Some browsers block embedded PDFs. Use a trusted local viewer in that case.
 - Explicit ZIP export holds up to 128 MiB and 10,000 files in memory.
   An immediate retry skips completed batches and confirmed local writes
-  within a batch. Check the destination for partial files. A browser
+  within a batch. This browser periodically records the number of confirmed
+  writes in encrypted local storage. After reloading, unlock the list and
+  check the previously written files before choosing to resume. The browser
+  cannot check their current location. Save the whole batch again if any
+  are missing. You can forget the local progress without deleting files.
+  A browser
   download or an unfinished ZIP cannot confirm individual file saves.
 - **Reject and delete** removes a submission. Bulk deletion requires explicit
   confirmation. Deleting files does not refund usage.
@@ -229,8 +237,10 @@ different purposes. By default, the app uses the code only for the current
 operation or open panel. On a private device you can explicitly remember a
 verified code in platform-protected storage and forget it later. The app
 fetches an encrypted copy of the selected address key and verifies and
-decrypts the submission locally. Optional checks for new arrivals run while
-the receiving view is active. The OS can pause them when the app sleeps.
+decrypts the submission locally. Opt in to new arrival checks in the receiving view. On Windows and
+Android these continue after leaving the view for the current app session.
+On Apple devices leave the receiving panel open. Checks run about once a
+minute while the OS allows execution. Signing out stops the checks.
 
 - On macOS or iOS choose **Receive in app**. Choose a reference, review
   the file list and confirm saving. On macOS choose a parent folder.

@@ -20,3 +20,18 @@ it("does not poison the next allocation on a failed probe", async () => {
   expect(await probes.run(entry)).toBeNull();
   expect(await probes.run(entry)).toBe(12);
 });
+
+it("shares a short successful timing only until expiry or network change",async()=>{
+  vi.useFakeTimers();
+  try {
+    const measure=vi.fn(async()=>35);
+    const p=relayProbes(measure,5000);
+    const item={id:"r",iceServers:[]};
+    await p.run(item); await p.run(item);
+    expect(measure).toHaveBeenCalledTimes(1);
+    p.reset(); await p.run(item);
+    expect(measure).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(5001); await p.run(item);
+    expect(measure).toHaveBeenCalledTimes(3);
+  }finally{vi.useRealTimers();}
+});

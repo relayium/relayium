@@ -538,6 +538,7 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
         // on the user's behalf.
         viewModelScope.launch {
             account.state.collect { state ->
+                if (watchGeneration != account.authority()?.generation) watchSubmissions(false)
                 if (collectionGeneration != null && collectionGeneration != account.authority()?.generation) {
                     collectionGeneration = null
                     collectionDownload.reset()
@@ -852,11 +853,47 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
      * folder was chosen FOR, and the model rechecks it at the save — a folder
      * picked for one link must not receive another.
      */
-    internal suspend fun collectionPage(cursor: String): com.relayium.android.cloud.CollectionAccess.Page? {
+    private var watchGeneration: Int? = null
+    private var watchJob: kotlinx.coroutines.Job? = null
+    internal val watchingSubmissions = kotlinx.coroutines.flow.MutableStateFlow(false)
+    internal val arrivalRevision = kotlinx.coroutines.flow.MutableStateFlow(0L)
+
+    // Scope the opt-in to the signed-in session, not a composable or Activity.
+    internal fun watchSubmissions(enable: Boolean) {
+        watchJob?.cancel()
+        watchGeneration = null
+        watchingSubmissions.value = false
+        if (!enable) return
+        val generation = account.authority()?.generation ?: return
+        watchGeneration = generation
+        watchingSubmissions.value = true
+        watchJob = viewModelScope.launch {
+            var prior: Long? = null
+            while (generation == account.authority()?.generation) {
+                val latest = try {
+                    collectionPage("", versionOnly = true)?.version
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_: Exception) { null }
+                currentCoroutineContext().ensureActive()
+                if (generation != account.authority()?.generation) break
+                if (latest != null) {
+                    if (latest > (prior ?: latest)) {
+                        arrivalRevision.value++
+                        com.relayium.android.inbox.InboxAlerts.newCollection(getApplication<Application>())
+                    }
+                    prior = latest
+                }
+                kotlinx.coroutines.delay(60_000)
+            }
+        }
+    }
+
+    internal suspend fun collectionPage(cursor: String, versionOnly: Boolean = false): com.relayium.android.cloud.CollectionAccess.Page? {
         val auth = account.authority() ?: return null
         val result = com.relayium.android.cloud.CollectionAccess(
             backendOrigin.trimEnd('/'), auth.accountId, auth.token, "Relayium-Android/collection",
-        ).page(cursor)
+        ).page(cursor, versionOnly)
         return result.takeIf { account.authority()?.generation == auth.generation }
     }
 

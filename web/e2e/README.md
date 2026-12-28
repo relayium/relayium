@@ -1808,3 +1808,16 @@ cd web && npm run build && npm run test:e2e:code-room
 
 它**不**证明的：服务器对配对码的准入、TURN 中继本身、以及中继凭据的到期边界
 （理由见开头那两条"覆盖不到"）。
+
+### 自动对比本机基线
+
+在相同的机器、浏览器、Node 版本和参数下保存一次通过的报告，之后把它作为只读基线。建议单独运行，避免构建任务抢占 CPU。示例使用独立且不存在的输出文件。
+
+~~~sh
+npm run bench:transfer -- --case small-files --samples 20 --phases on --out /tmp/prior.json
+RELAYIUM_PERF_BASELINE=/tmp/prior.json npm run bench:transfer -- --case small-files --samples 20 --phases on --out /tmp/current.json
+~~~
+
+每个方向分别验证中位数和 P95。中位数超过原值的 1.25 倍加 5 毫秒，或 P95 超过原值的 1.5 倍加 5 毫秒时，命令返回非零并列出异常指标。缺少样本、校验未通过、两次设置不同或每方向不足 20 次也会拒绝比较。设置基线只影响本地测试，不会上传性能报告。浏览器内存写入与信令夹具不能代替物理设备和真实网络验收。
+
+文件收集测试可将 COLLECTION_RELOAD_RETRY 设为 1，使用 collection-forms.mjs 模拟一次写入失败，在页面完整刷新后手动确认已经保存的文件，再续传剩余部分。

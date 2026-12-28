@@ -69,8 +69,19 @@ export async function rememberContent(item:Review,index:number,bytes:ArrayBuffer
   hashes.set(index,Array.from(digest).join("."));
   fingerprints.set(item,hashes);
 }
+export function matchIndex(items: Review[]) {
+  const counts = new Map<string,number>();
+  for (const item of items) {
+    for (const key of new Set(fingerprints.get(item)?.values())) {
+      counts.set(key,(counts.get(key) ?? 0)+1);
+    }
+  }
+  return (item:Review,index:number) => {
+    const key = fingerprints.get(item)?.get(index);
+    return key !== undefined && (counts.get(key) ?? 0)>1;
+  };
+}
+
 export function verifiedMatch(item:Review,index:number,items:Review[]){
-  const value=fingerprints.get(item)?.get(index);
-  if(!value)return false;
-  return items.some(other=>other!==item&&Array.from(fingerprints.get(other)?.values()??[]).includes(value));
+  return matchIndex(items)(item,index);
 }

@@ -14,6 +14,8 @@ const collectionManagementSchema = `
 CREATE TABLE IF NOT EXISTS collection_forms(link TEXT PRIMARY KEY REFERENCES collections(id) ON DELETE CASCADE,settings TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS collection_references(upload TEXT PRIMARY KEY REFERENCES collection_entries(upload_id) ON DELETE CASCADE,ref TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS collect_ref ON collection_references(ref);
+CREATE TABLE IF NOT EXISTS collection_ref_migration(id INTEGER PRIMARY KEY, cursor TEXT NOT NULL, done INTEGER NOT NULL);
+INSERT OR IGNORE INTO collection_ref_migration VALUES(1,'',0);
 CREATE TABLE IF NOT EXISTS collection_denials(link TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS collect_denied ON collection_denials(link,at);
 CREATE INDEX IF NOT EXISTS collect_denial_expiry ON collection_denials(at);

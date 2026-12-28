@@ -370,7 +370,9 @@ export class Sender {
       void pending.catch(() => {});
       return pending;
     };
-    const tinyReads: Promise<Bytes>[] = [];
+    // Hash independent tiny files during the previous file's send. Only
+    // plaintext preparation overlaps. Sequence assignment stays ordered.
+    const tinyReads: {read:Promise<Bytes>; digest?:Promise<Bytes>}[] = [];
     for (let fi = 0; fi < files.length; fi++) {
       if (resume && fi < resume.index) continue; // delivered before the drop
       const file = files[fi];
@@ -384,14 +386,39 @@ export class Sender {
       // For tiny files, group independent reads into one bounded batch.
       // Frames, hashing, progress and completion remain per file, in order.
       if (!tinyReads.length && file.size > 0 && file.size <= CHUNK_SIZE / 8) {
+        const batch: File[] = [];
         for (const candidate of files.slice(fi, fi + 8)) {
           if (!candidate.size || candidate.size > CHUNK_SIZE / 8) break;
-          tinyReads.push(readSlice(candidate, 0));
+          batch.push(candidate);
+        }
+        // A browser can read adjacent Blob parts in one trip. File-like
+        // adapters and singletons retain the ordinary per-file read path.
+        // Joining larger parts can add copies and delay the first write.
+        // Retain individual prefetched reads for those workloads.
+        const joined = batch.length > 1 && batch.every(part => part.size <= 2048 && part instanceof Blob)
+          ? new Blob(batch.map(part => part.slice(0,part.size))).arrayBuffer()
+          : undefined;
+        let offset = 0;
+        for (const candidate of batch) {
+          const start = offset;
+          const size = candidate.size;
+          offset += size;
+          const read = joined
+            ? joined.then(buffer => new Uint8Array(buffer, start, size) as Bytes)
+            : readSlice(candidate, 0);
+          if (joined) {
+            const digest = read.then(bytes => chainHash(new Uint8Array(32), bytes));
+            void digest.catch(() => {}); // cancellation can abandon the window
+            tinyReads.push({read, digest});
+          } else {
+            tinyReads.push({read});
+          }
         }
       }
+      const tiny = tinyReads.shift();
       const readPiece = (offset: number) => readSlice(file, offset);
       let piecePromise: Promise<Bytes> | undefined = file.size > 0
-        ? tinyReads.shift() ?? readPiece(0)
+        ? tiny?.read ?? readPiece(0)
         : undefined;
       for (let offset = 0; offset < file.size; offset += CHUNK_SIZE) {
         const piece = await piecePromise!;
@@ -403,7 +430,7 @@ export class Sender {
         // defined over CHUNK_SIZE pieces, so it stays identical no matter how the
         // connection fragments them — which is what lets a resumed connection
         // negotiate a different message size and still agree on the file hash.
-        hash = await chainHash(hash, piece);
+        hash = await (tiny?.digest ?? chainHash(hash, piece));
         if (offset >= from) yield* this.pieces(piece, keys, pieceBytes, KIND_CHUNK_PART, KIND_CHUNK);
       }
       // DONE 也走加密，因此**同样消费一个 seq**。它带的是整份文件的 SHA-256——

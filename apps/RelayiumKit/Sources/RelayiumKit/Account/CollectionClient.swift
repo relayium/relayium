@@ -72,6 +72,15 @@ public final class CollectionClient {
         return try JSONDecoder().decode(T.self, from: data)
     }
 
+    public func arrivalVersion() async throws -> Int {
+        struct Hint: Decodable { let owner: String; let version: Int }
+        let hint: Hint = try await fetch(request("", query: [
+            URLQueryItem(name: "limit", value: "1"), URLQueryItem(name: "versionOnly", value: "1")
+        ]))
+        guard hint.owner == owner else { throw CloudError.decoding }
+        return hint.version
+    }
+
     public func page(cursor: String = "") async throws -> CollectionPage {
         let result: CollectionPage = try await fetch(request("", query: [
             URLQueryItem(name: "limit", value: "20"), URLQueryItem(name: "cursor", value: cursor)

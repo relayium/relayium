@@ -155,3 +155,7 @@
   .collection .collect-sticky button{flex-shrink:0}
   .collection .receipt li bdi{width:100%}
 }
+
+.collection .photo-scroll {max-height:68vh;overflow:auto;overscroll-behavior:contain}
+.collection .collect-viewer .photo-scroll img.actual {max-width:none;max-height:none}
+.collection .receipt details ul {max-height:14rem;overflow:auto}

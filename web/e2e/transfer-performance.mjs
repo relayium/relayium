@@ -2,6 +2,7 @@
 /** Local Chrome/real WebRTC baseline, not a WAN or physical-disk benchmark.
  * npm run build && npm run bench:transfer -- --out /absolute/new-report.json
  * No signed-in account, provider, production endpoint or product flag. */
+import { compareTransferRuns } from './transfer-regression.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -228,6 +229,11 @@ async function run() {
     }
   }
   report.status = 'PASS';
+  if (process.env.RELAYIUM_PERF_BASELINE) {
+    const prior = JSON.parse(readFileSync(process.env.RELAYIUM_PERF_BASELINE,'utf8'));
+    report.regressions = compareTransferRuns(prior,report);
+    if (report.regressions.length) throw Error('Transfer regression: '+report.regressions.join(', '));
+  }
 }
 
 try {

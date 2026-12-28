@@ -427,7 +427,8 @@ export async function saveOne(review:Review,index:number,signal:AbortSignal,prog
 
 export async function saveReviewed(reviews: Review[], signal: AbortSignal, progress: (n: number) => void,
   onSaved: (entry: Receipt, local: boolean) => void, zip=false,
-  completed=new Map<string,number>(), organize?:(review:Review,name:string,index:number)=>string) {
+  completed=new Map<string,number>(), organize?:(review:Review,name:string,index:number)=>string,
+  checkpoint?:(entry:Receipt,closed:number)=>void) {
   if (zip && !canZip(reviews)) throw new Error("Archive too large");
   const specs=reviews.map(review=>storedSaveSpecs(review.manifest).map((f,i)=>{
     const path=organize?.(review,f.path??f.name,i);
@@ -441,7 +442,10 @@ export async function saveReviewed(reviews: Review[], signal: AbortSignal, progr
   for (const [index,review] of reviews.entries()){
     const {key,manifest,receipt}=review;
     let closed=completed.get(receipt.fileId)??0;
-    const record=()=>{ if(!target.bundled && target.delivery==="localCommit")completed.set(receipt.fileId,++closed); };
+    const record=()=>{ if(!target.bundled && target.delivery==="localCommit"){
+      completed.set(receipt.fileId,++closed);
+      if(closed < receipt.files) checkpoint?.(receipt,closed);
+    } };
     if(closed && review.slices){
       for(const [i,f] of specs[index].entries()){
         if(i<closed)continue;

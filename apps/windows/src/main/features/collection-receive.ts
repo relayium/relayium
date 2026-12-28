@@ -38,9 +38,9 @@ export function collectionSlot(origin:string,owner:string){
   if(!id.test(owner))throw Error("Missing owner");
   return "collect-"+createHash("sha256").update(JSON.stringify([origin,owner])).digest("hex");
 }
-export async function collectionRows(origin:string,bearer:string,cursor:string,signal:AbortSignal){
+export async function collectionRows(origin:string,bearer:string,cursor:string,signal:AbortSignal,versionOnly=false){
   if(cursor&&!/^\d{1,12}\.[a-f0-9]{32}$/.test(cursor))throw Error("Invalid cursor");
-  const res=await fetch(origin+"/api/collections?limit=20&cursor="+encodeURIComponent(cursor),{
+  const res=await fetch(origin+"/api/collections?"+(versionOnly?"limit=1&versionOnly=1":"limit=20&cursor="+encodeURIComponent(cursor)),{
     headers:{Authorization:"Bearer "+bearer},redirect:"error",cache:"no-store",signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])
   });
   if(!res.ok)throw Error("Unavailable");

@@ -887,8 +887,10 @@ private fun CollectionForm(model: TransferViewModel) {
     var reference by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var ticket by remember { mutableStateOf<Int?>(null) }
-    var watching by remember { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { watching = it }
+    val watching by model.watchingSubmissions.collectAsStateWithLifecycle()
+    val revision by model.arrivalRevision.collectAsStateWithLifecycle()
+    val generation = model.accountGeneration()
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (generation == model.accountGeneration()) model.watchSubmissions(it) }
     var page by remember { mutableStateOf<com.relayium.android.cloud.CollectionAccess.Page?>(null) }
     var query by remember { mutableStateOf("") }
     var cursor by remember { mutableStateOf("") }
@@ -906,21 +908,14 @@ private fun CollectionForm(model: TransferViewModel) {
     Row {
         androidx.compose.material3.Checkbox(checked = watching, onCheckedChange = { allow ->
             if (allow && android.os.Build.VERSION.SDK_INT >= 33) permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            else watching = allow
+            else model.watchSubmissions(allow)
         })
         Text(stringResource(R.string.collect_watch))
     }
-    LaunchedEffect(watching) {
-        if (!watching) return@LaunchedEffect
-        var version = page?.version
-        while (true) {
-            kotlinx.coroutines.delay(60_000)
-            val latest = try { model.collectionPage("") } catch (_: Exception) { null } ?: continue
-            if (latest.version > (version ?: latest.version)) {
-                com.relayium.android.inbox.InboxAlerts.newCollection(context)
-            }
-            version = latest.version
-            if (cursor.isEmpty()) page = latest
+    LaunchedEffect(revision) {
+        if (revision > 0 && cursor.isEmpty() && page != null) {
+            try { model.collectionPage("")?.let { page = it } }
+            catch (_: Exception) { /* Keep the previous list on transient failures. */ }
         }
     }
     LaunchedEffect(cursor) {

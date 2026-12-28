@@ -39,9 +39,9 @@ internal class CollectionAccess(
     data class Summary(val reference: String, val title: String, val files: Long, val date: Long, val status: String)
     data class Page(val rows: List<Summary>, val next: String, val version: Long)
 
-    suspend fun page(cursor: String = ""): Page {
+    suspend fun page(cursor: String = "", versionOnly: Boolean = false): Page {
         require(cursor.isEmpty() || Regex("[0-9]+\\.[0-9a-f]{32}").matches(cursor))
-        val page = get("?limit=20&cursor=$cursor")
+        val page = get(if (versionOnly) "?limit=1&versionOnly=1" else "?limit=20&cursor=$cursor")
         check(page.text("owner") == owner)
         val titles = (page["links"] as Json.Arr).items.map { it as Json.Obj }
             .associate { it.text("id") to it.text("title") }
