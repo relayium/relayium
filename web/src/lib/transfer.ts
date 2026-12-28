@@ -392,6 +392,16 @@ export class Sender {
         if (!candidate.size || candidate.size > CHUNK_SIZE / 8) break;
         batch.push(candidate);
       }
+      // Start promptly with eight entries. For a sustained run of tiny
+      // browser files, amortize the remaining Blob reads over at most
+      // 32 parts (64 KiB). Never widen the file-adapter or larger-file path.
+      if (fi > 0 && batch.length === 8 && batch.every(f => f.size <= 2048 && f instanceof Blob)) {
+        for (let i = fi + 8; i < Math.min(files.length, fi + 32); i++) {
+          const f = files[i];
+          if (!f.size || f.size > 2048 || !(f instanceof Blob)) break;
+          batch.push(f);
+        }
+      }
       // A browser can read adjacent Blob parts in one trip. File-like
       // adapters and singletons retain the ordinary per-file read path.
       // Joining larger parts can add copies and delay the first write.
