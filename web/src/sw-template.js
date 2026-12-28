@@ -566,3 +566,26 @@ async function handleShare(req) {
     return Response.redirect("/?share-target-error=1", 303);
   }
 }
+
+
+// Wake-up only. Never parse remote text, URLs or capabilities from a push.
+self.addEventListener("push", event => {
+  const zh = (self.navigator?.language || "").toLowerCase().startsWith("zh");
+  event.waitUntil(self.registration.showNotification("Relayium", {
+    body: zh ? "有新文件待查收。" : "You have new file submissions.",
+    tag: "relayium-collection",
+    icon: "/icon-192.png",
+  }));
+});
+
+self.addEventListener("notificationclick", event => {
+  if (event.notification.tag !== "relayium-collection") return;
+  event.notification.close();
+  event.waitUntil((async () => {
+    const target = new URL("/collect", self.location.origin);
+    const clients = await self.clients.matchAll({ type:"window", includeUncontrolled:true });
+    const existing = clients.find(c => c.url === target.href);
+    if (existing) await existing.focus();
+    else await self.clients.openWindow(target.href);
+  })());
+});

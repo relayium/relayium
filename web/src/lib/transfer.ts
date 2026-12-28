@@ -258,7 +258,7 @@ function frame(kind: number, seq: number, payload: Uint8Array): Bytes {
 }
 
 // Chained integrity hash: h = SHA-256(h || chunk). O(1) memory; one chain per file.
-async function chainHash(prev: Uint8Array, chunk: Uint8Array): Promise<Bytes> {
+export async function chainHash(prev: Uint8Array, chunk: Uint8Array): Promise<Bytes> {
   const buf = new Uint8Array(prev.length + chunk.length);
   buf.set(prev, 0);
   buf.set(chunk, prev.length);
@@ -352,6 +352,7 @@ export class Sender {
     resume?: ResumePoint,
     maxFrameBytes: number | (() => number) = CHUNK_SIZE + CHUNK_OVERHEAD,
     senderLimited?: () => boolean,
+    firstChunks?: Map<File, Bytes>,
   ): AsyncGenerator<Bytes> {
     // A local speed choice may change between fragments. Only the transport
     // pieces change; logical hash/checkpoint chunks stay on the same grid.
@@ -362,15 +363,71 @@ export class Sender {
       throw new Error("relayium: resume point is not on a chunk boundary");
     }
     const readSlice = (file: File, start: number): Promise<Bytes> => {
+      const first = start === 0 ? firstChunks?.get(file) : undefined;
+      if (first && first.byteLength === CHUNK_SIZE && file.size >= CHUNK_SIZE) {
+        firstChunks!.delete(file);
+        return Promise.resolve(first);
+      }
       const pending = file.slice(start, start + CHUNK_SIZE).arrayBuffer()
-        .then((b) => new Uint8Array(b) as Bytes);
+        .then((b) => {
+          if (b.byteLength !== Math.min(CHUNK_SIZE, file.size - start)) {
+            throw new Error("Source file changed during transfer");
+          }
+          return new Uint8Array(b) as Bytes;
+        });
       // Keep a prefetched read's rejection handled if the consumer abandons
       // this async generator before awaiting it. Awaiting the original promise
       // still observes and propagates the same error on the normal path.
       void pending.catch(() => {});
       return pending;
     };
-    const tinyReads: Promise<Bytes>[] = [];
+    // Hash independent tiny files during the previous file's send. Only
+    // plaintext preparation overlaps. Sequence assignment stays ordered.
+    const tinyReads: {read:Promise<Bytes>; digest?:Promise<Bytes>}[] = [];
+    // For tiny files, group independent reads into one bounded batch.
+    // Frames, hashing, progress and completion remain per file, in order.
+    const prepareTiny = (fi: number) => {
+      const batch: File[] = [];
+      for (const candidate of files.slice(fi, fi + 8)) {
+        if (!candidate.size || candidate.size > CHUNK_SIZE / 8) break;
+        batch.push(candidate);
+      }
+      // Start promptly with eight entries. For a sustained run of tiny
+      // browser files, amortize the remaining Blob reads over at most
+      // 32 parts (64 KiB). Never widen the file-adapter or larger-file path.
+      if (fi > 0 && batch.length === 8 && batch.every(f => f.size <= 2048 && f instanceof Blob)) {
+        for (let i = fi + 8; i < Math.min(files.length, fi + 32); i++) {
+          const f = files[i];
+          if (!f.size || f.size > 2048 || !(f instanceof Blob)) break;
+          batch.push(f);
+        }
+      }
+      // A browser can read adjacent Blob parts in one trip. File-like
+      // adapters and singletons retain the ordinary per-file read path.
+      // Joining larger parts can add copies and delay the first write.
+      // Retain individual prefetched reads for those workloads.
+      const joined = batch.length > 1 && batch.every(part => part.size <= 2048 && part instanceof Blob)
+        ? new Blob(batch.map(part => part.slice(0,part.size))).arrayBuffer()
+        : undefined;
+      let offset = 0;
+      for (const candidate of batch) {
+        const start = offset;
+        const size = candidate.size;
+        offset += size;
+        const read = joined
+          ? joined.then(buffer => new Uint8Array(buffer, start, size) as Bytes)
+          : readSlice(candidate, 0);
+        if (batch.length === 1) {
+          tinyReads.push({read});
+          continue;
+        }
+        // Each file starts a fresh chain. Hash the bounded read window
+        // concurrently even when the adapter cannot join Blob parts.
+        const digest = read.then(bytes => chainHash(new Uint8Array(32), bytes));
+        void digest.catch(() => {}); // cancellation can abandon the window
+        tinyReads.push({read, digest});
+      }
+    };
     for (let fi = 0; fi < files.length; fi++) {
       if (resume && fi < resume.index) continue; // delivered before the drop
       const file = files[fi];
@@ -381,18 +438,13 @@ export class Sender {
       // is deliberately created only one iteration ahead, so memory remains
       // bounded by the current chunk plus one 192 KiB prefetched chunk. Wire
       // order, nonce allocation and the hash chain remain exactly serial.
-      // For tiny files, group independent reads into one bounded batch.
-      // Frames, hashing, progress and completion remain per file, in order.
-      if (!tinyReads.length && file.size > 0 && file.size <= CHUNK_SIZE / 8) {
-        for (const candidate of files.slice(fi, fi + 8)) {
-          if (!candidate.size || candidate.size > CHUNK_SIZE / 8) break;
-          tinyReads.push(readSlice(candidate, 0));
-        }
-      }
+      if (!tinyReads.length && file.size > 0 && file.size <= CHUNK_SIZE / 8) prepareTiny(fi);
+      const tiny = tinyReads.shift();
       const readPiece = (offset: number) => readSlice(file, offset);
       let piecePromise: Promise<Bytes> | undefined = file.size > 0
-        ? tinyReads.shift() ?? readPiece(0)
+        ? tiny?.read ?? readPiece(0)
         : undefined;
+      let digest = tiny?.digest;
       for (let offset = 0; offset < file.size; offset += CHUNK_SIZE) {
         const piece = await piecePromise!;
         const nextOffset = offset + CHUNK_SIZE;
@@ -403,7 +455,17 @@ export class Sender {
         // defined over CHUNK_SIZE pieces, so it stays identical no matter how the
         // connection fragments them — which is what lets a resumed connection
         // negotiate a different message size and still agree on the file hash.
-        hash = await chainHash(hash, piece);
+        hash = await (digest ?? chainHash(hash, piece));
+        // Hash the one pending read during encryption/backpressure. Capture
+        // the committed prefix, never advance the sender sequence here.
+        const prefix = hash;
+        digest = piecePromise?.then(bytes => chainHash(prefix, bytes));
+        void digest?.catch(() => {});
+        // Refill once per window while the last tiny file is being
+        // sealed and drained. Keep at most one window plus the current file.
+        if (tiny && !tinyReads.length && files[fi + 1]?.size <= CHUNK_SIZE / 8) {
+          prepareTiny(fi + 1);
+        }
         if (offset >= from) yield* this.pieces(piece, keys, pieceBytes, KIND_CHUNK_PART, KIND_CHUNK);
       }
       // DONE 也走加密，因此**同样消费一个 seq**。它带的是整份文件的 SHA-256——

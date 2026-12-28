@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHROME_MAX_MESSAGE_BYTES } from "./wire-limit";
 import { deriveSession, generateKeyPair, ready, type SessionKeys } from "./crypto";
 import {
-  createMixedFileSession,
+  createMixedFileSession, DurableWindow,
   MIXED_FILE_COMPLETE_STALL_MS,
   MIXED_FILE_GAP_TIMEOUT_MS,
   MIXED_FILE_SEND_PROGRESS_STALL_MS,
@@ -334,6 +334,47 @@ describe("live file sending shares the chosen upload cap", () => {
 });
 
 describe("mixed file session", () => {
+  it.each(["unreadable","unsafe"])("rejects %s sources before asking for consent",async kind=>{
+    const {a,b}=await harness();
+    try {
+      const file=new File([new Uint8Array(1024*1024)],"source.bin");
+      if (kind==="unreadable") file.slice=()=>{ throw new Error("offline"); };
+      a.enqueue("b",[{file,path:kind==="unsafe"?"../source.bin":undefined}]);
+      await until(()=>a.send?.done===true);
+      expect(a.send).toMatchObject({status:"sendFail",unreadable:true});
+      expect(b.incoming).toBeFalsy();
+    } finally { a.detach(); b.detach(); }
+  });
+
+  it("reuses the checked first slice for the actual send",async()=>{
+    const {a,b,bTarget}=await harness();
+    try {
+      const file=new File([new Uint8Array(1024*1024)],"source.bin");
+      let starts=0;
+      const slice=file.slice.bind(file);
+      file.slice=(...args)=>{ if(!args[0]) starts++; return slice(...args); };
+      a.enqueue("b",[{file}]);
+      await until(()=>!!b.incoming);
+      expect(starts).toBe(1);
+      b.accept();
+      await until(()=>a.send?.done===true);
+      expect(bTarget.output.get(file.name)?.length).toBe(file.size);
+      expect(starts).toBe(1);
+    } finally { a.detach(); b.detach(); }
+  });
+
+  it("publishes exact completion across coalesced tiny-file updates",async()=>{
+    const {a,b,bTarget}=await harness();
+    try {
+      a.enqueue("b", Array.from({length:33}, (_,i)=>({file:new File(["x"],i+".txt")})));
+      await until(()=>!!b.incoming);
+      b.accept();
+      await until(()=>b.recv?.done===true && a.send?.done===true);
+      expect(b.recv).toMatchObject({status:"recvDone",sent:33,total:33,index:32});
+      expect(bTarget.output.size).toBe(33);
+    } finally { a.detach(); b.detach(); }
+  });
+
   it("waits for explicit consent, then transfers a batch without closing either lane", async () => {
     const { a, b, file, text, bTarget, aLink, bLink } = await harness();
     a.enqueue("b", picked("hello.txt", "hello"));
@@ -409,7 +450,14 @@ describe("mixed file session", () => {
   });
 
   it("reports integrity failure with REJECT and waits for BATCH_ABORT instead of sending COMPLETE", async () => {
-    const { b, aLink, file } = await harness();
+    const events: string[] = [];
+    const { b, aLink, file } = await harness({pickB: async () => ({
+      label: "disk", async file() { return {
+        async write() { events.push("write"); },
+        async abort() { events.push("abort"); },
+        async close() { events.push("publish"); },
+      }; },
+    })});
     const good = new File(["good"], "same.txt");
     const evil = new File(["evil"], "same.txt");
     const sender = aLink.fileSender;
@@ -428,6 +476,7 @@ describe("mixed file session", () => {
     file.a.send(goodFrames[0]);
     file.a.send(evilFrames[1]); // valid ciphertext/seq, deliberately wrong file hash
     await until(() => b.recv?.status === "integrityFail");
+    expect(events).toEqual(["write", "abort"]);
     expect(file.b.sent.some((frame) => new Uint8Array(frame)[0] === REJECT[0])).toBe(true);
     expect(file.b.sent.some((frame) => new Uint8Array(frame)[0] === COMPLETE[0])).toBe(false);
     expect(b.active()).toBe(true);
@@ -3080,12 +3129,26 @@ describe("mixed file session transfer samples", () => {
   it("reports nothing for a batch the sender cancelled", async () => {
     const sa: TransferSample[] = [];
     const sb: TransferSample[] = [];
-    const { a, b } = await harness({ onTransferSampleA: (x) => sa.push(x), onTransferSampleB: (x) => sb.push(x) });
-    a.enqueue("b", [{ file: new File([new Uint8Array(4 * 1024 * 1024)], "big.bin") }]);
-    await until(() => !!b.incoming);
-    b.accept();
-    await until(() => (a.send?.sent ?? 0) > 0);
-    a.cancel("send");
+    const { a, b, aLink } = await harness({ onTransferSampleA: (x) => sa.push(x), onTransferSampleB: (x) => sb.push(x) });
+    // A fast local transport can finish before the 5 ms progress poll.
+    // Keep the source mid-batch until the real sender has cancelled.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const original = aLink.fileSender.dataFrames.bind(aLink.fileSender);
+    vi.spyOn(aLink.fileSender, "dataFrames").mockImplementation(async function* (...args) {
+      for await (const frame of original(...args)) {
+        yield frame;
+        if (frame[0] === FRAME.CHUNK) await gate;
+      }
+    });
+    try {
+      a.enqueue("b", [{ file: new File([new Uint8Array(4 * 1024 * 1024)], "big.bin") }]);
+      await until(() => !!b.incoming);
+      b.accept();
+      await until(() => (a.send?.sent ?? 0) > 0 && (b.recv?.sent ?? 0) > 0);
+      expect(a.send!.sent).toBeLessThan(4 * 1024 * 1024);
+      a.cancel("send");
+    } finally { release(); }
     await until(() => !a.active() && !b.active(), 8_000);
     expect(sa).toEqual([]);
     expect(sb).toEqual([]);
@@ -3142,4 +3205,48 @@ describe("mixed file session transfer samples", () => {
     expect(sa).toEqual([]);
     expect(sb).toEqual([]);
   }, 30_000);
+});
+
+it("bounds outstanding data on slow writes and reopens on recovery",()=>{
+  const window=new DurableWindow();
+  const step=512*1024;
+  for(let i=1;i<=4;i++)window.advance(i*step,i*1000);
+  expect(window.bytes).toBe(4*step);
+  window.advance(20*step,4300);
+  expect(window.bytes).toBe(FLOW_WINDOW);
+  for(let i=1;i<=8;i++)window.advance((20+i)*step,4300+i*1000);
+  expect(window.bytes).toBeLessThan(FLOW_WINDOW);
+  window.advance(30*step,20000);
+  expect(window.bytes).toBe(FLOW_WINDOW);
+});
+
+it("recovers only the closed prefix across two new authenticated endpoints and asks again",async()=>{
+  const {enableReceipt,lastReceipt,forgetReceipt,remainingFiles}=await import("./live-restart");
+  const batch=[...picked("a","already saved"),...picked("b","after restart")];
+  const disk=memoryTarget();
+  const first=await harness({pickB:async()=>({...disk,delivery:"localCommit",async file(name,size,path){
+    if(name==="b")throw new DOMException("drive removed","NotFoundError");
+    return disk.file(name,size,path);
+  }})});
+  enableReceipt(true);
+  try{
+    first.a.enqueue("b",batch);
+    await until(()=>!!first.b.incoming);
+    first.b.accept();
+    await until(()=>first.b.recv?.done===true);
+    expect([...disk.output.keys()]).toEqual(["a"]);
+  }finally{
+    first.a.detach();first.b.detach();enableReceipt(false);
+  }
+  const second=await harness();
+  try{
+    const rest=await remainingFiles(lastReceipt(),batch,new AbortController().signal);
+    second.a.enqueue("b",rest);
+    await until(()=>!!second.b.incoming);
+    expect(second.bTarget.output.size).toBe(0);
+    second.b.accept();
+    await until(()=>second.b.recv?.done===true);
+    expect([...second.bTarget.output.keys()]).toEqual(["b"]);
+    expect([...second.bTarget.output.get("b")!]).toEqual(bytes("after restart"));
+  }finally{second.a.detach();second.b.detach();forgetReceipt();}
 });

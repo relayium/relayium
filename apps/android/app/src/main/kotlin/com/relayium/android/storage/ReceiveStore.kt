@@ -396,6 +396,8 @@ open class ReceiveStore(
     }
 
     /** A batch that completed: staging goes, EXPORTED DOCUMENTS STAY. */
+    internal fun savedDocuments() = created.filterNot { it.isDirectory }.mapNotNull { it.node.savedUri }
+
     open fun finish() {
         for (sink in sinks.values) runCatching { sink.close() }
         sinks.clear()

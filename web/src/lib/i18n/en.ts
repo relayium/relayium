@@ -601,7 +601,8 @@ const en: Messages = {
     noToken: "This page is only reachable from a reactivation email.",
     home: "Back to home",
   },
-  nav: { footerLegalLabel: "Legal", footerGuidesLabel: "Resources", primaryLabel: "Main", footerLabel: "Footer", lanTab: "LAN", crossTab: "Cross-network transfer", offlineTab: "Share a link", cliTab: "CLI", appsTab: "Apps", deviceInboxTab: "Device Inbox", toolsLabel: "Downloads and tools" },
+  nav: { footerLegalLabel: "Legal", footerGuidesLabel: "Resources", primaryLabel: "Main", footerLabel: "Footer", lanTab: "LAN", crossTab: "Cross-network transfer", collectTab: "Collect files", receiveTitle: "Send files", collectShort: "Collect",
+    offlineTab: "Share a link", cliTab: "CLI", appsTab: "Apps", deviceInboxTab: "Device Inbox", toolsLabel: "Downloads and tools" },
   shell: {
     groupDirect: "Live transfer",
     groupLinks: "Links",

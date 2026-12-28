@@ -37,6 +37,7 @@ import {
   type ImplementedFeatures,
   type InboxConsent,
 } from "./capabilities.js";
+import { CipherPrefix } from "./cipher-prefix.js";
 import type { InboxRuntime, RuntimeManifest } from "./runtime-contract.js";
 import type { DeliveryReceipt, InboxFailureCode } from "./receipts.js";
 import { asFailure } from "./receipts.js";
@@ -464,12 +465,14 @@ export class InboxFacade {
     const delivered =
       hook === undefined ? undefined : (items: DeliveredItems): Promise<void> => hook(items, context);
     const files = new InboxFiles(context);
+    void CipherPrefix.prune(files, context.directory).catch(() => {});
     const atRest = () => this.options.atRestKeyFor(context);
     const journal = new TaskJournal(context, files, atRest);
     const vault = new MessageVault(context, files, atRest);
     const keys = new InboxKeyStore(context, this.options.secretsFor(context), this.options.runtime);
     const api = this.options.apiFor(context);
     const receiver = new Receiver({
+      openPrefix: (id, size) => CipherPrefix.open(files, context.directory, id, size),
       context,
       runtime: this.options.runtime,
       api,

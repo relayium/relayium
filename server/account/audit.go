@@ -145,7 +145,7 @@ const (
 // themselves — a new action added above and forgotten here would just be
 // unfilterable, not wrong.
 var auditActions = []string{
-	AuditLoginOK, AuditLoginFail, AuditLogout, AuditSettings, AuditVersionPolicy,
+	AuditLoginOK, AuditLoginFail, AuditLogout, AuditSettings, auditCollectionPolicy, AuditVersionPolicy,
 	AuditPlanUpsert, AuditUserPlan, AuditUserPlanGrant, AuditNodeDelete, AuditNodeLimits,
 	AuditNodeLabel, AuditNodeDraining, AuditNodeRestore, AuditNodeRemove, AuditNodeDeregister,
 	AuditTokenMint, AuditTokenRevoke, AuditPasskeyDelete,

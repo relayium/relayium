@@ -442,6 +442,10 @@
 "account.managePlan" = "Manage plan";
 "account.traffic" = "Traffic";
 "account.storage" = "Storage";
+"account.collect" = "File collection · Available batches";
+"account.collectFiles" = "Files";
+"account.collectExpiry" = "First expiry";
+"account.collectOpen" = "Review on the web";
 "account.meterOf" = "%1$@ of %2$@";
 "account.staleFigures" = "Showing the last known figures — couldn't reach the server.";
 "account.restoring" = "Loading your account…";
@@ -1392,6 +1396,26 @@
 "inbox.finderHint" = "To send to one of your devices, choose “Send to Device…” below the files in Relayium.";
 "inbox.iosEntryDelete" = "Delete from This Device…";
 "inbox.iosConversationDelete" = "Delete History on This Device…";
+
 "transfer.rateDetails" = "Transfer details";
 "transfer.rateAverage" = "Average";
 "transfer.ratePeak" = "Peak";
+"account.collectNative" = "Receive in app";
+"account.collectSync" = "Web key sync code";
+"account.collectHelp" = "Enable key sync on the web first. The code is temporary unless you choose to remember it in Keychain.";
+"account.collectReview" = "Review files";
+"account.collectNext" = "Next page";
+"account.collectRefresh" = "Refresh";
+"account.collectSave" = "Save reviewed files";
+"account.collectDismiss" = "Close and forget code";
+"account.collectError" = "Check the account, sync code, connection and free space. Existing files cannot be overwritten.";
+"account.collectSaved" = "Files saved";
+"account.collectTrust" = "Remember verified sync code on this device";
+"account.collectForget" = "Forget sync code";
+"account.collectRetryMark" = "Retry saved status sync";
+"account.collectReveal" = "Show in Finder";
+"account.collectSearch" = "Filter this page by title or reference";
+"account.collectWatch" = "Notify me of new files while this panel is open";
+"account.collectNew" = "You have new file submissions.";
+"account.collectNotSynced" = "Saved locally. Status not synced.";
+"account.collectCancel" = "Cancel";

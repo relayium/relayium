@@ -1,7 +1,8 @@
 <script lang="ts">
   import { lang, messages, type Messages } from "./i18n.svelte";
   import { formatSize } from "./format";
-  import { warnsAboutMemory, asksWhereToSave, type FileMetaLite } from "./filesink";
+  import ConflictOptions from "./ConflictOptions.svelte";
+  import { type ConflictPolicy, supportsSharedFolder, isFlatSingleFile, warnsAboutMemory, asksWhereToSave, type FileMetaLite } from "./filesink";
 
   /**
    * 接收请求卡片的收/拒按钮，外加一条大批次的内存提示。
@@ -34,13 +35,14 @@
    * 一遍这些条件，正是这个组件的注释一直在防的那种漂移 —— 于是那边会慢慢和
    * pickSaveTarget 真正会走的分支对不上，而这里的提示一个字都不会跟着改。
    */
-  let { files, total, retry = false, acceptLabel, rejectLabel, onAccept, onReject }: {
+  let { files, total, retry = false, acceptLabel, rejectLabel, onAccept, onReject, onConflict }: {
     files: FileMetaLite[];
     total: number;
     retry?: boolean;
     acceptLabel?: string;
     rejectLabel?: string;
     onAccept: () => void;
+    onConflict?: (policy: ConflictPolicy) => void;
     onReject: () => void;
   } = $props();
 
@@ -62,7 +64,13 @@
     forced = true;
     onAccept();
   }
+  const largest = $derived(files.reduce((max,f)=>Math.max(max,f.size),0));
 </script>
+{#if willAsk && total > 0}
+  <small>{lang()==="zh" ? "请确认目标位置至少有 " : "Check destination space for "}
+    {formatSize(total)}{#if files.length > 1} · {lang()==="zh"?"最大文件":"Largest file"} {formatSize(largest)}{/if}
+  </small>
+{/if}
 
 {#if warn}
   <div class="memwarn" role="alert">
@@ -79,10 +87,14 @@
   <p class="savehint" class:retry role="status">
     {retry ? t.recvSaveRetry : willAsk ? t.recvSaveHintPicker : t.recvSaveHintDownload}
   </p>
-  <div class="actions">
-    <button class="btn btn-primary" onclick={onAccept}>{acceptLabel ?? t.accept}</button>
-    <button class="btn btn-ghost" onclick={onReject}>{rejectLabel ?? t.decline}</button>
-  </div>
+  <ConflictOptions enabled={!!onConflict && !isFlatSingleFile(files) && supportsSharedFolder()}>
+      {#snippet children(policy)}
+        <div class="actions">
+        <button class="btn btn-primary" onclick={() => policy === "rename" || !onConflict ? onAccept() : onConflict(policy)}>{acceptLabel ?? t.accept}</button>
+        <button class="btn btn-ghost" onclick={onReject}>{rejectLabel ?? t.decline}</button>
+        </div>
+      {/snippet}
+  </ConflictOptions>
 {/if}
 
 <style>

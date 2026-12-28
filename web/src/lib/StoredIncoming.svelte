@@ -13,6 +13,7 @@
 
   import { formatSize } from "./format";
   import { messages, lang, type Messages } from "./i18n.svelte";
+  import TransferDetails from "./TransferDetails.svelte";
   import ReceiveActions from "./ReceiveActions.svelte";
   import type { StoredReceiver } from "./preupload-receive.svelte";
 
@@ -75,6 +76,7 @@
         acceptLabel={t.storedRecv.accept}
         rejectLabel={t.storedRecv.reject}
         onAccept={() => void receiver.accept()}
+        onConflict={(policy) => void receiver.accept(undefined,policy)}
         onReject={() => receiver.reject()}
       />
     {:else if receiver.status === "resolving" || receiver.status === "receiving"}
@@ -92,6 +94,7 @@
       {/if}
       {#if receiver.status === "receiving" && total > 0}
         <progress class="si-progress" max="100" value={pct} aria-label={t.storedRecv.receiving}></progress>
+        <TransferDetails zh={lang()==="zh"} transfer={{sent:receiver.received,total,status:receiver.recovery?"resuming":"receiving",done:false}}/>
         <span class="si-pct">{pct}%</span>
       {/if}
     {:else if receiver.status === "done"}

@@ -947,10 +947,11 @@ func (s *Service) handleMeUsage(w http.ResponseWriter, r *http.Request, u User) 
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"period":   period,
-		"resetsAt": monthEnd,
-		"traffic":  map[string]any{"used": traffic, "cap": trafficCap},
-		"storage":  map[string]any{"used": storage, "cap": storageCap},
+		"period":     period,
+		"resetsAt":   monthEnd,
+		"collection": s.collectionSummary(ctx, u.ID, now),
+		"traffic":    map[string]any{"used": traffic, "cap": trafficCap},
+		"storage":    map[string]any{"used": storage, "cap": storageCap},
 		// 套餐信息复用上面已经查出的 plan 行，不额外打 DB。
 		// trafficBytes 是这个档的**标称**月上限，和上面 traffic.cap 不同：后者
 		// 对月中改过档的用户是按段折算过的实际额度。卡片要宣传的是标称值。

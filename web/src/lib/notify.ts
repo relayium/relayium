@@ -23,10 +23,10 @@ export function requestNotifyPermission(): void {
 /** Show a transfer-completion notification, but only while the tab is hidden.
  *  Prefers the service-worker registration (required on Android) and falls back
  *  to the Notification constructor; any failure is swallowed. */
-export async function notifyTransfer(body: string): Promise<void> {
+export async function notifyTransfer(body: string, tag = "relayium-transfer"): Promise<void> {
   if (typeof Notification === "undefined" || typeof document === "undefined") return;
   if (!shouldNotify(document.visibilityState, Notification.permission)) return;
-  const opts: NotificationOptions = { body, tag: "relayium-transfer", icon: "/icon-192.png" };
+  const opts: NotificationOptions = { body, tag, icon: "/icon-192.png" };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg && "showNotification" in reg) { await reg.showNotification("Relayium", opts); return; }

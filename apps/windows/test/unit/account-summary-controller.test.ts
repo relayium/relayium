@@ -655,3 +655,27 @@ describe("asking for the verification email again", () => {
     expect(h.controller.resending).toBe(false);
   });
 });
+
+it("runs a single collection watch until account replacement or shutdown", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const bridge = (h.controller as unknown as { bridge: AccountSummaryBridge }).bridge;
+  const receive = vi.fn(async () => ({status:"watching" as const, version:2}));
+  bridge.receive = receive;
+  try {
+    h.push(makeView({epoch:21}));
+    h.controller.watchingCollection = true;
+    h.controller.watchingCollection = true;
+    await vi.advanceTimersByTimeAsync(60001);
+    expect(receive).toHaveBeenCalledTimes(2);
+    expect(receive).toHaveBeenLastCalledWith(expect.objectContaining({action:"watch",since:2,epoch:21}));
+    h.push(makeView({epoch:22}));
+    expect(h.controller.watchingCollection).toBe(false);
+    await vi.advanceTimersByTimeAsync(60001);
+    expect(receive).toHaveBeenCalledTimes(2);
+    h.controller.watchingCollection = true;
+    h.controller.destroy();
+    await vi.advanceTimersByTimeAsync(60001);
+    expect(receive).toHaveBeenCalledTimes(3);
+  } finally { h.controller.destroy(); vi.useRealTimers(); }
+});

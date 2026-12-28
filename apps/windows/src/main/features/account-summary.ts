@@ -54,6 +54,7 @@ import {
 import type { AppService } from "../app-service.js";
 import {
   ACCOUNT_MANAGEMENT_PATH,
+  COLLECTION_PATH,
   ACCOUNT_SUMMARY_LOADING,
   isAccountExternalTarget,
   signedOutAccountView,
@@ -223,6 +224,8 @@ function usageView(usage: AccountUsage): AccountUsageView {
   const plan = usage.plan;
   return {
     period: usage.period,
+    ...(usage.collectionStats ? {collectionStats: {files:usage.collectionStats.files,bytes:usage.collectionStats.bytes,expiry:usage.collectionStats.expiry}} : {}),
+    ...(usage.collectionBatches !== undefined ? { collectionBatches: usage.collectionBatches } : {}),
     resetsAt: usage.resetsAt,
     // `cap` is the EFFECTIVE allowance and `plan.trafficBytes` is the nominal
     // one. They are carried as two different numbers because they ARE two
@@ -500,9 +503,10 @@ export class AccountSummaryService {
     try {
       const base = new URL(this.deps.origin);
       if (base.origin !== this.deps.origin) return null;
-      const resolved = new URL(ACCOUNT_MANAGEMENT_PATH, base);
+      const path = target === "file-collection" ? COLLECTION_PATH : ACCOUNT_MANAGEMENT_PATH;
+      const resolved = new URL(path, base);
       if (resolved.origin !== base.origin) return null;
-      if (resolved.pathname !== ACCOUNT_MANAGEMENT_PATH) return null;
+      if (resolved.pathname !== path) return null;
       if (resolved.search !== "" || resolved.hash !== "") return null;
       return resolved.toString();
     } catch {

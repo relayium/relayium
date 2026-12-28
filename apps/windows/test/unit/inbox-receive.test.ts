@@ -64,6 +64,8 @@ function fsError(code: string): Error {
   return Object.assign(new Error(code), { code });
 }
 
+import { CipherPrefix } from "../../src/main/inbox/cipher-prefix.js";
+
 class FakeFiles implements VaultFiles, JournalFiles {
   readonly files = new Map<string, Uint8Array>();
   readonly dirs = new Set<string>();
@@ -488,7 +490,8 @@ class FakeDestination implements ReceiveDestination {
     return Promise.resolve();
   }
   write(index: number, chunk: Uint8Array): Promise<void> {
-    this.written.get(index)!.push(...chunk);
+    const output = this.written.get(index)!;
+    for (const byte of chunk) output.push(byte);
     return Promise.resolve();
   }
   finish(index: number): Promise<void> {
@@ -627,6 +630,7 @@ function receiverFor(
   let served = 0;
 
   const receiver = new Receiver({
+    openPrefix: async (_id, size) => new CipherPrefix(files, context.directory + "/fixture", size),
     context,
     runtime,
     api: {
@@ -869,6 +873,24 @@ describe("receiver", () => {
     if (receipt.kind === "refused") {
       expect(receipt.failure.code).toBe("key-unavailable");
     }
+  });
+
+  it("replays encrypted blocks in a fresh receiver before asking for the tail", async () => {
+    const runtime = await realRuntime();
+    const payload = new Uint8Array((1 << 20) + 97).fill(7);
+    const { delivery, ciphertext, contentKey } = await buildDelivery(
+      runtime, [{ kind: "file", name: "restart.bin", size: payload.length }], payload,
+    );
+    const files = new FakeFiles();
+    const prefix = new CipherPrefix(files, CONTEXT.directory + "/fixture", ciphertext.length);
+    await prefix.append(ciphertext.subarray(0, (1 << 20) + 17));
+    const destination = new FakeDestination(1);
+    const calls: ApiCall[] = [];
+    const { receiver } = receiverFor(runtime, contentKey, ciphertext, destination, { calls, files });
+    expect(await receiver.receive(delivery, new AbortController().signal)).toMatchObject({ kind: "saved" });
+    expect(calls.filter(c => c.kind.startsWith("blob:")).map(c => c.kind)).toEqual(["blob:1048576"]);
+    expect(Buffer.from(destination.written.get(0)!).equals(Buffer.from(payload))).toBe(true);
+    expect([...files.files.keys()].some(key => key.endsWith(".cipherpart"))).toBe(false);
   });
 
   it("resumes at the ciphertext offset already consumed", async () => {
@@ -1935,4 +1957,39 @@ describe("a delivered-names hook that never settles", () => {
     releaseHook();
     await held;
   });
+});
+
+it("reopens only complete atomic blocks and sweeps expired cache entries",async()=>{
+  const {mkdtemp,readdir,utimes,rm,writeFile}=await import("node:fs/promises");
+  const {join}=await import("node:path");
+  const {tmpdir}=await import("node:os");
+  const {InboxFiles}=await import("../../src/main/inbox/files.js");
+  const directory=await mkdtemp(join(tmpdir(),"inbox-prefix-"));
+  try {
+    const files=new InboxFiles({...CONTEXT,directory});
+    const size=3<<20;
+    const writer=await CipherPrefix.open(files,directory,"abc",size);
+    expect(writer).toBeDefined();
+    await writer!.append(new Uint8Array((1<<20)+8).fill(5));
+    const budget = size * 2 + (32 << 20) - (1 << 20);
+    const reader=await CipherPrefix.open(files,directory,"abc",size, budget);
+    expect(reader).toBeDefined();
+    let replayed=0;
+    for await(const data of reader!.replay()){
+      expect(data.every(x=>x===5)).toBe(true);
+      replayed+=data.length;
+    }
+    expect(replayed).toBe(1<<20);
+    const tight=await CipherPrefix.open(files,directory,"abc",size,budget-1);
+    for await(const data of tight!.replay()) expect(data.length).toBe(1<<20);
+    await tight!.append(new Uint8Array(1<<20));
+    expect(await readdir(directory)).toHaveLength(1);
+    await reader!.append(new Uint8Array(1<<20));
+    const paths=await readdir(directory);
+    expect(paths).toHaveLength(2);
+    for(const path of paths) await utimes(join(directory,path),1,1);
+    await writeFile(join(directory,"unrelated.cipherpart"),"retain");
+    await CipherPrefix.prune(files,directory);
+    expect(await readdir(directory)).toEqual(["unrelated.cipherpart"]);
+  }finally{await rm(directory,{recursive:true,force:true});}
 });

@@ -463,6 +463,7 @@ private fun FilesCard(
 
 @Composable
 private fun TransferProgress(progress: TransferController.Progress) {
+    TransferRate(progress.done, progress.total, progress.name)
     val cd = stringResource(R.string.cd_progress)
     SmoothLinearProgress(
         fraction = if (progress.total <= 0L) {

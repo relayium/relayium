@@ -305,6 +305,26 @@ struct AccountSummaryView: View {
                 CardBlockRow {
                     meter(L10n.t(.accountStorage), UsagePresentation.display(usage.storage))
                 }
+                if let summary = usage.collection, summary.batches >= 0 {
+                    CardBlockRow {
+                        VStack(alignment: .leading, spacing: Metrics.tight) {
+                            Text(L10n.t(.accountCollect) + " · " + String(summary.batches))
+                            if summary.batches > 0, summary.files >= 0, summary.bytes >= 0 {
+                                Text(L10n.t(.accountCollectFiles) + " · " + String(summary.files) + " · " +
+                                    ByteCountFormatter.string(fromByteCount: summary.bytes, countStyle: .file)).font(.footnote).foregroundStyle(Palette.supportingLabel)
+                                if summary.nextExpiry > 0, summary.nextExpiry <= 253402300799 {
+                                    let expiry = Date(timeIntervalSince1970: TimeInterval(summary.nextExpiry))
+                                    Text(L10n.t(.accountCollectExpiry) + " · " +
+                                        expiry.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Palette.supportingLabel)
+                                }
+                            }
+                            CollectionPanel(owner: user.id, bearer: scope.token).id(scope)
+                            Button(L10n.t(.accountCollectOpen)) {
+                                openURL(AppEnvironment.collectionWebURL)
+                            }
+                        }
+                    }
+                }
 
                 // The figures above are the last ones that arrived, not the
                 // current ones. That is a caveat on the meters, so it stays in

@@ -212,6 +212,8 @@ const NOINDEX_ROUTES = [
   { file: "me.html", hero: "Personal center", pitch: "Sign in to see your transfers, stored files and nodes." },
   { file: "d.html", hero: "Encrypted download link", pitch: "This page decrypts a file in your browser using the key in the link. JavaScript is required." },
   { file: "verify-email.html", hero: "Verify your email", pitch: "Enter the password you chose to finish verifying your account." },
+  { file: "collect.html", hero: "Collect files", pitch: "Receive encrypted submissions from anyone." },
+  { file: "receive.html", hero: "Send files", pitch: "Submit files privately without an account." },
   { file: "reset-password.html", hero: "Reset your password", pitch: "Choose a new password for your Relayium account." },
   { file: "magic-link.html", hero: "Sign in", pitch: "You opened your sign-in link. Confirm below to finish signing in on this device." },
   // The account-deletion and reactivation emails (server/account/deletion.go)

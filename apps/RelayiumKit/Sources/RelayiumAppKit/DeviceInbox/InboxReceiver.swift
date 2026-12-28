@@ -546,13 +546,20 @@ public struct InboxReceiver: Sendable {
         let decryptor = StoreDecryptor(key: key)
         var lastRenew = now()
         if let checkpoint {
-            do {
-                try checkpoint.replay { chunk in
-                    try Task.checkCancellation()
+            // Rebuilding staging from disk can itself outlast a claim.
+            // Keep lease errors separate from local replay failures.
+            while true {
+                try Task.checkCancellation()
+                do {
+                    guard let chunk = try checkpoint.readChunk(), !chunk.isEmpty else { break }
                     for plain in try decryptor.push([UInt8](chunk)) { try writer.write(plain) }
+                } catch is CancellationError { throw CancellationError() }
+                catch { checkpoint.discard(); throw InboxClassify.filesystem(error) }
+                if now().timeIntervalSince(lastRenew) >= renewInterval {
+                    try await renew(delivery, state: .downloading)
+                    lastRenew = now()
                 }
-            } catch is CancellationError { throw CancellationError() }
-            catch { checkpoint.discard(); throw InboxClassify.filesystem(error) }
+            }
             decryptor.resetBuffer()
             if decryptor.decryptedBytes > 0 { onBytes?(Int64(decryptor.decryptedBytes)) }
         }
@@ -718,8 +725,8 @@ private final class InboxCipherCheckpoint {
         handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     }
 
-    func replay(_ consume: (Data) throws -> Void) throws {
-        while let data = try handle?.read(upToCount: 256 << 10), !data.isEmpty { try consume(data) }
+    func readChunk() throws -> Data? {
+        try handle?.read(upToCount: 256 << 10)
     }
 
     func rewind(to offset: Int) {

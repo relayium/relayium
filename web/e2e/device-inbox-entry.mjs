@@ -183,7 +183,7 @@ async function reachFromHome(browser, base, view) {
   const navs = await tab.evaluate(
     `[...document.querySelectorAll(".tabs a.tab")].map((a) => [a.getAttribute("data-nav"), new URL(a.href).pathname, a.getAttribute("role")])`,
   );
-  if (navs.length !== 4) throw new Error(`${view.id}: ${navs.length} primary destinations, expected 4`);
+  if (navs.length !== 5) throw new Error(`${view.id}: ${navs.length} primary destinations, expected 5`);
   const inbox = navs.find((n) => n[0] === "device-inbox");
   if (!inbox) throw new Error(`${view.id}: no Device Inbox destination among ${JSON.stringify(navs)}`);
   if (inbox[1] !== "/device-inbox") throw new Error(`${view.id}: the link points at ${inbox[1]}`);

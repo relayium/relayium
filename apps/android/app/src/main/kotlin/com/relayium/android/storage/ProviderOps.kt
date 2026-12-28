@@ -24,6 +24,7 @@ interface ProviderOps {
 
     /** One document or directory this batch can address. */
     interface Node {
+        val savedUri: Uri? get() = null
         /** The name the PROVIDER gave it — which may differ from the requested
          *  one; a caller that must have the requested name checks this. */
         val name: String
@@ -79,6 +80,7 @@ interface ProviderOps {
         // rollback preserves batch-created directories (default false).
 
         private inner class SafNode(val file: DocumentFile) : Node {
+            override val savedUri: Uri get() = file.uri
             override val name: String get() = file.name.orEmpty()
             override val isDirectory: Boolean get() = file.isDirectory
             override fun delete(): Boolean = file.delete()

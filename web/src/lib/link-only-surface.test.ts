@@ -90,7 +90,7 @@ describe("the browser composes link/1 and nothing else", () => {
     // …and the router's decision points hold no `else` that reaches a second
     // transport. Each of these is the exact shipped text.
     expect(workspace).toContain("if (!routes(peerId)) return;\n      clearSuppressionForIntent(peerId);\n      mixed.file.enqueue(peerId, files);");
-    expect(workspace).toContain("acceptFile() { mixed.file.accept(); },");
+    expect(workspace).toContain("acceptFile(target) { mixed.file.accept(target); },");
     expect(workspace).toContain("conn() { return mixed.link?.conn ?? null; },");
   });
 

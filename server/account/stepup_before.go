@@ -43,6 +43,20 @@ func (s *Service) confirmNoticeFor(ctx context.Context, action string, form url.
 // 传同一个值，否则确认页显示的目标和真正执行的目标就会不是一回事。
 func (s *Service) beforeImageFor(ctx context.Context, action, pathID string, form url.Values) (before, after map[string]any, target string, err error) {
 	switch action {
+	case auditCollectionPolicy:
+		tier := form.Get("tier")
+		if s.collectDB() == nil {
+			return nil, nil, "", errCollectUnavailable
+		}
+		cur, err := collectionPolicy(ctx, s.collectDB(), tier)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		next, err := parseCollectPolicy(form)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		return collectImage(cur), collectImage(next), tier, nil
 	case AuditSettings:
 		cur := s.ResolveSettings(ctx)
 		return settingsImage(cur), parseSettingsForm(form), "-", nil

@@ -74,6 +74,60 @@ export class AccountSummaryController {
   renameDraft = $state("");
   /** The last "open my account page" attempt failed. */
   manageFailed = $state(false);
+  collectionResult=$state<"saved"|"failed"|"local"|"busy"|null>(null);
+  #watching = $state(false);
+  #collectionPoll?: AbortController;
+  get watchingCollection() { return this.#watching; }
+  set watchingCollection(value: boolean) {
+    if (value === this.#watching) return;
+    this.#collectionPoll?.abort();
+    this.#collectionPoll = undefined;
+    this.#watching = value && !this.#destroyed;
+    if (this.#watching) {
+      this.#collectionPoll = new AbortController();
+      void this.watchCollection(this.#collectionPoll.signal);
+    }
+  }
+  collectionSession=$state(0);
+  async watchCollection(signal:AbortSignal){
+    const epoch=this.#epoch;
+    let since=-1;
+    while(!signal.aborted&&!this.#destroyed&&epoch===this.#epoch&&this.bridge.receive){
+      try{
+        const reply=await this.bridge.receive({reference:"",code:"",cursor:"",epoch,action:"watch",since});
+        if(reply.status==="watching")since=reply.version;
+      }catch{/* next poll will retry */}
+      if(signal.aborted)return;
+      await new Promise<void>(done=>{
+        const stop=()=>{clearTimeout(timer);signal.removeEventListener("abort",stop);done();};
+        const timer=setTimeout(stop,60000);
+        signal.addEventListener("abort",stop,{once:true});
+      });
+    }
+  }
+  collectionRows=$state<{reference:string;title:string;files:number;saved:boolean}[]>([]);
+  collectionNext=$state("");
+  collectionNames=$state<string[]>([]);
+  collectionRemembered=$state(false);
+  async receive(reference:string,code:string,action:"list"|"save"|"review"|"forget"="save",trust=false,cursor=""):Promise<void> {
+    if (this.#destroyed || this.collectionResult==="busy" || !this.bridge.receive) return;
+    const epoch=this.#epoch;
+    this.collectionResult="busy";
+    const result=await this.bridge.receive({reference,code,epoch,action,trust,cursor}).catch(()=>({status:"failed" as const}));
+    if(this.#destroyed||this.#epoch!==epoch)return;
+    this.collectionNames=[];
+    if(result.status==="watching"){this.collectionResult=null;return;}
+    if(result.status==="listed"){
+      this.collectionRows=result.rows;this.collectionNext=result.next;this.collectionRemembered=result.remembered;
+      this.collectionResult=null;
+    }else if(result.status==="reviewed"){
+      this.collectionNames=result.names;this.collectionResult=null;
+      if(trust)this.collectionRemembered=true;
+    }else{
+      this.collectionResult=result.status;
+      if(result.status!=="failed"&&trust)this.collectionRemembered=true;
+    }
+  }
   /** A resend is in flight. One address, so one flag rather than a map. */
   resending = $state(false);
   /**
@@ -155,7 +209,10 @@ export class AccountSummaryController {
    * account answered against another.
    */
   #forgetAccount(epoch: number): void {
+    this.collectionSession=epoch;this.watchingCollection=false;
+    this.collectionRows=[];this.collectionNext="";this.collectionNames=[];this.collectionRemembered=false;
     this.#epoch = epoch;
+    this.collectionResult=null;
     this.#viewSeq += 1;
     // Every row's in-flight operation is invalidated, then the map is emptied:
     // bumping first means an answer already on its way back cannot re-create the
@@ -408,13 +465,13 @@ export class AccountSummaryController {
    * build's own pinned origin and validates it before `shell.openExternal`. A
    * refusal is shown rather than a button that appears to do nothing.
    */
-  async manage(): Promise<void> {
+  async manage(target: "account-management" | "file-collection" = "account-management"): Promise<void> {
     if (this.#destroyed) return;
     const epoch = this.#epoch;
     const seq = ++this.#manageSeq;
     this.manageFailed = false;
     const result = await this.bridge
-      .manage({ target: "account-management" })
+      .manage({ target })
       .catch(() => ({ ok: false }));
     // Guarded exactly like every other answer. Without the epoch check, a
     // refused open belonging to the account that has just been signed out put
@@ -425,6 +482,7 @@ export class AccountSummaryController {
 
   /** Only the app's own teardown calls this. A page never does. */
   destroy(): void {
+    this.watchingCollection = false;
     this.#destroyed = true;
     // Everything in flight is invalidated: a read, a push or a mutation
     // answering after this point must write nothing.

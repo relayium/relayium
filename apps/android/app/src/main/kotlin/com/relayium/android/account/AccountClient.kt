@@ -241,6 +241,10 @@ class AccountClient(private val transport: AccountTransport) {
         return Result.success(
             AccountUsage(
                 planName = plan.str("name").orEmpty(),
+                collectionFiles = answer.obj("collection")?.counted("files")?.takeIf { it >= 0 },
+                collectionBytes = answer.obj("collection")?.counted("bytes")?.takeIf { it >= 0 },
+                collectionExpiry = answer.obj("collection")?.counted("nextExpiry")?.takeIf { it in 1L..253402300799L },
+                collectionBatches = answer.obj("collection")?.counted("batches")?.takeIf { it >= 0 },
                 resetsAt = answer.counted("resetsAt") ?: return malformed(),
                 traffic = Quota(
                     used = traffic.counted("used") ?: return malformed(),

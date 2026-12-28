@@ -1463,6 +1463,27 @@ describe("mixed link transport recovery", () => {
     }
   });
 
+  it("waits offline and coalesces a network change and online notification",async()=>{
+    vi.useFakeTimers();
+    const network=new EventTarget();
+    const resume=vi.fn(async()=>rebuiltConn().conn);
+    const {manager,drop,link}=await linked({resume});
+    const nav={connection:network,onLine:false};
+    vi.stubGlobal("navigator",nav);
+    try{
+      drop("failed");
+      await vi.advanceTimersByTimeAsync(2*LINK_RECOVERY_RETRY_MS);
+      expect(resume).not.toHaveBeenCalled();
+      nav.onLine=true;
+      network.dispatchEvent(new Event("change"));
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(resume).toHaveBeenCalledOnce();
+      expect(manager.current?.keys).toBe(link.keys);
+      expect(manager.status).toBe("open");
+    }finally{manager.stop();vi.unstubAllGlobals();}
+  });
+
   it("retries a failed rebuild attempt on a bounded backoff", async () => {
     vi.useFakeTimers();
     let attempts = 0;

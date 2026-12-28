@@ -118,6 +118,10 @@ data class AccountUsage(
     val resetsAt: Long,
     val traffic: Quota,
     val storage: Quota,
+    val collectionBatches: Long? = null,
+    val collectionFiles: Long? = null,
+    val collectionBytes: Long? = null,
+    val collectionExpiry: Long? = null,
 )
 
 /** One row of `/api/devices`. */

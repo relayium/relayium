@@ -8,6 +8,7 @@ import type { PickedFile } from "./drag";
 import { currentSpeedPref } from "./transfer-control";
 import { chargeCancelledRealtimeFrame, paceRealtimeFileFrame, realtimeFileFrameBudget } from "./stored-file";
 import type { StatusKey } from "./i18n.svelte";
+import { identifyOffer } from "./mixed-consent";
 import { pickSaveTarget as defaultPickSaveTarget, saveFailureStatus, SaveCancelledError, type FileSink, type SaveTarget } from "./filesink";
 import type { Incoming, Xfer } from "./transfer-model";
 import type { MixedPeerLink } from "./peer-link.svelte";
@@ -15,6 +16,7 @@ import {
   ACCEPT,
   BATCH_ABORT,
   CHUNK_OVERHEAD,
+  CHUNK_SIZE,
   COMPLETE,
   FILE_BUSY,
   FLOW_ACK_INTERVAL,
@@ -116,12 +118,41 @@ export interface QueuedFileBatch {
 
 interface LocalBatch extends QueuedFileBatch {
   readonly picked: PickedFile[];
+  firstChunks?: Map<File, Uint8Array<ArrayBuffer>>;
 }
 
 type OutboundPhase = "offering" | "waitingAccept" | "sending" | "finishing" | "resuming";
 type Decision = "accept" | "reject" | "busy" | "yield" | "timeout";
 
+// Track durable goodput, including receiver storage pressure. Wait for
+// multiple ACKs before shrinking, and retain four ACK intervals of headroom.
+// A long suspension or a resumed generation invalidates the rate estimate.
+export class DurableWindow {
+  bytes=FLOW_WINDOW;
+  private sample?:{at:number;ack:number};
+  private rate=0;
+
+  advance(ack:number,at:number){
+    const prev=this.sample;
+    if(!prev||at<prev.at||at-prev.at>5000){
+      this.sample={ack,at};
+      this.rate=0;
+      this.bytes=FLOW_WINDOW;
+      return;
+    }
+    const elapsed=at-prev.at;
+    if(elapsed<250||ack<=prev.ack)return;
+    const rate=(ack-prev.ack)/elapsed;
+    this.sample={ack,at};
+    if(!this.rate){this.rate=rate;return;}
+    this.rate=0.6*this.rate+0.4*rate;
+    const target=Math.ceil(this.rate*1500/FLOW_ACK_INTERVAL)*FLOW_ACK_INTERVAL;
+    this.bytes=Math.min(FLOW_WINDOW,Math.max(4*FLOW_ACK_INTERVAL,target));
+  }
+}
+
 interface Outbound {
+  window:DurableWindow;
   batch: LocalBatch;
   link: MixedPeerLink;
   generation: number;
@@ -157,7 +188,10 @@ interface ReceiveCheckpoint extends ResumePoint {
   chain: Uint8Array;
 }
 
+import {beginReceipt} from "./live-restart";
+
 interface Inbound {
+  receipt?:ReturnType<typeof beginReceipt>;
   senderLimited?: boolean;
   link: MixedPeerLink;
   generation: number;
@@ -169,8 +203,8 @@ interface Inbound {
   fileIndex: number;
   fileOffset: number;
   got: number;
-  allOk: boolean;
   startedAt: number;
+  firstByte?:number;
   lastUiAt: number;
   lastAckSent: number;
   lastAckAt: number;
@@ -307,7 +341,7 @@ export interface MixedFileSession {
   /** Hand the peer the current pre-uploaded set now. A no-op with no open
    *  channel, an empty set, or a peer that never announced `preupload/1`. */
   sendStoredKeys(): void;
-  accept(): void;
+  accept(shared?:Promise<SaveTarget>): void;
   reject(): void;
   cancel(dir: "send" | "recv"): void;
   cancelQueued(id: number): void;
@@ -341,6 +375,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
   let errorKey = $state<FileLaneErrorKey>("");
 
   let nextBatchId = 1;
+  let sourceToken={};
   let generation = 0;
   let outbound: Outbound | null = null;
   let inbound: Inbound | null = null;
@@ -611,6 +646,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
     }
     pendingInbound = null;
     detachHandlers();
+    sourceToken={};
     generation++;
     if (oldOutbound && outbound === oldOutbound) oldOutbound.generation = generation;
     if (oldInbound && inbound === oldInbound) oldInbound.generation = generation;
@@ -816,6 +852,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       if (candidate !== link || expectedGeneration !== generation) return;
       const items = await candidate.storedKeysReceiver.open(buf, candidate.keys.preuploadRecv);
       if (candidate !== link || expectedGeneration !== generation) return;
+      for(const item of items)identifyOffer(item,sourceToken);
       deps.onStoredKeys?.(items);
     }).catch((err) => {
       console.error("relayium stored-keys receive error");
@@ -910,6 +947,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       if ((current.phase === "sending" || current.phase === "finishing")
           && nextAck !== current.acked) {
         current.acked = nextAck;
+        if(current.batch.total>FLOW_WINDOW)current.window.advance(nextAck,now());
         // Reaching this branch IS the proof of durable progress: advanceAck has
         // already clamped a duplicate, a rewind and a forged value beyond what
         // this batch emitted back to `acked`. Only that progress buys the
@@ -1179,6 +1217,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         return;
       }
       const writeStart = now();
+      current.firstByte??=writeStart;
       try { await current.sink.write(out.chunk); }
       catch { saveFailed(current); return; }
       const writtenAt = now();
@@ -1220,10 +1259,14 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         return;
       }
       const closeStart = now();
-      if (!await closeSink(current)) { saveFailed(current); return; }
+      if (!await closeSink(current, out.done.ok)) { saveFailed(current); return; }
       current.finalizeMs += now() - closeStart;
       if (!stillReceiving(current)) return;
-      current.allOk = current.allOk && out.done.ok;
+      if (!out.done.ok) { beginDrain(current, "integrityFail"); return; }
+      if(current.receipt){
+        await current.receipt(current.fileIndex,current.checkpoint.chain);
+        if(!stillReceiving(current))return;
+      }
       current.senderLimited ||= out.done.paced === true;
       current.fileIndex++;
       current.fileOffset = 0;
@@ -1244,7 +1287,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         // checkpoint, is exactly the durable state the resume request must name.
         // Cancellation, detach and any terminal loss of ownership still close it.
         if (!stillOwned(current) || current.cancelRequested) {
-          try { await nextSink.close(); } catch { /* cancelled path owns status */ }
+          try { await (nextSink.abort?.() ?? nextSink.close()); } catch { /* cancelled path owns status */ }
           return;
         }
         current.sink = nextSink;
@@ -1257,7 +1300,10 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         // a paused batch is governed by the gap timer until its replacement.
         if (!stillReceiving(current)) return;
         refreshReceiveWatchdog(current);
-        publishReceive(current, true);
+        // Keep durable checkpoints per file. For long runs of small items,
+        // publish progress on the normal UI clock instead of forcing a render
+        // for every filename. Entering a large item still updates immediately.
+        publishReceive(current, current.files.length <= 16 || next.size > 256 * 1024);
         return;
       }
       if (!current.targetFinalized) {
@@ -1275,18 +1321,20 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         index: Math.max(0, current.files.length - 1),
         sent: current.total,
         total: current.total,
-        status: current.allOk ? "recvDone" : "integrityFail",
+        status: "recvDone",
         done: true,
-        ok: current.allOk,
+        ok: true,
         speed: 0,
       };
       recv = finished;
-      if (!current.allOk) {
-        beginDrain(current, "integrityFail");
-        return;
-      }
       if (!sendBarrier(COMPLETE, candidate, current.generation)) return;
       if (!current.interrupted && !current.senderLimited) {
+        if(current.firstByte!==undefined && typeof performance.measure==="function"){
+          try{
+            performance.clearMeasures("relayium.live.firstChunk");
+            performance.measure("relayium.live.firstChunk",{start:0,duration:Math.max(0,current.firstByte-current.startedAt)});
+          }catch{/* optional */}
+        }
         emitSample({
           link: candidate,
           dir: "recv",
@@ -1352,7 +1400,6 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       fileIndex: 0,
       fileOffset: 0,
       got: 0,
-      allOk: true,
       startedAt: 0,
       lastUiAt: 0,
       lastAckSent: 0,
@@ -1370,6 +1417,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
     };
     inbound = current;
     incoming = { from: candidate.peerId, files, total };
+    identifyOffer(incoming,sourceToken);
     recv = null;
     clearTimeout(consentTimer);
     // 一个窗口，绝不续期：发送端用同一个 consentTimeoutMs 等回答。选择器开着时
@@ -1403,6 +1451,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       if (current.consentExpired) return;
       deps.requestNotify?.();
       current.target = target;
+      if(target.delivery==="localCommit"&&!target.bundled)current.receipt=beginReceipt(current.files);
       try {
         current.sink = await target.file(current.files[0].name, current.files[0].size, current.files[0].path);
       } catch (err) {
@@ -1412,7 +1461,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         rejectInbound(current, "saveFail");
         return;
       }
-      if (inbound !== current || current.phase !== "picking" || current.link !== link) {
+      if (inbound !== current || current.phase !== "picking" || current.link !== link || current.consentExpired) {
         await closeSink(current);
         return;
       }
@@ -1543,11 +1592,11 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
     }
   }
 
-  async function closeSink(current: Inbound) {
+  async function closeSink(current: Inbound, commit = false) {
     const sink = current.sink;
     current.sink = undefined;
     if (sink) {
-      try { await sink.close(); } catch { return false; }
+      try { await (commit || !sink.abort ? sink.close() : sink.abort()); } catch { return false; }
     }
     return true;
   }
@@ -1645,7 +1694,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
    */
   async function waitForCredit(current: Outbound) {
     while (current.phase !== "resuming" && !current.cancelRequested && !current.remoteStop && !current.terminal
-        && current.sentBytes - current.acked > FLOW_WINDOW) {
+        && current.sentBytes - current.acked > current.window.bytes) {
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => {
           current.creditWake = null;
@@ -1824,7 +1873,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       let creditWaitMs = 0;
       let bufferWaitMs = 0;
       for await (const data of candidate.fileSender.dataFrames(
-        batch.picked.map((picked) => picked.file), candidate.keys, undefined, () => realtimeFileFrameBudget(limit), () => current.userLimited === true,
+        batch.picked.map((picked) => picked.file), candidate.keys, undefined, () => realtimeFileFrameBudget(limit), () => current.userLimited === true, batch.firstChunks,
       )) {
         // dataFrames consumed a nonce before yielding. If a stop crossed that
         // await, this one frame must still enter the channel before BATCH_ABORT.
@@ -1937,6 +1986,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       const base = batchOffset(batch.files, point);
       current.sentBytes = base;
       current.acked = base;
+      current.window = new DurableWindow();
       if (send && !send.done) {
         send = { ...send, status: "sending", sent: base, index: point.index, speed: 0 };
       }
@@ -2053,6 +2103,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       remoteStop: false,
       sentBytes: 0,
       acked: 0,
+      window: new DurableWindow(),
       creditWake: null,
       decide,
       complete,
@@ -2094,7 +2145,9 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
     const expectedPumpToken = pumpToken;
     const launch = async () => {
       try {
-        const candidate = await deps.ensureLink(batch.peerId);
+        const connection = deps.ensureLink(batch.peerId);
+        const probe = probeSources(batch, () => expectedPumpToken === pumpToken);
+        const candidate = probe ? (await Promise.all([connection, probe]))[0] : await connection;
         if (expectedPumpToken !== pumpToken) return;
         launching = null;
         // `suspended` included deliberately: ensureLink can hand back the held
@@ -2116,7 +2169,8 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         send = {
           peer: batch.peerId, dir: "send", files: batch.files,
           index: 0, sent: 0, total: batch.total,
-          status: "connectFail", done: true, ok: false, speed: 0,
+          status: err instanceof SourceUnavailable ? "sendFail" : "connectFail",
+          unreadable: err instanceof SourceUnavailable, done: true, ok: false, speed: 0,
         };
         pump();
       }
@@ -2145,6 +2199,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         retireActiveState(previous, generation);
       }
     }
+    sourceToken={};
     generation++;
     link = candidate;
     clearGapTimer();
@@ -2288,6 +2343,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       launching = null;
       if (send && !send.done) send = { ...send, status: "connectFail", done: true, ok: false, speed: 0 };
     }
+    sourceToken={};
     generation++;
     link = null;
     // Final teardown for this lane's link: the marker has no one left to answer
@@ -2360,14 +2416,14 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       pump();
     },
 
-    accept() {
+    accept(shared) {
       const current = inbound;
       if (!current || current.phase !== "prompt") return;
       // Keep this call synchronous and first in the click path: native save
       // pickers require transient user activation. Notification permission is
       // intentionally requested only after it resolves.
       let target: Promise<SaveTarget>;
-      try { target = chooseTarget(current.files); }
+      try { target = shared ?? chooseTarget(current.files); }
       catch (err) { target = Promise.reject(err); }
       acceptInbound(current, target);
     },
@@ -2441,4 +2497,43 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       errorKey = "";
     },
   };
+}
+
+
+class SourceUnavailable extends Error {}
+
+// Large disk-backed selections can go stale in the queue (unplugged volume,
+// permissions revoked). Warm the first four reads alongside link setup.
+// Additional files get one-byte probes, never an unbounded plaintext queue.
+function probeSources(batch: LocalBatch, current: () => boolean) {
+  const picked = batch.picked;
+  batch.firstChunks = undefined;
+  if (picked.some(({file,path}) => [file.name, path ?? file.name].some(value =>
+    /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(value) ||
+    value.split(/[\\/]/).some(segment => segment === "." || segment === "..")))) {
+    return Promise.reject(new SourceUnavailable());
+  }
+  const large = picked.filter(({file}) => file.size >= 1024 * 1024 &&
+    typeof File !== "undefined" && file instanceof File);
+  if (!large.length) return;
+  const prepared = new Map<File, Uint8Array<ArrayBuffer>>();
+  let next = 0;
+  const worker = async () => {
+    while (current() && next < large.length) {
+      const index = next++;
+      const {file} = large[index];
+      try {
+        const size = index < 4 ? CHUNK_SIZE : 1;
+        const bytes = await file.slice(0, size).arrayBuffer();
+        if (bytes.byteLength !== size) throw new SourceUnavailable();
+        if (size === CHUNK_SIZE) prepared.set(file, new Uint8Array(bytes));
+      } catch {
+        next = large.length;
+        throw new SourceUnavailable();
+      }
+    }
+  };
+  return Promise.all(Array.from({length: Math.min(4, large.length)}, worker)).then(() => {
+    if (current()) batch.firstChunks = prepared;
+  });
 }

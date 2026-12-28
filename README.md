@@ -25,6 +25,10 @@ the same network without signing in, create a pairing code for a remote session,
 an encrypted link for later pickup. [Compare transfer modes](https://relayium.com/transfer-modes/)
 and [check current limits](https://relayium.com/pricing).
 
+The web [file collection module](docs/file-collection.md) lets other people
+submit files to a permanent address with a six-digit PIN or a temporary link.
+The recipient reviews submissions before saving them.
+
 The **next-generation file and ephemeral text transfer protocol** keeps content
 **end-to-end encrypted by default**. The sender and recipient hold the keys.
 
@@ -448,9 +452,9 @@ locales are archived translations, not product languages. Detailed native
 implementation notes, release evidence, acceptance procedures, and future work
 live in [`docs/`](docs/) rather than on this project overview.
 
-**On iOS:** The App Store offers iOS 0.6.1. Version 0.6.4 is a release candidate.
+**On iOS:** The App Store offers iOS 0.6.1. Version 0.6.5 is a release candidate.
 Internal testers can install build 26 through TestFlight.
-The source in `apps/ios/` is at version `0.6.4`. See the
+The source in `apps/ios/` is at version `0.6.5`. See the
 [platform guide](docs/device-inbox-guide.md) for setup and the
 [native client notes](apps/README.md) for candidate builds.
 

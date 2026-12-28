@@ -4,9 +4,9 @@ import { StoreDecryptor } from "./store-crypto";
 // ciphertext stream. Never reopen a mutable source file under an existing key.
 export const recoverySlot = "relayium.share-recovery.v1";
 const slot = recoverySlot;
-async function directory() {
+async function directory(name = slot) {
   const root = await navigator.storage.getDirectory();
-  return root.getDirectoryHandle(slot, { create: true });
+  return root.getDirectoryHandle(name, { create: true });
 }
 export interface SavedShare {
   owner: string;
@@ -68,10 +68,15 @@ export function checkpoint(s: SavedShare, sent: number, finishing = false) {
   localStorage.setItem(slot, JSON.stringify(s));
 }
 
+export interface CollectionSpool {
+  directory: string;
+  checkpoint: (s: SavedShare) => Promise<void>;
+}
+
 export async function spoolShare(s: SavedShare, frames: AsyncIterable<Uint8Array<ArrayBuffer>>,
-  signal: AbortSignal, progress: (bytes: number) => void) {
-  if (localStorage.getItem(slot)) throw new Error("Pending upload");
-  const dir = await directory();
+  signal: AbortSignal, progress: (bytes: number) => void, guest?: CollectionSpool) {
+  if (!guest && localStorage.getItem(slot)) throw new Error("Pending upload");
+  const dir = await directory(guest?.directory);
   // A tab can die after closing the OPFS writer but before publishing
   // metadata. Under the exclusive lock no other staging file is live.
   for await (const name of dir.keys()) {
@@ -94,16 +99,17 @@ export async function spoolShare(s: SavedShare, frames: AsyncIterable<Uint8Array
       throw e;
     }
     signal.throwIfAborted();
-    if (localStorage.getItem(slot)) throw new Error("Pending upload");
-    localStorage.setItem(slot, JSON.stringify(s));
+    if (!guest && localStorage.getItem(slot)) throw new Error("Pending upload");
+    if (guest) await guest.checkpoint(s);
+    else localStorage.setItem(slot, JSON.stringify(s));
   } catch (e) {
     await dir.removeEntry(s.file).catch(() => {});
     throw e;
   }
 }
 
-export async function* readShare(s: SavedShare, offset: number, step: number, signal?: AbortSignal, verify?: CryptoKey) {
-  const dir = await directory();
+export async function* readShare(s: SavedShare, offset: number, step: number, signal?: AbortSignal, verify?: CryptoKey, guest?: CollectionSpool) {
+  const dir = await directory(guest?.directory);
   const file = await (await dir.getFileHandle(s.file)).getFile();
   if (file.size !== s.size) throw new Error("Incomplete encrypted copy");
   if (verify) {

@@ -60,6 +60,7 @@ type Config struct {
 	// PerInstanceThreshold and the multi-instance-state-migration doc in relayium-ops, §7.5.
 	RateLimitDivisor int
 	BaseURL          string
+	CollectionVAPID  string
 	SessionTTL       time.Duration
 	MagicTTL         time.Duration
 	VerifyTTL        time.Duration // email verification link lifetime (default 24h)
@@ -151,6 +152,7 @@ type Config struct {
 }
 
 type Service struct {
+	collectAttempts collectThrottle
 	inboxWake       inboxWakeHub
 	adminAccess     AdminAccessPolicy
 	store           Store
@@ -181,8 +183,11 @@ type Service struct {
 	// because Apple binds the secret's `sub` to the client redeeming the code —
 	// a single shared entry would hand one client the other's secret. Each entry
 	// is regenerated once it is within 2 minutes of its exp.
-	appleSecMu   sync.Mutex
-	appleSecrets map[string]appleSecret
+	collectionWake     inboxWakeHub
+	collectionMailBusy sync.Mutex
+	collectionPushBusy sync.Mutex
+	appleSecMu         sync.Mutex
+	appleSecrets       map[string]appleSecret
 	// Admin sessions and the TOTP replay guard now live in the store (persistent,
 	// multi-instance safe) — no process-local session map or counter here anymore.
 	// See the multi-instance-state-migration doc in relayium-ops.

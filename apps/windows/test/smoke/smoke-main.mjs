@@ -761,6 +761,7 @@ async function main() {
     "relayium:account-summary-state", "relayium:account-summary-refresh",
     "relayium:account-device-rename", "relayium:account-device-revoke",
     "relayium:account-manage",
+    "relayium:collection-receive",
     // Reviewed: carries NOTHING. Main reads the address from the profile the
     // server returns for the credential main holds, so this channel cannot be
     // used to make the app email an address a page chose.

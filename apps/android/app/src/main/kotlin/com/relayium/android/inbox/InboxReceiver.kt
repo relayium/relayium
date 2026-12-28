@@ -51,12 +51,8 @@ import kotlinx.coroutines.withContext
  * request can neither re-feed a partial frame nor skip one. That is what makes
  * announcing `inbox.resume.v1` truthful.
  *
- * PROCESS DEATH is different and deliberately not resumed: the staged bytes are
- * discarded and the download restarts from zero. Restoring the decryptor's frame
- * counter across a crash would need durable cipher-stream state the protocol
- * module does not expose, and no plaintext partial is trusted after a crash. The
- * journal and the plan survive, so nothing is duplicated and no destination is
- * re-derived.
+ * After process death only ciphertext is reused. A new claim and the
+ * original journal are required, and plaintext staging is always rebuilt.
  */
 class InboxReceiver(
     private val transport: InboxDeviceTransport,
@@ -185,16 +181,23 @@ class InboxReceiver(
                 InboxFailure.Reason.DIRECTORY_UNAVAILABLE,
             )
         }
+        var prefix: InboxCipherPrefix? = null
         try {
             writer.use {
-                stream(delivery, contentKey, it, total)
+                withContext(io) { prefix = InboxCipherPrefix.open(journals.directory, task.id, task.ciphertextBytes) }
+                stream(delivery, contentKey, it, total, prefix)
                 digests = it.fileDigests.toMap()
             }
         } catch (e: Throwable) {
+            if (e is InboxAbandon || e is InboxFailure && e.reason in setOf(
+                    InboxFailure.Reason.RANGE_IGNORED, InboxFailure.Reason.CIPHERTEXT_INVALID,
+                )) prefix?.discard()
             // Nothing outside staging exists yet, so removing it leaves no
             // trace of a delivery that did not happen.
             InboxCommit.cleanStaging(staging, io)
             throw e
+        } finally {
+            prefix?.close()
         }
 
         // The bytes are proven. Tell central we are verifying BEFORE anything
@@ -217,6 +220,7 @@ class InboxReceiver(
                 journal, staging, journals, secrets, files, account, digests, nowSeconds, io,
             )
         }
+        prefix?.discard()
         return Outcome.COMMITTED
     }
 
@@ -349,13 +353,38 @@ class InboxReceiver(
         contentKey: ByteArray,
         sink: InboxPayloadSink,
         total: Long,
+        prefix: InboxCipherPrefix? = null,
     ) {
         val decryptor = StoreDecryptor(contentKey)
         var lastRenew = nowSeconds()
+        if (prefix != null) {
+            val buffer = ByteArray(READ_BUFFER)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val n = try { withContext(io) { prefix.read(buffer) } }
+                    catch (_: java.io.IOException) { prefix.discard(); break }
+                if (n <= 0) break
+                val chunks = try { decryptor.push(buffer.copyOf(n)) }
+                    catch (_: StoredWireException) {
+                        prefix.discard()
+                        throw InboxFailure.retryable(InboxDeviceErrorCode.DOWNLOAD_FAILED, InboxFailure.Reason.DOWNLOAD_FAILED)
+                    }
+                for (plain in chunks) sink.write(plain)
+                if (nowSeconds() - lastRenew >= renewIntervalSeconds) {
+                    renew(delivery, InboxTaskState.DOWNLOADING)
+                    lastRenew = nowSeconds()
+                }
+            }
+            decryptor.resetBuffer()
+        }
         var attempt = 1
         while (true) {
             try {
-                streamOnce(delivery, decryptor, sink) { lastRenew = it }.let { lastRenew = it }
+                prefix?.rewind(decryptor.consumedCipher)
+                if (prefix != null && decryptor.consumedCipher == delivery.task.ciphertextBytes) break
+                streamOnce(delivery, decryptor, sink, prefix) { lastRenew = it }.let { lastRenew = it }
+                if (attempt < streamAttempts && decryptor.consumedCipher < delivery.task.ciphertextBytes)
+                    throw java.io.EOFException()
                 break
             } catch (e: InboxAbandon) {
                 throw e
@@ -399,6 +428,7 @@ class InboxReceiver(
         delivery: InboxDelivery,
         decryptor: StoreDecryptor,
         sink: InboxPayloadSink,
+        prefix: InboxCipherPrefix?,
         onRenew: (Long) -> Unit,
     ): Long {
         currentCoroutineContext().ensureActive()
@@ -428,6 +458,7 @@ class InboxReceiver(
                             InboxFailure.Reason.CIPHERTEXT_INVALID,
                         )
                     }
+                    if (prefix != null) withContext(io) { prefix.append(buffer, read) }
                     for (plaintext in plaintexts) sink.write(plaintext)
                     if (nowSeconds() - lastRenew >= renewIntervalSeconds) {
                         // A refused renewal means the lease is gone. Finishing

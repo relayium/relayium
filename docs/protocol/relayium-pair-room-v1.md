@@ -42,6 +42,19 @@ pairing ROOM.
 
 ### Browser scheduling (local policy, unchanged v1 wire)
 
+In a selection of up to 1,000 files the browser reserves an encrypted live
+batch when at least 256 staged flat files are at most 256 KiB each, fit
+within a combined 32 MiB and pass manifest validation. Larger items can
+still pre-upload. Already admitted uploads keep their independent IDs
+and keys. Files with relative paths remain on the live link. Where a
+directory picker is available, one explicit confirmation can cover the
+displayed live and pre-uploaded files from the same connection. Consent
+expires if either offer changes while the picker is open. Later offers
+require fresh consent. Otherwise each group is accepted separately.
+The sender must remain connected for live delivery.
+An IP request limit can return the remaining rolling window in seconds
+as `Retry-After`. The request budget and plan quotas are unchanged.
+
 The browser may overlap at most two small per-file objects, each at most
 256 KiB of plaintext, to overlap independent request latency. A larger file
 runs alone. It waits for each init's accepted response before starting another

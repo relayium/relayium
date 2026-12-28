@@ -108,6 +108,30 @@ describe("bounded small-file preupload", () => {
     expect(s.finals).toHaveLength(3);
   });
 
+  it("keeps 1,000 tiny files individually removable for the encrypted live batch", async () => {
+    const s = server();
+    addToOutbox(Array.from({ length: 1000 }, (_, i) => picked(i+".txt", 1024)));
+    await Promise.all([startPreupload(CODE),startPreupload(CODE)]);
+    removeFromOutbox(0);
+    await startPreupload(CODE);
+    expect(s.count).toBe(0);
+    expect(outboxState(998)).toBe("staged");
+    expect(uploadedRefs()).toEqual([]);
+  });
+
+  it("keeps tiny files in the live batch around a larger upload", async () => {
+    const s = server();
+    const list = Array.from({length:999}, (_, i) => picked(i+".txt",1024));
+    list.splice(300,0,picked("large.bin",300*1024));
+    addToOutbox(list);
+    await Promise.all([startPreupload(CODE),startPreupload(CODE)]);
+    removeFromOutbox(0);
+    await startPreupload(CODE);
+    expect(s.count).toBe(1);
+    expect(uploadedRefs()).toHaveLength(1);
+    expect(outboxState(998)).toBe("staged");
+  });
+
   it("claims each of 128 small/empty entries exactly once across duplicate starts", async () => {
     const s = server();
     addToOutbox(Array.from({ length: 128 }, (_, i) => picked(String(i), i % 2 ? 10 * 1024 : 0)));

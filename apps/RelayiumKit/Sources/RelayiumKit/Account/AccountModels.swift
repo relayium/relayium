@@ -87,6 +87,14 @@ public struct PlanInfo: Codable, Equatable {
 }
 
 public struct UsageResponse: Codable, Equatable {
+    public struct CollectionSummary: Codable, Equatable {
+        public var batches: Int64
+        public var files: Int64
+        public var bytes: Int64
+        public var nextExpiry: Int64
+    }
+    public var collection: CollectionSummary? = nil
+
     public var period: String                  // "200601"-format, e.g. "202607"
     public var resetsAt: Int64
     public var traffic: Meter

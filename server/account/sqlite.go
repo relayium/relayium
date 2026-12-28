@@ -84,7 +84,7 @@ func (s *SQLiteStore) reader() *sql.DB {
 	return s.db
 }
 
-const schema = `
+const schema = collectionSchema + `
 CREATE TABLE IF NOT EXISTS users (
   id           TEXT PRIMARY KEY,
   email        TEXT UNIQUE NOT NULL,
@@ -3291,6 +3291,10 @@ func purgeTransientUserDataTx(ctx context.Context, tx *sql.Tx, userID string) ([
 		{`DELETE FROM inbox_tasks WHERE user_id=?`, []any{userID}},
 		{`DELETE FROM devices WHERE user_id=?`, []any{userID}},
 		{`DELETE FROM magic_tokens WHERE email=(SELECT email FROM users WHERE id=?)`, []any{userID}},
+		{`DELETE FROM collection_profiles WHERE owner=?`, []any{userID}},
+		{`DELETE FROM collection_daily WHERE owner=?`, []any{userID}},
+		{`DELETE FROM collection_copies WHERE link IN (SELECT id FROM collections WHERE owner=?)`, []any{userID}},
+		{`DELETE FROM collections WHERE owner=?`, []any{userID}},
 		{`DELETE FROM stored_files WHERE user_id=?`, []any{userID}},
 		// A-M8 relay-attribution budget rows name the user; no FK, so explicit.
 		{`DELETE FROM relay_attrib_budget WHERE user_id=?`, []any{userID}},
@@ -3486,6 +3490,10 @@ func (s *SQLiteStore) ArchiveAndPurgeUser(ctx context.Context, userID string, no
 		// A-M8 relay-attribution budget rows name the user; no FK, so explicit.
 		{`DELETE FROM relay_attrib_budget WHERE user_id=?`, []any{userID}},
 		{`DELETE FROM relay_attrib_owed WHERE user_id=?`, []any{userID}},
+		{`DELETE FROM collection_profiles WHERE owner=?`, []any{userID}},
+		{`DELETE FROM collection_daily WHERE owner=?`, []any{userID}},
+		{`DELETE FROM collection_copies WHERE link IN (SELECT id FROM collections WHERE owner=?)`, []any{userID}},
+		{`DELETE FROM collections WHERE owner=?`, []any{userID}},
 		{`DELETE FROM stored_files WHERE user_id=?`, []any{userID}},
 		// Upload sessions, in every state, for the same reason as in
 		// PurgeTransientUserData — and repeated here for the reason this whole
@@ -5219,6 +5227,11 @@ func (s *SQLiteStore) CreateUploadSession(ctx context.Context, r UploadSessionRo
 		return false, err
 	}
 	defer tx.Rollback()
+	if r.Purpose == collectionPurpose {
+		if err := reserveCollection(ctx, tx, r); err != nil {
+			return false, err
+		}
+	}
 	if r.PairRoomID != "" {
 		open, err := pairRoomOpenOn(ctx, tx, r.PairRoomID, r.CreatedAt)
 		if err != nil {
@@ -6604,6 +6617,11 @@ func (s *SQLiteStore) CreateStoredFileWithinStorageCaps(ctx context.Context, f S
 		return StoredFileWrite{}, err
 	}
 	defer tx.Rollback() // no-op after a successful Commit
+	if f.Purpose == collectionPurpose {
+		if err := commitCollection(ctx, tx, f, now); err != nil {
+			return StoredFileWrite{}, err
+		}
+	}
 	if fence := f.UploadFence; fence != nil {
 		// The account fence comes before everything, the key claim included: an
 		// upload that was in flight when its account was deleted must not take

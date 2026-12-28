@@ -43,6 +43,9 @@ export function pageMeta(
   if (route === "account-delete") return { title: `${m.accountDelete.title} · Relayium`, description: m.accountDelete.lead, canonicalPath: null };
   if (route === "account-reactivate") return { title: `${m.accountReactivate.title} · Relayium`, description: m.accountReactivate.lead, canonicalPath: null };
   if (route === "me") return { title: `${m.me.title} · Relayium`, description: m.me.loginRequired, canonicalPath: null };
+  if (route === "collect" || route === "receive") return {
+    title: (route === "receive" ? m.nav.receiveTitle : m.nav.collectTab) + " · Relayium", description: m.nav.collectTab, canonicalPath: null,
+  };
   if (route === "download") return { title: `${m.download.title} · Relayium`, description: m.download.loading, canonicalPath: null };
   return { title: m.titleDefault, description: m.descDefault ?? m.titleDefault, canonicalPath: "/" };
 }

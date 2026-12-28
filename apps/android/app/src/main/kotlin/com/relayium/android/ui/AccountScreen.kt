@@ -1,6 +1,9 @@
 package com.relayium.android.ui
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.relayium.android.cloud.CloudDownloadModel.State as CollectionState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -559,6 +563,32 @@ private fun ReadyCards(ready: AccountState.Ready, viewModel: TransferViewModel) 
     }
 
     PlanCard(ready)
+    ready.usage.collectionBatches?.let { batches ->
+        val context = LocalContext.current
+        var noBrowser by remember(ready.user.id) { mutableStateOf(false) }
+        SectionCard(title = stringResource(R.string.account_collect, batches)) {
+            val files = ready.usage.collectionFiles
+            val bytes = ready.usage.collectionBytes
+            if (batches > 0 && files != null && bytes != null) {
+                Text(stringResource(R.string.account_collect_files, files, formatBytes(bytes)))
+                ready.usage.collectionExpiry?.let {
+                    val date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                    Text(stringResource(R.string.account_collect_expiry, date.format(java.util.Date(it * 1000L))))
+                }
+            }
+            if (batches > 0) key(ready.user.id, viewModel.accountGeneration()) { CollectionForm(viewModel) }
+            TertiaryAction(
+                label = stringResource(R.string.account_collect_open),
+                onClick = {
+                    noBrowser = runCatching {
+                        val url = viewModel.backendOrigin.trimEnd('/') + "/collect"
+                        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                    }.isFailure
+                },
+            )
+            if (noBrowser) StatusCard(text = stringResource(R.string.update_no_browser), isError = true)
+        }
+    }
     DevicesCard(viewModel)
     DeleteAccountCard(ready.user.email, viewModel)
 }
@@ -850,3 +880,129 @@ private fun accountErrorText(failure: AccountFailure): Int = when (failure.kind)
 internal fun formatDate(epochSeconds: Long): String =
     java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
         .format(java.util.Date(epochSeconds * 1000L))
+
+
+@Composable
+private fun CollectionForm(model: TransferViewModel) {
+    var reference by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var ticket by remember { mutableStateOf<Int?>(null) }
+    val watching by model.watchingSubmissions.collectAsStateWithLifecycle()
+    val revision by model.arrivalRevision.collectAsStateWithLifecycle()
+    val generation = model.accountGeneration()
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (generation == model.accountGeneration()) model.watchSubmissions(it) }
+    var page by remember { mutableStateOf<com.relayium.android.cloud.CollectionAccess.Page?>(null) }
+    var query by remember { mutableStateOf("") }
+    var cursor by remember { mutableStateOf("") }
+    var failed by remember { mutableStateOf(false) }
+    var trust by remember { mutableStateOf(false) }
+    var stored by remember { mutableStateOf(false) }
+    var candidate by remember { mutableStateOf("") }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        try {
+            model.collectionTrust()?.let { if (code.isEmpty()) code = it; stored = true }
+        } catch (_: Exception) { failed = true }
+    }
+    Row {
+        androidx.compose.material3.Checkbox(checked = watching, onCheckedChange = { allow ->
+            if (allow && android.os.Build.VERSION.SDK_INT >= 33) permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            else model.watchSubmissions(allow)
+        })
+        Text(stringResource(R.string.collect_watch))
+    }
+    LaunchedEffect(revision) {
+        if (revision > 0 && cursor.isEmpty() && page != null) {
+            try { model.collectionPage("")?.let { page = it } }
+            catch (_: Exception) { /* Keep the previous list on transient failures. */ }
+        }
+    }
+    LaunchedEffect(cursor) {
+        page = null
+        try { page = model.collectionPage(cursor) }
+        catch (_: Exception) { failed = true }
+    }
+    val download = model.collectionDownload
+    val state by download.state.collectAsStateWithLifecycle()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        ticket?.let { model.collectionFolder(uri, it) }
+        ticket = null
+    }
+    when (val current = state) {
+        is CollectionState.Ready -> {
+            LaunchedEffect(current) {
+                if (trust && candidate.isNotEmpty()) {
+                    try { model.collectionTrust(candidate); stored = true }
+                    catch (_: Exception) { failed = true }
+                }
+                candidate = ""
+            }
+            Text(current.names.joinToString("\n"))
+            Button(onClick = { ticket = download.currentTransfer(); picker.launch(null) }, enabled = ticket == null) {
+                Text(stringResource(R.string.collect_save))
+            }
+        }
+        is CollectionState.Loading, is CollectionState.Saving -> CircularProgressIndicator()
+        else -> {
+            if (current is CollectionState.Failed) Text(stringResource(R.string.collect_failure))
+            LaunchedEffect(current) { candidate = "" }
+            if (current is CollectionState.Done) {
+                Text(stringResource(R.string.collect_saved))
+                if (current.needsSync) {
+                    TextButton(onClick = { download.retryCollectionMark() }) { Text(stringResource(R.string.collect_sync_retry)) }
+                }
+                current.documents.forEachIndexed { index, uri ->
+                    TextButton(onClick = {
+                        try {
+                            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
+                                .setDataAndType(uri, context.contentResolver.getType(uri) ?: "*/*")
+                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                        } catch (_: Exception) { failed = true }
+                    }) { Text(stringResource(R.string.collect_open_file, index + 1)) }
+                }
+            }
+            if (failed) Text(stringResource(R.string.collect_failure))
+            OutlinedTextField(value = query, onValueChange = { query = it.take(100) },
+                label = { Text(stringResource(R.string.collect_search)) }, singleLine = true)
+            page?.let { batch ->
+                batch.rows.filter { it.title.contains(query, true) || it.reference.contains(query, true) }.forEach { row ->
+                    TextButton(onClick = { reference = row.reference }) {
+                        Text(row.title + " · " + row.reference + " · " + row.files + " · " +
+                            java.text.DateFormat.getDateInstance().format(java.util.Date(row.date * 1000)) +
+                            if (row.status in listOf("saved", "done")) " ✓" else "")
+                    }
+                }
+                if (cursor.isNotEmpty()) TextButton(onClick = { cursor = "" }) { Text(stringResource(R.string.collect_first)) }
+                if (batch.next.isNotEmpty()) TextButton(onClick = { cursor = batch.next }) { Text(stringResource(R.string.collect_next)) }
+            }
+            OutlinedTextField(
+                value = reference, onValueChange = { reference = it.trim().uppercase().take(12) },
+                singleLine = true, label = { Text(stringResource(R.string.collect_ref)) },
+            )
+            OutlinedTextField(
+                value = code, onValueChange = { code = it.trim() }, singleLine = true,
+                label = { Text(stringResource(R.string.collect_code)) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            )
+            Row {
+                androidx.compose.material3.Checkbox(checked = trust, onCheckedChange = { trust = it })
+                Text(stringResource(R.string.collect_trust))
+            }
+            if (stored) TextButton(onClick = {
+                scope.launch {
+                    try { model.collectionTrust(""); code = ""; stored = false; trust = false }
+                    catch (_: Exception) { failed = true }
+                }
+            }) { Text(stringResource(R.string.collect_forget)) }
+            Button(onClick = { failed = false; candidate = code; model.reviewCollection(reference, code); code = "" },
+                enabled = reference.length == 12 && code.length == 43) {
+                Text(stringResource(R.string.collect_review))
+            }
+        }
+    }
+    if (state is CollectionState.Ready || state is CollectionState.Loading || state is CollectionState.Saving) {
+        TextButton(onClick = { download.reset() }) { Text(stringResource(android.R.string.cancel)) }
+    }
+}

@@ -1,0 +1,4 @@
+<resources>
+    <string name="rate_details">Transfer details</string>
+    <string name="rate_summary">Average %1$s/s · Peak %2$s/s</string>
+</resources>

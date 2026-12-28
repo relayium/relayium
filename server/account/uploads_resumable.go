@@ -217,6 +217,9 @@ func (s *Service) ReapPendingUploads(now int64) {
 	// its blob queued in the same transaction, so a failed orphan list above
 	// cannot turn into a blob with no owner.
 	_ = s.store.PurgeDoneUploadSessions(ctx, before, now)
+	if err := s.reapCollections(ctx, now); err != nil {
+		log.Printf("collection cleanup: %v", err)
+	}
 }
 
 // claimUploadCleanup ends ONE settled terminal session through the cleanup
@@ -720,7 +723,7 @@ func (s *Service) handleUploadChunk(w http.ResponseWriter, r *http.Request, u Us
 		http.Error(w, "server error", http.StatusInternalServerError)
 		return
 	}
-	if !ok || sess.Done {
+	if !ok || sess.Done || !collectionSessionAllowed(r.Context(), sess) {
 		// Missing, wrong owner, or finalized/reaped: no longer ours to append to.
 		http.Error(w, "not found", http.StatusNotFound)
 		return
@@ -1426,8 +1429,12 @@ func (s *Service) handleUploadFinalize(w http.ResponseWriter, r *http.Request, u
 		http.Error(w, "server error", http.StatusInternalServerError)
 		return
 	}
-	if !ok {
+	if !ok || !collectionSessionAllowed(r.Context(), sess) {
 		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if sess.Purpose == collectionPurpose && sess.Received != sess.MaxSize {
+		http.Error(w, "incomplete", http.StatusConflict)
 		return
 	}
 	// The OPTIONAL completion verifier, read before anything is claimed.
@@ -1861,7 +1868,7 @@ func (s *Service) handleUploadStatus(w http.ResponseWriter, r *http.Request, u U
 	// must not also answer a status probe 200. (Before the tombstone, done rows
 	// were deleted so promptly that this was mostly unreachable; the recovery
 	// state, which is done = 1 for an hour at a time, always could reach it.)
-	if !ok || sess.Done {
+	if !ok || sess.Done || !collectionSessionAllowed(r.Context(), sess) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}

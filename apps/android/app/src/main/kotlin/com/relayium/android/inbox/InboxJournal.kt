@@ -211,6 +211,7 @@ class InboxJournalStore(
     suspend fun remove(taskId: String) = lock.withLock {
         withContext(io) {
             val file = file(taskId)
+            File(directory, "$taskId.cipherpart").delete()
             if (file.exists() && !file.delete()) {
                 throw InboxJournalException(InboxJournalReason.STORAGE)
             }
@@ -235,7 +236,15 @@ class InboxJournalStore(
      * duplicate delivery.
      */
     suspend fun prune(nowSeconds: Long) = lock.withLock {
-        val names = withContext(io) { directory.list().orEmpty() }
+        val names = withContext(io) {
+            val entries = directory.list().orEmpty()
+            for (name in entries) {
+                if (!name.endsWith(".cipherpart") || !InboxId.isValid(name.removeSuffix(".cipherpart"))) continue
+                val cache = File(directory, name)
+                if (cache.isFile && cache.lastModified() / 1000 < nowSeconds - 86_400) cache.delete()
+            }
+            entries
+        }
         val cutoff = nowSeconds - RETENTION_SECONDS
         for (name in names) {
             if (!name.endsWith(SUFFIX)) continue

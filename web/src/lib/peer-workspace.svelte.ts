@@ -136,7 +136,7 @@ export interface PeerWorkspace {
    *  still in flight when the peer joined finishes on an already-open link. */
   sendStoredKeys(): void;
   openText(peerId: string): Promise<void>;
-  acceptFile(): void;
+  acceptFile(target?:Promise<import("./filesink").SaveTarget>): void;
   rejectFile(): void;
   abortFile(dir: "send" | "recv"): void;
   dismissSend(xfer: Xfer): void;
@@ -438,7 +438,7 @@ export function createPeerWorkspace(deps: PeerWorkspaceDeps): PeerWorkspace {
       clearSuppressionForIntent(peerId);
       await mixed.text.openWith(peerId);
     },
-    acceptFile() { mixed.file.accept(); },
+    acceptFile(target) { mixed.file.accept(target); },
     rejectFile() { mixed.file.reject(); },
     abortFile(dir) { mixed.file.cancel(dir); },
     dismissSend(xfer) { mixed.file.dismissSend(xfer); },

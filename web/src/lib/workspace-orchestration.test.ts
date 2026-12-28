@@ -783,14 +783,14 @@ describe("pre-upload: the batch is split between two transports", () => {
     expect(app).not.toContain("$derived(uploadedRefs())");
   });
 
-  it("counts an active stored receive as work a reload would destroy", () => {
+  it("guards active stored receives and collection transfers against reload", () => {
     // The one transfer that does not look like one from the workspace's side —
     // no peer, no link, no send/recv — so every guard derived from those misses
     // it. What it does have is an unanswered consent prompt and a download
     // writing to disk, and the keys for that ciphertext exist only in this tab:
     // a refresh, a Back or the update banner reloading the page ends it with
     // nothing on the server that could hand them over again.
-    expect(app).toContain("const busy = $derived(workspace.warnsOnLeave || storedReceiver.active());");
+    expect(app).toContain("const busy = $derived(workspace.warnsOnLeave || storedReceiver.active() || collecting());");
     // busy is what the navigation guard, the unload prompt and the update
     // banner all read, so including it here reaches all three.
     expect(app).toContain("setNavGuard(() => (busy ?");
@@ -799,7 +799,7 @@ describe("pre-upload: the batch is split between two transports", () => {
     // its screen mid-download suspends a transfer that cannot be resumed from
     // the other side.
     const wake = app.slice(app.indexOf("const wake = createWakeLock();"));
-    expect(wake.slice(0, wake.indexOf("});"))).toContain("|| storedReceiver.active()");
+    expect(wake.slice(0, wake.indexOf("});"))).toContain("|| storedReceiver.active() || collecting()");
   });
 
   it("hands the receiver's own surface the peer's handoff, and resets it with the room", () => {

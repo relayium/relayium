@@ -569,3 +569,25 @@ it("groups tiny reads within the existing prefetch budget without reordering fil
   while (!(await frames.next()).done) { /* drain */ }
   expect(reads).toEqual(files.map((_,i)=>i));
 });
+
+it("starts with eight tiny files then widens to at most 32 parts",async()=>{
+  const {ka}=await session();
+  const files=Array.from({length:41},(_,i)=>new File([new Uint8Array(i+1)],i+".bin"));
+  const original=Blob.prototype.arrayBuffer;
+  const reads:number[]=[];
+  Blob.prototype.arrayBuffer=function(){
+    reads.push(this.size);
+    return original.call(this);
+  };
+  try {
+    for await(const frame of new Sender().dataFrames(files,ka)) expect(frame.byteLength).toBeGreaterThan(0);
+    expect(reads).toEqual([36,784,41]);
+  } finally { Blob.prototype.arrayBuffer=original; }
+});
+
+it("fails a short source read before producing a truncated frame",async()=>{
+  const {ka}=await session();
+  const file=new File(["original"],"changed.bin");
+  file.slice=()=>new Blob(["x"]);
+  await expect(new Sender().dataFrames([file],ka).next()).rejects.toThrow("Source file changed");
+});

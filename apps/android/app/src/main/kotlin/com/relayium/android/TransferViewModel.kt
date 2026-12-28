@@ -168,6 +168,8 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opening a stored link somebody sent. */
     val cloudDownload: CloudDownloadModel
+    internal val collectionDownload: CloudDownloadModel
+    private var collectionGeneration: Int? = null
 
     /** The files this account is storing, and the links this device can still
      *  rebuild for them. */
@@ -518,6 +520,14 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
             store = ReceiveStore(File(app.cacheDir, "cloud-incoming")),
         )
 
+        collectionDownload = CloudDownloadModel(
+            scope = viewModelScope,
+            storage = storage,
+            clientFor = { io -> CloudClient(origin, cloudUserAgent, io = io) },
+            origin = origin,
+            store = ReceiveStore(File(app.cacheDir, "collection-incoming")),
+        )
+
         // A shown upload link is a capability for ONE account's files, and so
         // is a staged job and a file list. When the session changes under them —
         // a sign-out, or a sign-in as somebody else — they stop being this
@@ -528,6 +538,11 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
         // on the user's behalf.
         viewModelScope.launch {
             account.state.collect { state ->
+                if (watchGeneration != account.authority()?.generation) watchSubmissions(false)
+                if (collectionGeneration != null && collectionGeneration != account.authority()?.generation) {
+                    collectionGeneration = null
+                    collectionDownload.reset()
+                }
                 cloudUpload.accountChanged()
                 cloudHistory.accountChanged()
                 if (state is com.relayium.android.account.AccountState.Ready) {
@@ -838,6 +853,99 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
      * folder was chosen FOR, and the model rechecks it at the save — a folder
      * picked for one link must not receive another.
      */
+    private var watchGeneration: Int? = null
+    private var watchJob: kotlinx.coroutines.Job? = null
+    internal val watchingSubmissions = kotlinx.coroutines.flow.MutableStateFlow(false)
+    internal val arrivalRevision = kotlinx.coroutines.flow.MutableStateFlow(0L)
+
+    // Scope the opt-in to the signed-in session, not a composable or Activity.
+    internal fun watchSubmissions(enable: Boolean) {
+        watchJob?.cancel()
+        watchGeneration = null
+        watchingSubmissions.value = false
+        if (!enable) return
+        val generation = account.authority()?.generation ?: return
+        watchGeneration = generation
+        watchingSubmissions.value = true
+        watchJob = viewModelScope.launch {
+            var prior: Long? = null
+            while (generation == account.authority()?.generation) {
+                val latest = try {
+                    collectionPage("", versionOnly = true)?.version
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_: Exception) { null }
+                currentCoroutineContext().ensureActive()
+                if (generation != account.authority()?.generation) break
+                if (latest != null) {
+                    if (latest > (prior ?: latest)) {
+                        arrivalRevision.value++
+                        com.relayium.android.inbox.InboxAlerts.newCollection(getApplication<Application>())
+                    }
+                    prior = latest
+                }
+                kotlinx.coroutines.delay(60_000)
+            }
+        }
+    }
+
+    internal suspend fun collectionPage(cursor: String, versionOnly: Boolean = false): com.relayium.android.cloud.CollectionAccess.Page? {
+        val auth = account.authority() ?: return null
+        val result = com.relayium.android.cloud.CollectionAccess(
+            backendOrigin.trimEnd('/'), auth.accountId, auth.token, "Relayium-Android/collection",
+        ).page(cursor, versionOnly)
+        return result.takeIf { account.authority()?.generation == auth.generation }
+    }
+
+    // The account and service origin are authenticated data, never a path
+    // supplied by a sender. Only ciphertext enters noBackupFilesDir.
+    internal suspend fun collectionTrust(set: String? = null): String? {
+        val auth = account.authority() ?: return null
+        val label = backendOrigin.trimEnd('/') + "/collection/" + auth.accountId
+        val id = java.security.MessageDigest.getInstance("SHA-256").digest(label.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val file = File(getApplication<Application>().noBackupFilesDir, "collection-$id")
+        val value = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val box = com.relayium.android.cloud.KeystoreSecretBox("relayium.collection.sync.v1")
+            when {
+                set == "" -> { check(!file.exists() || file.delete()); null }
+                set != null -> {
+                    require(set.length == 43)
+                    val slot = android.util.AtomicFile(file)
+                    val sealed = box.seal(label, set.toByteArray())
+                    val out = slot.startWrite()
+                    try { out.write(sealed); slot.finishWrite(out) }
+                    catch (e: Exception) { slot.failWrite(out); throw e }
+                    set
+                }
+                file.isFile && file.length() in 1..2048 -> box.open(label, file.readBytes()).decodeToString()
+                else -> null
+            }
+        }
+        return value.takeIf { account.authority()?.generation == auth.generation }
+    }
+
+    internal fun reviewCollection(reference: String, code: String) {
+        val auth = account.authority() ?: return
+        collectionGeneration = auth.generation
+        val access = com.relayium.android.cloud.CollectionAccess(
+            backendOrigin.trimEnd('/'), auth.accountId, auth.token, "Relayium-Android/collection",
+        )
+        collectionDownload.openCollection(access, reference, code)
+    }
+
+    internal fun collectionFolder(tree: Uri?, transfer: Int) {
+        if (tree == null || collectionGeneration != account.authority()?.generation) return
+        viewModelScope.launch {
+            val node = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                runCatching { RealDeps.resolveTree(saf, tree) }.getOrNull()
+            }
+            if (collectionGeneration == null || collectionGeneration != account.authority()?.generation) return@launch
+            if (node == null) collectionDownload.destinationUnavailable(transfer)
+            else collectionDownload.save(saf, node, transfer)
+        }
+    }
+
     fun cloudFolderPicked(tree: Uri?, transfer: Int) {
         if (tree == null) return
         viewModelScope.launch(Dispatchers.IO) {
@@ -970,6 +1078,8 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
             mintedCodeAlive,
         ) { session, download, upload, inboxState, codeAlive ->
             TransferAwakePolicy.keepAwake(session, download, upload, inboxState, codeAlive)
+        }.combine(collectionDownload.state) { active, receive ->
+            active || receive is CloudDownloadModel.State.Saving
         }
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), false)

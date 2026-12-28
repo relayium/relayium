@@ -121,7 +121,8 @@ class CloudDownloadModel(
             val reconnecting: Boolean = false,
         ) : State
 
-        data class Done(val files: Int) : State
+        data class Done(val files: Int, val needsSync: Boolean = false,
+            val documents: List<android.net.Uri> = emptyList()) : State
 
         /**
          * [cleanupIncomplete] is true when this batch left something in the
@@ -141,7 +142,7 @@ class CloudDownloadModel(
      *  was shown. Never persisted, never logged. Confined to [storage]. */
     private var pending: Pending? = null
 
-    private class Pending(val link: StoredLink, val manifest: StoredManifest)
+    private class Pending(val link: StoredLink, val manifest: StoredManifest, val source: CloudClient, val access: CollectionAccess?)
 
     private var generation = 0
 
@@ -166,6 +167,21 @@ class CloudDownloadModel(
      * Incrementing at admission closes the window: the stale result is refused
      * before it can cancel anything.
      */
+    @Volatile private var unsynced: CollectionAccess? = null
+
+    fun retryCollectionMark() {
+        val done = _state.value as? State.Done ?: return
+        val access = unsynced ?: return
+        val request = transferRequest.get()
+        scope.launch(storage) {
+            val ok = try { access.markSaved() } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+            if (ok && request == transferRequest.get() && unsynced === access) {
+                _state.compareAndSet(done, done.copy(needsSync = false))
+                unsynced = null
+            }
+        }
+    }
+
     private val transferRequest = AtomicInteger(0)
 
     /** The transfer currently open, for a caller about to ask for a folder. */
@@ -190,7 +206,12 @@ class CloudDownloadModel(
 
     /** Read what a link points at. Nothing is written and no folder is asked
      *  for until the user has seen this. */
-    fun open(rawLink: String) {
+    fun open(rawLink: String) = openRequest(null) { parseStoredLink(rawLink, origin) }
+
+    internal fun openCollection(access: CollectionAccess, reference: String, code: String) =
+        openRequest(access) { access.resolve(reference, code) }
+
+    private fun openRequest(access: CollectionAccess?, resolve: suspend () -> StoredLink?) {
         // FIRST, before anything is cancelled or queued: any folder result for
         // the previous transfer is now stale, whether or not the work below has
         // had a chance to run.
@@ -199,17 +220,23 @@ class CloudDownloadModel(
         previous?.cancel()
         running = scope.launch(storage) {
             takeOver(previous)
+            unsynced = null
             generation += 1
             val mine = generation
             pending = null
-            val link = parseStoredLink(rawLink, origin)
+            _state.value = State.Loading
+            val link = try {
+                resolve()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { null }
             if (link == null) {
                 _state.value = State.Failed(CloudFailure(CloudFailure.Kind.LINK_INVALID))
                 return@launch
             }
-            _state.value = State.Loading
+            val source = access?.client(storage) ?: client
             val meta = try {
-                client.fetchMeta(link.id)
+                source.fetchMeta(link.id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: CloudException) {
@@ -233,6 +260,10 @@ class CloudDownloadModel(
                 )
                 return@launch
             }
+            if (access != null && !runCatching { access.accepts(meta, manifest) }.getOrDefault(false)) {
+                _state.value = State.Failed(CloudFailure(CloudFailure.Kind.DAMAGED))
+                return@launch
+            }
             val plan = StoredDestinations.plan(manifest.asFileMetas())
             if (plan is StoredDestinations.Refuse) {
                 _state.value = State.Failed(
@@ -245,7 +276,7 @@ class CloudDownloadModel(
                 )
                 return@launch
             }
-            pending = Pending(link, manifest)
+            pending = Pending(link, manifest, source, access)
             _state.value = State.Ready(
                 names = manifest.displayNames(),
                 totalBytes = manifest.files.sumOf { it.size },
@@ -289,6 +320,7 @@ class CloudDownloadModel(
 
             val router = StoredStreamRouter(job.manifest.files.map { it.size })
             var received = 0L
+            var lastProgress: Long? = null
             var failed: ReceiveStore.Outcome.Failed? = null
             val sink = object : StoredStreamRouter.Sink {
                 override fun write(index: Int, bytes: ByteArray): Boolean {
@@ -298,7 +330,12 @@ class CloudDownloadModel(
                         return false
                     }
                     received += bytes.size
-                    if (mine == generation) _state.value = State.Saving(received, total)
+                    val now = System.nanoTime()
+                    val last = lastProgress
+                    if (mine == generation && (last == null || received == total || now - last >= 100_000_000L)) {
+                        lastProgress = now
+                        _state.value = State.Saving(received, total)
+                    }
                     return true
                 }
 
@@ -313,7 +350,7 @@ class CloudDownloadModel(
             }
 
             try {
-                client.downloadBlob(
+                job.source.downloadBlob(
                     job.link,
                     job.manifest,
                     // The recovery WINDOW, not progress: `received` and `total`
@@ -348,9 +385,18 @@ class CloudDownloadModel(
                 return@launch
             }
 
+            val documents = if (job.access == null) emptyList() else store.savedDocuments()
             store.finish()
             pending = null
-            _state.value = State.Done(job.manifest.files.size)
+            val done = State.Done(job.manifest.files.size, job.access != null, documents)
+            _state.value = done
+            if (job.access != null) {
+                job.link.key.fill(0)
+                val ok = try { job.access.markSaved() } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { false }
+                if (ok) _state.compareAndSet(done, done.copy(needsSync = false))
+                else unsynced = job.access
+            }
         }
     }
 
@@ -379,6 +425,7 @@ class CloudDownloadModel(
         previous?.cancel()
         running = scope.launch(storage) {
             takeOver(previous)
+            unsynced = null
             generation += 1
             pending = null
             // A cancelled save has already rolled itself back and published the

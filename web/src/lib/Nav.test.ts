@@ -59,15 +59,15 @@ const current = () => target.querySelectorAll(".tabs [aria-current='page']");
 const currentTool = () => target.querySelectorAll("nav.tools [aria-current='page']");
 
 describe("Nav destinations", () => {
-  it("renders the four transfer destinations as real links, never as fake tabs", () => {
+  it("renders the five transfer destinations as real links, never as fake tabs", () => {
     const links = tabs();
-    expect(links.length).toBe(4);
+    expect(links.length).toBe(5);
     // Device Inbox is a PRIMARY destination (PRD §12), so it sits in the rail
-    // with the other three rather than being reachable only from a device card.
+    // with the other four rather than being reachable only from a device card.
     // /cli and /apps deliberately do NOT: they are not ways to move a file, and
     // the row is the choice between the ways that are.
     expect(links.map((a) => new URL(a.href).pathname)).toEqual([
-      "/", CROSS_PATH, OFFLINE_PATH, DEVICE_INBOX_PATH,
+      "/", CROSS_PATH, "/collect", OFFLINE_PATH, DEVICE_INBOX_PATH,
     ]);
     for (const a of links) {
       expect(a.tagName).toBe("A");
@@ -90,7 +90,7 @@ describe("Nav destinations", () => {
     navigate("device-inbox");
     flushSync();
     expect(current().length).toBe(1);
-    expect(current()[0]).toBe(tabs()[3]);
+    expect(current()[0]).toBe(tabs()[4]);
 
     // Leaving the transfer destinations empties the rail's current marker and
     // moves it into the tools group — never both, and never neither.
@@ -111,7 +111,7 @@ describe("Nav destinations", () => {
   // the one that was added last — the branchy href expression it replaced is
   // exactly where a new destination silently gets the wrong URL.
   it("reaches Device Inbox by keyboard and marks it current", () => {
-    const link = tabs()[3];
+    const link = tabs()[4];
     expect(link.tagName).toBe("A");
     expect(link.tabIndex).toBe(0); // a real anchor with an href: focusable, no tabindex needed
     link.focus();
@@ -120,8 +120,8 @@ describe("Nav destinations", () => {
     flushSync();
     expect(location.pathname).toBe(DEVICE_INBOX_PATH);
     expect(current().length).toBe(1);
-    expect(current()[0]).toBe(tabs()[3]);
-    expect(tabs()[3].getAttribute("aria-current")).toBe("page");
+    expect(current()[0]).toBe(tabs()[4]);
+    expect(tabs()[4].getAttribute("aria-current")).toBe("page");
   });
 
   // The mobile rail used to SCROLL, and the three cases here pinned the reveal
@@ -131,7 +131,7 @@ describe("Nav destinations", () => {
   // of them to act on — and the defect they were guarding against (a
   // destination off the edge) is prevented by the layout instead of corrected
   // after the fact. What replaces them is the stronger statement: nothing
-  // scrolls, and all four are laid out.
+  // scrolls, and all five are laid out.
   it("never scrolls the destination row, because nothing can be off it", () => {
     const spy = Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>;
     const rail = target.querySelector<HTMLElement>(".tabs")!;
@@ -144,7 +144,7 @@ describe("Nav destinations", () => {
     expect(spy, "a grid row has nothing to scroll into view").not.toHaveBeenCalled();
     // …and the destination that used to need revealing is simply present.
     expect(current().length).toBe(1);
-    expect(current()[0]).toBe(tabs()[3]);
+    expect(current()[0]).toBe(tabs()[4]);
   });
 
 });
@@ -206,8 +206,8 @@ describe("Nav compact header", () => {
           expect(shown, `${code}/${id} must show something`).toBeTruthy();
           expect(full, `${code}/${id}: "${shown}" must be contained in "${full}"`).toContain(shown);
         }
-        // Four, and only four: the tools links stay in the disclosure.
-        expect(tabs().length, code).toBe(4);
+        // Five destinations: the tools links stay in the disclosure.
+        expect(tabs().length, code).toBe(5);
       }
     } finally {
       window.matchMedia = realMatchMedia;
@@ -222,7 +222,7 @@ describe("Nav compact header", () => {
     expect(target.querySelector(".rail-nav")).toBeNull();
     expect(target.querySelectorAll("button.rail-prev, button.rail-next").length).toBe(0);
     // …and every destination is still a real link, not an entry in a menu.
-    expect(tabs().length).toBe(4);
+    expect(tabs().length).toBe(5);
     expect(tabs().every((a) => a.getAttribute("href"))).toBe(true);
   });
 

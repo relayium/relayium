@@ -21,6 +21,22 @@ internal object InboxAlerts {
         prefs(context).edit { putBoolean("enabled", value) }
     }
 
+    fun newCollection(context: Context) {
+        try {
+            if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED) return
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            if (!manager.areNotificationsEnabled()) return
+            manager.createNotificationChannel(NotificationChannel("collection", context.getString(R.string.collect_new),
+                NotificationManager.IMPORTANCE_DEFAULT))
+            manager.notify(1202, Notification.Builder(context, "collection")
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(context.getString(R.string.collect_new))
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setAutoCancel(true).build())
+        } catch (_: RuntimeException) { /* Notifications are optional. */ }
+    }
+
     fun received(context: Context) {
         try {
             if (!enabled(context)) return

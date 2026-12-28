@@ -107,6 +107,16 @@ const DEVICES = { devices: DEVICE_ROWS };
 const json = (value: unknown): string => JSON.stringify(value);
 
 describe("reading the account", () => {
+  it("reads a collection count without forwarding private fields", async () => {
+    const { origin } = await serve((_seen, respond) =>
+      respond(200, json({ ...USAGE, collection: { batches: 3, files: 8, bytes: 100, nextExpiry: 2000000000, title: "untrusted" } })),
+    );
+    const usage = await new AccountClient({ context: context(origin) }).usage(AbortSignal.timeout(5000));
+    expect(usage.collectionBatches).toBe(3);
+    expect(usage.collectionStats).toEqual({files:8,bytes:100,expiry:2000000000});
+    expect(JSON.stringify(usage)).not.toContain("untrusted");
+  });
+
   it("parses the WRAPPED profile and the FLAT usage document", async () => {
     const { origin } = await serve((seen, respond) => {
       if (seen.url === "/api/me") respond(200, json(ME));

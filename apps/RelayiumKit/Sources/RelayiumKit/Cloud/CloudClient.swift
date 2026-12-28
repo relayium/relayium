@@ -150,11 +150,12 @@ extension CloudClient {
 
     /// Bridges a `URLSessionDataTask` to an async stream of `Data` chunks, resolving with the
     /// `HTTPURLResponse` as soon as headers arrive (before any body is streamed).
-    private func streamedChunks(_ req: URLRequest) async throws -> (HTTPURLResponse, BoundedDataStream) {
+    func streamedChunks(_ req: URLRequest, redirects: Bool = true) async throws -> (HTTPURLResponse, BoundedDataStream) {
         do {
             var delegate: BlobStreamDelegate!
             let http: HTTPURLResponse = try await withCheckedThrowingContinuation { cont in
                 delegate = BlobStreamDelegate(responseCont: cont)
+                delegate.redirects = redirects
                 let task = session.dataTask(with: req)
                 task.delegate = delegate
                 delegate.stream.attach(task)
@@ -170,6 +171,12 @@ extension CloudClient {
 private final class BlobStreamDelegate: NSObject, URLSessionDataDelegate {
     private let responseCont: CheckedContinuation<HTTPURLResponse, Error>
     private var resumed = false
+    var redirects = true
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(redirects ? request : nil)
+    }
     let stream = BoundedDataStream()
 
     init(responseCont: CheckedContinuation<HTTPURLResponse, Error>) {

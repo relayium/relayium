@@ -1417,7 +1417,7 @@ describe("downloadBlob 的取消", () => {
     const ac = new AbortController();
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
       ac.abort();
-      expect(init?.signal).toBe(ac.signal);
+      expect(init?.signal?.aborted).toBe(true);
       throw new DOMException("aborted", "AbortError");
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -1872,7 +1872,7 @@ describe("downloadBlob 断线续传", () => {
     /** 这一次只给多少字节（默认全给）。 */
     deliver?: number;
     /** 给完之后怎么收场：cut = 流在中途 error（连接被掐），eof = 干净关闭。 */
-    end?: "cut" | "eof";
+    end?: "cut" | "eof" | "stall";
     /** 在声明的长度之外多塞的字节数 —— 服务端/中间人说谎的形状。 */
     overrun?: number;
     /** 每次 enqueue 的大小，用来把一帧拆到多次 read 里。 */
@@ -1927,6 +1927,7 @@ describe("downloadBlob 断线续传", () => {
               off += piece;
               return;
             }
+            if(t.end==="stall")return;
             // 声明之外的字节：帧本身完全合法，只有长度是假的 —— 认证解密挡不住它。
             const over = t.overrun ?? 0;
             if (extra < over) {
@@ -1958,6 +1959,20 @@ describe("downloadBlob 断线续传", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("abandons a silent resumable body and requests only its missing tail",async()=>{
+    const {key,plain,cipher}=await fixture([17,19,23]);
+    const {ranges}=serve(cipher,[{deliver:9,end:"stall"}]);
+    const sink=collector();
+    vi.useFakeTimers();
+    const task=downloadBlob("test-id",key,sink.onChunk,undefined,plain.length);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(ranges).toEqual([null]);
+    await vi.advanceTimersByTimeAsync(502);
+    await task;
+    expect(ranges).toEqual([null,"bytes=9-"]);
+    expect(concat(sink.parts)).toEqual(plain);
   });
 
   it("keeps one read pending across sink latency without delivering out of order", async () => {
@@ -2249,4 +2264,22 @@ describe("downloadBlob 断线续传", () => {
     // 取消之后不该再往界面上写"正在重连"。
     expect(phases).toEqual(["waiting"]);
   });
+});
+
+it.each(["headers","first byte"])("limits a stalled %s wait without replaying a one-shot download", async where => {
+  const {key} = await generateStoreKey();
+  const request = vi.fn(async (_url:string, init:RequestInit) => {
+    if (where === "headers") return new Promise<Response>((_,reject)=>{
+      init.signal?.addEventListener("abort",()=>reject(new DOMException("timeout","AbortError")));
+    });
+    return new Response(new ReadableStream<Uint8Array>({}));
+  });
+  vi.stubGlobal("fetch", request);
+  vi.useFakeTimers();
+  try {
+    const task = downloadBlob("test-id",key,async()=>{},undefined,12).catch(e=>e);
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(await task).toBeInstanceOf(DownloadNetworkError);
+    expect(request).toHaveBeenCalledOnce();
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });

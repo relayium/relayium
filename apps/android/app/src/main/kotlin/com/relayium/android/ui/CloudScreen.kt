@@ -206,6 +206,7 @@ private fun SendCard(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
+                    TransferRate(current.sent, current.total)
                     SmoothLinearProgress(
                         fraction = if (current.total > 0) {
                             current.sent.toFloat() / current.total.toFloat()
@@ -292,6 +293,7 @@ private fun SendCard(
 /** A determinate bar that never divides by zero and never exceeds full. */
 @Composable
 private fun Progress(done: Long, total: Long) {
+    TransferRate(done, total)
     SmoothLinearProgress(
         fraction = if (total > 0) done.toFloat() / total.toFloat() else 0f,
         // The job's own size: a different one is a different operation, and
@@ -720,6 +722,7 @@ private fun ReceiveCard(viewModel: TransferViewModel, pickers: CloudPickers) {
                         ),
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    TransferRate(current.received, current.total)
                     LinearProgressIndicator(
                         progress = {
                             if (current.total > 0) {

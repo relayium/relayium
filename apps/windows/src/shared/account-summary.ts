@@ -184,6 +184,8 @@ export interface AccountPlanView {
 
 /** What is actually being counted this period, against what is enforced. */
 export interface AccountUsageView {
+  readonly collectionBatches?: number;
+  readonly collectionStats?: { readonly files: number; readonly bytes: number; readonly expiry: number };
   readonly period: string;
   readonly resetsAt: number;
   /** `cap` is EFFECTIVE, and `0` is unlimited. See `AccountPlanView`. */
@@ -332,13 +334,13 @@ export const ACCOUNT_DEVICE_NAME_MAX_RUNES = 64;
  * session — which is precisely why `hardenContents` denies `window.open` and
  * `will-navigate` outright.
  */
-export type AccountExternalTarget = "account-management";
+export type AccountExternalTarget = "account-management" | "file-collection";
 
-export const ACCOUNT_EXTERNAL_TARGETS: readonly AccountExternalTarget[] = ["account-management"];
+export const ACCOUNT_EXTERNAL_TARGETS: readonly AccountExternalTarget[] = ["account-management", "file-collection"];
 
 /** Whether a value is a destination this build knows. Main re-checks it. */
 export function isAccountExternalTarget(value: unknown): value is AccountExternalTarget {
-  return value === "account-management";
+  return value === "account-management" || value === "file-collection";
 }
 
 /**
@@ -348,6 +350,7 @@ export function isAccountExternalTarget(value: unknown): value is AccountExterna
  * the set of reachable addresses is written down in one place and is finite.
  */
 export const ACCOUNT_MANAGEMENT_PATH = "/me";
+export const COLLECTION_PATH = "/collect";
 
 /** The view a page holds before main has answered. Never a real account. */
 export const ACCOUNT_SUMMARY_LOADING: AccountSummaryView = Object.freeze({

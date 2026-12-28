@@ -40,7 +40,7 @@ import {
   INBOX_MANIFEST_MAX_TEXT_BYTES,
   INBOX_MANIFEST_MIN_TEXT_BYTES,
 } from "./inbox-manifest";
-import type { PickedFile } from "./drag";
+import type { StoreSource } from "./store-crypto";
 import {
   CAP_TEXT_V1,
   INBOX_KEY_ALGORITHM,
@@ -90,14 +90,8 @@ export interface SendTarget {
   capabilities?: readonly string[];
 }
 
-/** One outgoing file: the bytes, plus the "/"-separated relative path a folder
- *  send has to keep.
- *
- *  Structurally `drag.ts`'s `PickedFile`, and deliberately the same type rather
- *  than a copy: the walker that flattens a dropped folder is where the path
- *  comes from, and a send that took bare `File`s would have to throw it away —
- *  a folder would arrive on the other device as a flat pile of files. */
-export type OutgoingFile = PickedFile;
+/** A regular file or a bounded encrypted spool reader. */
+export type OutgoingFile = {file:StoreSource; path?:string};
 
 export interface SendOptions {
   /** Requested retention of the ciphertext. Clamped by central and by the
@@ -317,7 +311,7 @@ const CREATE_ATTEMPTS = 3;
  *  payload blobs whose frames follow it in exactly this order. */
 interface Delivery {
   manifest: Uint8Array;
-  payload: File[];
+  payload: StoreSource[];
 }
 
 /** Encrypt, upload and queue one FILE OR FOLDER delivery. Resolves with the task

@@ -584,7 +584,8 @@ const zh: Messages = {
     noToken: "本页面只能从恢复账号的邮件进入。",
     home: "返回首页",
   },
-  nav: { footerLegalLabel: "法律", footerGuidesLabel: "资源", primaryLabel: "主导航", footerLabel: "页脚导航", lanTab: "局域网传输", crossTab: "跨网络传输", offlineTab: "分享链接", cliTab: "CLI", appsTab: "应用", deviceInboxTab: "设备收件箱", toolsLabel: "下载与工具" },
+  nav: { footerLegalLabel: "法律", footerGuidesLabel: "资源", primaryLabel: "主导航", footerLabel: "页脚导航", lanTab: "局域网传输", crossTab: "跨网络传输", collectTab: "文件收集", receiveTitle: "提交文件", collectShort: "收集",
+    offlineTab: "分享链接", cliTab: "CLI", appsTab: "应用", deviceInboxTab: "设备收件箱", toolsLabel: "下载与工具" },
   shell: {
     groupDirect: "实时传输",
     groupLinks: "链接",

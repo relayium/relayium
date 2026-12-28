@@ -157,6 +157,7 @@ func interruptBodyRead(w http.ResponseWriter) func() error {
 // Public routes (meta/blob) are unauthenticated; the rest require auth — a
 // session cookie (browser) or a CLI bearer token (RequireAuth covers both).
 func (s *Service) registerFileRoutes(mux *http.ServeMux) {
+	s.registerCollectionRoutes(mux)
 	mux.HandleFunc("POST /api/files", s.RequireAuth(s.handleUploadFile))
 	// Resumable chunked upload (browser): init → append chunks → finalize, with a
 	// status probe for resume. Kept under /api/uploads (not /api/files/uploads) so
@@ -741,12 +742,16 @@ func (s *Service) handleFileMeta(w http.ResponseWriter, r *http.Request) {
 	// 同 handleBlob：加密的 manifest（文件名、大小）不该在任何中间缓存里留副本，
 	// 尤其是 burn-after-read 的那些——元数据滞留同样泄漏"这里曾经有过什么"。
 	w.Header().Set("Cache-Control", "private, no-store")
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+	meta := map[string]any{
 		"encManifest":   base64.StdEncoding.EncodeToString(sf.EncManifest),
 		"size":          sf.Size,
 		"burnAfterRead": sf.BurnAfterRead,
 		"expiresAt":     sf.ExpiresAt,
-	})
+	}
+	if sf.Purpose == collectionPurpose {
+		meta["slices"] = sf.MaxDownloads == 0 && !sf.BurnAfterRead
+	}
+	httpx.WriteJSON(w, http.StatusOK, meta)
 }
 
 // redirectToNode 302s the client to fetch a blob straight from the node holding
@@ -819,10 +824,10 @@ func (s *Service) handleFileBlob(w http.ResponseWriter, r *http.Request) {
 	// bears egress on each request. This blunts a single source hammering a public
 	// link to amplify that egress faster than the (eventually-consistent) monthly
 	// traffic gate below can react. nil = unlimited (tests / self-host).
-	if s.downloadLimiter != nil && !s.downloadLimiter.Allow(s.clientIP(r)) {
+	if delay := s.downloadBackoff(r); delay != "" {
 		// Only this rolling one-minute budget refills on a short timer.
 		// Monthly quota refusals must never trigger the same retry.
-		w.Header().Set("Retry-After", "60")
+		w.Header().Set("Retry-After", delay)
 		http.Error(w, "too many download requests, slow down", http.StatusTooManyRequests)
 		return
 	}
@@ -832,7 +837,8 @@ func (s *Service) handleFileBlob(w http.ResponseWriter, r *http.Request) {
 	// download the caller never asked for. Validate after the request limiter, but
 	// before traffic metering, direct-node authorization, storage I/O, or a
 	// limited-file slot claim.
-	if rangeHeader := r.Header.Get("Range"); rangeHeader != "" &&
+	lo, hi, slice := collectionSlice(r, sf)
+	if rangeHeader := r.Header.Get("Range"); len(r.Header.Values("Range")) > 1 || !slice && rangeHeader != "" &&
 		!validResumeRange(rangeHeader, sf.Size) {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", sf.Size))
 		http.Error(w, "unsupported range", http.StatusRequestedRangeNotSatisfiable)
@@ -924,6 +930,11 @@ func (s *Service) handleFileBlob(w http.ResponseWriter, r *http.Request) {
 		start = parseRangeStart(r.Header.Get("Range"), sf.Size)
 	}
 
+	end := sf.Size
+	if slice {
+		start = lo
+		end = hi + 1
+	}
 	rc, err := openStoredObject(r.Context(), bs, sf, start)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
@@ -964,9 +975,9 @@ func (s *Service) handleFileBlob(w http.ResponseWriter, r *http.Request) {
 	if !limited {
 		w.Header().Set("Accept-Ranges", "bytes")
 	}
-	if start > 0 {
-		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, sf.Size-1, sf.Size))
-		w.Header().Set("Content-Length", strconv.FormatInt(sf.Size-start, 10))
+	if start > 0 || slice {
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end-1, sf.Size))
+		w.Header().Set("Content-Length", strconv.FormatInt(end-start, 10))
 		w.WriteHeader(http.StatusPartialContent)
 	} else {
 		w.Header().Set("Content-Length", strconv.FormatInt(sf.Size, 10))
@@ -982,7 +993,7 @@ func (s *Service) handleFileBlob(w http.ResponseWriter, r *http.Request) {
 	// the source makes a complete delivery exactly sf.Size-start bytes; a
 	// short blob still ends early (err == nil, n short) and a client abort
 	// still errors, so both stay incomplete as before.
-	want := sf.Size - start
+	want := end - start
 	n, err := io.Copy(w, io.LimitReader(rc, want))
 	complete := err == nil && n == want
 
@@ -1170,7 +1181,7 @@ func (s *Service) handleDeleteFile(w http.ResponseWriter, r *http.Request, u Use
 	// a concurrent task create could bind it between that read and blob removal.
 	// Their task lifecycle and bounded orphan collector own deletion instead.
 	// Unknown purposes fail closed rather than inheriting share semantics.
-	if sf.Purpose != StoredPurposeShare {
+	if owner, _ := r.Context().Value(collectReadKey{}).(string); (owner == "" && sf.Purpose != StoredPurposeShare) || (owner != "" && (owner != sf.UserID || sf.Purpose != collectionPurpose)) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
@@ -1231,7 +1242,11 @@ func (s *Service) liveFile(r *http.Request, id string) (StoredFile, bool) {
 	// what makes a passed deadline true on disk rather than merely 404: it deletes
 	// the ciphertext inline. Falling out of the expiry test first would answer
 	// correctly and leave the bytes sitting there until a sweep.
-	if sf.Purpose == StoredPurposePairRoom {
+	if owner, _ := r.Context().Value(collectReadKey{}).(string); owner != "" {
+		if sf.Purpose != collectionPurpose || sf.UserID != owner {
+			return StoredFile{}, false
+		}
+	} else if sf.Purpose == StoredPurposePairRoom {
 		if !s.pairRoomObjectReadable(r.Context(), sf) {
 			return StoredFile{}, false
 		}
@@ -1261,4 +1276,24 @@ func uploadConfirmation(r *http.Request, purpose, id string, expiresAt, ttl, max
 		body["maxDownloads"] = maxDownloads
 	}
 	return body
+}
+
+// Only request-rate refusals receive a retry timer. Older limiters do
+// not expose window boundaries and keep the conservative default.
+func (s *Service) downloadBackoff(r *http.Request) string {
+	if s.downloadLimiter == nil {
+		return ""
+	}
+	key := s.clientIP(r)
+	if limiter, ok := s.downloadLimiter.(interface{ AllowWithRetry(string) (bool, int64) }); ok {
+		if allowed, wait := limiter.AllowWithRetry(key); !allowed {
+			if wait >= 1 && wait <= 60 {
+				return strconv.FormatInt(wait, 10)
+			}
+			return "60"
+		}
+	} else if !s.downloadLimiter.Allow(key) {
+		return "60"
+	}
+	return ""
 }

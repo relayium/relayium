@@ -523,4 +523,23 @@
     <string name="files_drop_preparing">Preparing your file selection…</string>
     <string name="files_drop_rejected">These files could not be sent. Choose them again, or reconnect.</string>
     <string name="active_upload">Uploading files</string>
+    <string name="account_collect">File collection · Available batches · %1$d</string>
+    <string name="account_collect_files">Files · %1$d · %2$s</string>
+    <string name="account_collect_expiry">First expiry · %1$s</string>
+    <string name="account_collect_open">Review on the web</string>
+    <string name="collect_ref">Submission reference</string>
+    <string name="collect_code">Web key sync code</string>
+    <string name="collect_review">Review in app</string>
+    <string name="collect_save">Save to folder</string>
+    <string name="collect_failure">Check the reference, key sync, connection and destination.</string>
+    <string name="collect_saved">Saved on this device</string>
+    <string name="collect_sync_retry">Saved here · retry status sync</string>
+    <string name="collect_open_file">Open saved file %1$d</string>
+    <string name="collect_search">Filter this page by title or reference</string>
+    <string name="collect_first">First page</string>
+    <string name="collect_next">Next page</string>
+    <string name="collect_trust">Remember verified sync code on this device</string>
+    <string name="collect_forget">Forget sync code</string>
+    <string name="collect_watch">Notify me while the app is running (may pause in background)</string>
+    <string name="collect_new">New file submissions</string>
 </resources>

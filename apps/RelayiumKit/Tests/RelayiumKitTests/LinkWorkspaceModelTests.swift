@@ -1613,6 +1613,25 @@ extension LinkWorkspaceModelTests {
         }
     }
 
+    func testPeerEndingDuringLeaveConfirmationPreservesResultsUntilDone() async {
+        let rig = rig()
+        let transport = await openLink(rig)
+        rig.model.draft = "private draft"
+        transport.hangUp()
+        await settle()
+        let results = rig.model.fileModel
+        XCTAssertNotNil(results)
+        XCTAssertTrue(rig.model.holdsLocalText)
+        rig.model.leaveDiscardingLocalText(dismissIfEnded: false)
+        XCTAssertFalse(rig.model.holdsLocalText)
+        XCTAssertTrue(rig.model.fileModel === results)
+        guard case .ended = rig.model.connection else {
+            return XCTFail("Leave confirmation dismissed the terminal page")
+        }
+        rig.model.dismiss()
+        XCTAssertNil(rig.model.fileModel)
+    }
+
     /// …and the file results survive it. A terminal batch's result is not the
     /// local text anybody was warned about, and discarding it would be a second
     /// unannounced loss in the other direction.

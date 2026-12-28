@@ -1,0 +1,36 @@
+import {createCipheriv, createHash} from "node:crypto";
+import {expect,it,vi} from "vitest";
+import {collectionRows,collectionSlot,openCollectionCopy} from "../../src/main/features/collection-receive.js";
+
+it("opens the browser envelope only for its owner, origin, generation and address",()=>{
+  const raw = Buffer.alloc(32,41), code=raw.toString("base64url");
+  const prefix=["relayium-collection-sync-v1","https://example.test","demo"];
+  const gen=createHash("sha256").update(JSON.stringify([...prefix,code])).digest("hex");
+  const row={id:"a".repeat(32),publicKey:Buffer.alloc(32,8).toString("base64url"),copied:true};
+  const iv=Buffer.alloc(12,7);
+  const aes=createCipheriv("aes-256-gcm",raw,iv);
+  aes.setAAD(Buffer.from(JSON.stringify([...prefix,gen,row.id,row.publicKey])));
+  const fixture=Buffer.alloc(32,17);
+  const text=JSON.stringify({id:row.id,privateKey:fixture.toString("base64url")});
+  const encrypted=Buffer.concat([iv,aes.update(text),aes.final(),aes.getAuthTag()]).toString("base64url");
+  const open=(host:string,user:string,address=row)=>openCollectionCopy(encrypted,code,host,user,gen,address);
+  expect(open("https://example.test","demo")).toEqual(fixture);
+  expect(()=>open("https://other.test","demo")).toThrow();
+  expect(()=>open("https://example.test","other")).toThrow();
+  expect(()=>open("https://example.test","demo",{...row,id:"c".repeat(32)})).toThrow();
+  expect(()=>open("https://example.test","demo",{...row,publicKey:"other"})).toThrow();
+});
+
+it("lists only display fields, checks pagination and isolates the secure-store slot",async()=>{
+  const owner="a".repeat(32), origin="https://example.test";
+  const request=vi.fn(async()=>Response.json({owner,version:3,next:"",entries:[{link:"1",files:2,
+    reference:"AABBCC112233",sealed:"private",status:"saved"}],links:[{id:"1",title:"Homework"}]}));
+  vi.stubGlobal("fetch",request);
+  try{
+    const page=await collectionRows(origin,"fixture","",new AbortController().signal);
+    expect(page.rows).toEqual([{reference:"AABBCC112233",title:"Homework",files:2,saved:true}]);
+    expect(collectionSlot(origin,owner)).not.toBe(collectionSlot(origin,"b".repeat(32)));
+    await expect(collectionRows(origin,"fixture","../bad",new AbortController().signal)).rejects.toThrow();
+    expect(request).toHaveBeenCalledOnce();
+  }finally{vi.unstubAllGlobals();}
+});

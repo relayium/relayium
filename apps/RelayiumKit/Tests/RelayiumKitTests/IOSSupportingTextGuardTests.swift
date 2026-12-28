@@ -491,7 +491,8 @@ final class IOSSupportingTextGuardTests: XCTestCase {
         // received-files folder note in `DeviceConversationView`.
         // Includes conversation timestamps, filters, file and favorite results, and receiving details.
         // The shared-draft picker explains why each destination can or cannot receive.
-        XCTAssertEqual(supporting, 138,
+        // The collection file count and next expiry each use the supporting label.
+        XCTAssertEqual(supporting, 140,
                        "the supporting role should reach every one of the sentences the "
                        + "audit counted across both targets, plus the two disclosure tints")
         // The over-limit byte counter, the not-sent label, and the three

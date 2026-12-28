@@ -576,6 +576,7 @@ func (s *Service) RegisterAdmin(root *http.ServeMux) {
 	// stashes it as a pending action, and renders a confirmation page
 	// showing the diff instead of applying it directly. The actual write
 	// only happens via POST /admin/confirm (HandleAdminConfirm) below.
+	mux.Handle("POST "+s.AdminPath()+"/collections", s.CSRFGuard(s.RequireStepUp(auditCollectionPolicy, s.adminCollectionPolicy)))
 	mux.Handle("POST "+s.AdminPath()+"/settings",
 		s.CSRFGuard(s.RequireStepUp(AuditSettings, s.handleAdminSettings)))
 	mux.Handle("POST "+s.AdminPath()+"/version-policy",
@@ -1100,6 +1101,16 @@ func (s *Service) buildAdminFleetData(r *http.Request, data adminHomeData) (admi
 		}
 	}
 	data.Settings = adminSettingsFor(st)
+	if db := s.collectDB(); db != nil {
+		data.CollectionPolicies = make(map[string]collectPolicy)
+		for tier := range collectDefaults {
+			p, err := collectionPolicy(r.Context(), db, tier)
+			if err != nil {
+				return data, err
+			}
+			data.CollectionPolicies[tier] = p
+		}
+	}
 	return data, nil
 }
 

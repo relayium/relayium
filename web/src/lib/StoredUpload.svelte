@@ -69,6 +69,9 @@
     1209600: t.stored.ttl14d,
   });
   let busy = $state(false);
+  import TransferDetails from "./TransferDetails.svelte";
+  let uploaded = $state(0);
+  let uploadSize = $state(0);
   let progress = $state(0); // 0..100 — progress of whichever phase the API reports
   // Server-confirmed rate and remaining time (chunked uploads only); empty until
   // the upload has enough confirmed progress to say anything honest.
@@ -236,6 +239,7 @@
     link = "";
     expiresAt = 0;
     busy = true;
+    uploaded = uploadSize = 0;
     progress = 0;
     rateText = "";
     phase = "encrypting";
@@ -247,6 +251,8 @@
       const progressTick = (p: UploadProgress) => {
         // The bar tracks whichever phase is live.
         phase = p.phase;
+        uploaded = p.sent;
+        uploadSize = p.total;
         // Capped below 100 until uploadFileResumable resolves, i.e. until the
         // server has confirmed the upload.
         progress = progressPercent(p.sent, p.total, false);
@@ -359,6 +365,9 @@
   {#if busy}
     <div class="progress-bar" role="progressbar" aria-label={finishing ? t.stored.finishing : phase === "uploading" ? t.stored.uploadingNow : t.stored.encrypting} aria-valuenow={progress} aria-valuemin="0" aria-valuemax="100"><div class="progress-fill" style:width="{progress}%"></div></div>
     <!-- 同 DownloadPage：百分比不进 live region，理由见那里的注释。 -->
+    {#if phase === "uploading" && uploadSize > 0}
+      <TransferDetails zh={lang()==="zh"} transfer={{sent:uploaded,total:uploadSize,status:finishing?"finishing":"sending",done:false}}/>
+    {/if}
     <p class="phase">{finishing ? t.stored.finishing : phase === "uploading" ? `${t.stored.uploadingNow} ${progress}%` : `${t.stored.encrypting} ${progress}%`}</p>
     {#if rateText}<p class="phase rate">{rateText}</p>{/if}
     <button type="button" class="btn btn-ghost cancel" onclick={cancel}>{t.cancel}</button>

@@ -101,8 +101,9 @@ type adminHomeData struct {
 	// those rows: it changes nothing about any mapping, and an operator reaching
 	// for it during an incident must not have to find it inside a table of
 	// per-product edits.
-	ApplePurchaseGate applePurchaseGateView
-	Settings          adminSettingsView
+	ApplePurchaseGate  applePurchaseGateView
+	CollectionPolicies map[string]collectPolicy
+	Settings           adminSettingsView
 	// Passkeys are the registered admin credentials, listed so a never-used
 	// entry (an attacker's planted credential) is visible. PasskeysErr marks a
 	// failed read so the template can show an error instead of an empty table —
@@ -1406,6 +1407,26 @@ td .off{color:var(--muted);opacity:.7}
 {{end}}
 
 {{if eq .Section "fleet"}}
+<section class="settings" id="collection">
+<h2>{{t $.Lang "文件收集"}}</h2>
+<p>{{t $.Lang "固定地址按最近 24 小时计量。每日额外限制设为 0 表示不额外限制。"}}</p>
+{{range $tier, $p := .CollectionPolicies}}
+<details><summary>{{$tier}}</summary>
+<form method="post" action="{{$.AdminPath}}/collections" class="grid">
+<input type="hidden" name="tier" value="{{$tier}}">
+<label>{{t $.Lang "允许接收"}}<input type="checkbox" name="enabled" value="1" {{if $p.Enabled}}checked{{end}}></label>
+<label>{{t $.Lang "临时链接数"}}<input type="number" required min="1" name="links" value="{{$p.Links}}"></label>
+<label>{{t $.Lang "每次文件数"}}<input type="number" required min="1" name="files" value="{{$p.Files}}"></label>
+<label>{{t $.Lang "提交次数"}}<input type="number" required min="1" name="submissions" value="{{$p.Submissions}}"></label>
+<label>{{t $.Lang "总字节数"}}<input type="number" required min="1" name="bytes" value="{{$p.Bytes}}"></label>
+<label>{{t $.Lang "有效期（小时）"}}<input type="number" required min="1" name="hours" value="{{$p.Hours}}"></label>
+<label>{{t $.Lang "每天创建数"}}<input type="number" required min="0" name="createsDay" value="{{$p.CreatesDay}}"></label>
+<label>{{t $.Lang "每天提交数"}}<input type="number" required min="0" name="submissionsDay" value="{{$p.SubmissionsDay}}"></label>
+<label>{{t $.Lang "每天字节数"}}<input type="number" required min="0" name="bytesDay" value="{{$p.BytesDay}}"></label>
+<label>{{t $.Lang "并发提交数"}}<input type="number" required min="1" name="concurrent" value="{{$p.Concurrent}}"></label>
+<button type="submit">{{t $.Lang "保存设置"}}</button>
+</form></details>{{end}}
+</section>
 <section class="settings">
 <h2>{{t $.Lang "暂存传输设置"}}</h2>
 <form method="post" action="{{$.AdminPath}}/settings" class="grid">

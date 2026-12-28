@@ -35,7 +35,7 @@ import org.junit.Test
 class InboxSourceLeaseTest {
 
     private class Loopback : Closeable {
-        val server = ServerSocket(0)
+        val server = ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).apply { soTimeout = 10_000 }
         val client = Socket("127.0.0.1", server.localPort)
         val peer: Socket = server.accept()
 
