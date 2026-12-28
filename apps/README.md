@@ -117,7 +117,7 @@ the public URLs determine the version currently offered.
   outstanding gap are tracked in `windows/DURABLE-PARITY.md`.
 - `ios/RelayiumShare/` — the iOS Share Extension (`com.relayium.mac.ShareIOS`),
   embedded in the app at `PlugIns/RelayiumShare.appex`. Links `RelayiumShareKit`
-  only. **In development at 0.6.5.** Its identifier is *not*
+  only. **In development at 0.6.6.** Its identifier is *not*
   `com.relayium.mac.Share` — that is the macOS extension. The target record's
   iOS TestFlight build metadata reports extension application identifier
   `7PVYUG4YQS.com.relayium.mac.ShareIOS`, so that is what this project must
@@ -1297,7 +1297,7 @@ Developer ID identity.
 
 `apps/ios/Relayium.xcodeproj` (bundle id `com.relayium.mac`,
 `IPHONEOS_DEPLOYMENT_TARGET = 16.0`, iPhone + iPad) is a SwiftUI app over the
-same local `RelayiumKit` package. **In development at 0.6.5** with 0.6.1 available on the App Store.
+same local `RelayiumKit` package. **In development at 0.6.6** with 0.6.1 available on the App Store.
 
 The bundle id is shared with macOS because iOS is the second platform of one
 universal-purchase App Store record (Apple ID `6801142976`), which Apple
