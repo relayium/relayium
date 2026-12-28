@@ -49,29 +49,49 @@ public struct TransferRateView: View {
         L10n.bytes(Int64(min(Double(Int64.max / 2), max(0, value))))
     }
 
-    public var body: some View {
+    private var summary: String {
         let rate = window.samples.last ?? 0
+        var title = L10n.t(.rateDetails)
+        guard rate > 0 else { return title }
+        title += " · " + size(rate) + "/s"
+        let eta = Double(max(0, total - bytes)) / max(1, rate)
+        if eta > 0 && eta < 86400 {
+            title += " · ~" + String(Int(ceil(eta))) + "s"
+        }
+        return title
+    }
+
+    private var statistics: String {
+        let average = L10n.t(.rateAverage) + " " + size(window.average) + "/s"
+        let peak = L10n.t(.ratePeak) + " " + size(window.peak) + "/s"
+        return average + " · " + peak
+    }
+
+    private var chart: some View {
+        Canvas { context, area in
+            var path = Path()
+            let scale = max(1.0, window.peak)
+            for (i, value) in window.samples.enumerated() {
+                let x = area.width * CGFloat(i) / 59
+                let y = area.height * CGFloat(1.0 - value / scale)
+                let point = CGPoint(x: x, y: y)
+                if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+            context.stroke(path, with: .color(Color.accentColor), lineWidth: 2)
+        }
+        .frame(height: 44)
+        .accessibilityHidden(true)
+    }
+
+    public var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(L10n.bytes(Int64(bytes)) + " / " + L10n.bytes(Int64(total)))
-                Text(L10n.t(.rateAverage) + " " + size(window.average) + "/s · " +
-                     L10n.t(.ratePeak) + " " + size(window.peak) + "/s")
-                Canvas { context, area in
-                    var path = Path()
-                    for (i, value) in window.samples.enumerated() {
-                        let point = CGPoint(x: area.width * Double(i) / 59,
-                                            y: area.height * (1 - value / max(1, window.peak)))
-                        if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
-                    }
-                    context.stroke(path, with: .color(.accentColor), lineWidth: 2)
-                }
-                .frame(height: 44).accessibilityHidden(true)
+                Text(statistics)
+                chart
             }
         } label: {
-            let eta = Double(max(0, total - bytes)) / max(1, rate)
-            Text(L10n.t(.rateDetails) +
-                 (rate > 0 ? " · " + size(rate) + "/s" : "") +
-                 (rate > 0 && eta > 0 && eta < 86400 ? " · ~" + String(Int(ceil(eta))) + "s" : ""))
+            Text(summary)
         }
         .font(.caption).monospacedDigit()
         .onReceive(clock) { _ in
