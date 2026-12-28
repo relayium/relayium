@@ -1392,3 +1392,6 @@
 "inbox.finderHint" = "To send to one of your devices, choose “Send to Device…” below the files in Relayium.";
 "inbox.iosEntryDelete" = "Delete from This Device…";
 "inbox.iosConversationDelete" = "Delete History on This Device…";
+"transfer.rateDetails" = "Transfer details";
+"transfer.rateAverage" = "Average";
+"transfer.ratePeak" = "Peak";

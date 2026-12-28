@@ -915,6 +915,9 @@ struct LinkTransferListView: View {
                 Spacer()
                 Text(stateLine(batch)).font(.subheadline).foregroundStyle(Palette.textSecondary)
             }
+            if batch.state == .transferring {
+                TransferRateView(bytes: batch.transferredBytes, total: batch.totalBytes).id(batch.id)
+            }
             if let fraction = batch.fractionCompleted, !batch.isTerminal {
                 // **Named, and spoken as a percentage** — the pair `UploadPane`
                 // and `DownloadPane` have always given theirs. A bare

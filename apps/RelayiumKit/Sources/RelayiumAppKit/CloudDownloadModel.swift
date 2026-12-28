@@ -307,6 +307,11 @@ public final class CloudDownloadModel: ObservableObject {
             guard let self else { return }
             var writer: ManifestWriter?
             do {
+                // Check this volume before opening any path or consuming a
+                // limited-use link. Unknown capacity still uses writer errors.
+                if let free = InboxSpace.freeBytes(parent), free < Int64(total) {
+                    throw DownloadDestinationError.systemError(ENOSPC)
+                }
                 let files = manifest.files.map { WritableFile(name: $0.name, size: $0.size) }
                 // Three shapes, in the order they are decided:
                 //
@@ -351,12 +356,19 @@ public final class CloudDownloadModel: ObservableObject {
                     self.receivedContainer = container
                 }
                 var received = 0
+                var lastProgress = -Double.infinity
                 _ = try await self.client.download(id: parsed.id, key: k) { chunk in
                     try w.write(chunk)
                     received += chunk.count
+                    // Keep every write, publish at most ten intermediate
+                    // updates per second. Queued UI work cannot undo a result.
+                    let now = ProcessInfo.processInfo.systemUptime
+                    guard received == total || now - lastProgress >= 0.1 else { return }
+                    lastProgress = now
                     let r = received
                     Task { @MainActor in
-                        guard g == self.generation else { return }
+                        guard g == self.generation,
+                              case .downloading(let prior, _) = self.state, r >= prior else { return }
                         self.state = .downloading(received: r, total: total)
                     }
                 }

@@ -1431,6 +1431,9 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case accountManagePlan = "account.managePlan"
     case accountTraffic = "account.traffic"
     case accountStorage = "account.storage"
+    case rateDetails = "transfer.rateDetails"
+    case rateAverage = "transfer.rateAverage"
+    case ratePeak = "transfer.ratePeak"
     /// %1$@ used, %2$@ cap.
     case accountMeterOf = "account.meterOf"
     case accountStaleFigures = "account.staleFigures"

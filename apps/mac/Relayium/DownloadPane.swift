@@ -82,6 +82,7 @@ struct DownloadPane: View {
                 Button(L10n.t(.downloadSave)) { chooseDestination() }
                     .buttonStyle(.referencePrimary)
             case .downloading(let received, let total):
+                TransferRateView(bytes: received, total: total).id(total)
                 ProgressView(value: total > 0 ? Double(received) / Double(total) : 0)
                     .accessibilityLabel(L10n.t(.downloadInProgress))
                     .accessibilityValue(

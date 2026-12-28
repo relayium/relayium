@@ -358,6 +358,34 @@ final class InboxReceiverTests: XCTestCase {
             .contains { $0.hasSuffix(".cipherpart") })
     }
 
+    func testSmallDeliveryReauthenticatesCachedPrefixAfterInterruptedDownload() async throws {
+        let h = try await harness()
+        let bytes = [UInt8](repeating: 0x74, count: 2 << 20)
+        let built = try InboxFixture.delivery(files: [("cached.bin", bytes)], deviceKey: h.deviceKey)
+        h.transport.blobBody = built.ciphertext
+        h.transport.blobChunkSize = 32 << 10
+        h.transport.blobFailAttempt = 1
+        h.transport.blobFailAfter = 1 << 20
+        var first = receiver(h)
+        first.streamAttempts = 1
+        do {
+            _ = try await first.deliver(built.delivery)
+            XCTFail("incomplete delivery committed")
+        } catch is InboxFailure {}
+        XCTAssertEqual(try delivered(h.root), [])
+        let second = receiver(h)
+        _ = try await second.deliver(built.delivery)
+        let offsets = h.transport.calls.compactMap { call -> Int64? in
+            if case .blob(_, _, let offset) = call { return offset }
+            return nil
+        }
+        XCTAssertEqual(offsets, [0, Int64(5 * (STORE_CHUNK_SIZE + 20))])
+        let saved = try Data(contentsOf: h.root.appendingPathComponent("cached.bin"))
+        XCTAssertEqual(SHA256.hash(data: saved), SHA256.hash(data: Data(bytes)))
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: h.journals.directory.path)
+            .contains { $0.hasSuffix(".cipherpart") })
+    }
+
     func testLostDownloadingRenewalResponseStillRequiresSuccessfulVerifyingBeforeCommit() async throws {
         let h = try await harness()
         let bytes = [UInt8](repeating: 6, count: 4 << 20)

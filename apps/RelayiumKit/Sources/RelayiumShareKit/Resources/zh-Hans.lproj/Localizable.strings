@@ -1368,3 +1368,6 @@
 "inbox.finderHint" = "发给自己的设备时，在 Relayium 的文件列表下方点“发送到设备…”。";
 "inbox.iosEntryDelete" = "从本机删除…";
 "inbox.iosConversationDelete" = "删除本机会话记录…";
+"transfer.rateDetails" = "传输详情";
+"transfer.rateAverage" = "平均";
+"transfer.ratePeak" = "峰值";
