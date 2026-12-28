@@ -68,6 +68,46 @@
   let groupBy=$state("day"),archive=$state(""),rename=$state(false);
   let quietFrom=$state(""),quietTo=$state("");
   let linkList=$state(true);
+  import {saveIndependently} from "./collection-independent";
+  type BatchState={saved:number[];failed:number[];expires:number};
+  let separate=$state<Record<string,BatchState>>({});
+  async function independent(item:Review,retry=false){
+    const id=owner,entry=item.receipt,key=entry.fileId;
+    if(!id||busy||reviewById.get(key)!==item)return;
+    const prior=retry?separate[key]?.saved??[]:[];
+    const release=holdCollection();
+    const controller=new AbortController();
+    saving=controller;busy=true;error=status="";cacheWarning=false;
+    try{
+      await saveIndependently(item,prior,controller.signal,(saved,failed)=>{
+        if(owner!==id)return;
+        const state={saved,failed,expires:entry.fileExpires};
+        const failures=separate[key]?.failed.length??0;
+        separate[key]=state;
+        if(saved.length<entry.files&&(saved.length===1||saved.length%16===0||failed.length>failures)){
+          journal=journal.then(async()=>{await library(id,"independent/"+key,state);})
+            .catch(()=>{if(owner===id)cacheWarning=true;});
+        }
+        status=(zh?"已保存 ":"Saved ")+saved.length+"/"+entry.files+(zh?" · 失败 ":" · Failed ")+failed.length;
+      },recover?{owner:id,unavailable:()=>{if(id===owner)cacheWarning=true;}}:undefined);
+      if(id===owner&&separate[key]?.saved.length===entry.files){
+        delete separate[key];
+        checkpoint(id,entry,0);
+        mark(entry,"local");
+        await setMark([entry],"saved");
+      }
+    }catch{
+      if(id===owner)error=zh?"保存中断。可重新选择可用位置，仅重试未完成文件。":"Interrupted. Choose an available location to retry unfinished files.";
+    }finally{
+      if(owner===id){
+        refreshCache(id);
+        const state=separate[key];
+        await journal;
+        await library(id,"independent/"+key,state??null).catch(()=>{if(owner===id)cacheWarning=true;});
+      }
+      release();saving=undefined;busy=false;
+    }
+  }
   let partial=new Map<string,number>();
   let restored=$state<Record<string,number>>({});
   let journal=Promise.resolve();
@@ -84,6 +124,12 @@
   async function restoreProgress(account:string,entry:Receipt) {
     if(entry.files<2)return;
     const key=entry.fileId;
+    const snapshot=await library<BatchState>(account,"independent/"+key).catch(()=>undefined);
+    const valid=(xs:number[])=>Array.isArray(xs)&&xs.length<=entry.files&&xs.every(i=>Number.isInteger(i)&&i>=0&&i<entry.files);
+    if(snapshot&&account===owner&&!separate[key]&&snapshot.expires===entry.fileExpires&&snapshot.expires>Date.now()/1000&&
+       valid(snapshot.saved)&&valid(snapshot.failed)&&snapshot.saved.length<entry.files&&new Set(snapshot.saved).size===snapshot.saved.length){
+      separate[key]=snapshot;
+    }
     const prior=await library<{count:number;expires:number}>(account,"resume/"+key).catch(()=>undefined);
     if(prior && account===owner && restored[key]===undefined && prior.expires===entry.fileExpires &&
         prior.expires>Date.now()/1000 && Number.isInteger(prior.count) && prior.count>0 && prior.count<entry.files){
@@ -329,7 +375,7 @@
     linkChoices = []; targets = []; forDevice = "";
     refreshError = ""; thisVisit = {}; dateFilter = ""; search = ""; sort = "recent"; form = ""; status = ""; error = ""; password = "";
     extension=senderFilter="";minMiB=undefined;
-    templates=[];memos={};archive="";rename=false;quietFrom=quietTo="";partial.clear();restored={};rules={};
+    templates=[];memos={};archive="";rename=false;quietFrom=quietTo="";partial.clear();restored={};separate={};rules={};
     untrack(closePreview);
     if (!id) return;
     void library<{templates:CollectionTemplate[];archive:string;rename:boolean;quietFrom:string;quietTo:string}>(id,"settings").then(p=>{
@@ -581,6 +627,8 @@
         if (owner !== id) return;
         try {
           await discard(entry);
+          await library(id,"independent/"+entry.fileId,null).catch(()=>{if(id===owner)cacheWarning=true;});
+          if(owner===id)delete separate[entry.fileId];
           await clearDownloads(id,entry.fileId).catch(()=>{if(id===owner)cacheWarning=true;});
           if (owner !== id) return;
           mark(entry);
@@ -631,7 +679,13 @@
         await saveReviewed(batch, saving.signal, progress, (entry, local) => {
         remaining.delete(entry.fileId);
         if(entry.files>1)checkpoint(id,entry,0);
-        if (local) localSaved.push(entry);
+        if (local) {
+          localSaved.push(entry);
+          if(owner===id&&separate[entry.fileId]){
+            delete separate[entry.fileId];
+            void library(id,"independent/"+entry.fileId,null).catch(()=>{if(owner===id)cacheWarning=true;});
+          }
+        }
         if (owner !== id) return;
         mark(entry,local ? "local" : "browser");
         chosen = chosen.filter(k => k !== entry.fileId);
@@ -987,6 +1041,22 @@
             <label class="check"><input type="checkbox" disabled={busy} value={entry.fileId} bind:group={chosen} />{zh ? "选择此批" : "Select submission"}</label>
           {/if}
           <div class="actions">
+            {#if item?.slices && entry.files>1}
+              {@const state=separate[entry.fileId]}
+              <details class="collect-rules">
+                <summary>{zh?"逐个保存与失败重试":"Save individually and retry failures"}</summary>
+                <small>{zh?"按原目录结构逐个保存。单个失败会跳过，连续失败或磁盘断开会暂停。":"Save original paths separately. Skip individual errors and stop on repeated errors or a disconnected drive."}</small>
+                {#if state}
+                  <p>{zh?"已保存 ":"Saved "}{state.saved.length}/{entry.files}</p>
+                  <details><summary>{zh?"核对已保存文件":"Review saved files"}</summary>
+                    {#each state.saved as i}<div><bdi>{item.manifest.files[i]?.name}</bdi></div>{/each}
+                  </details>
+                  {#each state.failed as i}<div><bdi>{item.manifest.files[i]?.name}</bdi></div>{/each}
+                  <button disabled={busy} onclick={()=>independent(item,true)}>{zh?"确认已保存项，重选位置并重试剩余文件":"Confirm saved files and retry remaining in a new location"}</button>
+                {/if}
+                <button disabled={busy} onclick={()=>independent(item)}>{zh?"选择位置并逐个保存全部":"Choose location and save each file"}</button>
+              </details>
+            {/if}
             {#if item && restored[entry.fileId] && !retrySave?.ids.includes(entry.fileId)}
               {@const count=restored[entry.fileId]}
               <details class="collect-rules">

@@ -3182,3 +3182,34 @@ it("bounds outstanding data on slow writes and reopens on recovery",()=>{
   window.advance(30*step,20000);
   expect(window.bytes).toBe(FLOW_WINDOW);
 });
+
+it("recovers only the closed prefix across two new authenticated endpoints and asks again",async()=>{
+  const {enableReceipt,lastReceipt,forgetReceipt,remainingFiles}=await import("./live-restart");
+  const batch=[...picked("a","already saved"),...picked("b","after restart")];
+  const disk=memoryTarget();
+  const first=await harness({pickB:async()=>({...disk,delivery:"localCommit",async file(name,size,path){
+    if(name==="b")throw new DOMException("drive removed","NotFoundError");
+    return disk.file(name,size,path);
+  }})});
+  enableReceipt(true);
+  try{
+    first.a.enqueue("b",batch);
+    await until(()=>!!first.b.incoming);
+    first.b.accept();
+    await until(()=>first.b.recv?.done===true);
+    expect([...disk.output.keys()]).toEqual(["a"]);
+  }finally{
+    first.a.detach();first.b.detach();enableReceipt(false);
+  }
+  const second=await harness();
+  try{
+    const rest=await remainingFiles(lastReceipt(),batch,new AbortController().signal);
+    second.a.enqueue("b",rest);
+    await until(()=>!!second.b.incoming);
+    expect(second.bTarget.output.size).toBe(0);
+    second.b.accept();
+    await until(()=>second.b.recv?.done===true);
+    expect([...second.bTarget.output.keys()]).toEqual(["b"]);
+    expect([...second.bTarget.output.get("b")!]).toEqual(bytes("after restart"));
+  }finally{second.a.detach();second.b.detach();forgetReceipt();}
+});

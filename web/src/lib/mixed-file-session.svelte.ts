@@ -186,7 +186,10 @@ interface ReceiveCheckpoint extends ResumePoint {
   chain: Uint8Array;
 }
 
+import {beginReceipt} from "./live-restart";
+
 interface Inbound {
+  receipt?:ReturnType<typeof beginReceipt>;
   senderLimited?: boolean;
   link: MixedPeerLink;
   generation: number;
@@ -1259,6 +1262,10 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       current.finalizeMs += now() - closeStart;
       if (!stillReceiving(current)) return;
       current.allOk = current.allOk && out.done.ok;
+      if(current.allOk&&current.receipt){
+        await current.receipt(current.fileIndex,current.checkpoint.chain);
+        if(!stillReceiving(current))return;
+      }
       current.senderLimited ||= out.done.paced === true;
       current.fileIndex++;
       current.fileOffset = 0;
@@ -1448,6 +1455,7 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
       if (current.consentExpired) return;
       deps.requestNotify?.();
       current.target = target;
+      if(target.delivery==="localCommit"&&!target.bundled)current.receipt=beginReceipt(current.files);
       try {
         current.sink = await target.file(current.files[0].name, current.files[0].size, current.files[0].path);
       } catch (err) {

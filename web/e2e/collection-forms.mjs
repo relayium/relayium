@@ -72,18 +72,25 @@ try {
     window.__e2e.closed=false;
     window.__e2e.chunks=[];
   })()`);
-  await click(owner,"Save files");
+  const independent=process.env.COLLECTION_INDEPENDENT==="1";
+  if(independent){
+    await owner.evaluate('[...document.querySelectorAll(".receipt details")].find(x=>x.textContent.includes("Choose location and save each file")).open=true');
+    await click(owner,"Choose location and save each file");
+  }else await click(owner,"Save files");
   if(process.env.COLLECTION_RELOAD_RETRY==="1"){
-    await wait(owner,'document.body.innerText.includes("Retry unfinished downloads")',"interrupted");
+    if(independent)await wait(owner,'[...document.querySelectorAll(".receipt button")].some(b=>!b.disabled&&b.textContent.includes("Confirm saved files"))',"independent retry");
+    else await wait(owner,'document.body.innerText.includes("Retry unfinished downloads")',"interrupted");
     assert.deepEqual(await owner.evaluate("window.folderWrites"),["large.txt","small.txt"]);
     await owner.evaluate('window.beforeRetry=true');
     await owner.send("Page.reload",{});
     await wait(owner,'!window.beforeRetry && !!document.querySelector(".receipt")',"fresh owner page");
     await click(owner,"Review files");
     await watchTransfers();
-    await wait(owner,'[...document.querySelectorAll(".receipt details")].some(x=>x.textContent.includes("Confirm these files"))',"restored progress");
-    await owner.evaluate('[...document.querySelectorAll(".receipt details")].find(x=>x.textContent.includes("Confirm these files")).open=true');
-    await click(owner,"Confirm these files");
+    const confirm=independent?"Confirm saved files":"Confirm these files";
+    const panel='[...document.querySelectorAll(".receipt details")].find(x=>x.textContent.includes('+JSON.stringify(confirm)+'))';
+    await wait(owner,"!!"+panel,"restored progress");
+    await owner.evaluate(panel+".open=true");
+    await click(owner,confirm);
     console.log("Recovered confirmed files after a full page reload.");
   } else await click(owner,"Retry unfinished downloads");
   await wait(owner,'window.__e2e.closed',"only the unfinished file");

@@ -258,7 +258,7 @@ function frame(kind: number, seq: number, payload: Uint8Array): Bytes {
 }
 
 // Chained integrity hash: h = SHA-256(h || chunk). O(1) memory; one chain per file.
-async function chainHash(prev: Uint8Array, chunk: Uint8Array): Promise<Bytes> {
+export async function chainHash(prev: Uint8Array, chunk: Uint8Array): Promise<Bytes> {
   const buf = new Uint8Array(prev.length + chunk.length);
   buf.set(prev, 0);
   buf.set(chunk, prev.length);

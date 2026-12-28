@@ -617,6 +617,15 @@ export function createPeerLinkManager(deps: PeerLinkDeps) {
       expireRecovery(r);
       return;
     }
+    // Preserve the original deadline while offline. One timer also covers
+    // browsers that miss the online event when a suspended tab wakes.
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      r.attemptTimer = setTimeout(() => {
+        r.attemptTimer = undefined;
+        driveRecovery(r);
+      }, LINK_RECOVERY_RETRY_MS);
+      return;
+    }
     void replaceTransport(r.peerId).catch(() => {
       if (recovering !== r) return;
       r.attemptTimer = setTimeout(() => {
@@ -655,9 +664,12 @@ export function createPeerLinkManager(deps: PeerLinkDeps) {
           r.attemptTimer = undefined;
           driveRecovery(r);
         };
+        const network = (navigator as Navigator & {connection?:EventTarget}).connection;
+        network?.addEventListener?.("change", wake);
         window.addEventListener("online", wake);
         window.addEventListener("pageshow", wake);
         r.stopWake = () => {
+          network?.removeEventListener?.("change", wake);
           window.removeEventListener("online", wake);
           window.removeEventListener("pageshow", wake);
         };

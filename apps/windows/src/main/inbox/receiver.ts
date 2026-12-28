@@ -41,6 +41,7 @@
 // journal and this file honours it. It is also why a lost ACK is never a reason
 // to re-download or re-publish: `published` is a full publish awaiting only its
 // acknowledgement, and the fix is to replay the ACK.
+import type { CipherPrefix } from "./cipher-prefix.js";
 import type { AccountContext } from "./account.js";
 import { AccountChangedError, sameAccount } from "./account.js";
 import type { InboxRuntime, RuntimeManifest, RuntimeStoreDecryptor } from "./runtime-contract.js";
@@ -239,6 +240,7 @@ export interface DeliveredItems {
 }
 
 export interface ReceiverOptions {
+  readonly openPrefix?: (id: string, size: number) => Promise<CipherPrefix | undefined>;
   readonly context: AccountContext;
   readonly runtime: InboxRuntime;
   readonly api: ReceiverApi;
@@ -1120,6 +1122,19 @@ export class Receiver {
     const decryptor: RuntimeStoreDecryptor = this.options.runtime.createStoreDecryptor(storeKey);
     let consumed = 0;
     let lastError: unknown = null;
+    const prefix = plan.text ? undefined : await this.options.openPrefix?.(delivery.ID, delivery.CiphertextBytes);
+    if (prefix) {
+      try {
+        for await (const data of prefix.replay()) {
+          this.fence(signal, renewer);
+          for await (const plaintext of decryptor.push(data)) await sink(plaintext);
+          consumed += data.length;
+        }
+      } catch (error) {
+        await prefix.discard();
+        throw error;
+      }
+    }
 
     for (let attempt = 0; attempt < MAX_BODY_ATTEMPTS; attempt += 1) {
       this.fence(signal, renewer);
@@ -1162,6 +1177,7 @@ export class Receiver {
             throw fatal(error);
           }
           renewer.check();
+          await prefix?.append(value);
         }
         if (consumed !== delivery.CiphertextBytes) {
           // A short body IS a transport interruption, and the only one this
@@ -1177,13 +1193,20 @@ export class Receiver {
         } catch (error) {
           throw fatal(error);
         }
+        await prefix?.discard();
         return;
       } catch (error) {
         lastError = error;
-        if (isFatal(error)) throw error;
+        if (isFatal(error)) {
+          await prefix?.discard();
+          throw error;
+        }
         if (error instanceof AccountChangedError) throw error;
         const code = codeOf(error);
-        if (code === undefined || !RESUMABLE_CODES.has(code)) throw error;
+        if (code === undefined || !RESUMABLE_CODES.has(code)) {
+          await prefix?.discard();
+          throw error;
+        }
         // Resumable: what was decrypted stays decrypted, and the next attempt
         // asks for the ciphertext offset actually consumed.
       } finally {

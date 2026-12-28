@@ -43,6 +43,7 @@
   import { lang, dir, messages, legalUrl, pageUrl, type Messages, type StatusKey } from "./lib/i18n.svelte";
   import { applyHeadMeta, pageMeta } from "./lib/page-meta";
   import { startBrowserThemeColor } from "./lib/browser-theme-color";
+  import LiveRestart from "./lib/LiveRestart.svelte";
   import { hasFiles, dropTarget, pickedFromInput, filesFromDataTransfer, type PickedFile } from "./lib/drag";
   import { dropWorkspaceFiles } from "./lib/workspace-file-drop";
   import { outbox, setOutbox, clearOutbox, uploadedRefs, uploadedFingerprint } from "./lib/outbox.svelte";
@@ -2692,6 +2693,11 @@
          authenticated link into the next. See linkEpoch for why this is not the
          link identity: that advances at establishment, which is mid-compose. -->
     {#key linkEpoch}
+    {#if mixed && workspace.linkStatus==="open" && (currentRoute()==="lan"?lanAttachments:unifiedAttachments)}
+      {#key workspace.linkPeerId}
+        <LiveRestart zh={lang()==="zh"} send={files=>workspace.sendFiles(workspace.linkPeerId,files)}/>
+      {/key}
+    {/if}
     <MessagePanel
       status={surfaceText.status}
       peerName={nameOf(workspace.linkPeerId || surfaceText.peerId)}

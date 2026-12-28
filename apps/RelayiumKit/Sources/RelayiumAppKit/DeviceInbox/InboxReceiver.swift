@@ -573,6 +573,7 @@ public struct InboxReceiver: Sendable {
                 }
                 break
             } catch let abandon as InboxAbandon {
+                checkpoint?.discard()
                 throw abandon
             } catch let failure as InboxFailure {
                 // Already classified and not retryable within this attempt.
@@ -580,14 +581,15 @@ public struct InboxReceiver: Sendable {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                if attempt >= streamAttempts { throw InboxClassify.transport(error) }
                 if case InboxError.rangeIgnored = error {
+                    checkpoint?.discard()
                     // The server answered a resume with a full body. Restarting the
                     // whole delivery is the only safe response: splicing a fresh
                     // start into the middle of a stream would produce
                     // authenticated-looking garbage.
                     throw InboxFailure.retryable(.downloadFailed, .rangeIgnored)
                 }
+                if attempt >= streamAttempts { throw InboxClassify.transport(error) }
                 decryptor.resetBuffer()
                 attempt += 1
                 onReconnect?(Int64(decryptor.decryptedBytes))
@@ -703,7 +705,7 @@ private final class InboxCipherCheckpoint {
 
     init?(journals: InboxJournalStore, delivery: InboxDelivery) {
         let size = delivery.task.ciphertextBytes
-        guard size >= 4 << 20, size <= 512 << 20,
+        guard size >= 1 << 20, size <= 4 << 30,
               let id = try? InboxJournalStore.checkedTaskID(delivery.task.id) else { return nil }
         url = journals.directory.appendingPathComponent(id + ".cipherpart")
         let fd = Darwin.open(url.path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0o600)
@@ -711,7 +713,7 @@ private final class InboxCipherCheckpoint {
         var st = stat()
         guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_nlink == 1,
               st.st_uid == getuid(), st.st_size <= size,
-              InboxSpace.hasRoom(at: journals.directory, for: size - st.st_size,
+              InboxSpace.hasRoom(at: journals.directory, for: size - st.st_size + size,
                                  freeBytes: InboxSpace.freeBytes) else { Darwin.close(fd); return nil }
         handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     }
