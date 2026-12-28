@@ -154,6 +154,11 @@
       "version": "1.5.14",
       "build": 65,
       "tag": "macos-v1.5.14"
+    },
+    {
+      "version": "1.5.15",
+      "build": 66,
+      "tag": "macos-v1.5.15"
     }
   ]
 }
