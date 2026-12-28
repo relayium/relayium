@@ -1263,7 +1263,10 @@ export function createMixedFileSession(deps: MixedFileSessionDeps): MixedFileSes
         // a paused batch is governed by the gap timer until its replacement.
         if (!stillReceiving(current)) return;
         refreshReceiveWatchdog(current);
-        publishReceive(current, true);
+        // Keep durable checkpoints per file. For long runs of small items,
+        // publish progress on the normal UI clock instead of forcing a render
+        // for every filename. Entering a large item still updates immediately.
+        publishReceive(current, current.files.length <= 16 || next.size > 256 * 1024);
         return;
       }
       if (!current.targetFinalized) {

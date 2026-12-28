@@ -334,6 +334,18 @@ describe("live file sending shares the chosen upload cap", () => {
 });
 
 describe("mixed file session", () => {
+  it("publishes exact completion across coalesced tiny-file updates",async()=>{
+    const {a,b,bTarget}=await harness();
+    try {
+      a.enqueue("b", Array.from({length:33}, (_,i)=>({file:new File(["x"],i+".txt")})));
+      await until(()=>!!b.incoming);
+      b.accept();
+      await until(()=>b.recv?.done===true && a.send?.done===true);
+      expect(b.recv).toMatchObject({status:"recvDone",sent:33,total:33,index:32});
+      expect(bTarget.output.size).toBe(33);
+    } finally { a.detach(); b.detach(); }
+  });
+
   it("waits for explicit consent, then transfers a batch without closing either lane", async () => {
     const { a, b, file, text, bTarget, aLink, bLink } = await harness();
     a.enqueue("b", picked("hello.txt", "hello"));
