@@ -3,14 +3,14 @@
   "android": {
     "available": true,
     "applicationId": "com.relayium.android",
-    "versionCode": 18,
-    "versionName": "0.3.9",
-    "downloadUrl": "https://github.com/relayium/relayium/releases/download/android-v0.3.9/Relayium-0.3.9-18.apk",
-    "sha256": "01c0ba0a38b3b538de8d56f38b486cb7b3e93a87ffc1a0971f9a80eef1808b0a",
-    "size": 46094922,
+    "versionCode": 19,
+    "versionName": "0.3.10",
+    "downloadUrl": "https://github.com/relayium/relayium/releases/download/android-v0.3.10/Relayium-0.3.10-19.apk",
+    "sha256": "e544502d72a4aed0f13a35656eb1f504e6d93683c1d97b7a4b2bb7d14ba4d6a2",
+    "size": 46139978,
     "notes": {
-      "en": "Keep a stored-link upload running with a foreground notification. Turn on Device Inbox alerts to see new arrivals.",
-      "zh": "存储链接上传期间显示前台通知，切到后台后可继续上传。可在设备收件箱开启新消息提醒。"
+      "en": "Receive files from collection links and resume interrupted Device Inbox downloads using locally cached encrypted data.",
+      "zh": "支持查收收集链接中的文件。设备收件箱下载中断后，可利用本机缓存的加密数据续传。"
     }
   }
 }

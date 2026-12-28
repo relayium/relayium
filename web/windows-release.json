@@ -2,15 +2,15 @@
   "schema": 1,
   "windows": {
     "available": true,
-    "version": "0.0.10",
+    "version": "0.0.11",
     "architecture": "x64",
     "preview": true,
     "signed": false,
-    "downloadUrl": "https://github.com/relayium/relayium/releases/download/windows-v0.0.10/Relayium-0.0.10-x64.exe",
-    "sha256": "a7d30276e1a3af5ae81c7d8792099055e7784cf8838dd6da7be2985fb5ef1b78",
-    "size": 118361433,
-    "sourceCommit": "d4dea9b2ddc2be59c245e208c43106b7efc030c8",
-    "tag": "windows-v0.0.10",
-    "publishedAt": "2026-12-20T10:47:29Z"
+    "downloadUrl": "https://github.com/relayium/relayium/releases/download/windows-v0.0.11/Relayium-0.0.11-x64.exe",
+    "sha256": "48bb51425ce471c2adf8f87e4872d3a35021da8cccd18fd553e126bece618022",
+    "size": 118375227,
+    "sourceCommit": "5401213c2eb10b915be915fc07f57c5593cc722e",
+    "tag": "windows-v0.0.11",
+    "publishedAt": "2026-12-28T13:18:54Z"
   }
 }

@@ -1,7 +1,7 @@
-> Windows 0.0.9 is an unsigned x64 public preview with Electron 44.9.1.
-> Source commit `e75d6bdcac0b56784f2eed762890bac120af61da`.
+> Windows 0.0.11 is an unsigned x64 public preview with Electron 44.9.1.
+> Source commit `5401213c2eb10b915be915fc07f57c5593cc722e`.
 > Download and run the installer to update manually.
-> https://github.com/relayium/relayium/releases/tag/windows-v0.0.9
+> https://github.com/relayium/relayium/releases/tag/windows-v0.0.11
 
 # Windows candidate against macOS 1.5.2
 
