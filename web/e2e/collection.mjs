@@ -359,7 +359,7 @@ try {
   }
   await signIn(token);
   const fresh = await newTab(other.browser, base + "/collect", boot + SAVE_STUB);
-  await fresh.waitFor('document.body.innerText.includes("Restore a backup")', "missing key", 6000);
+  await fresh.waitFor('document.body?.innerText.includes("Restore a backup")', "missing key", 6000);
   assert.equal(await fresh.evaluate('document.querySelectorAll("article :is(input,textarea)[readonly]").length'),0);
   await fresh.evaluate('document.querySelector(".key-panel").open=true');
   await inputs(fresh,copy.bytes,"A".repeat(43));

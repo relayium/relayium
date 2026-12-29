@@ -3889,12 +3889,28 @@ async function scenarioStoredReceive(win, runtime) {
     (await js(win, `document.querySelector('[data-test="stored-progress"]') === null`)) === true,
   );
 
-  // A deep link reaches the page and lands in the box — and downloads nothing
-  // by arriving.
+  // A pending deep link must leave the previous result visible until accepted.
+  const previousInput = await js(win, `document.querySelector('[data-test="stored-link"]').value`);
   check(
     "an OS link is offered to the page",
     (await runtime.offerStoredLink("https://relayium.com/d/abc#k=Zm9vYmFy")) === true,
   );
+  const pending = await waitFor(
+    win,
+    "the next link action",
+    `document.querySelector('[data-test="stored-next-link"]') !== null`,
+  );
+  check("the pending link requires confirmation", pending === true);
+  check(
+    "the cancelled result and original input survive the offer",
+    (await js(win, `document.querySelector('[data-test="stored-outcome"]')?.textContent`)) === cancelled &&
+      (await js(win, `document.querySelector('[data-test="stored-link"]').value`)) === previousInput,
+  );
+  check(
+    "no transfer starts before confirmation",
+    await js(win, `document.querySelector('[data-test="stored-progress"]') === null`),
+  );
+  await js(win, `document.querySelector('[data-test="stored-next-link"]')?.click()`);
   const offered = await waitFor(
     win,
     "the offered link",
@@ -3903,7 +3919,11 @@ async function scenarioStoredReceive(win, runtime) {
   check("the page says where it came from", offered === true);
   check(
     "the link is in the box, waiting for the user",
-    (await js(win, `document.querySelector('[data-test="stored-link"]').value`)).endsWith("#k=Zm9vYmFy"),
+    (await js(win, `document.querySelector('[data-test="stored-link"]').value`)) === "https://relayium.com/d/abc#k=Zm9vYmFy",
+  );
+  check(
+    "using the next link consumes the offer and clears the old result",
+    await js(win, `document.querySelector('[data-test="stored-next-link"], [data-test="stored-outcome"]') === null`),
   );
   check(
     "nothing was downloaded by opening it",
