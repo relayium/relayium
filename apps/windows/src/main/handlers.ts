@@ -1352,7 +1352,9 @@ export function registerHandlers(
       const action=body["action"];
       if(listing){
         const cursor=body["cursor"]===""?"":expectString(body["cursor"],64);
-        const page=await collectionRows(origin,auth.bearer,cursor,control.signal,action==="watch");
+        const filter = body["filter"] ?? "all";
+        if (filter !== "all" && filter !== "pending" && filter !== "soon") return {status:"failed"};
+        const page=await collectionRows(origin,auth.bearer,cursor,control.signal,action==="watch",filter);
         if(action==="watch" && current()){
           if(typeof body["since"]==="number" && Number.isSafeInteger(body["since"]) && body["since"]>=0 &&
             page.version>body["since"])events.onNotice?.("attention");
@@ -1364,7 +1366,7 @@ export function registerHandlers(
         if(action==="forget")await (await service.secretStore()).delete(slot);
         else try{remembered=!!await (await service.secretStore()).get(slot);}catch{/* unavailable or absent */}
         if(!current())return {status:"failed"};
-        return {status:"listed",rows:page.rows,next:page.next,remembered};
+        return {status:"listed",rows:page.rows,next:page.next,pending:page.pending,soon:page.soon,remembered};
       }
       if(action!==undefined&&action!=="save"&&action!=="review")return {status:"failed"};
       let names:string[]|undefined;

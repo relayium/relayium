@@ -105,8 +105,13 @@ export class AccountSummaryController {
       });
     }
   }
-  collectionRows=$state<{reference:string;title:string;files:number;saved:boolean}[]>([]);
+  collectionFilter=$state<"all"|"pending"|"soon">("all");
+  collectionPending=$state<number>();
+  collectionSoon=$state<number>();
+  collectionLoaded=$state(false);
+  collectionRows=$state<{reference:string;title:string;files:number;saved:boolean;expires?:number|undefined}[]>([]);
   collectionNext=$state("");
+  collectionHasPrevious=$state(false);
   collectionNames=$state<string[]>([]);
   #selection = 0;
   changeReceipt(): void {
@@ -115,12 +120,12 @@ export class AccountSummaryController {
     if (this.collectionResult !== "busy") this.collectionResult = null;
   }
   collectionRemembered=$state(false);
-  async receive(reference:string,code:string,action:"list"|"save"|"review"|"forget"="save",trust=false,cursor=""):Promise<void> {
+  async receive(reference:string,code:string,action:"list"|"save"|"review"|"forget"="save",trust=false,cursor="",filter=this.collectionFilter):Promise<void> {
     if (this.#destroyed || this.collectionResult==="busy" || !this.bridge.receive) return;
     const epoch=this.#epoch;
     const selection = this.#selection;
     this.collectionResult="busy";
-    const result=await this.bridge.receive({reference,code,epoch,action,trust,cursor}).catch(()=>({status:"failed" as const}));
+    const result=await this.bridge.receive({reference,code,epoch,action,trust,cursor,filter}).catch(()=>({status:"failed" as const}));
     if(this.#destroyed||this.#epoch!==epoch)return;
     if (action === "review" && selection !== this.#selection) {
       this.collectionResult = null;
@@ -129,6 +134,12 @@ export class AccountSummaryController {
     this.collectionNames=[];
     if(result.status==="watching"){this.collectionResult=null;return;}
     if(result.status==="listed"){
+      // Commit the filter and its page together. A failed request keeps the last successful pair.
+      this.collectionFilter=filter;
+      this.collectionPending=result.pending;
+      this.collectionSoon=result.soon;
+      this.collectionLoaded=true;
+      this.collectionHasPrevious=cursor !== "";
       this.collectionRows=result.rows;this.collectionNext=result.next;this.collectionRemembered=result.remembered;
       this.collectionResult=null;
     }else if(result.status==="reviewed"){
@@ -136,6 +147,19 @@ export class AccountSummaryController {
       if(trust)this.collectionRemembered=true;
     }else{
       this.collectionResult=result.status;
+      if (result.status === "saved" && action === "save") {
+        const saved = this.collectionRows.find(row => row.reference === reference);
+        if (saved && !saved.saved) {
+          saved.saved = true;
+          if (this.collectionPending !== undefined) this.collectionPending=Math.max(0,this.collectionPending-1);
+          if (this.collectionFilter === "soon" && this.collectionSoon !== undefined) {
+            this.collectionSoon=Math.max(0,this.collectionSoon-1);
+          } else this.collectionSoon=undefined;
+          if (this.collectionFilter !== "all") {
+            this.collectionRows=this.collectionRows.filter(row => row !== saved);
+          }
+        }
+      }
       if(result.status!=="failed"&&trust)this.collectionRemembered=true;
     }
   }
@@ -221,6 +245,8 @@ export class AccountSummaryController {
    */
   #forgetAccount(epoch: number): void {
     this.collectionSession=epoch;this.watchingCollection=false;
+    this.collectionLoaded=false;this.collectionFilter="all";this.collectionHasPrevious=false;
+    this.collectionPending=this.collectionSoon=undefined;
     this.collectionRows=[];this.collectionNext="";this.collectionNames=[];this.collectionRemembered=false;
     this.#epoch = epoch;
     this.collectionResult=null;

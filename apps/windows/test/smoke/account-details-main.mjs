@@ -782,6 +782,30 @@ async function main() {
   window_.setContentSize(680, 900);
   await js(`window.__tick()`);
   await shoot(page, "09-en-narrow-680");
+
+  // A free account has no billing facts. Collection must remain a separate card.
+  await js(`window.__push(${JSON.stringify({
+    ...READY, epoch: 14,
+    profile: {kind: "ready", value: {...PROFILE, planId: "free", subscriptionStatus: "",
+      subscriptionEnd: 0, entitlementProvider: "", hasBilling: false, billingCycle: ""}},
+    usage: {kind: "ready", value: {...USAGE, collectionBatches: 1}},
+  })})`);
+  equal("no subscription facts", await js(`window.__count('[data-test="subscription-facts"]')`), 0);
+  equal("collection remains available", await js(`window.__count('[data-test="open-collection"]')`), 1);
+  check("load pending", await js(`window.__click('.collection .collect-tabs button:nth-child(2)')`));
+  check("select receipt", await js(`window.__click('.collect-row')`));
+  equal("selected receipt opens the form", await js(`document.querySelector(".collection details[open] input")?.value`),
+    "AABBCCDDEEFF");
+  check("the sync code is the next step", await js('document.activeElement.matches(".collection input[type=password]")'));
+  check("cannot submit before the sync code", await js('document.querySelector(".collection form button:last-child").disabled'));
+  await js(`document.querySelector(".collection")?.scrollIntoView({block:"center"});window.__tick()`);
+  await shoot(page, "11-en-collection");
+  check("load expiring", await js(`window.__click('.collection .collect-tabs button:nth-child(3)')`));
+  equal("old pending rows are gone", await js(`window.__count(".collect-row")`), 0);
+  equal("the prior receipt has been cleared", await js(`document.querySelector(".collection details input")?.value`), "");
+  check("collection fits the narrow window",
+    await js(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`));
+
   window_.setContentSize(1100, 900);
 
   check("the renderer logged no errors", errors.length === 0, errors.join(" | "));

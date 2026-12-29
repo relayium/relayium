@@ -1157,7 +1157,8 @@ async function assertPairHandoffRefusesWithoutACode(win) {
   // clipboard.
   const before = await clipboard.readText();
 
-  await call("globalThis.relayium.pairHandoff.invalidate()");
+  // invalidate resolves without a payload. Only parse the calls returning a view.
+  await js("globalThis.relayium.pairHandoff.invalidate()");
   const idle = await call("globalThis.relayium.pairHandoff.state()");
   check("the handoff starts with no code", idle.kind === "idle", JSON.stringify(idle));
 

@@ -11,8 +11,30 @@ import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Assert.assertEquals
+import com.relayium.protocol.Json
 
 class CollectionAccessTest {
+    @Test
+    fun collectionFilterKeepsOverviewSeparateFromActiveUploads() {
+        val access = CollectionAccess("http://127.0.0.1:19193", "owner", "unused", "test")
+        val page = access.parsePage(Json.parse("""
+            {"owner":"owner","links":[{"id":"abc","title":"Album"}],"next":"","version":3,"total":1,
+             "overview":{"pending":5,"soon":1},"day":{"pending":8},
+             "entries":[{"reference":"00abcd","link":"abc","status":"unread","files":1,"committed":2,"fileExpires":5}]}
+        """.trimIndent()) as Json.Obj)
+        assertEquals(5L, page.pending)
+        assertEquals(1L, page.soon)
+        assertEquals(1L, page.total)
+        assertEquals(5L, page.matches(" ALBUm ").single().expires)
+        assertEquals(page.rows, page.matches("00ABC"))
+        assertTrue(page.matches("unknown").isEmpty())
+        val cursor = "123." + "a".repeat(32)
+        assertEquals("?limit=20&cursor=$cursor&status=soon&order=expiry", CollectionAccess.Filter.SOON.path(cursor))
+        assertEquals("?limit=20&cursor=&status=pending", CollectionAccess.Filter.PENDING.path(""))
+        assertTrue(runCatching { CollectionAccess.Filter.ALL.path("&order=expiry") }.isFailure)
+    }
+
     @Test
     fun browserSubmission() {
         val env = System.getenv()

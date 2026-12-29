@@ -132,6 +132,15 @@ public enum HelpPresentation {
                 recovery: .helpStoredSendRecovery,
                 // nonlocalized: a URL path slug, generated per language by the site
                 guide: .localizedGuide(slug: "push-to-cloud-pull-on-another-computer"))
+        case .collection:
+            return HelpTopic(
+                purpose: .collectPurpose,
+                steps: [.collectStep1, .collectStep2, .collectStep3],
+                boundary: .collectBoundary,
+                destination: .collectWhere,
+                failure: .collectFailure,
+                recovery: .collectRecovery,
+                guide: nil)
         case .deviceInbox:
             return HelpTopic(
                 purpose: .helpInboxPurpose,

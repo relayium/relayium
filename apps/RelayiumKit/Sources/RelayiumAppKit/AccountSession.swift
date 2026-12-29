@@ -146,6 +146,11 @@ public final class AccountSession: ObservableObject {
     /// Deliberately not `@Published`: a credential has no business being part of
     /// the view-update surface, and nothing should re-render because a token was
     /// refreshed. Read it at the moment of use, never cache it.
+    public var collectionOwner: String? {
+        guard case let .ready(user, _) = state else { return nil }
+        return user.id
+    }
+
     public var bearerToken: String? { sessionToken }
 
     /// Operation identity. Being `@MainActor` serializes each *step*, not each

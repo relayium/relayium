@@ -35,6 +35,7 @@
   percentage, and above all no "100% full".
 -->
 <script lang="ts">
+  import { tick } from "svelte";
   import { t, lang } from "../i18n/index.svelte.js";
   import Card from "../shell/Card.svelte";
   import { at } from "../account/messages.js";
@@ -67,11 +68,36 @@
   const view = $derived(controller.view);
   $effect(()=>{
     void controller.collectionSession;
-    reference=code=query="";trust=false;
+    reference=code=query="";trust=false;showReceipt=false;
   });
   // The account controller owns polling across page navigation.
   let code=$state(""), reference=$state(""), query=$state(""),trust=$state(false);
   $effect(()=>{void view.epoch; code=""; reference="";});
+  const collectionFilters = ["all", "pending", "soon"] as const;
+  let showReceipt = $state(false);
+  const collectionBusy = $derived(controller.collectionResult === "busy");
+  let syncField = $state<HTMLInputElement>();
+  let reviewButton = $state<HTMLButtonElement>();
+  const receiptReady = $derived(/^[A-Fa-f0-9]{12}$/.test(reference) &&
+    (code.length === 43 || (!code && controller.collectionRemembered)));
+  async function selectReceipt(value: string) {
+    reference = value;
+    controller.changeReceipt();
+    showReceipt = true;
+    await tick();
+    if (!showReceipt || reference !== value) return;
+    (receiptReady ? reviewButton : syncField)?.focus();
+  }
+  const matches = $derived(controller.collectionRows.filter(row =>
+    (row.title + " " + row.reference).toLowerCase().includes(query.trim().toLowerCase()),
+  ));
+  function loadSubmissions(filter = controller.collectionFilter, cursor = "") {
+    if (collectionBusy) return;
+    reference = query = "";
+    showReceipt = false;
+    controller.changeReceipt();
+    void controller.receive("", "", "list", false, cursor, filter);
+  }
   const profile = $derived(view.profile);
   const usage = $derived(view.usage);
   const devices = $derived(view.devices);
@@ -530,6 +556,102 @@
         {/if}
       </Card>
 
+      {#if usage.kind === "ready" && usage.value.collectionBatches !== undefined}
+        <Card title={at("collectTitle")}>
+          <section class="collection" aria-label={at("collectTitle")}>
+            <div class="collect-line">
+              <strong data-test="collection-batches">{at("collectionBatches", { count: String(usage.value.collectionBatches) })}</strong>
+              <button data-test="open-collection" onclick={() => void controller.manage("file-collection")}>
+                {at("openCollection")}
+              </button>
+            </div>
+            <p class="dim">{at("collectIntro")}</p>
+            {#if controller.manageFailed && !hasSubscriptionFacts}
+              <p role="alert" class="problem">{at("manageFailed")}</p>
+            {/if}
+            {#if usage.value.collectionStats}
+              {@const stats = usage.value.collectionStats}
+              <p>{at("collectionStats", { files: String(stats.files), bytes: formatBytes(stats.bytes, locale),
+                date: formatDateTime(stats.expiry, locale) ?? "—" })}</p>
+            {/if}
+            <div class="collect-line">
+              <div class="collect-tabs">
+                {#each collectionFilters as status}
+                  {@const count = status === "pending" ? controller.collectionPending : status === "soon" ? controller.collectionSoon : undefined}
+                  <button disabled={collectionBusy}
+                    aria-pressed={controller.collectionLoaded && controller.collectionFilter === status}
+                    onclick={() => loadSubmissions(status)}>
+                    {at(status === "pending" ? "collectPending" : status === "soon" ? "collectSoon" : "collectAll")}
+                    {count === undefined ? "" : " · " + count}
+                  </button>
+                {/each}
+              </div>
+              <button disabled={collectionBusy} onclick={() => loadSubmissions()}>
+                {at(controller.collectionLoaded ? "collectRefresh" : "collectList")}
+              </button>
+            </div>
+            {#if !controller.collectionLoaded && !usage.value.collectionBatches}
+              <p class="dim">{at("collectEmpty")}</p>
+            {/if}
+            {#if controller.collectionLoaded}
+              {#if controller.collectionRows.length}
+                <label>{at("collectFilter")}<input type="search" bind:value={query}/></label>
+              {/if}
+              {#each matches as row (row.reference)}
+                <button class="collect-row" aria-pressed={row.reference === reference} disabled={collectionBusy}
+                  onclick={() => void selectReceipt(row.reference)}>
+                  <bdi>{row.title}</bdi>
+                  <span>{row.reference} · {at("collectFiles")} {row.files} {row.saved ? "✓" : ""}</span>
+                  {#if row.expires}<span>{at("collectUntil")} {formatDateTime(row.expires, locale) ?? "—"}</span>{/if}
+                </button>
+              {:else}
+                <p class="dim" role="status">{at("collectNone")}</p>
+              {/each}
+              <div class="collect-tabs">
+                {#if query || controller.collectionFilter !== "all"}
+                  <button disabled={collectionBusy} onclick={() => loadSubmissions("all")}>{at("collectClear")}</button>
+                {/if}
+                {#if controller.collectionHasPrevious}
+                  <button disabled={collectionBusy} onclick={() => loadSubmissions()}>{at("collectFirst")}</button>
+                {/if}
+                {#if controller.collectionNext}
+                  <button disabled={collectionBusy} onclick={() => loadSubmissions(controller.collectionFilter, controller.collectionNext)}>{at("collectNext")}</button>
+                {/if}
+              </div>
+            {/if}
+            <details bind:open={showReceipt}>
+              <summary>{at("collectManual")}</summary>
+              <form onsubmit={event => {
+                event.preventDefault();
+                if (collectionBusy || !receiptReady) return;
+                void controller.receive(reference.trim().toUpperCase(), code, "save", trust);
+                code = "";
+              }}>
+                <label>{at("collectRef")}<input autocomplete="off" maxlength="12" required pattern={"[A-Fa-f0-9]{12}"}
+                  oninput={() => controller.changeReceipt()} bind:value={reference}/></label>
+                <label>{at("collectCode")}<input bind:this={syncField} oninput={() => controller.changeReceipt()} autocomplete="off" type="password" minlength="43" maxlength="43"
+                  required={!controller.collectionRemembered} bind:value={code}/></label>
+                <label><input type="checkbox" bind:checked={trust}/>{at("collectTrust")}</label>
+                {#if controller.collectionRemembered}
+                  <button type="button" disabled={collectionBusy} onclick={() => {
+                    trust = false; code = ""; void controller.receive("", "", "forget");
+                  }}>{at("collectForget")}</button>
+                {/if}
+                <button type="button" bind:this={reviewButton} disabled={collectionBusy || !receiptReady}
+                  onclick={() => void controller.receive(reference.trim().toUpperCase(), code, "review", trust)}>{at("collectReview")}</button>
+                {#each controller.collectionNames as name}<p><bdi>{name}</bdi></p>{/each}
+                <button disabled={collectionBusy || !receiptReady}>{at("collectReceive")}</button>
+              </form>
+            </details>
+            {#if controller.collectionResult}
+              <p role="status">{at(controller.collectionResult === "saved" ? "collectOK" :
+                controller.collectionResult === "local" ? "collectLocal" : collectionBusy ? "collectBusy" : "collectFail")}</p>
+            {/if}
+            <label><input type="checkbox" bind:checked={controller.watchingCollection}/>{at("collectWatch")}</label>
+          </section>
+        </Card>
+      {/if}
+
       <!-- ========================== Subscription ========================= -->
       {#if profile.kind === "ready" && hasSubscriptionFacts}
         {@const p = profile.value}
@@ -589,40 +711,6 @@
                 {at("renewalGrace", { date: formatDate(renewal.graceUntil, locale) ?? "—" })}
               </p>
             {/if}
-          {/if}
-
-          {#if usage.kind === "ready" && usage.value.collectionBatches !== undefined}
-            <p data-test="collection-batches">{at("collectionBatches", { count: String(usage.value.collectionBatches) })}</p>
-            {#if usage.value.collectionStats}
-              {@const stats = usage.value.collectionStats}
-              <p>{at("collectionStats",{ files:String(stats.files),bytes:formatBytes(stats.bytes,locale),date:formatDateTime(stats.expiry,locale) ?? "—" })}</p>
-            {/if}
-            <label><input type="checkbox" bind:checked={controller.watchingCollection}/>{at("collectWatch")}</label>
-            {#if usage.value.collectionBatches>0}
-              <button disabled={controller.collectionResult==="busy"} onclick={()=>void controller.receive("","","list")}>{at("collectList")}</button>
-              {#if controller.collectionRows.length}
-                <label>{at("collectFilter")}<input type="search" bind:value={query}/></label>
-                {#each controller.collectionRows.filter(r=>(r.title+" "+r.reference).toLowerCase().includes(query.toLowerCase())) as row}
-                  <button onclick={()=>{reference=row.reference;controller.changeReceipt();}}>{row.title} · {row.reference} · {row.files} {row.saved?"✓":""}</button>
-                {/each}
-                {#if controller.collectionNext}<button onclick={()=>void controller.receive("","","list",false,controller.collectionNext)}>{at("collectNext")}</button>{/if}
-              {/if}
-              <form onsubmit={e=>{e.preventDefault();void controller.receive(reference.trim().toUpperCase(),code,"save",trust);code="";}}>
-                <label>{at("collectRef")}<input autocomplete="off" maxlength="12" required pattern={"[A-Fa-f0-9]{12}"} oninput={()=>controller.changeReceipt()} bind:value={reference}/></label>
-                <label>{at("collectCode")}<input autocomplete="off" type="password" minlength="43" maxlength="43" required={!controller.collectionRemembered} bind:value={code}/></label>
-                <label><input type="checkbox" bind:checked={trust}/>{at("collectTrust")}</label>
-                {#if controller.collectionRemembered}<button type="button" onclick={()=>{trust=false;code="";void controller.receive("","","forget");}}>{at("collectForget")}</button>{/if}
-                <button type="button" disabled={controller.collectionResult==="busy"||reference.length!==12} onclick={()=>void controller.receive(reference.trim().toUpperCase(),code,"review",trust)}>{at("collectReview")}</button>
-                {#each controller.collectionNames as name}<p><bdi>{name}</bdi></p>{/each}
-                <button disabled={controller.collectionResult==="busy"}>{at("collectReceive")}</button>
-                {#if controller.collectionResult}
-                  <p role="status">{at(controller.collectionResult==="saved"?"collectOK":controller.collectionResult==="local"?"collectLocal":controller.collectionResult==="busy"?"collectBusy":"collectFail")}</p>
-                {/if}
-              </form>
-            {/if}
-            <button data-test="open-collection" onclick={() => void controller.manage("file-collection")}>
-              {at("openCollection")}
-            </button>
           {/if}
 
           <!-- Both handoffs use a closed token, not
@@ -945,4 +1033,39 @@
     .device-head { flex-direction: column; align-items: stretch; }
     .device-actions { justify-content: flex-start; }
   }
+
+  .collection, .collection form, .collection label:has(input:not([type=checkbox])) {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-tight);
+  }
+  .collection form { margin-top: var(--space-inner); }
+  .collection summary { cursor: pointer; padding-block: var(--space-inner); }
+  .collection input:not([type=checkbox]) {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: var(--hit-target);
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    border-radius: var(--corner);
+    font: inherit;
+    padding-inline: var(--space-inner);
+  }
+  .collect-line, .collect-tabs, .collect-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-tight);
+  }
+  .collect-line { justify-content: space-between; }
+  .collection button[aria-pressed=true] {
+    color: var(--text);
+    border-color: color-mix(in srgb, var(--accent) 65%, var(--text));
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  }
+  .collect-row { text-align: start; justify-content: start; font-variant-numeric: tabular-nums; }
+  .collect-row bdi { flex: 1 1 11rem; overflow-wrap: anywhere; }
+  .collect-row span { font-size: .9em; }
 </style>

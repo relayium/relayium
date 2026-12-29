@@ -61,6 +61,11 @@ final class IOSSurfaceGuardTests: XCTestCase {
         get throws { try RepoRoot.directory("apps/RelayiumKit/Sources/RelayiumAppKit") }
     }
 
+    func testCollectionEmailFollowsAccountScope() throws {
+        let account = try XCTUnwrap(try sources().first { $0.name == "AccountSummaryView.swift" }?.text)
+        XCTAssertTrue(account.contains("CollectionMailboxPanel(owner: user.id, loginEmail: user.email).id(scope)"))
+    }
+
     func testIOSRuntimeSmokeIsWiredWithoutPublishingNearbyPresence() throws {
         let app = try XCTUnwrap(try sources().first { $0.name == "RelayiumApp.swift" }?.text)
         let mode = try XCTUnwrap(try sources().first { $0.name == "UITestMode.swift" }?.text)

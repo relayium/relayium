@@ -1744,6 +1744,7 @@ final class MacSurfaceGuardTests: XCTestCase {
             (MacSurface.lanTransfer, lanDestination),
             (.crossNetworkTransfer, crossDestination),
             (.storedSend, "Destinations/StoredSendDestination.swift"),
+            (.collection, "Destinations/CollectionDestination.swift"),
             (.account, "Destinations/AccountDestination.swift"),
         ] {
             let text = try source(named: file)
@@ -1931,12 +1932,13 @@ final class MacSurfaceGuardTests: XCTestCase {
             .filter { $0.text.contains("HelpCard(surface:") || $0.text.contains("HelpFormSection(surface:") }
             .map(\.name).sorted()
         XCTAssertEqual(hosts, ["Destinations/AccountDestination.swift",
+                               "Destinations/CollectionDestination.swift",
                                "Destinations/CrossNetworkTransferDestination.swift",
                                "Destinations/LanTransferDestination.swift",
                                "Destinations/StoredSendDestination.swift",
                                "DeviceInbox/DeviceConversationPage.swift",
                                "DeviceInbox/DeviceInboxSurface.swift"],
-                       "the five browseable destinations no longer offer the same help")
+                       "the six browseable destinations no longer offer the same help")
 
         // Wrapping, not truncating: the collapsed row's one sentence has to
         // survive the narrowest supported detail column and the longest locale.
@@ -2603,7 +2605,7 @@ final class MacSurfaceGuardTests: XCTestCase {
     /// lists IS this batch: every surface must be renderable, and exactly one of
     /// them — Open a link — must not be browseable.
     ///
-    /// The count assertion is what makes the inventory stick. A sixth row, under
+    /// The count assertion is what makes the inventory stick. A seventh row, under
     /// any name, fails here rather than shipping.
     func testEveryDestinationIsBothASidebarRowAndAShellArm() throws {
         let sidebar = try source(named: "Shell/SidebarView.swift")
@@ -2618,8 +2620,8 @@ final class MacSurfaceGuardTests: XCTestCase {
         }
         XCTAssertEqual(occurrences(of: "Entry(surface: .", in: sidebar), MacSurface.browseable.count,
                        "the sidebar renders a row for something it should not offer")
-        XCTAssertEqual(MacSurface.browseable.count, 5)
-        XCTAssertEqual(MacSurface.allCases.count, 6)
+        XCTAssertEqual(MacSurface.browseable.count, 6)
+        XCTAssertEqual(MacSurface.allCases.count, 7)
         XCTAssertFalse(sidebar.contains("Entry(surface: .storedReceive,"),
                        "Open a link is an ordinary sidebar row again")
         // Every destination reaches a surface, and no two share one. Derived
@@ -6157,9 +6159,10 @@ final class MacSurfaceGuardTests: XCTestCase {
         let account = try source(named: "AccountView.swift")
         XCTAssertFalse(account.contains("Divider()"),
                        "divider-based grouping is what SectionCard replaces")
-        XCTAssertEqual(occurrences(of: "SectionCard(", in: account), 4,
-                       "profile/plan/usage, devices, stored files and deleting the account "
-                       + "are four deliberate cards")
+        XCTAssertEqual(occurrences(of: "SectionCard(", in: account), 5,
+                       "profile, collection email, devices, stored files and account deletion each have a card")
+        XCTAssertTrue(account.contains("CollectionMailboxPanel(owner: user.id, loginEmail: user.email).id(scope)"),
+                      "a new account or credential must discard the old email challenge")
         XCTAssertGreaterThanOrEqual(occurrences(of: "InlineMessage(", in: account), 5,
                                     "row errors, the load error, the cleanup warning and the "
                                     + "stale-figures notice all carry a symbol")

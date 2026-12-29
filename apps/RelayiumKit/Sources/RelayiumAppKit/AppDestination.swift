@@ -23,7 +23,7 @@ import Foundation
 /// by construction — and `storedReceive` is presented over that background
 /// rather than selected into a tab that does not exist.
 public enum AppDestination: String, CaseIterable, Hashable, Sendable {
-    case nearby, pairingCode, storedSend, storedReceive, deviceInbox, account
+    case nearby, pairingCode, storedSend, storedReceive, collection, deviceInbox, account
 }
 
 /// Event → destination. Both entry points are pure functions of their own
@@ -112,7 +112,7 @@ public enum AppRouting {
         // pre-connect staging, and the gate at least names an action.
         switch current {
         case .nearby, .pairingCode, .storedSend,
-             .storedReceive, .deviceInbox, .account: return .storedSend
+             .storedReceive, .collection, .deviceInbox, .account: return .storedSend
         }
     }
 }

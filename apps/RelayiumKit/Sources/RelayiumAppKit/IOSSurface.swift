@@ -130,7 +130,8 @@ public extension AppDestination {
         case .storedSend:    return .storedSend
         case .storedReceive: return .storedReceive
         case .deviceInbox:   return .deviceInbox
-        case .account:       return .account
+        // iPhone keeps its existing collection panel on the Account tab.
+        case .collection, .account: return .account
         }
     }
 }

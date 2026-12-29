@@ -121,6 +121,7 @@ struct AppShellView: View {
                 // Reachable, never browseable: a download link the OS handed
                 // this app selects `.storedReceive`, and this arm draws it.
                 case .storedReceive:        StoredReceiveDestination()
+                case .collection:           CollectionDestination()
                 case .deviceInbox:          DeviceInboxDestination()
                 case .account:              AccountDestination()
                 }

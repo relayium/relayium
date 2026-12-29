@@ -36,21 +36,49 @@ internal class CollectionAccess(
         return Json.parse(result.response.body) as Json.Obj
     }
 
-    data class Summary(val reference: String, val title: String, val files: Long, val date: Long, val status: String)
-    data class Page(val rows: List<Summary>, val next: String, val version: Long)
+    enum class Filter(val query: String) {
+        ALL(""), PENDING("&status=pending"), SOON("&status=soon&order=expiry");
 
-    suspend fun page(cursor: String = "", versionOnly: Boolean = false): Page {
-        require(cursor.isEmpty() || Regex("[0-9]+\\.[0-9a-f]{32}").matches(cursor))
-        val page = get(if (versionOnly) "?limit=1&versionOnly=1" else "?limit=20&cursor=$cursor")
+        fun path(cursor: String): String {
+            require(cursor.isEmpty() || Regex("[0-9]+\\.[0-9a-f]{32}").matches(cursor))
+            return "?limit=20&cursor=$cursor$query"
+        }
+    }
+
+    data class Summary(
+        val reference: String, val title: String, val files: Long,
+        val date: Long, val status: String, val expires: Long? = null,
+    )
+    data class Page(
+        val rows: List<Summary>, val next: String, val version: Long,
+        val pending: Long? = null, val soon: Long? = null, val total: Long? = null,
+    ) {
+        fun matches(query: String): List<Summary> {
+            val term = query.trim()
+            return rows.filter { it.title.contains(term, true) || it.reference.contains(term, true) }
+        }
+    }
+
+    suspend fun page(cursor: String = "", versionOnly: Boolean = false, filter: Filter = Filter.ALL): Page {
+        val page = get(if (versionOnly) "?limit=1&versionOnly=1" else filter.path(cursor))
+        return parsePage(page)
+    }
+
+    private fun Json.Obj.optionalCount(key: String): Long? =
+        (this[key] as? Json.Num)?.value?.takeIf { it in 0.0..9_007_199_254_740_991.0 && it % 1.0 == 0.0 }?.toLong()
+
+    internal fun parsePage(page: Json.Obj): Page {
         check(page.text("owner") == owner)
         val titles = (page["links"] as Json.Arr).items.map { it as Json.Obj }
             .associate { it.text("id") to it.text("title") }
         val rows = (page["entries"] as Json.Arr).items.map {
             val e = it as Json.Obj
             Summary(e.text("reference"), titles[e.text("link")].orEmpty(), e.number("files"),
-                e.number("committed"), e.text("status"))
+                e.number("committed"), e.text("status"), e.optionalCount("fileExpires"))
         }
-        return Page(rows, page.text("next"), page.number("version"))
+        val overview = page["overview"] as? Json.Obj
+        return Page(rows, page.text("next"), page.number("version"),
+            overview?.optionalCount("pending"), overview?.optionalCount("soon"), page.optionalCount("total"))
     }
 
     suspend fun resolve(reference: String, code: String): StoredLink {

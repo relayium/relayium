@@ -36,10 +36,11 @@ public enum MacSurface: String, CaseIterable, Hashable, Sendable {
     /// Opening a stored link somebody sent. **Not browseable** — see
     /// `browseable` below.
     case storedReceive
+    case collection
     case deviceInbox
     case account
 
-    /// The five rows the sidebar lists, in the order it lists them.
+    /// The six rows the sidebar lists, in the order it lists them.
     ///
     /// **`storedReceive` is deliberately absent, and its absence is a product
     /// decision rather than an oversight.** Opening a stored link is something
@@ -55,7 +56,7 @@ public enum MacSurface: String, CaseIterable, Hashable, Sendable {
     /// statement in one place. `isBrowseable` is derived from it, never the
     /// other way round.
     public static let browseable: [MacSurface] = [
-        .lanTransfer, .crossNetworkTransfer, .storedSend, .deviceInbox, .account,
+        .lanTransfer, .crossNetworkTransfer, .storedSend, .collection, .deviceInbox, .account,
     ]
 
     /// Whether the sidebar offers this surface at all.
@@ -79,6 +80,7 @@ public enum MacSurface: String, CaseIterable, Hashable, Sendable {
         case .crossNetworkTransfer: return "number.circle"
         case .storedSend:           return "link.badge.plus"
         case .storedReceive:        return "arrow.down.circle"
+        case .collection:           return "folder.badge.plus"
         case .deviceInbox:          return "tray.and.arrow.down"
         case .account:              return "person.crop.circle"
         }
@@ -97,6 +99,7 @@ public enum MacSurface: String, CaseIterable, Hashable, Sendable {
         case .crossNetworkTransfer: return .pairingCode
         case .storedSend:           return .storedSend
         case .storedReceive:        return .storedReceive
+        case .collection:           return .collection
         case .deviceInbox:          return .deviceInbox
         case .account:              return .account
         }
@@ -124,6 +127,7 @@ public extension AppDestination {
         case .pairingCode:   return .crossNetworkTransfer
         case .storedSend:    return .storedSend
         case .storedReceive: return .storedReceive
+        case .collection:    return .collection
         case .deviceInbox:   return .deviceInbox
         case .account:       return .account
         }

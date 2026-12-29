@@ -257,7 +257,7 @@ final class AppShellUITests: XCTestCase {
     /// sidebar and the assertion that names a rendered surface cannot drift into
     /// two sets.
     ///
-    /// **Five rows, and Open a link is not one of them.** That destination is
+    /// **Six rows, and Open a link is not one of them.** That destination is
     /// reached by a `relayium.com` link the OS hands the app, so this suite
     /// reaches it the same way — see `openStoredLink(_:)` — rather than by a
     /// row it deliberately does not have.
@@ -268,7 +268,8 @@ final class AppShellUITests: XCTestCase {
     private static let destinationIDs = [
         "LAN Transfer": "lanTransfer",
         "Cross-network Transfer": "crossNetworkTransfer",
-        "Share a link": "storedSend",
+        "Create Download Link": "storedSend",
+        "Collect Files": "collection",
         "Device Inbox": "deviceInbox",
         "Account": "account",
     ]
@@ -605,7 +606,7 @@ final class AppShellUITests: XCTestCase {
                        "a supported build was told to update", file: file, line: line)
     }
 
-    /// All five browseable destinations are in the sidebar, by their
+    /// All six browseable destinations are in the sidebar, by their
     /// accessibility labels — and the hidden one is not.
     ///
     /// By label rather than by index: the order is a design decision that may
@@ -621,13 +622,13 @@ final class AppShellUITests: XCTestCase {
         XCTAssertTrue(window.waitForExistence(timeout: 20))
         // English is the CI locale; the language matrix above covers the other
         // shipped language and the archived-preference fallback.
-        for destination in ["LAN Transfer", "Cross-network Transfer", "Share a link",
-                            "Device Inbox", "Account"] {
+        for destination in ["LAN Transfer", "Cross-network Transfer", "Create Download Link",
+                            "Collect Files", "Device Inbox", "Account"] {
             let row = sidebarDestination(destination, in: window)
             XCTAssertTrue(row.waitForExistence(timeout: 10),
                           "the sidebar has no row for \(destination)")
         }
-        // …and exactly those five. Open a link is reached by an OS-delivered
+        // …and exactly those six. Open a link is reached by an OS-delivered
         // link, so a row for it is the regression this batch removed.
         XCTAssertFalse(window.descendants(matching: .any)["sidebar-storedReceive"]
             .firstMatch.exists,
@@ -734,7 +735,7 @@ final class AppShellUITests: XCTestCase {
     func testEachDestinationRendersItsOwnSurface() {
         let window = mainWindow
         XCTAssertTrue(window.waitForExistence(timeout: 20))
-        let destinations = ["Share a link", "Device Inbox", "Account",
+        let destinations = ["Create Download Link", "Collect Files", "Device Inbox", "Account",
                             "LAN Transfer", "Cross-network Transfer"]
         for destination in destinations {
             let row = sidebarDestination(destination, in: window)
@@ -755,7 +756,7 @@ final class AppShellUITests: XCTestCase {
         let window = mainWindow
         XCTAssertTrue(window.waitForExistence(timeout: 20))
 
-        let send = sidebarDestination("Share a link", in: window)
+        let send = sidebarDestination("Create Download Link", in: window)
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         send.click()
 
@@ -770,7 +771,7 @@ final class AppShellUITests: XCTestCase {
         XCTAssertTrue(window.staticTexts["Welcome back"].waitForExistence(timeout: 10),
                       "Sign in opened the wrong half of the Account form")
 
-        let sendAgain = sidebarDestination("Share a link", in: window)
+        let sendAgain = sidebarDestination("Create Download Link", in: window)
         XCTAssertTrue(sendAgain.waitForExistence(timeout: 10))
         sendAgain.click()
         let create = window.descendants(matching: .any)["account.create"].firstMatch
@@ -1167,8 +1168,8 @@ final class AppShellUITests: XCTestCase {
         XCTAssertFalse(footer.exists,
                        "the sidebar repeats the LAN pane's own residency line")
 
-        for destination in ["Cross-network Transfer", "Share a link",
-                            "Device Inbox", "Account"] {
+        for destination in ["Cross-network Transfer", "Create Download Link",
+                            "Collect Files", "Device Inbox", "Account"] {
             let row = sidebarDestination(destination, in: window)
             XCTAssertTrue(row.waitForExistence(timeout: 10),
                           "the sidebar has no row for \(destination)")
@@ -1511,7 +1512,7 @@ final class AppShellUITests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground,
                        "closing the window must not end the process; the menu bar keeps it alive")
     }
-    /// A launch that already holds an account renders it, and Share a link stops
+    /// A launch that already holds an account renders it, and Create Download Link stops
     /// offering the remedy for a state it is no longer in.
     ///
     /// Every signed-in macOS surface was unreachable from acceptance until this,
@@ -1589,7 +1590,7 @@ final class AppShellUITests: XCTestCase {
         XCTAssertFalse(window.staticTexts["Welcome back"].exists,
                        "a signed-in launch still shows the sign-in form")
 
-        let send = sidebarDestination("Share a link", in: window)
+        let send = sidebarDestination("Create Download Link", in: window)
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         send.click()
         XCTAssertFalse(window.buttons["Sign in"].exists,
@@ -1699,7 +1700,7 @@ final class AppShellUITests: XCTestCase {
         XCTAssertFalse(sectionHeadingExists("person@example.com", in: window),
                        "signing out left the account address on screen")
 
-        let send = sidebarDestination("Share a link", in: window)
+        let send = sidebarDestination("Create Download Link", in: window)
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         send.click()
         XCTAssertTrue(window.buttons["Sign in"].waitForExistence(timeout: 10),
@@ -1739,13 +1740,13 @@ final class AppShellUITests: XCTestCase {
     /// A signed-in stored send identifies what it is about to upload, before any
     /// expiry choice or Send action is made.
     ///
-    /// Share a link is account-gated, so this destination was unreachable from
+    /// Create Download Link is account-gated, so this destination was unreachable from
     /// acceptance until the signed-in fixture existed — every earlier
     /// pending-file path used the anonymous Nearby surface instead.
     func testASignedInStoredSendNamesTheFileItWouldUpload() throws {
         let window = mainWindow
         XCTAssertTrue(window.waitForExistence(timeout: 20))
-        let send = sidebarDestination("Share a link", in: window)
+        let send = sidebarDestination("Create Download Link", in: window)
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         send.click()
         XCTAssertFalse(window.buttons["Sign in"].exists,
@@ -1780,7 +1781,7 @@ final class AppShellUITests: XCTestCase {
     func testAStoredSendSelectionCanBeExtendedAndClearedAfterLeavingAndReturning() throws {
         let window = mainWindow
         XCTAssertTrue(window.waitForExistence(timeout: 20))
-        let send = sidebarDestination("Share a link", in: window)
+        let send = sidebarDestination("Create Download Link", in: window)
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         send.click()
 
@@ -1833,7 +1834,7 @@ final class AppShellUITests: XCTestCase {
     func testACompletedStoredSendHandsOverItsLinkAndOffersAnother() throws {
         let window = mainWindow
         XCTAssertTrue(window.waitForExistence(timeout: 20))
-        let send = sidebarDestination("Share a link", in: window)
+        let send = sidebarDestination("Create Download Link", in: window)
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         send.click()
 
@@ -1941,7 +1942,7 @@ final class AppShellUITests: XCTestCase {
         app.launchArguments = offlineLaunchArguments + ["--relayium-ui-testing-signed-in", "--relayium-ui-testing-stall-upload"]
         app.launch(); ensureProductWindowIsOpen()
         var window = mainWindow
-        sidebarDestination("Share a link", in: window).click()
+        sidebarDestination("Create Download Link", in: window).click()
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("Restart proof \(UUID()).bin")
         try Data(repeating: 0x52, count: 4096).write(to: file)
         pendingFileFixture = file
@@ -1955,7 +1956,7 @@ final class AppShellUITests: XCTestCase {
         app.launchArguments = offlineLaunchArguments + ["--relayium-ui-testing-signed-in"]
         app.launch(); ensureProductWindowIsOpen()
         window = mainWindow
-        sidebarDestination("Share a link", in: window).click()
+        sidebarDestination("Create Download Link", in: window).click()
         let resume = window.buttons["storedSend.resume"]
         XCTAssertTrue(resume.waitForExistence(timeout: 20), "a new app process did not offer the saved upload")
         XCTAssertTrue(window.buttons["storedSend.discard"].exists)
@@ -1973,7 +1974,7 @@ final class AppShellUITests: XCTestCase {
     func testCancellingAnUploadInFlightReturnsTheTask() throws {
         let window = mainWindow
         XCTAssertTrue(window.waitForExistence(timeout: 20))
-        let send = sidebarDestination("Share a link", in: window)
+        let send = sidebarDestination("Create Download Link", in: window)
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         send.click()
 
@@ -2084,7 +2085,7 @@ final class AppShellUITests: XCTestCase {
     func testAFailedUploadKeepsTheWorkAndOffersToCarryOn() throws {
         let window = mainWindow
         XCTAssertTrue(window.waitForExistence(timeout: 20))
-        let send = sidebarDestination("Share a link", in: window)
+        let send = sidebarDestination("Create Download Link", in: window)
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         send.click()
 
@@ -2178,7 +2179,7 @@ final class AppShellUITests: XCTestCase {
     func testAnUploadTheServerNeverAcknowledgesSaysSoThenStopsWithoutALink() throws {
         let window = mainWindow
         XCTAssertTrue(window.waitForExistence(timeout: 20))
-        let send = sidebarDestination("Share a link", in: window)
+        let send = sidebarDestination("Create Download Link", in: window)
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         send.click()
 
@@ -2241,9 +2242,9 @@ final class AppShellUITests: XCTestCase {
 
         let window = mainWindow
         XCTAssertTrue(window.waitForExistence(timeout: 20))
-        let send = sidebarDestination("Share a link", in: window, shownAs: "分享链接")
+        let send = sidebarDestination("Create Download Link", in: window, shownAs: "创建下载链接")
         XCTAssertTrue(send.waitForExistence(timeout: 10),
-                      "the Chinese shell has no Share a link destination")
+                      "the Chinese shell has no Create Download Link destination")
         send.click()
 
         let fixture = FileManager.default.temporaryDirectory
@@ -2602,8 +2603,8 @@ final class AppShellUITests: XCTestCase {
         // to be a grouped `Form` in a non-scrolling scaffold mode, and is now the
         // longest stack of cards in the scaffold's scroll view — the minimum
         // window is where either shape would clip first.
-        for destination in ["LAN Transfer", "Cross-network Transfer", "Share a link",
-                            "Device Inbox", "Account"] {
+        for destination in ["LAN Transfer", "Cross-network Transfer", "Create Download Link",
+                            "Collect Files", "Device Inbox", "Account"] {
             let row = sidebarDestination(destination, in: window)
             XCTAssertTrue(row.waitForExistence(timeout: 10),
                           "the sidebar lost \(destination) at the minimum size")

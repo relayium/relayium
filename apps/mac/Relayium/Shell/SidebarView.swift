@@ -1,7 +1,7 @@
 import SwiftUI
 import RelayiumAppKit
 
-/// Five rows, all visible at once, in three sections.
+/// Six rows, all visible at once, in three sections.
 ///
 /// **The sidebar names the destinations; the screen it opens explains the one
 /// you are on.** For one round it did both: every row printed its full
@@ -105,6 +105,9 @@ struct SidebarView: View {
                 Entry(surface: .storedSend,
                       title: L10n.t(.navStoredSend),
                       subtitle: L10n.t(.navStoredSendSubtitle)),
+                Entry(surface: .collection,
+                      title: L10n.t(.collectTitle),
+                      subtitle: L10n.t(.collectIntro)),
             ]),
             // The title is `inbox.title`, the same key the menu bar, the
             // settings tab and the destination toolbar render.
@@ -281,6 +284,7 @@ enum SidebarGlyph {
         case .crossNetworkTransfer: return "number"
         case .storedSend:           return "link"
         case .storedReceive:        return "arrow.down.circle"
+        case .collection:           return "folder.badge.plus"
         case .deviceInbox:          return "tray.and.arrow.down"
         case .account:              return "person.crop.circle"
         }

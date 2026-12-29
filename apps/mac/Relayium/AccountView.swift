@@ -81,6 +81,9 @@ struct AccountView: View {
                     appleRenewal: usage.plan.appleRenewal)
                     .frame(maxWidth: Metrics.readingMeasure, alignment: .leading)
             }
+            SectionCard(title: L10n.t(.mailboxTitle)) {
+                CollectionMailboxPanel(owner: user.id, loginEmail: user.email).id(scope)
+            }
             devicesCard
             filesCard
             deleteAccountCard
@@ -304,26 +307,6 @@ struct AccountView: View {
                 }
                 CardBlockRow { meter(L10n.t(.accountTraffic), UsagePresentation.display(usage.traffic)) }
                 CardBlockRow { meter(L10n.t(.accountStorage), UsagePresentation.display(usage.storage)) }
-                if let summary = usage.collection, summary.batches >= 0 {
-                    CardBlockRow {
-                        VStack(alignment: .leading, spacing: Metrics.tight) {
-                            Text(L10n.t(.accountCollect) + " · " + String(summary.batches))
-                            if summary.batches > 0, summary.files >= 0, summary.bytes >= 0 {
-                                SupportingText(L10n.t(.accountCollectFiles) + " · " + String(summary.files) + " · " +
-                                    ByteCountFormatter.string(fromByteCount: summary.bytes, countStyle: .file))
-                                if summary.nextExpiry > 0, summary.nextExpiry <= 253402300799 {
-                                    let expiry = Date(timeIntervalSince1970: TimeInterval(summary.nextExpiry))
-                                    SupportingText(L10n.t(.accountCollectExpiry) + " · " +
-                                        expiry.formatted(date: .abbreviated, time: .shortened))
-                                }
-                            }
-                            CollectionPanel(owner: user.id, bearer: scope.token).id(scope)
-                            Button(L10n.t(.accountCollectOpen)) {
-                                NSWorkspace.shared.open(AppEnvironment.collectionWebURL)
-                            }
-                        }
-                    }
-                }
                 CardBlockRow {
                     VStack(alignment: .leading, spacing: Metrics.tight) {
                         SupportingText(UsagePresentation.resetText(resetsAt: usage.resetsAt, now: Date()))

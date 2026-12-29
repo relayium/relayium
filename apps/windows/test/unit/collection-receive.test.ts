@@ -51,3 +51,18 @@ it.each([206,200,416])("resumes a short collection stream only at the exact offs
   expect(requests).toEqual([undefined,"bytes=2-3"]);
   await body.close();
 });
+
+it("uses the collection overview for pending and expiring results", async () => {
+  const page = {owner:"a".repeat(32), version:7, next:"", overview:{pending:3, soon:1}, day:{pending:88},
+    links:[], entries:[{reference:"AABBCC112233", files:2, fileExpires:12345, status:"unread"}]};
+  const request = vi.fn(async (_url:string) => Response.json(page));
+  vi.stubGlobal("fetch", request);
+  try {
+    const signal = new AbortController().signal;
+    const rows = await collectionRows("https://example.test", "fixture", "", signal, false, "soon");
+    expect(request.mock.calls[0]?.[0]).toContain("status=soon&order=expiry");
+    expect(rows).toMatchObject({pending:3, soon:1, rows:[{expires:12345, saved:false}]});
+    await collectionRows("https://example.test", "fixture", "", signal, false, "pending");
+    expect(request.mock.calls[1]?.[0]).toContain("status=pending");
+  } finally { vi.unstubAllGlobals(); }
+});

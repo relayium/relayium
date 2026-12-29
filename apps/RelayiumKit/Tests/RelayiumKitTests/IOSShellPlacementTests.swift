@@ -42,7 +42,9 @@ final class IOSShellPlacementTests: XCTestCase {
     /// names — the defect a hand-written mapping produces the first time a case
     /// is inserted in the middle.
     func testEveryDestinationMapsToASurfaceAndBack() {
-        for destination in AppDestination.allCases {
+        XCTAssertEqual(AppDestination.collection.iosSurface, .account)
+        let phoneRoutes = AppDestination.allCases.filter { $0 != .collection }
+        for destination in phoneRoutes {
             XCTAssertEqual(destination.iosSurface.route, destination,
                            "\(destination.rawValue) does not round-trip through IOSSurface")
         }
@@ -50,7 +52,7 @@ final class IOSShellPlacementTests: XCTestCase {
             XCTAssertEqual(surface.route.iosSurface, surface,
                            "\(surface.rawValue) does not round-trip through AppDestination")
         }
-        XCTAssertEqual(Set(IOSSurface.allCases.map(\.route)), Set(AppDestination.allCases),
+        XCTAssertEqual(Set(IOSSurface.allCases.map(\.route)), Set(phoneRoutes),
                        "a destination with no iOS surface would render nothing at all")
     }
 

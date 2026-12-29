@@ -4,6 +4,9 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.relayium.android.cloud.CloudDownloadModel.State as CollectionState
+import com.relayium.android.cloud.CollectionAccess
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -576,7 +579,7 @@ private fun ReadyCards(ready: AccountState.Ready, viewModel: TransferViewModel) 
                     Text(stringResource(R.string.account_collect_expiry, date.format(java.util.Date(it * 1000L))))
                 }
             }
-            key(ready.user.id, viewModel.accountGeneration()) { CollectionForm(viewModel) }
+            Text(stringResource(R.string.collect_link_info), style = MaterialTheme.typography.bodySmall)
             TertiaryAction(
                 label = stringResource(R.string.account_collect_open),
                 onClick = {
@@ -587,6 +590,7 @@ private fun ReadyCards(ready: AccountState.Ready, viewModel: TransferViewModel) 
                 },
             )
             if (noBrowser) StatusCard(text = stringResource(R.string.update_no_browser), isError = true)
+            key(ready.user.id, viewModel.accountGeneration()) { CollectionForm(viewModel) }
         }
     }
     DevicesCard(viewModel)
@@ -882,6 +886,7 @@ internal fun formatDate(epochSeconds: Long): String =
         .format(java.util.Date(epochSeconds * 1000L))
 
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun CollectionForm(model: TransferViewModel) {
     var reference by remember { mutableStateOf("") }
@@ -891,7 +896,12 @@ private fun CollectionForm(model: TransferViewModel) {
     val revision by model.arrivalRevision.collectAsStateWithLifecycle()
     val generation = model.accountGeneration()
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (generation == model.accountGeneration()) model.watchSubmissions(it) }
-    var page by remember { mutableStateOf<com.relayium.android.cloud.CollectionAccess.Page?>(null) }
+    var filter by remember { mutableStateOf(CollectionAccess.Filter.ALL) }
+    var page by remember { mutableStateOf<CollectionAccess.Page?>(null) }
+    var manual by remember { mutableStateOf(false) }
+    val receiptForm = remember { BringIntoViewRequester() }
+    var revealReceipt by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var cursor by remember { mutableStateOf("") }
     var failed by remember { mutableStateOf(false) }
@@ -900,37 +910,30 @@ private fun CollectionForm(model: TransferViewModel) {
     var candidate by remember { mutableStateOf("") }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
-        try {
-            model.collectionTrust()?.let { if (code.isEmpty()) code = it; stored = true }
-        } catch (_: Exception) { failed = true }
-    }
-    Row {
-        androidx.compose.material3.Checkbox(checked = watching, onCheckedChange = { allow ->
-            if (allow && android.os.Build.VERSION.SDK_INT >= 33) permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            else model.watchSubmissions(allow)
-        })
-        Text(stringResource(R.string.collect_watch))
-    }
-    LaunchedEffect(revision) {
-        if (revision > 0 && cursor.isEmpty() && page != null) {
-            try { model.collectionPage("")?.let { page = it } }
-            catch (_: Exception) { /* Keep the previous list on transient failures. */ }
-        }
-    }
     var retryPage by remember { mutableStateOf(0) }
     var pageFailed by remember { mutableStateOf(false) }
-    LaunchedEffect(cursor, retryPage) {
-        page = null
+    // One effect owns a page. A delayed update cannot replace another filter, cursor or account.
+    LaunchedEffect(cursor, filter, retryPage, if (cursor.isEmpty()) revision else 0) {
         pageFailed = false
         val requested = cursor
-        val result = try { model.collectionPage(requested) }
+        val selected = filter
+        val result = try { model.collectionPage(requested, filter = selected) }
         catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) { null }
-        if (generation == model.accountGeneration() && cursor == requested) {
-            page = result
+        if (generation == model.accountGeneration() && cursor == requested && selected == filter) {
+            if (result != null) page = result
             pageFailed = result == null
         }
+    }
+    fun showPage(target: String = "", selected: CollectionAccess.Filter = filter) {
+        page = null
+        query = ""
+        reference = ""
+        manual = false
+        revealReceipt = false
+        cursor = target
+        filter = selected
+        retryPage++
     }
     val download = model.collectionDownload
     val state by download.state.collectAsStateWithLifecycle()
@@ -957,6 +960,7 @@ private fun CollectionForm(model: TransferViewModel) {
             if (current is CollectionState.Failed) Text(stringResource(R.string.collect_failure))
             LaunchedEffect(current) { candidate = "" }
             if (current is CollectionState.Done) {
+                LaunchedEffect(current) { if (!current.needsSync) retryPage++ }
                 Text(stringResource(R.string.collect_saved))
                 if (current.needsSync) {
                     TextButton(onClick = { download.retryCollectionMark() }) { Text(stringResource(R.string.collect_sync_retry)) }
@@ -974,44 +978,121 @@ private fun CollectionForm(model: TransferViewModel) {
             if (failed || pageFailed) Text(stringResource(R.string.collect_failure))
             if (pageFailed) {
                 TextButton(onClick = { retryPage++ }) { Text(stringResource(R.string.account_retry)) }
-                if (cursor.isNotEmpty()) TextButton(onClick = { cursor = "" }) { Text(stringResource(R.string.collect_first)) }
+                if (cursor.isNotEmpty()) TextButton(onClick = { showPage() }) { Text(stringResource(R.string.collect_first)) }
             }
-            OutlinedTextField(value = query, onValueChange = { query = it.take(100) },
-                label = { Text(stringResource(R.string.collect_search)) }, singleLine = true)
+            if (page == null && !pageFailed) LinearProgressIndicator(Modifier.fillMaxWidth())
             page?.let { batch ->
-                batch.rows.filter { it.title.contains(query, true) || it.reference.contains(query, true) }.forEach { row ->
-                    TextButton(onClick = { reference = row.reference }) {
-                        Text(row.title + " · " + row.reference + " · " + row.files + " · " +
-                            java.text.DateFormat.getDateInstance().format(java.util.Date(row.date * 1000)) +
-                            if (row.status in listOf("saved", "done")) " ✓" else "")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CollectionAccess.Filter.entries.forEach { selected ->
+                        val title = when (selected) {
+                            CollectionAccess.Filter.ALL -> stringResource(R.string.collect_all)
+                            CollectionAccess.Filter.PENDING -> stringResource(R.string.collect_pending)
+                            CollectionAccess.Filter.SOON -> stringResource(R.string.collect_soon)
+                        }
+                        val count = when (selected) {
+                            CollectionAccess.Filter.ALL -> if (filter == selected) batch.total else null
+                            CollectionAccess.Filter.PENDING -> batch.pending
+                            CollectionAccess.Filter.SOON -> batch.soon
+                        }
+                        androidx.compose.material3.FilterChip(
+                            modifier = Modifier.weight(if (selected == CollectionAccess.Filter.SOON) 1.4f else 1f),
+                            selected = selected == filter, onClick = { showPage(selected = selected) },
+                            label = { Text(title + (count?.let { " · $it" } ?: "")) },
+                        )
                     }
                 }
-                if (cursor.isNotEmpty()) TextButton(onClick = { cursor = "" }) { Text(stringResource(R.string.collect_first)) }
-                if (batch.next.isNotEmpty()) TextButton(onClick = { cursor = batch.next }) { Text(stringResource(R.string.collect_next)) }
+                if (batch.rows.isNotEmpty()) {
+                    OutlinedTextField(value = query, onValueChange = { query = it.take(100) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.collect_search)) }, singleLine = true)
+                }
+                val matches = batch.matches(query)
+                if (matches.isEmpty()) {
+                    val empty = filter == CollectionAccess.Filter.ALL && query.isBlank() && cursor.isEmpty()
+                    Text(stringResource(if (empty) R.string.collect_empty else R.string.collect_no_results))
+                    if (!empty) TextButton(onClick = { showPage(selected = CollectionAccess.Filter.ALL) }) {
+                        Text(stringResource(R.string.collect_clear))
+                    }
+                }
+                matches.forEach { row ->
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { reference = row.reference; manual = true; revealReceipt = true },
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(row.title, style = MaterialTheme.typography.titleSmall)
+                            Text(row.reference + " · " + stringResource(R.string.collect_count, row.files) +
+                                if (row.status in listOf("saved", "done")) " ✓" else "")
+                            row.expires?.takeIf { it in 1..253402300799L }?.let {
+                                Text(stringResource(R.string.collect_until, java.text.DateFormat.getDateTimeInstance(
+                                    java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it * 1000))),
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                Row {
+                    if (cursor.isNotEmpty()) TextButton(onClick = { showPage() }) { Text(stringResource(R.string.collect_first)) }
+                    if (batch.next.isNotEmpty()) TextButton(onClick = { showPage(batch.next) }) { Text(stringResource(R.string.collect_next)) }
+                    TextButton(onClick = { retryPage++ }) { Text(stringResource(R.string.collect_refresh)) }
+                }
             }
-            OutlinedTextField(
-                value = reference, onValueChange = { reference = it.trim().uppercase().take(12) },
-                singleLine = true, label = { Text(stringResource(R.string.collect_ref)) },
-            )
-            OutlinedTextField(
-                value = code, onValueChange = { code = it.trim() }, singleLine = true,
-                label = { Text(stringResource(R.string.collect_code)) },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            )
-            Row {
-                androidx.compose.material3.Checkbox(checked = trust, onCheckedChange = { trust = it })
-                Text(stringResource(R.string.collect_trust))
+            TextButton(onClick = { manual = !manual; revealReceipt = manual }) {
+                Text(stringResource(if (manual) R.string.collect_hide else R.string.collect_manual))
             }
-            if (stored) TextButton(onClick = {
-                scope.launch {
-                    try { model.collectionTrust(""); code = ""; stored = false; trust = false }
+            if (manual) {
+                LaunchedEffect(Unit) {
+                    if (code.isEmpty()) try {
+                        model.collectionTrust()?.let { if (code.isEmpty()) code = it; stored = true }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                     catch (_: Exception) { failed = true }
                 }
-            }) { Text(stringResource(R.string.collect_forget)) }
-            Button(onClick = { failed = false; candidate = code; model.reviewCollection(reference, code); code = "" },
-                enabled = reference.length == 12 && code.length == 43) {
-                Text(stringResource(R.string.collect_review))
+                LaunchedEffect(revealReceipt) {
+                    if (revealReceipt) {
+                        androidx.compose.runtime.withFrameNanos { }
+                        receiptForm.bringIntoView()
+                        revealReceipt = false
+                    }
+                }
+                Column(Modifier.fillMaxWidth().bringIntoViewRequester(receiptForm)) {
+                    OutlinedTextField(
+                        value = reference, onValueChange = { reference = it.trim().uppercase().take(12) },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.collect_ref)) },
+                    )
+                    OutlinedTextField(
+                        value = code, onValueChange = { code = it.trim() }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.collect_code)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                    Row {
+                        androidx.compose.material3.Checkbox(checked = trust, onCheckedChange = { trust = it })
+                        Text(stringResource(R.string.collect_trust))
+                    }
+                    if (stored) TextButton(onClick = {
+                        scope.launch {
+                            try { model.collectionTrust(""); code = ""; stored = false; trust = false }
+                            catch (_: Exception) { failed = true }
+                        }
+                    }) { Text(stringResource(R.string.collect_forget)) }
+                    Button(onClick = { failed = false; candidate = code; model.reviewCollection(reference, code); code = "" },
+                        enabled = reference.matches(Regex("[0-9A-F]{12}")) && code.length == 43) {
+                        Text(stringResource(R.string.collect_review))
+                    }
+                }
+            }
+            TextButton(onClick = { settings = !settings }) {
+                Text(stringResource(R.string.collect_settings))
+            }
+            if (settings) {
+                Row {
+                    androidx.compose.material3.Checkbox(checked = watching, onCheckedChange = { allow ->
+                        if (allow && android.os.Build.VERSION.SDK_INT >= 33) permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        else model.watchSubmissions(allow)
+                    })
+                    Text(stringResource(R.string.collect_watch))
+                }
             }
         }
     }

@@ -99,6 +99,15 @@ const bridge: AccountSummaryBridge = {
     await waitForHold();
     return answers.resend;
   },
+  async receive(payload) {
+    if (payload.action !== "list") return {status: "failed"};
+    return {
+      status: "listed", next: "", remembered: false, pending: 1, soon: 0,
+      rows: payload.filter === "soon" ? [] : [
+        {title: "Studio", reference: "AABBCCDDEEFF", files: 2, saved: false, expires: 1_900_000_000},
+      ],
+    };
+  },
   async manage(payload) {
     calls.manage.push(payload.target);
     return { ok: answers.manage };

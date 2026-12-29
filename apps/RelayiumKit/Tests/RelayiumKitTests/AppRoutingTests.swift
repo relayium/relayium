@@ -7,9 +7,9 @@ import XCTest
 /// last event wins" a contract rather than a race: nothing else is mutated on
 /// the way, so the result is a function of event order alone.
 final class AppRoutingTests: XCTestCase {
-    func testExactlySixDistinctDestinations() {
-        XCTAssertEqual(AppDestination.allCases.count, 6)
-        XCTAssertEqual(Set(AppDestination.allCases.map(\.rawValue)).count, 6)
+    func testExactlySevenDistinctDestinations() {
+        XCTAssertEqual(AppDestination.allCases.count, 7)
+        XCTAssertEqual(Set(AppDestination.allCases.map(\.rawValue)).count, 7)
         // Named rather than counted alone. The count moved when the Device Inbox
         // became a first-class destination, and a count on its own is satisfied
         // by any sixth case — including a rename that silently drops this one and

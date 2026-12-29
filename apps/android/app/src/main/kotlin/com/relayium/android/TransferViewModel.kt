@@ -889,11 +889,14 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    internal suspend fun collectionPage(cursor: String, versionOnly: Boolean = false): com.relayium.android.cloud.CollectionAccess.Page? {
+    internal suspend fun collectionPage(
+        cursor: String, versionOnly: Boolean = false,
+        filter: com.relayium.android.cloud.CollectionAccess.Filter = com.relayium.android.cloud.CollectionAccess.Filter.ALL,
+    ): com.relayium.android.cloud.CollectionAccess.Page? {
         val auth = account.authority() ?: return null
         val result = com.relayium.android.cloud.CollectionAccess(
             backendOrigin.trimEnd('/'), auth.accountId, auth.token, "Relayium-Android/collection",
-        ).page(cursor, versionOnly)
+        ).page(cursor, versionOnly, filter)
         return result.takeIf { account.authority()?.generation == auth.generation }
     }
 

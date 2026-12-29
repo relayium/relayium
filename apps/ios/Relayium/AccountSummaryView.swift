@@ -67,6 +67,7 @@ struct AccountSummaryView: View {
     @State private var copiedStoredFileID: String?
     /// Whether the account-deletion confirmation is up, for the same reason.
     @State private var confirmingAccountDeletion = false
+    @State private var showingCollection = false
 
     /// Which account and credential the rows on screen belong to.
     ///
@@ -87,6 +88,31 @@ struct AccountSummaryView: View {
         // dialog mid-question.
         VStack(alignment: .leading, spacing: Metrics.section) {
             profileSection
+            SectionCard(L10n.t(.collectTitle)) {
+                Text(L10n.t(.collectIntro)).font(.callout).foregroundStyle(Palette.supportingLabel)
+                Button { showingCollection = true } label: {
+                    Label(L10n.t(.collectTitle), systemImage: "folder.badge.plus")
+                }.buttonStyle(.borderedProminent).accessibilityIdentifier("collection-open")
+                DisclosureGroup(L10n.t(.mailboxTitle)) {
+                    CollectionMailboxPanel(owner: user.id, loginEmail: user.email).id(scope)
+                }
+                Button(L10n.t(.accountCollectOpen)) { openURL(AppEnvironment.collectionWebURL) }
+            }
+            .id(scope)
+            .sheet(isPresented: $showingCollection) {
+                NavigationStack {
+                    ScrollView {
+                        CollectionPanel(owner: user.id, bearer: scope.token, copyInvitation: copyCapabilityLink)
+                            .id(scope).padding()
+                    }.navigationTitle(L10n.t(.collectTitle))
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button(L10n.t(.commonDone)) { showingCollection = false }
+                            }
+                        }
+                }
+            }
             devicesSection
             filesSection
 
@@ -318,10 +344,7 @@ struct AccountSummaryView: View {
                                         expiry.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Palette.supportingLabel)
                                 }
                             }
-                            CollectionPanel(owner: user.id, bearer: scope.token).id(scope)
-                            Button(L10n.t(.accountCollectOpen)) {
-                                openURL(AppEnvironment.collectionWebURL)
-                            }
+                            Button(L10n.t(.collectInbox)) { showingCollection = true }
                         }
                     }
                 }

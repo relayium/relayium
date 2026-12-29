@@ -44,11 +44,11 @@ final class AppShellLayoutCaptureTests: XCTestCase {
     /// titles, because this suite renders two languages and a title match would
     /// only ever work in one of them.
     ///
-    /// **Five rows, and Open a link is not one of them**: that destination is
+    /// **Six rows, and Open a link is not one of them**: that destination is
     /// reached from a link the OS hands the app, so it has no row to click and
     /// is out of a sidebar walk's scope.
     private static let surfaces = ["lanTransfer", "crossNetworkTransfer",
-                                   "storedSend", "deviceInbox", "account"]
+                                   "storedSend", "collection", "deviceInbox", "account"]
 
     private struct Appearance {
         let dark: Bool

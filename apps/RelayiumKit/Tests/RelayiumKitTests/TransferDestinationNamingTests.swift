@@ -13,7 +13,7 @@ import XCTest
 /// | destination | web | macOS | iOS |
 /// |---|---|---|---|
 /// | cross-network | `Cross-network transfer` | `Cross-network Transfer` | `Pairing` |
-/// | stored link | `Share a link` | `Share a link` | `Share Link` |
+/// | stored link | `Create Download Link` | `Create Download Link` | `Share Link` |
 ///
 /// **`Direct` was not merely a third name**, and that part of the original
 /// argument stands. `MacSurface.lanTransfer`'s own comment records that the
@@ -87,7 +87,7 @@ final class TransferDestinationNamingTests: XCTestCase {
     }
 
     private let tokens: [AppLanguage: Tokens] = [
-        .en: Tokens(pairing: "pairing", shareLink: "share a link",
+        .en: Tokens(pairing: "pairing", shareLink: "download link",
                     lan: ["lan"],
                     crossNetworkName: "cross-network",
                     stalePathClaim: ["direct", "realtime"],
@@ -95,7 +95,7 @@ final class TransferDestinationNamingTests: XCTestCase {
                     staleStored: ["async"],
                     crossNetwork: "same network not required",
                     sameNetwork: "this network"),
-        .zh: Tokens(pairing: "配对", shareLink: "分享链接",
+        .zh: Tokens(pairing: "配对", shareLink: "下载链接",
                     lan: ["局域网"],
                     crossNetworkName: "跨网络",
                     stalePathClaim: ["直连", "实时传输"],

@@ -46,19 +46,16 @@ final class MacSurfaceTests: XCTestCase {
                        "two surfaces select the same destination")
     }
 
-    // MARK: - exactly five browseable rows
+    // MARK: - exactly six browseable rows
 
     /// **The sidebar inventory, named and counted.**
     ///
-    /// Five rows, in this order, and `storedReceive` is not one of them. Both
-    /// halves are load-bearing: a sixth row is a destination the owner asked to
-    /// have removed coming back, and a missing one is a capability with no way
-    /// in — which is exactly how the Device Inbox shipped invisible once already.
-    func testTheSidebarOffersExactlyTheFiveBrowseableSurfaces() {
+    /// Collection is a separate destination beside download link creation.
+    func testTheSidebarOffersExactlyTheSixBrowseableSurfaces() {
         XCTAssertEqual(MacSurface.browseable,
                        [.lanTransfer, .crossNetworkTransfer, .storedSend,
-                        .deviceInbox, .account])
-        XCTAssertEqual(MacSurface.browseable.count, 5)
+                        .collection, .deviceInbox, .account])
+        XCTAssertEqual(MacSurface.browseable.count, 6)
         XCTAssertEqual(Set(MacSurface.browseable).count, MacSurface.browseable.count,
                        "a surface is listed twice")
         for surface in MacSurface.browseable {
@@ -194,7 +191,7 @@ final class TransferSurfacePresentationTests: XCTestCase {
     /// A destination that is not a transfer destination never owns one of these
     /// panes, whatever the presence object says.
     func testAnUnrelatedOwnerLeavesBothTransferScreensOnConnect() {
-        for owner in [AppDestination.storedSend, .storedReceive, .deviceInbox, .account] {
+        for owner in [AppDestination.storedSend, .storedReceive, .collection, .deviceInbox, .account] {
             XCTAssertEqual(TransferSurfacePresentation.pane(route: lan, owner: owner,
                                                             linkHasSession: false), .connect)
             XCTAssertEqual(TransferSurfacePresentation.pane(route: cross, owner: owner,

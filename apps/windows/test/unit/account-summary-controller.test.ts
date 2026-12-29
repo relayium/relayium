@@ -705,3 +705,30 @@ it("ignores a late review when the selected receipt changed", async () => {
     h.controller.destroy();
   }
 });
+
+it("commits the filter with its page, retries failures and removes saved pending rows", async () => {
+  const h = harness();
+  try {
+    h.push(makeView({epoch: 11}));
+    h.bridge.receive = async request => {
+      if (request.action === "save") return {status:"saved"};
+      if (request.filter === "soon") return {status:"failed"};
+      return {status:"listed", remembered:false, next:"", pending:1, soon:0,
+        rows:[{reference:"AABBCC112233", title:"Team", files:1, saved:false}]};
+    };
+    await h.controller.receive("", "", "list", false, "page-two", "pending");
+    await h.controller.receive("", "", "list", false, "", "soon");
+    expect(h.controller.collectionResult).toBe("failed");
+    expect(h.controller.collectionFilter).toBe("pending");
+    expect(h.controller.collectionHasPrevious).toBe(true);
+    expect(h.controller.collectionRows).toHaveLength(1);
+    await h.controller.receive("AABBCC112233", "", "save");
+    expect(h.controller.collectionRows).toHaveLength(0);
+    expect(h.controller.collectionPending).toBe(0);
+    h.push(makeView({epoch:12}));
+    expect(h.controller.collectionFilter).toBe("all");
+    expect(h.controller.collectionLoaded).toBe(false);
+    expect(h.controller.collectionHasPrevious).toBe(false);
+    expect(h.controller.collectionPending).toBeUndefined();
+  } finally { h.controller.destroy(); }
+});

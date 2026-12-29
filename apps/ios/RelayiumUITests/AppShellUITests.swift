@@ -321,7 +321,7 @@ final class AppShellUITests: XCTestCase {
         scrollUntilHittable(route)
         route.tap()
 
-        XCTAssertTrue(app.navigationBars["Share a link"].waitForExistence(timeout: 10),
+        XCTAssertTrue(app.navigationBars["Create Download Link"].waitForExistence(timeout: 10),
                       "the large-file route selected Send without rendering it")
     }
 
@@ -387,6 +387,8 @@ final class AppShellUITests: XCTestCase {
         open(Shell.account, in: app)
         XCTAssertTrue(app.staticTexts["person@example.com"].waitForExistence(timeout: 20),
                       "a signed-in launch did not render the account it holds")
+        XCTAssertTrue(app.buttons["collection-open"].waitForExistence(timeout: 10),
+                      "file collection must be reachable without expanding the usage section")
         XCTAssertTrue(app.staticTexts["Signed-in devices"].exists,
                       "the signed-in account has no device section")
 

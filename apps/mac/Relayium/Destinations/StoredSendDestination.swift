@@ -33,6 +33,7 @@ struct StoredSendDestination: View {
         DestinationScaffold(title: L10n.t(.navStoredSend),
                             surface: .storedSend,
                             subtitle: L10n.t(.navStoredSendTagline)) {
+            LinkDirection(collecting: false)
             UploadPane(model: model, gate: gate)
             // Below the pane in every state it can be in — including the account
             // gate, where a reader who cannot yet use the feature is the one most

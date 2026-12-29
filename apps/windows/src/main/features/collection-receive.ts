@@ -4,9 +4,9 @@ import { storedRuntime } from "../stored/runtime.js";
 import type { StoredObjectMeta, StoredObjectSource } from "../stored/transport.js";
 import type { StoredReceiveService } from "./stored-receive.js";
 
-interface Entry { status?:string; reference:string; link:string; fileId:string; sealed:string; plain:number; wire:number; files:number }
+interface Entry { fileExpires?:number; status?:string; reference:string; link:string; fileId:string; sealed:string; plain:number; wire:number; files:number }
 interface Address { title?:string; id:string; copied:boolean; publicKey:string }
-interface Page { version:number; owner:string; profile:{syncId:string}; entries:Entry[]; links:Address[]; next:string }
+interface Page { overview?:{pending:number;soon:number}; version:number; owner:string; profile:{syncId:string}; entries:Entry[]; links:Address[]; next:string }
 const id = /^[a-f0-9]{32}$/;
 function decode(value:string, size?:number) {
   const bytes=Buffer.from(value,"base64url");
@@ -38,17 +38,22 @@ export function collectionSlot(origin:string,owner:string){
   if(!id.test(owner))throw Error("Missing owner");
   return "collect-"+createHash("sha256").update(JSON.stringify([origin,owner])).digest("hex");
 }
-export async function collectionRows(origin:string,bearer:string,cursor:string,signal:AbortSignal,versionOnly=false){
+export async function collectionRows(origin:string,bearer:string,cursor:string,signal:AbortSignal,
+                                     versionOnly=false, filter:"all"|"pending"|"soon"="all"){
   if(cursor&&!/^\d{1,12}\.[a-f0-9]{32}$/.test(cursor))throw Error("Invalid cursor");
-  const res=await fetch(origin+"/api/collections?"+(versionOnly?"limit=1&versionOnly=1":"limit=20&cursor="+encodeURIComponent(cursor)),{
+  const status = filter === "pending" ? "&status=pending" : filter === "soon" ? "&status=soon&order=expiry" : "";
+  const query = versionOnly ? "limit=1&versionOnly=1" : "limit=20&cursor="+encodeURIComponent(cursor)+status;
+  const res=await fetch(origin+"/api/collections?"+query,{
     headers:{Authorization:"Bearer "+bearer},redirect:"error",cache:"no-store",signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])
   });
   if(!res.ok)throw Error("Unavailable");
   const page=await res.json() as Page;
   if(!id.test(page.owner)||page.entries.length>20)throw Error("Invalid collection page");
-  return {version:page.version,owner:page.owner,next:page.next,rows:page.entries.map(e=>{
+  const count = (n?:number) => n !== undefined && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+  return {version:page.version,owner:page.owner,next:page.next,
+    pending:count(page.overview?.pending),soon:count(page.overview?.soon),rows:page.entries.map(e=>{
     if(!/^[A-F0-9]{12}$/.test(e.reference)||!Number.isSafeInteger(e.files))throw Error("Invalid entry");
-    return {reference:e.reference,files:e.files,title:(page.links.find(a=>a.id===e.link)?.title??"").slice(0,160),saved:e.status==="saved"||e.status==="done"};
+    return {reference:e.reference,files:e.files,expires:count(e.fileExpires),title:(page.links.find(a=>a.id===e.link)?.title??"").slice(0,160),saved:e.status==="saved"||e.status==="done"};
   })};
 }
 

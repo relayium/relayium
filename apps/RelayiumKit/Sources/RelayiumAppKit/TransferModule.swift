@@ -482,7 +482,7 @@ public final class TransferModules: ObservableObject {
         switch route {
         case .nearby:       return nearby
         case .pairingCode:  return direct
-        case .storedSend, .storedReceive, .deviceInbox, .account: return nil
+        case .storedSend, .storedReceive, .collection, .deviceInbox, .account: return nil
         }
     }
 
