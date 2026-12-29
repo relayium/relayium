@@ -549,6 +549,14 @@ func OpenSQLite(dsn string) (*SQLiteStore, error) {
 	// SP2: node storage fields + stored_files.node_id, added after the initial
 	// nodes/stored_files schemas. Same idempotent-ALTER pattern as above.
 	for _, alter := range []string{
+		// A personal collection has no random invitation. Keep fixed reserved
+		// for legacy PIN addresses so older binaries cannot resolve it by email.
+		`ALTER TABLE collections ADD COLUMN personal INTEGER NOT NULL DEFAULT 0`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS collection_personal ON collections(owner) WHERE personal=1 AND state<>'closed'`,
+		// Retire shared-PIN aliases, including on rollback. Keep their random
+		// addresses and receipts. Revoke outstanding reservations once.
+		`UPDATE collections SET revision=revision+1 WHERE fixed=1 AND id IN (SELECT link FROM collection_email_alias WHERE length(email_hash)=64)`,
+		`UPDATE collection_email_alias SET email_hash='retired:'||email_hash WHERE length(email_hash)=64 AND link IN (SELECT id FROM collections WHERE fixed=1)`,
 		`ALTER TABLE nodes ADD COLUMN storage_url TEXT`,
 		`ALTER TABLE nodes ADD COLUMN storage_secret TEXT`,
 		// Node's public direct-download base URL (e.g. https://node3.relayium.com).

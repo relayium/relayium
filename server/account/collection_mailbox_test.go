@@ -44,9 +44,8 @@ func TestCollectionMailboxLinkLifecycle(t *testing.T) {
 	const address = "team@example.test"
 	l := c.create(true, 201)
 	pin := c.pin(l)
-	edit := func(email string, status int) {
-		c.do("PUT", "/api/collections/"+l.ID+"/settings", c.token, "", map[string]any{"title": l.Title, "revision": l.Revision, "emailAlias": true, "aliasFor": email}, status)
-	}
+	const password = "my-own-password"
+	edit := func(email string, status int) { c.personal(email, password, status) }
 	edit(address, 409)
 	in := start(address)
 	c.do("POST", mailboxPath, c.token, "", in, 200)
@@ -56,28 +55,28 @@ func TestCollectionMailboxLinkLifecycle(t *testing.T) {
 	if err := c.store.db.QueryRow("SELECT email,email_verified FROM users WHERE id=?", c.owner).Scan(&login, &verified); err != nil || login != "collect@example.test" || verified {
 		t.Fatal("changed login")
 	}
-	c.init("email:"+address, pin, 401)
+	c.init("email:"+address, password, 401)
 	edit(login, 409)
 	edit("", 409)
-	edit(address, 204)
+	edit(address, 201)
 	c.init("email:"+address, "", 401)
-	upload, session := c.init("email:"+address, pin, 200)
+	upload, session := c.init("email:"+address, password, 200)
 	next := start("next@example.test")
 	c.do("POST", mailboxPath, c.token, "", next, 200)
 	c.do("PATCH", upload, "", session, make([]byte, 24), 410)
-	c.init("email:"+address, pin, 401)
-	c.init("email:"+next.Email, pin, 401)
+	c.init("email:"+address, password, 401)
+	c.init("email:"+next.Email, password, 401)
 	links, _ := c.list()
 	if links[0].AliasEmail != "" {
 		t.Fatal("published without opt-in")
 	}
-	l = links[0]
+
 	edit(address, 409)
-	edit(next.Email, 204)
+	edit(next.Email, 201)
 	next.Mode = "remove"
 	c.do("POST", mailboxPath, c.token, "", next, 200)
 	c.do("POST", mailboxPath, c.token, "", next, 409)
-	c.init("email:"+next.Email, pin, 401)
+	c.init("email:"+next.Email, password, 401)
 	c.init(l.ID, "", 401)
 	c.init(l.ID, pin, 200)
 }

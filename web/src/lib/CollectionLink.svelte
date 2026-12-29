@@ -2,9 +2,9 @@
   import CollectionInvitation from "./CollectionInvitation.svelte";
   import CollectionEditor from "./CollectionEditor.svelte";
   import { lang } from "./i18n.svelte";
-  import { namedAddress, reveal, size, type Link, type Policy, type modify } from "./collection";
-  let { link, owner, busy, aliasFor, aliasAvailable, recent, forget, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
-    aliasFor?:string; aliasAvailable:boolean; recent: string; forget: () => void;
+  import { reveal, size, type Link, type Policy, type modify } from "./collection";
+  let { link, owner, busy, recent, forget, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
+    recent: string; forget: () => void;
     pinned:boolean;folded:boolean;time:number;toggle:(key:"folded"|"pinned")=>void;
     change:(action:()=>Promise<unknown>,note?:string)=>Promise<void>;
     link: Link; sharedFull: boolean; owner: string; busy: boolean; tier: string; policy: Policy;
@@ -15,9 +15,7 @@
   const open = $derived(link.state === "open");
   const live = $derived(open || link.state === "paused");
   let editing=$state(false);
-  let randomAddress = $state(false);
   let qrURL = $state("");
-  const email = $derived(link.fixed && aliasAvailable ? link.aliasEmail : undefined);
   const frozen=$derived((link.controls?.frozen??0)>time);
   let box = $state<string>();
   let qr = $state(""), result = $state(""), shown = $state(false);
@@ -72,22 +70,23 @@
 
 <article class="box">
   <div class="line">
-    <small>{link.fixed ? (zh ? "固定收件地址" : "Permanent address") : (zh ? "临时链接" : "Temporary link")}
-      {#if !link.fixed && link.protected} · {zh ? "已设密码" : "Password protected"}{/if}
+    <small>{link.personal ? (zh ? "邮箱链接 · 专用密码" : "Email link · Personal password") :
+      link.fixed ? (zh ? "旧版固定地址 · PIN" : "Legacy address · PIN") :
+      link.protected ? (zh ? "带密码链接" : "Password link") : (zh ? "免密码链接" : "Password-free link")}
     </small>
     <strong>{!policy.enabled && live ? (zh ? "已停用" : "Disabled") : open && frozen ? (zh?"冻结中":"Frozen") : open && full ? (zh ? "额度已满" : "At limit") : open ? (zh ? "接收中" : "Open") : live ? (zh ? "已暂停" : "Paused") :
       link.state === "expired" ? (zh ? "已到期" : "Expired") : (zh ? "已关闭" : "Closed")}</strong>
   </div>
   <div class="line"><h2>{link.title}</h2><small>#{link.id.slice(-6)}</small></div>
   <div class="actions display-controls">
-    <button aria-pressed={pinned} onclick={()=>toggle("pinned")}>{pinned?(zh?"取消置顶":"Unpin"):(zh?"置顶":"Pin to top")}</button>
+    {#if !link.personal}<button aria-pressed={pinned} onclick={()=>toggle("pinned")}>{pinned?(zh?"取消置顶":"Unpin"):(zh?"置顶":"Pin to top")}</button>{/if}
     <button aria-expanded={!folded} onclick={()=>{editing=false;shown=false;qr="";toggle("folded");}}>{folded?(zh?"展开":"Expand"):(zh?"收起":"Collapse")}</button>
     {#if !folded && live && link.revision}
       <button disabled={busy} onclick={()=>editing=!editing}>{editing?(zh?"取消编辑":"Cancel editing"):(zh?"编辑设置":"Edit settings")}</button>
     {/if}
   </div>
   {#if !folded}
-  {#if editing && live}<CollectionEditor {aliasFor} {aliasAvailable} {link} {change} {busy} close={()=>editing=false}/>{/if}
+  {#if editing && live}<CollectionEditor {link} {change} {busy} close={()=>editing=false}/>{/if}
   {#if link.form?.start && link.form.start>time}<strong>{zh?"开放时间 ":"Opens "}{new Date(link.form.start*1000).toLocaleString()}</strong>{/if}
   {#if link.form?.extensions?.length}<small>{link.form.extensions.join(" · ")}</small>{/if}
   {#if link.description}<p dir="auto">{link.description}</p>{/if}
@@ -111,31 +110,26 @@
   </small>
   {#if live}
     {#if missing}
-      <p>{zh ? "请在上方恢复密钥，或使用创建地址时的浏览器。" : "Restore a backup above or use the original browser."}</p>
+      <p>{zh ? "请从备份恢复密钥，或使用创建地址时的浏览器。" : "Restore a backup or use the original browser."}</p>
     {:else if access && open && !frozen && policy.enabled && box === link.pinBox}
       {@const a = access}
-      {@const address = email && !randomAddress ? namedAddress(email) : a.url}
-      {#if email}
-        <div class="actions address-options">
-          <button aria-pressed={!randomAddress} onclick={() => {randomAddress = false; result = "";}}>{zh ? "邮箱链接" : "Email link"}</button>
-          <button aria-pressed={randomAddress} onclick={() => {randomAddress = true; result = "";}}>{zh ? "随机链接" : "Random link"}</button>
-        </div>
-        <small>{zh ? "两个链接共用一个 PIN。邮箱链接会显示你的邮箱。" : "Both links require the same PIN. The email link reveals your email address."}</small>
-      {:else if link.fixed && aliasAvailable}
-        <button class="enable-alias" disabled={busy} onclick={() => editing = true}>{zh ? "设置邮箱链接" : "Set up email link"}</button>
-      {/if}
+      {@const address = a.url}
       <input readonly value={address} onfocus={e => e.currentTarget.select()} aria-label={zh ? "收件网址" : "Receiving URL"} />
-      {#key [owner,link.id,link.revision,box,zh].join("/")}
-        <CollectionInvitation {zh} url={address} pin={a.pin} protectedLink={link.protected} {recent} {forget} {busy}>
-          {#snippet tools()}
-            <button class="primary" onclick={() => copy(address)}>{zh ? "复制链接" : "Copy link"}</button>
-            <button onclick={() => toggleQR(address)} aria-expanded={!!qr && qrURL === address}>{zh ? "二维码" : "QR code"}</button>
-          {/snippet}
-        </CollectionInvitation>
-      {/key}
+      {#snippet tools()}
+        <button class="primary" onclick={() => copy(address)}>{zh ? "复制链接" : "Copy link"}</button>
+        <button onclick={() => toggleQR(address)} aria-expanded={!!qr && qrURL === address}>{zh ? "二维码" : "QR code"}</button>
+      {/snippet}
+      {#if link.personal}
+        <div class="actions">{@render tools()}</div>
+        <small>{zh ? "请自用。可在「编辑设置」中更换个人收件密码。" : "Keep this address private. Change its password in Edit settings."}</small>
+      {:else}
+        {#key [owner,link.id,link.revision,box,zh].join("/")}
+          <CollectionInvitation {zh} url={address} pin={a.pin} protectedLink={link.protected} {recent} {forget} {busy} {tools} />
+        {/key}
+      {/if}
       {#if result}<span role="status">{result}</span>{/if}
-      {#if qr && qrURL === address}<img src={qr} alt={zh ? "仅包含地址的二维码" : "Address only"} width="208" height="208" /><button onclick={()=>shareCard(address)}>{zh?"保存分享卡片":"Save share card"}</button>{/if}
-      {#if link.fixed}
+      {#if qr && qrURL === address}<img src={qr} alt={zh ? "仅包含地址的二维码" : "Address only"} width="208" height="208" />{#if !link.personal}<button onclick={()=>shareCard(address)}>{zh?"保存分享卡片":"Save share card"}</button>{/if}{/if}
+      {#if link.fixed && !link.personal}
         <div class="actions pin-actions">
           <code>PIN {shown ? a.pin : "••••••"}</code>
           <button disabled={busy} onclick={() => shown = !shown}>{shown ? (zh ? "隐藏" : "Hide") : (zh ? "显示 PIN" : "Show PIN")}</button>
@@ -147,7 +141,7 @@
       {/if}
     {/if}
     <div class="actions link-management">
-      {#if link.fixed && !missing}
+      {#if link.fixed && !link.personal && !missing}
         <button disabled={busy} onclick={() => manage(link,"reset")}>{zh ? "重置 PIN" : "Reset PIN"}</button>
         <button disabled={busy} onclick={() => manage(link,"weekly")}>{link.pinUntil ? (zh ? "关闭每周轮换" : "Stop weekly rotation") : (zh ? "开启每周轮换" : "Rotate weekly")}</button>
       {:else if !link.fixed && tier !== link.tier && policy.bytes > link.bytes}

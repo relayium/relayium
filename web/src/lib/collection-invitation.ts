@@ -1,3 +1,7 @@
+export function validPersonalPassword(value: string) {
+  return [...value.trim()].length >= 8 && new TextEncoder().encode(value).length <= 72;
+}
+
 export function validCollectionPassword(value: string) {
   const length = new TextEncoder().encode(value).length;
   return length >= 6 && length <= 72;

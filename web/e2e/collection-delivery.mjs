@@ -22,7 +22,7 @@ try {
   b=await launchBrowser({debugPort:19072});
   await a.browser.send("Storage.setCookies",{cookies:[{name:"relayium_session",value:token,url:base,path:"/",httpOnly:true}]});
   const owner=await newTab(a.browser,base+"/collect",boot+SAVE_STUB);
-  await click(owner,"Create link");
+  await click(owner,"Create password-free link");
   await field(owner,".collection form input:not([type])","Initial");
   await owner.evaluate('document.querySelector(".collection form button.primary").click()');
   await has(owner,"article input[readonly]");
@@ -53,6 +53,9 @@ try {
     return ref;
   }
   const oldest=await submit(0);
+  // The server orders equal-second receipts by ID. Give the reference batch
+  // its own second so it is always last, even on fast loopback runs.
+  await new Promise(resolve=>setTimeout(resolve,1100));
   for (let i=1;i<21;i++) await submit(i);
   await activateTab(a.browser,owner);
   await owner.send("Page.reload",{});

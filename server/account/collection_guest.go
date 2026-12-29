@@ -74,7 +74,7 @@ func (g *collectThrottle) verify(l collectLink, password, ip string, now int64) 
 	if !l.Protected {
 		return 0
 	}
-	if len(password) < 6 || len(password) > 72 || (l.Fixed && len(password) != 6) {
+	if len(password) < 6 || len(password) > 72 || (l.Fixed && !l.Personal && len(password) != 6) {
 		return 401
 	}
 	client, target := "pin/"+ip+"/"+l.ID, "address/"+l.ID
@@ -166,27 +166,27 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 	var err error
 	unavailable := false
 	if email, alias := strings.CutPrefix(in.Token, "email:"); alias {
-		if len(email) > 254 || len(in.Password) != 6 {
+		if len(email) > 254 || !validPersonalPassword(in.Password) {
 			collectFail(w, 401)
 			return
 		}
 		email = normEmail(email)
 		// Never disclose account existence, a schedule or a frozen state before
-		// verifying the PIN. Both URL forms spend the same fixed-address budget.
+		// verifying the independent personal password.
 		l, err = readCollectLink(db.QueryRowContext(ctx, `SELECT `+collectFields+` FROM collections
-            WHERE fixed=1 AND state='open' AND id IN (SELECT link FROM collection_email_alias WHERE email_hash=?)
+            WHERE personal=1 AND state='open' AND id IN (SELECT link FROM collection_email_alias WHERE email_hash=?)
             AND EXISTS(SELECT 1 FROM users u WHERE u.id=collections.owner AND (`+effectiveMailbox+`)=?
                 AND u.deleted_at=0 AND u.upload_epoch=collections.epoch)`, authx.HashToken(email), email))
 		if err != nil || !l.Protected || l.Expires <= now || l.pinExpired(now) {
 			unavailable = true
-			l = collectLink{ID: authx.HashToken("alias/" + email), Fixed: true, Protected: true, PasswordHash: string(dummyBcryptHash)}
+			l = collectLink{ID: authx.HashToken("alias/" + email), Fixed: true, Personal: true, Protected: true, PasswordHash: string(dummyBcryptHash)}
 		}
 	} else {
 		if !validCollectHex(in.Token, 32) && !validCollectHex(in.Token, 64) {
 			collectFail(w, 400)
 			return
 		}
-		l, err = readCollectLink(db.QueryRowContext(ctx, `SELECT `+collectFields+` FROM collections WHERE token_hash=? AND fixed=? AND
+		l, err = readCollectLink(db.QueryRowContext(ctx, `SELECT `+collectFields+` FROM collections WHERE token_hash=? AND personal=0 AND fixed=? AND
  EXISTS(SELECT 1 FROM users u WHERE u.id=owner AND u.deleted_at=0 AND u.upload_epoch=epoch)`, authx.HashToken(in.Token), len(in.Token) == 32))
 		if err != nil || l.State != "open" || l.Expires <= now || l.pinExpired(now) {
 			collectFail(w, 410)

@@ -240,12 +240,11 @@ func (s *Service) changeMailbox(ctx context.Context, in mailboxInput) int {
 	}
 	if prev.Email != in.Email || in.Mode == "remove" {
 		// Never publish a replacement or fallback address implicitly.
-		if _, err = tx.ExecContext(ctx, `UPDATE collections SET revision=revision+1 WHERE owner=? AND fixed=1 AND state<>'closed'
- AND id IN (SELECT link FROM collection_email_alias)`, in.Owner); err != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE collections SET state='closed', revision=revision+1 WHERE owner=? AND personal=1 AND state<>'closed'`, in.Owner); err != nil {
 			return 503
 		}
 		if _, err = tx.ExecContext(ctx, `DELETE FROM collection_email_alias WHERE link IN
- (SELECT id FROM collections WHERE owner=? AND fixed=1)`, in.Owner); err != nil {
+ (SELECT id FROM collections WHERE owner=? AND personal=1)`, in.Owner); err != nil {
 			return 503
 		}
 	}

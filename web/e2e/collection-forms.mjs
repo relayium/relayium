@@ -22,7 +22,7 @@ try {
   b=await launchBrowser({debugPort:19472});
   await a.browser.send("Storage.setCookies",{cookies:[{name:"relayium_session",value:token,url:base,path:"/",httpOnly:true}]});
   const owner=await newTab(a.browser,base+"/collect",boot+SAVE_STUB);
-  await click(owner,"Create link");
+  await click(owner,"Create password-free link");
   await field(owner,".collection form input:not([type])","Initial");
   await owner.evaluate('document.querySelectorAll("form .collect-rules").forEach(el=>el.open=true)');
   await owner.evaluate('(()=>{const rules=document.querySelector(".collect-rules"),edit=(x,v)=>{x.value=v;x.dispatchEvent(new Event("change",{bubbles:true}));x.dispatchEvent(new Event("input",{bubbles:true}))};edit(rules.querySelector("input[type=text]"),"txt, png");edit(rules.querySelector("textarea"),"Student");edit(rules.querySelectorAll("textarea")[1],"Received safely")})()');
@@ -121,7 +121,7 @@ try {
   await wait(owner,'!window.testPage && !!document.querySelector(".receipt")',"refresh");
   await click(owner,"Review files");
   await wait(owner,'document.querySelector(".receipt summary")?.innerText.includes("Urgent")',"encrypted local tag");
-  await click(owner,"Create link");
+  await click(owner,"Create password-free link");
   await owner.evaluate('document.querySelectorAll("form .collect-rules").forEach(el=>el.open=true)');
   await click(owner,"Initial");
   assert.equal(await owner.evaluate('document.querySelector(".collection form input:not([type])").value'),"Initial");

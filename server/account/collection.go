@@ -168,7 +168,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 	}
 	rows, err := db.QueryContext(ctx, `SELECT `+collectFields+` FROM collections WHERE owner=?
  AND ((expires>? AND state!='closed') OR EXISTS(SELECT 1 FROM collection_entries e JOIN stored_files f ON f.id=e.file_id WHERE e.link=collections.id AND f.expires_at>?))
- ORDER BY fixed DESC,created DESC,id DESC`, u.ID, now, now)
+ ORDER BY personal DESC,fixed DESC,created DESC,id DESC`, u.ID, now, now)
 	if err != nil {
 		collectFail(w, 503)
 		return
@@ -186,7 +186,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
  coalesce(sum(e.plain) FILTER(WHERE e.committed=0 OR e.committed>?1),0),
  coalesce(min(e.committed) FILTER(WHERE e.committed>?1),0)
  FROM collection_entries e JOIN collections c ON c.id=e.link
- WHERE c.owner=?2 AND ((e.committed>0 AND (c.fixed=0 OR e.committed>?1))
+ WHERE c.owner=?2 AND ((e.committed>0 AND ((c.fixed=0 AND c.personal=0) OR e.committed>?1))
  OR (e.committed=0 AND e.revision=c.revision AND EXISTS(SELECT 1 FROM upload_sessions s WHERE s.id=e.upload_id)))
  GROUP BY e.link`, now-dayWindow, u.ID)
 	if err != nil {
@@ -224,7 +224,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 		collectFail(w, 503)
 		return
 	}
-	if err := db.QueryRowContext(ctx, `SELECT count(*),coalesce(min(created)+?,0) FROM collections WHERE owner=? AND fixed=0 AND created>?`, dayWindow, u.ID, now-dayWindow).Scan(&day.Creates, &day.NextCreate); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT count(*),coalesce(min(created)+?,0) FROM collections WHERE owner=? AND fixed=0 AND personal=0 AND created>?`, dayWindow, u.ID, now-dayWindow).Scan(&day.Creates, &day.NextCreate); err != nil {
 		collectFail(w, 503)
 		return
 	}
@@ -252,7 +252,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 		l.UsedCount = usage.LinkCount
 		l.UsedFiles = usage.LinkFiles
 		if l.Fixed {
-			if mailbox.Email != "" && l.State != "closed" {
+			if l.Personal && mailbox.Email != "" && l.State != "closed" {
 				var active bool
 				if err = db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM collection_email_alias WHERE link=? AND email_hash=?)", l.ID, authx.HashToken(mailbox.Email)).Scan(&active); err != nil {
 					collectFail(w, 503)
@@ -331,7 +331,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 			return
 		}
 	}
-	result := map[string]any{"mailbox": mailbox, "aliasAvailable": mailbox.Email != "", "overview": overview, "slices": true, "profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "version": version, "total": total, "day": day}
+	result := map[string]any{"mailbox": mailbox, "personalAvailable": true, "overview": overview, "slices": true, "profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "version": version, "total": total, "day": day}
 	body, err := json.Marshal([]any{page, result, r.URL.Query().Get("reference")})
 	if err != nil {
 		collectFail(w, 503)
@@ -358,28 +358,18 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 	_, _ = w.Write(body)
 }
 
-// Aliases are explicit and tied to the verified address at opt-in. A later
-// change to the account email must not silently publish a different address.
-// Clients predating mailbox binding only offered the verified login address.
-func aliasTarget(u User, expected string) string {
-	if expected == "" && u.EmailVerified {
-		return u.Email
-	}
-	return expected
+func validPersonalPassword(pw string) bool {
+	return utf8.RuneCountInString(strings.TrimSpace(pw)) >= 8 && len(pw) <= 72
 }
 
-func setCollectionAlias(ctx context.Context, tx *sql.Tx, id string, u User, enable bool, expected string) error {
-	if !enable {
-		_, err := tx.ExecContext(ctx, "DELETE FROM collection_email_alias WHERE link=?", id)
-		return err
-	}
-	expected = aliasTarget(u, expected)
+// Bind the exact verified mailbox selected by the owner in the creation transaction.
+func bindPersonalCollection(ctx context.Context, tx *sql.Tx, id string, u User, expected string) error {
 	if !validMailbox(expected) {
 		return errCollectUnavailable
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO collection_email_alias(link,email_hash)
         SELECT c.id,? FROM collections c JOIN users u ON u.id=c.owner
-        WHERE c.id=? AND c.fixed=1 AND u.id=? AND (`+effectiveMailbox+`)=? AND u.deleted_at=0
+        WHERE c.id=? AND c.personal=1 AND u.id=? AND (`+effectiveMailbox+`)=? AND u.deleted_at=0
         ON CONFLICT(link) DO UPDATE SET email_hash=excluded.email_hash`, authx.HashToken(expected), id, u.ID, expected)
 	if err != nil {
 		return err
@@ -395,7 +385,7 @@ type collectionCreate struct {
 	EmailAlias                                         bool
 	Form                                               *collectionForm
 	Title, Description, PublicKey, Password, TokenHash string
-	Fixed, Weekly                                      bool
+	Fixed, Weekly, Personal                            bool
 	Files, Bytes, Submissions, Hours                   int64
 }
 
@@ -412,7 +402,9 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 	ctx, db, now := r.Context(), s.collectDB(), s.now().Unix()
 	in.Title = strings.TrimSpace(in.Title)
 	_, err := inbox.ValidatePublicKey(inbox.KeyAlgX25519SealedBoxV1, in.PublicKey)
-	if err != nil || (in.EmailAlias && !in.Fixed) || in.Title == "" || utf8.RuneCountInString(in.Title) > 80 || utf8.RuneCountInString(in.Description) > 500 ||
+	if err != nil || in.EmailAlias || (!in.Personal && in.AliasFor != "") ||
+		(in.Personal && (!in.Fixed || in.Weekly || in.TokenHash != "" || !validPersonalPassword(in.Password))) ||
+		(in.Fixed && !in.Personal && in.Password != "") || in.Title == "" || utf8.RuneCountInString(in.Title) > 80 || utf8.RuneCountInString(in.Description) > 500 ||
 		(!in.Fixed && (!validCollectHex(in.TokenHash, 64) || (in.Password != "" && (len(in.Password) < 6 || len(in.Password) > 72)))) {
 		collectFail(w, 400)
 		return
@@ -427,16 +419,21 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 		collectFail(w, 503)
 		return
 	}
-	l := collectLink{ID: authx.NewID(), Owner: u.ID, PublicKey: in.PublicKey, Title: in.Title, Description: in.Description, Created: now, State: "open", Tier: plan.ID, Files: in.Files, Submissions: in.Submissions, Bytes: in.Bytes, Epoch: epoch, Revision: 1, Fixed: in.Fixed}
+	l := collectLink{ID: authx.NewID(), Owner: u.ID, PublicKey: in.PublicKey, Title: in.Title, Description: in.Description, Created: now, State: "open", Tier: plan.ID, Files: in.Files, Submissions: in.Submissions, Bytes: in.Bytes, Epoch: epoch, Revision: 1, Fixed: in.Fixed, Personal: in.Personal}
 	if in.Fixed {
 		l.Files = p.Files
 		l.Submissions = p.Submissions
 		l.Bytes = p.Bytes
 		l.Expires = collectForever
-		in.TokenHash = authx.HashToken(l.ID)
-		if err := l.resetPIN(now, in.Weekly); err != nil {
-			collectFail(w, 503)
-			return
+		if in.Personal {
+			// Never issue a second URL for the personal address.
+			in.TokenHash = authx.HashToken(authx.RandToken())
+		} else {
+			in.TokenHash = authx.HashToken(l.ID)
+			if err := l.resetPIN(now, in.Weekly); err != nil {
+				collectFail(w, 503)
+				return
+			}
 		}
 	} else {
 		if in.Hours < 1 || in.Hours > p.Hours || l.Files < 1 || l.Files > p.Files || l.Submissions < 1 || l.Submissions > p.Submissions || l.Bytes < 1 || l.Bytes > p.Bytes {
@@ -444,14 +441,14 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 			return
 		}
 		l.Expires = now + in.Hours*3600
-		if in.Password != "" {
-			hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
-			if err != nil {
-				collectFail(w, 503)
-				return
-			}
-			l.PasswordHash = string(hash)
+	}
+	if in.Password != "" {
+		hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
+		if err != nil {
+			collectFail(w, 503)
+			return
 		}
+		l.PasswordHash = string(hash)
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -461,7 +458,7 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 	defer tx.Rollback()
 	var active, created int64
 	if err = tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE expires>? AND state!='closed'),count(*) FILTER (WHERE created>?)
- FROM collections WHERE owner=? AND fixed=?`, now, now-dayWindow, u.ID, l.Fixed).Scan(&active, &created); err != nil {
+ FROM collections WHERE owner=? AND fixed=? AND personal=?`, now, now-dayWindow, u.ID, l.Fixed && !l.Personal, l.Personal).Scan(&active, &created); err != nil {
 		collectFail(w, 503)
 		return
 	}
@@ -470,8 +467,8 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 		return
 	}
 	createdRow, err := tx.ExecContext(ctx, `INSERT INTO collections (`+collectFields+`)
- SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND upload_epoch=? AND deleted_at=0)`,
-		l.ID, u.ID, l.PublicKey, l.PasswordHash, l.Title, l.Description, now, l.Expires, l.State, l.Tier, l.Files, l.Submissions, l.Bytes, epoch, 1, l.Fixed, l.PinUntil, l.PinBox, in.TokenHash, u.ID, epoch)
+ SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND upload_epoch=? AND deleted_at=0)`,
+		l.ID, u.ID, l.PublicKey, l.PasswordHash, l.Title, l.Description, now, l.Expires, l.State, l.Tier, l.Files, l.Submissions, l.Bytes, epoch, 1, l.Fixed && !l.Personal, l.PinUntil, l.PinBox, in.TokenHash, l.Personal, u.ID, epoch)
 	if err != nil {
 		collectFail(w, 409)
 		return
@@ -480,12 +477,12 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 		collectFail(w, 400)
 		return
 	}
-	if in.EmailAlias {
-		if setCollectionAlias(ctx, tx, l.ID, u, true, in.AliasFor) != nil {
+	if in.Personal {
+		if bindPersonalCollection(ctx, tx, l.ID, u, in.AliasFor) != nil {
 			collectFail(w, 409)
 			return
 		}
-		l.AliasEmail = aliasTarget(u, in.AliasFor)
+		l.AliasEmail = in.AliasFor
 	}
 	if n, err := createdRow.RowsAffected(); err != nil || n != 1 || writeCollectForm(ctx, tx, l.ID, in.Form) != nil || tx.Commit() != nil {
 		collectFail(w, 409)
@@ -523,7 +520,7 @@ func (s *Service) modifyCollection(w http.ResponseWriter, r *http.Request, u Use
 			collectFail(w, 429)
 			return
 		}
-		if !l.Fixed {
+		if !l.Fixed || l.Personal {
 			collectFail(w, 400)
 			return
 		}

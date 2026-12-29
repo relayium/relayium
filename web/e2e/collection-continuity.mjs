@@ -53,7 +53,20 @@ try {
   await tab.evaluate('document.querySelector(".collection-options input[type=checkbox]").click()');
   await click(tab,"Enable automatic sync");
   await tab.waitFor('document.body.innerText.includes("Synced addresses")',"connected",8000);
-  await click(tab,"Set up address");
+  // Emulate an older client creating a random permanent address. Preserve
+  // coverage of existing PIN links and their key sync after the UI redesign.
+  await tab.evaluate(`(() => {
+    const original = window.fetch;
+    window.fetch = function(url, init) {
+      if (url === "/api/collections" && init?.method === "POST") {
+        window.fetch = original;
+        init = {...init,body:JSON.stringify({...JSON.parse(init.body),fixed:true,weekly:true})};
+      }
+      return original.call(window,url,init);
+    };
+  })()`);
+  await click(tab,"Create password-free link");
+  await fill(tab,".collection form input:not([type])","Legacy address");
   await wait(tab,".collection form button.primary");
   await tab.evaluate('document.querySelector(".collection form button.primary").click()');
   await wait(tab,"article input[readonly]");
@@ -261,7 +274,7 @@ try {
   })()`,"completed cache removed",5000);
   assert.equal(await connected.evaluate("window.__e2e.bytes"),size);
   assert.equal(await connected.evaluate("window.__e2e.chunks.every(c=>c.every(b=>b===93))"),true);
-  await click(tab,"Create link");
+  await click(tab,"Create password-free link");
   await fill(tab,".collection form input:not([type])","Second");
   await tab.evaluate('document.querySelector(".collection form button.primary").click()');
   await tab.waitFor('document.querySelectorAll("article input[readonly]").length===2',"created second link",8000);

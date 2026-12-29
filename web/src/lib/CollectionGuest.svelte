@@ -252,7 +252,7 @@
         }}>{zh?"清除并重新选文件":"Clear and choose files again"}</button>
       {:else}
       <h2>{zh ? "继续上次的提交" : "Resume your submission"} · {size(item.bytes)}</h2>
-      <p>{zh ? "密文已保存在此浏览器。空闲约一小时、地址关闭或 PIN 更换后，传输可能失效。" : "An encrypted copy is stored in this browser. The upload can expire after an idle hour, address closure or PIN rotation."}</p>
+      <p>{zh ? "密文已保存在此浏览器。空闲约一小时、地址关闭或密码更换后，传输可能失效。" : "An encrypted copy is stored in this browser. The upload can expire after an idle hour, address closure or a password change."}</p>
       {#if upload}
         <progress value={percent} max="100" aria-label={caption}></progress>
         <span role="status">{caption} · {percent}%</span>
@@ -352,7 +352,12 @@
     <small>{zh?"保持本页打开即可自动重试。":"Keep this page open to retry automatically."}</small>
   {:else if address && challenge}
     <form class="box" onsubmit={e => {e.preventDefault(); void unlock();}}>
-      {#if address.fixed}
+      {#if address.token.startsWith("email:")}
+        <label>{zh ? "个人收件密码" : "Personal upload password"}
+          <input class="personal-password" type="password" maxlength="72" autocomplete="off" disabled={busy} required bind:value={password} />
+        </label>
+        <small>{zh ? "请输入为这个邮箱链接单独设置的密码。请勿输入账户登录密码。" : "Enter the password set for this email link. Never enter your account password here."}</small>
+      {:else if address.fixed}
         <label>{zh ? "收件人提供的 6 位 PIN" : "6-digit PIN from the recipient"}
           <input type="password" class="collection-pin" disabled={busy} inputmode="numeric" oninput={e=>{
             password=e.currentTarget.value.replace(/\D/g,"").slice(0,6);e.currentTarget.value=password;

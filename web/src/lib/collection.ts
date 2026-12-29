@@ -20,6 +20,7 @@ export interface Policy {
 export type Mark = "unread" | "read" | "saved" | "done";
 export interface CollectionForm {start?:number; fields?:string[]; extensions?:string[]; thanks?:string}
 export interface Link {
+  personal?: boolean;
   aliasEmail?: string;
   form?:CollectionForm;
   controls?: {recent?:number; opens:number; starts:number; finishes:number; failures:number; lastDenial:number; frozen:number; rate:number; changes:number};
@@ -41,7 +42,7 @@ export interface Profile extends CollectionStyle {
 export interface Daily { day: number; batches: number; files: number; bytes: number }
 export interface Dashboard {
   mailbox?: import("./collection-mailbox").Mailbox;
-  aliasAvailable?: boolean;
+  personalAvailable?: boolean;
   overview?:{pending:number;soon:number}; slices?:boolean;
   next?: string; total?: number; version?: number; profile?: Profile;
   day: { count: number; bytes: number; pending: number; next: number; creates: number; nextCreate: number };
@@ -102,7 +103,7 @@ export async function dashboard(tag = "", signal?: AbortSignal, query?: URLSearc
   return { data: await r.json() as Dashboard, tag: r.headers.get("ETag") ?? "" };
 }
 export const editLink = (link: Link, changes: {
-    emailAlias?: boolean; aliasFor?: string; title:string; description:string; rate:number; password?:string; expires?:number; freezeMinutes?:number; form?:CollectionForm;
+    title:string; description:string; rate:number; password?:string; expires?:number; freezeMinutes?:number; form?:CollectionForm;
   }) => api<void>("/api/collections/"+id(link.id)+"/settings","PUT",{...changes,revision:link.revision});
 export async function markReceipts(entries:Receipt[],status:Mark|"seen",signal?:AbortSignal) {
   for (let i=0;i<entries.length;i+=100) {
@@ -128,7 +129,7 @@ export async function watchSubmissions(version: number, signal: AbortSignal) {
 export const discard = (entry: Receipt) => api("/api/collections/files/" + id(entry.fileId), "DELETE");
 
 export async function createLink(owner: string, input: {
-  form?:CollectionForm; emailAlias?: boolean; aliasFor?: string; fixed: boolean; weekly: boolean; title: string; description: string; password: string;
+  form?:CollectionForm; personal?: boolean; aliasFor?: string; fixed: boolean; weekly?: boolean; title: string; description: string; password: string;
   files: number; submissions: number; bytes: number; hours: number;
 }) {
   const s = await sodium();
@@ -136,7 +137,7 @@ export async function createLink(owner: string, input: {
   const publicKey = encodeKey(pair.publicKey), token = random();
   const stored = await vault(owner, publicKey, { token, privateKey: encodeKey(pair.privateKey) });
   if (stored?.token !== token) throw new Error("Key storage unavailable");
-  return api<Link>("/api/collections", "POST", { ...input, tokenHash: await tokenHash(token), publicKey });
+  return api<Link>("/api/collections", "POST", { ...input, tokenHash: input.personal ? undefined : await tokenHash(token), publicKey });
 }
 async function unseal(owner: string, link: Link, encoded: string) {
   const local = await vault(owner, link.publicKey);
@@ -145,6 +146,10 @@ async function unseal(owner: string, link: Link, encoded: string) {
   return s.crypto_box_seal_open(decodeKey(encoded), decodeKey(link.publicKey), decodeKey(local.privateKey));
 }
 export async function reveal(owner: string, link: Link) {
+  if (link.personal) {
+    if (!link.aliasEmail || !await vault(owner, link.publicKey)) throw new Error("Personal address unavailable");
+    return { url: namedAddress(link.aliasEmail), pin: "" };
+  }
   if (link.fixed) {
     const pin = new TextDecoder().decode(await unseal(owner, link, link.pinBox ?? ""));
     if (!/^\d{6}$/.test(pin)) throw new Error("Invalid PIN");

@@ -125,11 +125,11 @@ func (s *Service) editCollection(w http.ResponseWriter, r *http.Request, u User)
 		collectFail(w, 409)
 		return
 	}
-	if in.EmailAlias != nil && !l.Fixed {
+	if in.EmailAlias != nil || in.AliasFor != "" {
 		collectFail(w, 400)
 		return
 	}
-	if l.Fixed && (in.Password != nil || in.Expires != nil) {
+	if l.Fixed && ((in.Password != nil && !l.Personal) || in.Expires != nil) {
 		collectFail(w, 400)
 		return
 	}
@@ -155,7 +155,7 @@ func (s *Service) editCollection(w http.ResponseWriter, r *http.Request, u User)
 	}
 	if in.Password != nil {
 		pw := *in.Password
-		if pw != "" && (len(pw) < 6 || len(pw) > 72) {
+		if (l.Personal && !validPersonalPassword(pw)) || (pw != "" && (len(pw) < 6 || len(pw) > 72)) {
 			collectFail(w, 400)
 			return
 		}
@@ -189,13 +189,9 @@ func (s *Service) editCollection(w http.ResponseWriter, r *http.Request, u User)
 		collectFail(w, 409)
 		return
 	}
-	if in.EmailAlias != nil && setCollectionAlias(ctx, tx, l.ID, u, *in.EmailAlias, in.AliasFor) != nil {
-		collectFail(w, 409)
-		return
-	}
 	// Move only currently authorized reservations forward. Never revive a
 	// revoked session from an earlier password, pause or rotation.
-	if in.EmailAlias == nil && in.Password == nil && in.Expires == nil && in.Form == nil && (in.FreezeMinutes == nil || *in.FreezeMinutes == 0) {
+	if in.Password == nil && in.Expires == nil && in.Form == nil && (in.FreezeMinutes == nil || *in.FreezeMinutes == 0) {
 		if _, err = tx.ExecContext(ctx, `UPDATE collection_entries SET revision=revision+1 WHERE link=? AND revision=? AND committed=0`, l.ID, in.Revision); err != nil {
 			collectFail(w, 503)
 			return

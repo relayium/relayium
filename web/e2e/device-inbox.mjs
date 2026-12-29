@@ -305,7 +305,7 @@ async function receiveCollection(browser, cookie, cli, configDir, receiveDir) {
   await tab.send("Network.enable", {});
   await tab.send("Network.setCookie", { name, value, domain: "127.0.0.1", path: "/" });
   await tab.send("Page.navigate", { url: BASE + "/collect" });
-  await click(tab, "Create link");
+  await click(tab, "Create password-free link");
   await wait(tab, ".collection form input:not([type])");
   await tab.evaluate(`(() => {
     const title = document.querySelector(".collection form input:not([type])");

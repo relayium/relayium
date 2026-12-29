@@ -98,6 +98,7 @@ type collectLink struct {
 	Epoch          int64              `json:"-"`
 	Revision       int64              `json:"revision"`
 	Controls       collectionControls `json:"controls"`
+	Personal       bool               `json:"personal,omitempty"`
 	Fixed          bool               `json:"fixed"`
 	PinUntil       int64              `json:"pinUntil"`
 	PinBox         string             `json:"pinBox,omitempty"`
@@ -157,10 +158,11 @@ func collectionPolicy(ctx context.Context, q collectQuery, tier string) (collect
 	return p, nil
 }
 
-const collectFields = "id,owner,public_key,password_hash,title,description,created,expires,state,tier,max_files,max_submissions,max_bytes,epoch,revision,fixed,pin_until,pin_box,token_hash"
+const collectFields = "id,owner,public_key,password_hash,title,description,created,expires,state,tier,max_files,max_submissions,max_bytes,epoch,revision,fixed,pin_until,pin_box,token_hash,personal"
 
 func readCollectLink(row interface{ Scan(...any) error }) (l collectLink, err error) {
-	err = row.Scan(&l.ID, &l.Owner, &l.PublicKey, &l.PasswordHash, &l.Title, &l.Description, &l.Created, &l.Expires, &l.State, &l.Tier, &l.Files, &l.Submissions, &l.Bytes, &l.Epoch, &l.Revision, &l.Fixed, &l.PinUntil, &l.PinBox, &l.InvitationHash)
+	err = row.Scan(&l.ID, &l.Owner, &l.PublicKey, &l.PasswordHash, &l.Title, &l.Description, &l.Created, &l.Expires, &l.State, &l.Tier, &l.Files, &l.Submissions, &l.Bytes, &l.Epoch, &l.Revision, &l.Fixed, &l.PinUntil, &l.PinBox, &l.InvitationHash, &l.Personal)
+	l.Fixed = l.Fixed || l.Personal
 	l.Protected = l.PasswordHash != ""
 	return
 }
@@ -193,12 +195,12 @@ type collectUsage struct{ Open, DayCount, DayBytes, LinkCount, LinkBytes, LinkFi
 
 func usageForCollection(ctx context.Context, q collectQuery, owner, id string, now int64) (u collectUsage, err error) {
 	err = q.QueryRowContext(ctx, `SELECT
- (SELECT count(*) FROM collections WHERE owner=?1 AND fixed=0 AND state IN ('open','paused') AND expires>?3),
+ (SELECT count(*) FROM collections WHERE owner=?1 AND fixed=0 AND personal=0 AND state IN ('open','paused') AND expires>?3),
  count(*) FILTER (WHERE committed>?4 OR committed=0),
  coalesce(sum(plain) FILTER (WHERE committed>?4 OR committed=0),0),
- count(*) FILTER (WHERE link=?2 AND (fixed=0 OR committed>?4 OR committed=0)),
- coalesce(sum(plain) FILTER (WHERE link=?2 AND (fixed=0 OR committed>?4 OR committed=0)),0),
- coalesce(sum(files) FILTER (WHERE link=?2 AND (fixed=0 OR committed>?4 OR committed=0)),0),
+ count(*) FILTER (WHERE link=?2 AND ((fixed=0 AND personal=0) OR committed>?4 OR committed=0)),
+ coalesce(sum(plain) FILTER (WHERE link=?2 AND ((fixed=0 AND personal=0) OR committed>?4 OR committed=0)),0),
+ coalesce(sum(files) FILTER (WHERE link=?2 AND ((fixed=0 AND personal=0) OR committed>?4 OR committed=0)),0),
  count(*) FILTER (WHERE committed=0),
  coalesce(sum(wire) FILTER (WHERE committed=0),0),
  coalesce(sum(max(wire,65536)) FILTER (WHERE committed=0),0)
@@ -362,7 +364,7 @@ func (s *Service) reapCollections(ctx context.Context, now int64) error {
 	}
 	_, err = db.ExecContext(ctx, `DELETE FROM collection_entries WHERE
  (committed=0 AND NOT EXISTS(SELECT 1 FROM upload_sessions WHERE id=upload_id)) OR
- (committed>0 AND committed<=? AND file_expires<=? AND EXISTS(SELECT 1 FROM collections c WHERE c.id=link AND (c.fixed=1 OR c.expires<=? OR c.state='closed')))`, now-dayWindow, now, now)
+ (committed>0 AND committed<=? AND file_expires<=? AND EXISTS(SELECT 1 FROM collections c WHERE c.id=link AND (c.fixed=1 OR c.personal=1 OR c.expires<=? OR c.state='closed')))`, now-dayWindow, now, now)
 	if err != nil {
 		return err
 	}

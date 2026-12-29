@@ -1,30 +1,30 @@
 # Collect files
 
-Sign in at `/collect` to receive files from people who do not have a Relayium
-account. Device Inbox remains the destination for deliveries between your own
-devices. Collection submissions always wait for your review.
+Sign in at `/collect` to create an upload link. Anyone using a link can only
+upload. Sign in with your receiving keys to review and save files before expiry.
 
 ## Choosing an address
 
-- For repeat senders, turn on **Permanent address**. Every submission
-  requires a six-digit PIN. The standard URL uses `/receive/<random-id>`
-  to keep your email private. Resetting the PIN leaves the URL intact and
-  invalidates pending uploads. Weekly rotation is on by default. Switching
-  between automatic and manual rotation also issues a fresh PIN.
-- To share a memorable URL such as `/receive#team@example.com`, select
-  **Enable an email-based address** during setup or in **Edit settings**.
-  This requires a verified email. Everyone who receives the email
-  link or its QR code can see that email. Choose **Random link** to share
-  without disclosing it. Both links lead to one address with the same PIN,
-  storage limits, submissions and pause state. Disabling the email link
-  leaves the random link available. Changing this setting interrupts
-  uploads in progress. Closing the permanent address closes both links.
-- For a class, project or one-off request, use **Temporary link**. Give it a
-  title, instructions, a deadline and smaller limits if needed. A password
-  is optional. Anyone with an unprotected link can use its remaining capacity.
-  The URL fragment holds a random invitation and the recipient public key.
-  Copy the entire URL, including everything after the hash.
-- Both options support printable and downloadable QR codes. Keep an
+- **Send to myself** gives you a personal URL such as `/receive#team@example.com`.
+  Verify an email and set a dedicated upload password (at least eight characters,
+  up to 72 bytes). Open the URL in any browser to upload now and download later
+  from Collect files. Keep the link private. The URL and QR code show your email.
+  The password is required and can be changed under **Edit settings**.
+  Never enter your account password on an upload page.
+- Under **Collect from others**, choose **Password link** for invited senders.
+  Choose a password for that link, independent of your personal address.
+- Choose **Password-free link** if anyone with the full link may upload.
+
+Both options under **Collect from others** use random URLs that keep your email
+private. Set a title, expiry and limits. Copy the entire URL including the
+fragment with the random invitation and recipient public key.
+
+Existing permanent random URLs (`/receive/<random-id>`) still require their
+own six-digit PIN, with manual reset and optional weekly rotation. Previous
+email aliases no longer accept this PIN. Activate a personal link with its
+own password. Existing files keep their original keys and expiry dates.
+
+- Random links support printable and downloadable QR codes. Keep an
   invitation QR as private as the URL. **Copy link** and the QR code
   contain the selected URL alone. Use **Invitation** to change
   the introduction and review the message before copying. The URL is
@@ -64,7 +64,7 @@ Binding an email never enables a link automatically. Changing or removing the
 bound email disables an active email link and interrupts uploads in progress
 to that permanent address. The random URL and PIN stay the same. Removing a
 binding makes an eligible verified sign-in email available again. Enable the
-email link explicitly in permanent address settings to share the new address.
+new personal link explicitly by setting its own password.
 
 ## Moving to another browser
 
@@ -118,7 +118,7 @@ A name, contact and message are optional. These fields are encrypted inside
 the file list. Treat all three as unverified text supplied by the sender.
 If a new selection exceeds the remaining allowance or the encrypted size
 limit, the previous selection stays in place.
-On a permanent address, entering or pasting all six digits checks the PIN.
+On a legacy PIN address, entering or pasting all six digits checks the PIN.
 A repeat selection in the same tab can prompt for confirmation based on
 file names, sizes and modification times. It cannot prove identical content.
 The web client encrypts the manifest and data, seals a fresh content key to
@@ -222,7 +222,7 @@ Anyone with access can submit arbitrary content. Verify the sender and inspect
 files before opening them. The server cannot scan encrypted contents.
 
 Pin addresses to the top or collapse them in this browser. **Edit settings**
-changes the title, description, optional password and expiry. Fixed addresses
+changes the title, description, optional password and expiry. Personal links always require a password. Legacy random addresses
 keep their PIN controls. The total lifetime of a temporary link remains
 bounded by its original and current plans. You can freeze either type of
 address for 15 minutes to one day and set a lower rate of new submissions.
@@ -307,7 +307,7 @@ retrying a transfer with an unknown outcome.
 
 ## Default limits
 
-Every plan has one optional permanent address in addition to its temporary links.
+Every plan has one optional personal address in addition to its temporary links. Existing permanent PIN addresses can remain active alongside it.
 
 | Plan | Temporary links | Files per submission | Submissions | Total plaintext | Link lifetime | Concurrent uploads |
 |---|---:|---:|---:|---:|---:|---:|
