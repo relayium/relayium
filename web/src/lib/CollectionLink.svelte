@@ -4,8 +4,8 @@
   import CollectionEditor from "./CollectionEditor.svelte";
   import { lang } from "./i18n.svelte";
   import { editLink, reveal, size, type Link, type Policy, type modify } from "./collection";
-  let { link, owner, busy, codeAvailable, recent, forget, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
-    codeAvailable: boolean; recent: string; forget: () => void;
+  let { fresh = false, link, owner, busy, codeAvailable, recent, forget, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
+    fresh?: boolean; codeAvailable: boolean; recent: string; forget: () => void;
     pinned:boolean;folded:boolean;time:number;toggle:(key:"folded"|"pinned")=>void;
     change:(action:()=>Promise<unknown>,note?:string)=>Promise<void>;
     link: Link; sharedFull: boolean; owner: string; busy: boolean; tier: string; policy: Policy;
@@ -81,7 +81,10 @@
   }
 </script>
 
-<article class="box">
+<article class="box address-card" class:new-address={fresh} tabindex="-1">
+  {#if fresh && open}
+    <span class="ready-note" role="status">{zh ? "已创建收件链接" : "Ready to share."}</span>
+  {/if}
   <div class="line">
     <small>{link.personal ? (zh ? "链接中会显示你的邮箱" : "This link shows your email") :
       link.fixed ? (zh ? "旧版固定地址 · PIN" : "Legacy address · PIN") :

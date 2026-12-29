@@ -3,7 +3,8 @@
   import CollectionMailbox from "./CollectionMailbox.svelte";
   import { onDestroy, tick, untrack } from "svelte";
   import { session } from "./auth.svelte";
-  import { setLoginOpen } from "./login.svelte";
+  import CollectionWelcome from "./CollectionWelcome.svelte";
+  import Icon from "./Icon.svelte";
   import { confirmDialog } from "./confirm-dialog.svelte";
   import { lang } from "./i18n.svelte";
   import { UploadError } from "./stored-file";
@@ -231,7 +232,8 @@
     mb=Math.min(t.mb,p.bytes/1e6);hours=Math.min(t.hours,p.hours);rules=$state.snapshot(t.rules);password="";
   }
   let notices=$state<string[]>([]);
-  const sorted=$derived([...(data?.links??[])].sort((a,b)=>Number(!!prefs[b.id]?.pinned)-Number(!!prefs[a.id]?.pinned)));
+  const otherLinks = $derived((data?.links ?? []).filter(link => !link.personal)
+    .sort((a,b) => Number(!!prefs[b.id]?.pinned) - Number(!!prefs[a.id]?.pinned)));
   function toggle(id:string,key:"folded"|"pinned"){
     prefs[id]={...prefs[id],[key]:!prefs[id]?.[key]};
     try {localStorage.setItem("collect-display:"+owner,JSON.stringify(prefs));} catch { /* session only */ }
@@ -246,7 +248,7 @@
       notices=next;
     });
   });
-  let filterStatus=$state(""), loadedQuery="";
+  let filterStatus=$state(""), loadedQuery=$state("");
   let readFailed=$state<string[]>([]);
   let retrySave=$state<SaveRetry>();
   let reviewing=$state(false);
@@ -275,7 +277,10 @@
     today.setDate(today.getDate()-1);
     return day.getTime()===today.getTime()?(zh?"昨天":"Yesterday"):day.toLocaleDateString();
   }
+  // Never let a previous server result appear under newly selected criteria.
+  const awaitingResults = $derived(!!data && loadedQuery !== page().toString());
   const visible = $derived.by(() => {
+    if (awaitingResults) return [];
     const ext=extension.trim().toLowerCase().replace(/^\./,"");
     const sender=senderFilter.trim().normalize("NFC").toLowerCase();
     const query = search.trim().normalize("NFC").toLowerCase();
@@ -293,6 +298,45 @@
   const ordered=$derived(groupBy==="day"?visible:[...visible].sort((a,b)=>heading(a).localeCompare(heading(b))));
   const blocks=$derived(Array.from({length:Math.ceil(ordered.length/24)},(_,i)=>ordered.slice(i*24,i*24+24)));
   let received = $state<HTMLHeadingElement>();
+  let settings = $state<HTMLHeadingElement>();
+  let modeButtons = $state<HTMLDivElement>();
+  let titleInput = $state<HTMLInputElement>();
+  let lastCreated = $state("");
+  let filtersOpen = $state(false);
+  $effect(() => {
+    if (!lastCreated) return;
+    const timer = setTimeout(() => lastCreated = "", 12_000);
+    return () => clearTimeout(timer);
+  });
+  const filteredCount = $derived([filterStatus, filterLink, dateFilter, extension, senderFilter,
+    minMiB, sort !== "recent"].filter(Boolean).length);
+  const filtered = $derived(!!filteredCount || !!search);
+  const statusLabel = $derived(filterStatus === "pending" ? (zh ? "待处理" : "Pending")
+    : filterStatus === "soon" ? (zh ? "1 小时内到期" : "Expiring within 1h")
+    : marks[filterStatus as Mark]);
+
+  function jump(target?: HTMLElement) {
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "start" });
+  }
+
+  function showSubmissions(status: "" | "soon" | "pending") {
+    if (busy) return;
+    const order = status === "soon" ? "expiry" : "recent";
+    const queryChanged = filterStatus !== status || filterLink || dateFilter || sort !== order;
+    if (!queryChanged && chosen.length) {
+      const keep = new Set(visible.map(e => e.fileId));
+      chosen = chosen.filter(id => keep.has(id));
+    }
+    filterStatus = status;
+    filterLink = dateFilter = search = extension = senderFilter = "";
+    minMiB = undefined;
+    sort = order;
+    if (queryChanged) filtersChanged();
+    jump(received);
+  }
+
   const active = $derived(data?.links.filter(l => l.state === "open" || l.state === "paused") ?? []);
   const pickedLinks = $derived(active.filter(l => linkChoices.includes(l.id)));
   const personalLink = $derived(active.find(l => l.personal));
@@ -351,6 +395,7 @@
     const turn = ++latest;
     try {
       const query=page(), same=loadedQuery===query.toString();
+      if (!same) refreshError = "";
       // Keep the default page bounded during a burst until the owner
       // has actually reviewed, selected, scrolled through or appended rows.
       const keep=same && data && (data.entries.length>20 || inspected.length || chosen.length ||
@@ -394,6 +439,7 @@
   $effect(() => {
     const id = owner;
     recent = undefined; requirePassword = false;
+    lastCreated = ""; linkList = true; filtersOpen = false; groupBy = "day";
     tag = ""; data = undefined; inspected = []; chosen = []; saved = {}; filterLink = "";
     filterStatus=""; loadedQuery=""; readFailed=[]; retrySave=undefined;
     linkChoices = []; targets = []; forDevice = "";
@@ -551,17 +597,34 @@
     finally { busy = false; }
   }
   function begin(mode: "fixed" | "link", protectedLink = false) {
-    if (!data) return;
+    if (!data || busy || (form && form !== mode)) return;
+    if (form === "link") {
+      // Switching protection must not discard the title, limits or custom fields.
+      if (!protectedLink) password = "";
+      requirePassword = protectedLink;
+      error = "";
+      return;
+    }
     const p = data.policy;
+    lastCreated = "";
     requirePassword = protectedLink; recent = undefined;
     rules={}; form = mode; title = mode === "fixed" ? (zh ? "固定收件链接" : "Fixed upload link") : "";
     description = ""; password = ""; files = p.files; count = p.submissions;
     mb = p.bytes / 1e6; hours = p.hours;
     error = ""; status = "";
+    if (mode === "link") void tick().then(() => titleInput?.focus());
+  }
+  function cancelRequest() {
+    modeButtons?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+    form = ""; password = ""; error = "";
   }
   async function create(code = "") {
-    if (!owner || !title.trim()) return;
+    if (!owner || busy || !title.trim() || !data?.policy.enabled) return;
+    const { policy, day } = data;
+    if (form === "link" && (temporary >= policy.links ||
+      (policy.createsDay > 0 && day.creates >= policy.createsDay))) return;
     const id = owner;
+    let createdId = "";
     await change(async () => {
       const personal = form === "fixed";
       if (!form || (personal && (!data?.fixedCodeAvailable || !data.mailbox?.email || !validPersonalPassword(code)))) return;
@@ -576,8 +639,16 @@
         recent = {owner: id, id:created.id, revision:created.revision, password:secret};
       }
       linkList = true;
+      createdId = created.id;
       form = ""; password = ""; requirePassword = false;
-    }, zh ? "已创建，可以复制地址了。" : "Ready to share.");
+    });
+    if (owner !== id || !createdId) return;
+    lastCreated = createdId;
+    await tick();
+    if (owner !== id) return;
+    const card = document.querySelector<HTMLElement>(".collection .new-address");
+    if (card) jump(card);
+    else if (refreshError) status = zh ? "链接已创建，请刷新查看。" : "Link created. Refresh to view it.";
   }
   async function manage(link: Link, action: Parameters<typeof modify>[1]) {
     const msg = action === "close" ? (zh ? "永久关闭此地址？已收到的文件保留到各自到期。" : "Close this address permanently? Received files keep their expiry dates.")
@@ -769,34 +840,70 @@
   }
 </script>
 
-<section class="collection page-enter">
-  <header class="ui-page-head">
-    <h1>{zh ? "文件收集" : "Collect files"}</h1>
-    <p class="tagline">{zh ? "对方打开链接就能上传，无需注册。你可以稍后回来下载。" : "Anyone can upload with your link, no account required. Return here to download the files."}</p>
-    {#if owner && session().user?.email}
-      <small class="collection-account">{zh ? "当前账户" : "Signed in as"} · <span dir="auto">{session().user?.email}</span></small>
+<section class="collection page-enter collect-owner">
+  <header class="ui-page-head collect-head">
+    <div>
+      <h1>{zh ? "文件收集" : "Collect files"}</h1>
+      {#if owner && session().user?.email}
+        <small class="collection-account">{zh ? "当前账户" : "Signed in as"} · <span dir="auto">{session().user?.email}</span></small>
+      {/if}
+    </div>
+    {#if owner && data?.owner === owner}
+      <div class="actions">
+        <button disabled={busy} onclick={() => owner && sync(owner)}>
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 10a8 8 0 1 0-1.4 6.6M20 4v6h-6"/>
+          </svg>
+          {zh ? "刷新" : "Refresh"}
+        </button>
+        <button onclick={() => jump(settings)}>{zh ? "收件设置" : "Settings"}</button>
+      </div>
     {/if}
   </header>
-  {#if error || refreshError}<p role="alert">{error || refreshError}</p>{/if}
+  {#if refreshError && !awaitingResults}<p role="alert">{refreshError}</p>{/if}
+  {#if error && !form}<p role="alert">{error}</p>{/if}
   {#if status}<p role="status">{status}</p>{/if}
   {#if !owner}
-    <div class="box">
-      <p>{zh ? "登录后可启用固定链接，或创建带密码、免密码的随机链接。" : "Sign in to set up a fixed email link or create random links with or without a password."}</p>
-      <button class="primary" onclick={() => setLoginOpen(true)}>{zh ? "登录" : "Sign in"}</button>
-    </div>
+    <CollectionWelcome />
   {:else if data && owner === data.owner}
     {@const p = data.policy}
     {@const d = data.day}
     {@const createFull = p.createsDay > 0 && d.creates >= p.createsDay}
     {@const sharedFull = (p.submissionsDay > 0 && d.count >= p.submissionsDay) || (p.bytesDay > 0 && d.bytes >= p.bytesDay)}
     {#snippet addressCard(link: Link)}
-      <CollectionLink {change} {time} codeAvailable={!!data?.fixedCodeAvailable}
+      <CollectionLink fresh={lastCreated === link.id} {change} {time} codeAvailable={!!data?.fixedCodeAvailable}
         recent={recent && recent.owner === owner && recent.id === link.id && recent.revision === link.revision ? recent.password : ""}
         forget={() => { if (recent?.id === link.id) recent = undefined; }} pinned={!!prefs[link.id]?.pinned} folded={!!prefs[link.id]?.folded} toggle={key=>toggle(link.id,key)} {link} {owner} {busy} {manage} policy={p} tier={data!.tier} {sharedFull} />
     {/snippet}
+    {#if countShown || filtered || data.overview?.pending || data.overview?.soon}
+      <nav class="collect-shortcuts" aria-label={zh ? "收件概览" : "Collection overview"}>
+        <button onclick={() => jump(received)}>
+          <Icon name="inbox" size={18} />{zh ? "查看收件" : "Submissions"}
+        </button>
+        {#if data.overview}
+          <button class:active={filterStatus === "pending"} disabled={busy} onclick={() => showSubmissions("pending")}>
+            {zh ? "待处理" : "Pending"} <strong>{data.overview.pending}</strong>
+          </button>
+          <button class:active={filterStatus === "soon"} disabled={busy} onclick={() => showSubmissions("soon")}>
+            {zh ? "1 小时内到期" : "Expiring in 1h"} <strong>{data.overview.soon}</strong>
+          </button>
+        {/if}
+      </nav>
+    {/if}
+    {#if d.pending}
+      <div class="upload-progress" role="status">{zh ? d.pending + " 批正在上传，已预留收件额度。" : d.pending + " uploads in progress. Capacity reserved."}</div>
+    {/if}
     <section class="collect-purpose personal-area">
-      <h2>{zh ? "固定收件链接" : "Fixed upload link"}</h2>
-      <p>{zh ? "自用或分享给别人都可以。随时换密码，链接不变。" : "Use it yourself or share it with anyone. Change the password without changing the link."}</p>
+      <div class="purpose-head">
+        <span class="purpose-icon"><Icon name="link" size={20} /></span>
+        <div class="purpose-copy">
+          <h2>{zh ? "固定收件链接" : "Fixed upload link"}</h2>
+          <p>{zh ? "长期使用同一链接，随时更换密码。" : "Keep the same link even when you change the password."}</p>
+        </div>
+        {#if !personalLink && p.enabled && data.mailbox?.email && data.fixedCodeAvailable && form !== "fixed"}
+          <button class="primary" disabled={busy || form === "link"} onclick={() => begin("fixed")}>{zh ? "启用固定链接" : "Set up fixed link"}</button>
+        {/if}
+      </div>
       {#if personalLink}
         {#key personalLink.id + "/" + keyVersion}{@render addressCard(personalLink)}{/key}
       {/if}
@@ -806,8 +913,19 @@
             <CollectionMailbox {owner} loginEmail={session().user?.email} initial={data?.mailbox} />
           {/key}
         {/snippet}
-        {#if personalLink}
-          <details><summary>{zh ? "管理收件邮箱" : "Manage email"}</summary>{@render mailbox()}</details>
+        {#if personalLink || data.mailbox.email}
+          <details class="mailbox-details">
+            <summary>
+              {personalLink ? (zh ? "管理收件邮箱" : "Manage email") : (zh ? "收件邮箱" : "Receiving email")}
+              {#if !personalLink && data.mailbox.email}
+                · <bdi>{data.mailbox.email}</bdi>
+              {/if}
+            </summary>
+            {@render mailbox()}
+          </details>
+          {#if !personalLink}
+            <small>{zh ? "分享固定链接时，对方会看到此邮箱。" : "People you share the fixed link with will see this email."}</small>
+          {/if}
         {:else}
           {@render mailbox()}
         {/if}
@@ -816,176 +934,98 @@
         {#if !data.fixedCodeAvailable}
           <small>{zh ? "正在更新固定链接，请稍后刷新。" : "Fixed links are being updated. Refresh shortly."}</small>
         {:else if form === "fixed"}
-          <div class="box personal-setup">
-            <CollectionCode setup {busy} save={create} cancel={()=>{form="";}}/>
+          <div class="personal-setup">
+            <CollectionCode setup {busy} save={create} cancel={()=>{form="";error="";}}/>
+            {#if error}<p role="alert">{error}</p>{/if}
           </div>
-        {:else}
-          <button class="primary" disabled={busy} onclick={()=>begin("fixed")}>{zh ? "启用固定链接" : "Set up fixed link"}</button>
         {/if}
       {/if}
     </section>
-    <div class="collect-purpose">
-      <h2>{zh ? "随机收件链接" : "Random upload links"}</h2>
-      <p>{zh ? "适合临时收件。每条链接单独设置有效期，不会显示你的邮箱。" : "For one-off requests. Each link has its own expiry and keeps your email private."}</p>
-    </div>
-    <div class="line">
-      <strong>{data.tier.toUpperCase()} · {zh ? "临时链接" : "Temporary links"} {temporary}/{p.links}</strong>
-      <div class="actions">
-        {#if data.entries.length}
-          <button onclick={() => {received?.focus(); received?.scrollIntoView({block:"start"});}}>{zh ? "查看提交" : "Submissions"} ({countShown})</button>
+    <section class="collect-purpose random-area">
+      <div class="purpose-head">
+        <span class="purpose-icon"><Icon name="clock" size={20}/></span>
+        <div class="purpose-copy">
+          <h2>{zh ? "随机收件链接" : "Random upload links"}</h2>
+          <p>{zh ? "适合临时收件，可设置有效期，不显示邮箱。" : "Set an expiry for each request. Your email stays private."}</p>
+        </div>
+        <span class="link-capacity" title={data.tier.toUpperCase()}>{zh ? "已用" : "In use"} {temporary}/{p.links}</span>
+      </div>
+      {#if !p.enabled}
+        <p>{zh ? "当前套餐的文件收集暂时停用。" : "Collection is paused for this plan."}</p>
+      {:else}
+        <div bind:this={modeButtons} class="actions choices" class:choosing={form === "link"}>
+          <button class:primary={form !== "link" || requirePassword} aria-pressed={form === "link" && requirePassword}
+            disabled={busy || form === "fixed" || createFull || temporary >= p.links} onclick={() => begin("link", true)}>
+            <Icon name="lock" />{zh ? "创建带密码链接" : "Create password link"}
+          </button>
+          <button class:primary={form === "link" && !requirePassword} aria-pressed={form === "link" && !requirePassword}
+            disabled={busy || form === "fixed" || createFull || temporary >= p.links} onclick={() => begin("link")}>
+            <Icon name="link" />{zh ? "创建免密码链接" : "Create password-free link"}
+          </button>
+        </div>
+        {#if createFull}
+          <small>{zh ? "今日新建额度已用完，可再次创建的时间 " : "Daily creation limit reached. Try again after "}{new Date(d.nextCreate * 1000).toLocaleString()}</small>
         {/if}
-        <button disabled={busy} onclick={() => owner && sync(owner)}>{zh ? "刷新" : "Refresh"}</button>
-      </div>
-    </div>
-    {#if !p.enabled}
-      <p>{zh ? "当前套餐的文件收集暂时停用。" : "Collection is paused for this plan."}</p>
-    {:else}
-      <div class="actions choices">
-        <button class="primary" disabled={busy || createFull || temporary >= p.links} onclick={() => begin("link", true)}>{zh ? "创建带密码链接" : "Create password link"}</button>
-        <button disabled={busy || createFull || temporary >= p.links} onclick={() => begin("link")}>{zh ? "创建免密码链接" : "Create password-free link"}</button>
-      </div>
-      {#if temporary >= p.links}
-        <small>{zh ? "随机链接数量已达上限。可继续使用已有链接，或关闭一条后再创建。" : "All random link slots are in use. Keep using an existing link or close one to create another."}</small>
+        {#if temporary >= p.links}
+          <small>{zh ? "随机链接数量已达上限。可继续使用已有链接，或关闭一条后再创建。" : "All random link slots are in use. Keep using an existing link or close one to create another."}</small>
+        {/if}
       {/if}
-    {/if}
-    {#if form === "link" && p.enabled}
-      <form class="box" onsubmit={e => {e.preventDefault(); void create();}}>
-        <h2>{requirePassword ? (zh ? "创建带密码链接" : "Create password link") : (zh ? "创建免密码链接" : "Create password-free link")}</h2>
-        <label>{zh ? "给提交者看的标题" : "Title for senders"}<input required maxlength="80" bind:value={title} /></label>
-        <label>{zh ? "说明（选填）" : "Instructions (optional)"}<textarea maxlength="500" rows="2" bind:value={description}></textarea></label>
+      {#if form === "link" && p.enabled}
+        <form class="box create-link" onsubmit={e => {e.preventDefault(); void create();}}>
+          <div class="line">
+            <h3>{zh ? "填写收件信息" : "Request details"}</h3>
+            <button type="button" disabled={busy} class="dismiss-form" onclick={cancelRequest}>
+              <Icon name="close" />{zh ? "取消" : "Cancel"}
+            </button>
+          </div>
+          <label>{zh ? "给提交者看的标题" : "Title for senders"}<input required disabled={busy} maxlength="80" placeholder={zh ? "例如，活动照片" : "e.g. Event photos"} bind:this={titleInput} bind:value={title} /></label>
+          <label>{zh ? "说明（选填）" : "Instructions (optional)"}<textarea disabled={busy} maxlength="500" rows="2" bind:value={description}></textarea></label>
           {#if requirePassword}
-            <label>{zh ? "访问密码（6 至 72 字节）" : "Password (6–72 bytes)"}<input type="password" required maxlength="72" autocomplete="new-password" bind:value={password} /></label>
+            <label>{zh ? "访问密码（6 至 72 字节）" : "Password (6–72 bytes)"}<input type="password" disabled={busy} required maxlength="72" autocomplete="new-password" bind:value={password} /></label>
+            {#if password && !validCollectionPassword(password)}
+              <small role="status">{zh ? "密码长度须为 6 至 72 字节，一个汉字通常占 3 字节。" : "Use 6–72 bytes. Some characters take more than one byte."}</small>
+            {/if}
           {:else}
             <small>{zh ? "任何拿到完整链接的人都能提交文件。" : "Anyone with the full link can submit files."}</small>
           {/if}
-          <div class="fields">
-            <label>{zh ? "单次文件数" : "Files per submission"}<input type="number" required min="1" max={p.files} bind:value={files} /></label>
-            <label>{zh ? "累计提交次数" : "Submissions"}<input type="number" required min="1" max={p.submissions} bind:value={count} /></label>
-            <label>{zh ? "累计大小（MB）" : "Total MB"}<input type="number" required min="0.000001" step="0.000001" max={p.bytes / 1e6} bind:value={mb} /></label>
-            <label>{zh ? "有效小时数" : "Hours"}<input type="number" required min="1" max={p.hours} bind:value={hours} /></label>
+          <div class="fields create-limits">
+            <label>{zh ? "单次文件数" : "Files per submission"}<input type="number" disabled={busy} required min="1" max={p.files} bind:value={files} /></label>
+            <label>{zh ? "累计提交次数" : "Submissions"}<input type="number" disabled={busy} required min="1" max={p.submissions} bind:value={count} /></label>
+            <label>{zh ? "累计大小（MB）" : "Total MB"}<input type="number" disabled={busy} required min="0.000001" step="0.000001" max={p.bytes / 1e6} bind:value={mb} /></label>
+            <label>{zh ? "有效小时数" : "Hours"}<input type="number" disabled={busy} required min="1" max={p.hours} bind:value={hours} /></label>
           </div>
-        <small>{zh ? "密钥保存在这个浏览器。创建后请备份，以免换设备或清除站点数据时丢失。接收文件会使用你的存储和传输额度。" : "Back up your keys before changing browsers or clearing site data. Your storage and transfer limits apply."}</small>
-        <div class="actions">
-          <CollectionFormFields bind:value={rules} {busy}/>
-          <details class="collect-rules"><summary>{zh?"本机模板":"Local templates"}</summary>
-              <small>{zh?"不保存密码、密钥或开始时间。":"Excludes passwords, keys and start times."}</small>
-              <button type="button" disabled={busy||!title.trim()} onclick={addTemplate}>{zh?"用当前设置保存模板":"Save current settings"}</button>
-              {#each templates as t}<div class="actions">
-                <button type="button" disabled={busy} onclick={()=>useTemplate(t)}>{t.title}</button>
-                <button type="button" disabled={busy} onclick={()=>{templates=templates.filter(x=>x!==t);void storePrefs();}}>{zh?"删除模板":"Remove template"}</button>
-              </div>{/each}
-          </details>
-          <button class="primary" disabled={busy || !title.trim() || (requirePassword && !validCollectionPassword(password))}>{zh ? "确认创建" : "Create"}</button>
-          <button type="button" disabled={busy} onclick={() => { form = ""; password = ""; }}>{zh ? "取消" : "Cancel"}</button>
-        </div>
-      </form>
-    {/if}
-    {#if linkList}
-    {#each sorted.filter(l => !l.personal) as link (link.id + "/" + keyVersion)}
-      {@render addressCard(link)}
-    {/each}
-    {/if}
-    {#if p.enabled}
-      <details class="link-usage">
-        <summary>{zh ? "收件额度和用量" : "Limits and usage"}</summary>
-      <div class="usage">
-        <small>{zh ? "每次最多 " + p.files + " 个文件。临时链接按整个有效期计算，固定地址按最近 24 小时计算。上限均为 " + p.submissions + " 次、" + size(p.bytes) + "。"
-          : p.files + " files per batch. Up to " + p.submissions + " submissions and " + size(p.bytes) + " over a temporary link’s lifetime or in 24 hours for a permanent address."}</small>
-        {#if p.submissionsDay || p.bytesDay || p.createsDay}
-          <strong>{zh ? "所有地址共用额度 · 最近 24 小时" : "Shared across addresses · Last 24 hours"}</strong>
+          <small>{zh ? "密钥保存在这个浏览器。创建后请备份，以免换设备或清除站点数据时丢失。接收文件会使用你的存储和传输额度。" : "Back up your keys before changing browsers or clearing site data. Your storage and transfer limits apply."}</small>
           <div class="actions">
-            {#if p.submissionsDay}<span>{zh ? "合计提交" : "Submissions"} {d.count}/{p.submissionsDay}</span>{/if}
-            {#if p.bytesDay}<span>{size(d.bytes)} / {size(p.bytesDay)}</span>{/if}
-            {#if p.createsDay}<span>{zh ? "新建链接" : "New links"} {d.creates}/{p.createsDay}</span>{/if}
-          </div>
-          {#if sharedFull || createFull}
-            <small>
-              {#if sharedFull}{zh ? "共享提交额度已用完。" : "Shared allowance reached. "}
-                {#if d.next}{zh ? "下次释放 " : "Next release "}{new Date(d.next*1000).toLocaleString()}{/if}
-              {/if}
-              {#if createFull}{zh ? " 可再次创建链接的时间 " : " Create another link after "}{new Date(d.nextCreate*1000).toLocaleString()}{/if}
-            </small>
-          {/if}
-        {/if}
-        {#if d.pending}<small>{zh ? d.pending + " 批传输进行中，已预留额度。" : "Reserved for " + d.pending + " uploads in progress."}</small>{/if}
-      </div>
-      </details>
-    {/if}
-    {#if data.profile}
-      {#key owner}
-        <CollectionOptions {owner} profile={data.profile} links={data.links} bind:browserAlerts bind:pushAlerts {keyVersion}
-          restored={() => keyVersion++} refresh={async () => { if (owner) await sync(owner,true); }} />
-      {/key}
-    {/if}
-    {#if data.links.length}
-      {#key owner}
-        <CollectionBackup {owner} links={data.links} restored={() => keyVersion++} />
-      {/key}
-    {/if}
-    {#if active.length}
-      <details class="box manage-links">
-        <summary>{zh ? "批量管理与调整上限" : "Manage addresses and limits"}</summary>
-        {#each active as l}
-          <label class="check"><input type="checkbox" disabled={busy} value={l.id} bind:group={linkChoices}/>
-            {l.title} · {l.id.slice(-6)} · {l.state==="open" ? (zh?"接收中":"Open") : (zh?"已暂停":"Paused")}
-          </label>
-        {/each}
-        {#if pickedLinks.length}
-          <div class="actions">
-            <button disabled={busy || !pickedLinks.some(l=>l.state==="open")} onclick={()=>manageSelected("pause")}>{zh?"暂停所选":"Pause selected"}</button>
-            <button disabled={busy || !pickedLinks.some(l=>l.state==="paused")} onclick={()=>manageSelected("resume")}>{zh?"恢复所选":"Resume selected"}</button>
-            <button disabled={busy} onclick={()=>manageSelected("close")}>{zh?"永久关闭所选":"Close selected"}</button>
-          </div>
-          {#if p.enabled && pickedLinks.every(l=>!l.fixed && l.tier===data?.tier)}
-            <details ontoggle={e=>{if(e.currentTarget.open && pickedLinks[0]){
-              batchFiles=pickedLinks[0].files;batchCount=pickedLinks[0].submissions;batchMB=pickedLinks[0].bytes/1e6;
-            }}}>
-              <summary>{zh?"统一调整临时链接上限":"Set temporary link limits"}</summary>
-              <form onsubmit={e=>{e.preventDefault();void manageSelected("limits");}}>
-                <div class="fields">
-                  <label>{zh?"单次文件数":"Files per submission"}<input type="number" disabled={busy} required min="1" max={p.files} bind:value={batchFiles}/></label>
-                  <label>{zh?"累计提交次数":"Total submissions"}<input type="number" disabled={busy} required min="1" max={p.submissions} bind:value={batchCount}/></label>
-                  <label>{zh?"累计大小（MB）":"Total MB"}<input type="number" disabled={busy} required min="0.000001" step="0.000001" max={p.bytes/1e6} bind:value={batchMB}/></label>
-                </div>
-                <small>{zh?"低于已用额度时停止接收，不会删除已收文件。":"Limits below current usage stop new submissions. Existing files remain."}</small>
-                <button disabled={busy}>{zh?"更新所选上限":"Apply to selected"}</button>
-              </form>
+            <CollectionFormFields bind:value={rules} {busy}/>
+            <details class="collect-rules"><summary>{zh?"本机模板":"Local templates"}</summary>
+                <small>{zh?"不保存密码、密钥或开始时间。":"Excludes passwords, keys and start times."}</small>
+                <button type="button" disabled={busy||!title.trim()} onclick={addTemplate}>{zh?"用当前设置保存模板":"Save current settings"}</button>
+                {#each templates as t}<div class="actions">
+                  <button type="button" disabled={busy} onclick={()=>useTemplate(t)}>{t.title}</button>
+                  <button type="button" disabled={busy} onclick={()=>{templates=templates.filter(x=>x!==t);void storePrefs();}}>{zh?"删除模板":"Remove template"}</button>
+                </div>{/each}
             </details>
-          {/if}
-        {/if}
-      </details>
-    {/if}
+            {#if error}<p role="alert">{error}</p>{/if}
+            <button class="primary create-submit" disabled={busy || createFull || temporary >= p.links || !title.trim() || (requirePassword && !validCollectionPassword(password))}>{zh ? "确认创建" : "Create"}</button>
+          </div>
+        </form>
+      {/if}
+      {#if otherLinks.length}
+        <button class="list-toggle" aria-expanded={linkList} onclick={() => linkList = !linkList}>
+          {linkList ? (zh ? "收起随机链接" : "Hide random links") : (zh ? "显示随机链接" : "Show random links")}
+          · {otherLinks.length}
+        </button>
+      {/if}
+      {#if linkList}
+        {#each otherLinks as link (link.id + "/" + keyVersion)}
+          {@render addressCard(link)}
+        {/each}
+      {/if}
+    </section>
     {#key owner}<CollectionDeliveries {owner} bind:this={deliveries}/>{/key}
     {#each notices as notice}<p role="status">{notice}</p>{/each}
-    <details class="box collect-rules">
-      <summary>{zh?"本机归档与免打扰":"Local filing and quiet hours"}</summary>
-      <div class="fields">
-        <label>{zh?"整批保存时按目录归档":"File batches by"}<select disabled={busy} bind:value={archive} onchange={()=>void storePrefs()}>
-          <option value="">{zh?"保留原目录":"Original folders"}</option>
-          <option value="date">{zh?"提交日期":"Submission date"}</option><option value="sender">{zh?"提交人":"Sender"}</option>
-          <option value="link">{zh?"收集链接":"Collection link"}</option>
-        </select></label>
-        <label class="check"><input type="checkbox" disabled={busy} bind:checked={rename} onchange={()=>void storePrefs()}/>{zh?"提交人、日期、序号重命名":"Rename by sender, date and number"}</label>
-        <label>{zh?"页面通知静音开始":"Mute page alerts from"}<input type="time" bind:value={quietFrom} onchange={()=>void storePrefs()}/></label>
-        <label>{zh?"静音结束":"Until"}<input type="time" bind:value={quietTo} onchange={()=>void storePrefs()}/></label>
-      </div>
-      <small>{zh?"只在主动保存整批时归档。静音仅影响此页面通知，邮件和系统推送单独设置。":"Filing runs on batch save only. Quiet hours apply to this page, separate from email and push."}</small>
-    </details>
-    {#if data.overview}
-      <nav class="collect-summary" aria-label={zh?"收件概览":"Collection overview"}>
-        <button disabled={busy} onclick={()=>{filterStatus="pending";extension=senderFilter="";minMiB=undefined;filterLink=dateFilter=search="";sort="recent";filtersChanged();received?.scrollIntoView();}}>
-          <strong>{data.overview.pending}</strong>{zh?"待处理":"Pending"}
-        </button>
-        <button disabled={busy} onclick={()=>{filterStatus="soon";extension=senderFilter="";minMiB=undefined;filterLink=dateFilter=search="";sort="expiry";filtersChanged();received?.scrollIntoView();}}>
-          <strong>{data.overview.soon}</strong>{zh?"一小时内到期":"Expiring within 1h"}
-        </button>
-        <button onclick={()=>linkList=!linkList} aria-expanded={linkList}>
-          <strong>{d.pending}</strong>{zh?"正在上传":"Uploading"} · {linkList?(zh?"收起随机链接":"Hide random links"):(zh?"显示随机链接":"Show random links")}
-        </button>
-      </nav>
-    {/if}
-    <div class="line" class:collect-sticky={selected.length>0||!!saving}>
-      <h2 bind:this={received} tabindex="-1">{zh ? "收到的文件" : "Submissions"} · {countShown}</h2>
+    <div class="line inbox-heading" class:collect-sticky={selected.length>0||!!saving}>
+      <h2 bind:this={received} tabindex="-1">{zh ? "收到的文件" : "Submissions"} {#if !awaitingResults}<span>{countShown}</span>{/if}</h2>
       {#if saving}
         <button onclick={() => saving?.abort()}>{reviewing?(zh?"停止验证":"Stop verifying"):(zh ? "取消传输" : "Cancel transfer")}</button>
       {:else if selected.length}
@@ -997,76 +1037,121 @@
         </div>
       {/if}
     </div>
+    {#if !countShown && !filtered && !awaitingResults}
+      <div class="empty-inbox">
+        <Icon name="inbox" size={28} />
+        <div>
+          <h3>{zh ? "还没有收到文件" : "No submissions yet"}</h3>
+          <p>{active.some(link => link.state === "open")
+            ? (zh ? "分享收件链接后，对方提交的文件会显示在这里。" : "Share an upload link. Files will appear here when submitted.")
+            : (zh ? "启用固定链接或创建随机链接，再分享给提交人。" : "Set up a fixed link or create a random one to start collecting files.")}</p>
+        </div>
+      </div>
+    {/if}
+    {#if countShown || filtered || hasCache || recover || cacheWarning}
     <small>{zh ? "请先检查文件清单，只保存信任的文件。不会自动下载。" : "Review each list and save only files you trust. Nothing downloads automatically."}</small>
-    <div class="line">
-      <label><input class="recover-download" type="checkbox" disabled={busy} bind:checked={recover}/>{zh?"缓存加密分块以便续传":"Cache encrypted blocks for resume"}</label>
+    <div class="line cache-control">
+      <label class="check"><input class="recover-download" type="checkbox" disabled={busy} bind:checked={recover}/>{zh?"缓存加密分块以便续传":"Cache encrypted blocks for resume"}</label>
       {#if hasCache||recover}<button disabled={busy} onclick={clearLocal}>{zh?"清除下载缓存":"Clear download cache"}</button>{/if}
     </div>
     {#if hasCache&&!recover}<small>{zh?"本机有未完成的下载缓存。勾选续传后重新保存对应文件。":"Unfinished downloads on this browser. Enable resume and save the matching files again."}</small>{/if}
     {#if recover}<small>{zh?"支持分段下载的文件从 1.5 MiB 起可用，ZIP 除外。中断后在同一浏览器重新勾选并保存。缓存最多可用 24 小时，可能提前失效。":"For range-enabled files from 1.5 MiB, excluding ZIP. Check again and save in this browser to resume. Cached blocks are usable for up to 24 hours and may expire earlier."}</small>{/if}
     {#if cacheWarning}<small role="alert">{zh?"无法完整读写缓存，请检查浏览器存储权限和剩余空间。":"Cache unavailable or incomplete. Check browser storage permissions and free space."}</small>{/if}
+    {/if}
     {#if retrySave}
       {@const retry=retrySave}
       {@const items=retry.ids.flatMap(k=>reviewById.get(k)??[])}
       {#if items.length}<button disabled={busy} onclick={()=>save(items,retry.zip,retry.single,true)}>{zh?"重试未完成的保存":"Retry unfinished downloads"} · {items.length}</button>{/if}
     {/if}
-    {#if data.entries.length || filterLink || dateFilter || search || filterStatus}
-      <div class="fields">
-        <label>{zh ? "收件地址" : "Receiving address"}
-          <select class="filter-address" bind:value={filterLink} onchange={filtersChanged} disabled={busy}>
-            <option value="">{zh ? "全部地址" : "All addresses"}</option>
-            {#each data.links as l}
-              <option value={l.id}>{l.title} · {l.id.slice(-6)}</option>
-            {/each}
-          </select>
-        </label>
-        <label>{zh?"分组":"Group by"}<select bind:value={groupBy}>
-          <option value="day">{zh?"日期":"Date"}</option><option value="link">{zh?"链接":"Link"}</option>
-          <option value="sender">{zh?"提交人":"Sender"}</option></select></label>
-        <label>{zh ? "显示方式" : "View"}
-          <select bind:value={sort} onchange={filtersChanged} disabled={busy}>
-            <option value="recent">{zh ? "最新提交" : "Newest first"}</option>
-            <option value="expiry">{zh ? "最早到期" : "Expiring first"}</option>
-            <option value="pending">{zh ? "本机尚未确认保存" : "Not confirmed saved here"}</option>
-          </select>
-        </label>
-        <label>{zh?"处理状态":"Status"}
-          <select bind:value={filterStatus} onchange={filtersChanged} disabled={busy}>
-            <option value="">{zh?"全部状态":"All states"}</option>
-            <option value="pending">{zh?"待处理":"Pending"}</option>
-            <option value="soon">{zh?"一小时内到期":"Expiring within 1h"}</option>
-            {#each Object.entries(marks) as [key,text]}<option value={key}>{text}</option>{/each}
-          </select>
-        </label>
-        <label>{zh ? "提交日期（本地）" : "Submitted on (local time)"}
-          <input type="date" disabled={busy} bind:value={dateFilter} onchange={filtersChanged}/>
-        </label>
-        <label>{zh ? "在已加载的记录中搜索" : "Search loaded results"}
-          <input type="search" bind:value={search} placeholder={zh ? "标题、已解密的文件名和留言" : "Title, unlocked names and notes"}/>
-        </label>
+    {#if data.entries.length || filtered || awaitingResults}
+      <div class="inbox-tools">
+        <div class="search-tools">
+          <label>
+            <span>{zh ? "在已加载的记录中搜索" : "Search loaded results"}</span>
+            <input type="search" bind:value={search} placeholder={zh ? "回执或标题" : "Ref. or title"}/>
+          </label>
+          <button aria-expanded={filtersOpen} onclick={() => filtersOpen = !filtersOpen}>
+            {zh ? "筛选与排序" : "Filters and sort"}{filteredCount ? " · " + filteredCount : ""}
+          </button>
+        </div>
+        {#if filtered}
+          <div class="line filter-feedback">
+            <small>
+              {#if statusLabel}{statusLabel}{/if}
+              {#if !awaitingResults}
+                {statusLabel ? " · " : ""}{zh ? "已加载的记录中匹配 " + visible.length + " 批" : visible.length + " matches in loaded results"}
+              {/if}
+            </small>
+            <button disabled={busy} onclick={() => showSubmissions("")}>{zh ? "清除全部筛选" : "Clear all filters"}</button>
+          </div>
+        {/if}
+        <div hidden={!filtersOpen}>
+          <div class="fields">
+            <label>{zh ? "收件地址" : "Receiving address"}
+              <select class="filter-address" bind:value={filterLink} onchange={filtersChanged} disabled={busy}>
+                <option value="">{zh ? "全部地址" : "All addresses"}</option>
+                {#each data.links as l}
+                  <option value={l.id}>{l.title} · {l.id.slice(-6)}</option>
+                {/each}
+              </select>
+            </label>
+            <label>{zh?"分组":"Group by"}<select bind:value={groupBy}>
+              <option value="day">{zh?"日期":"Date"}</option><option value="link">{zh?"链接":"Link"}</option>
+              <option value="sender">{zh?"提交人":"Sender"}</option></select></label>
+            <label>{zh ? "显示方式" : "View"}
+              <select bind:value={sort} onchange={filtersChanged} disabled={busy}>
+                <option value="recent">{zh ? "最新提交" : "Newest first"}</option>
+                <option value="expiry">{zh ? "最早到期" : "Expiring first"}</option>
+                <option value="pending">{zh ? "本机尚未确认保存" : "Not confirmed saved here"}</option>
+              </select>
+            </label>
+            <label>{zh?"处理状态":"Status"}
+              <select bind:value={filterStatus} onchange={filtersChanged} disabled={busy}>
+                <option value="">{zh?"全部状态":"All states"}</option>
+                <option value="pending">{zh?"待处理":"Pending"}</option>
+                <option value="soon">{zh?"一小时内到期":"Expiring within 1h"}</option>
+                {#each Object.entries(marks) as [key,text]}<option value={key}>{text}</option>{/each}
+              </select>
+            </label>
+            <label>{zh ? "提交日期（本地）" : "Submitted on (local time)"}
+              <input type="date" disabled={busy} bind:value={dateFilter} onchange={filtersChanged}/>
+            </label>
+          </div>
+          <details class="collect-rules">
+            <summary>{zh?"更多筛选与导出":"More filters and export"} · {visible.length}</summary>
+            <div class="fields">
+              <label>{zh?"文件扩展名":"Extension"}<input placeholder="pdf" bind:value={extension}/></label>
+              <label>{zh?"提交人":"Sender"}<input bind:value={senderFilter}/></label>
+              <label>{zh?"每批最小体积 (MiB)":"Minimum batch MiB"}<input type="number" min="0" step="any" bind:value={minMiB}/></label>
+            </div>
+            <small>{zh?"扩展名和提交人仅匹配已解密的清单。导出只包含筛选出的已加载记录，不含文件名与留言。":"Sender and extension require unlocked lists. Export covers loaded matches without names or notes."}</small>
+            <div class="actions">
+              <button onclick={()=>{extension=senderFilter="";minMiB=undefined;}}>{zh?"重置更多筛选":"Reset extra filters"}</button>
+              <button disabled={!visible.length} onclick={exportRows}>{zh?"导出收件记录 CSV":"Export receipts CSV"} · {visible.length}</button>
+            </div>
+          </details>
+        </div>
       </div>
-      <details class="collect-rules">
-        <summary>{zh?"更多筛选与导出":"More filters and export"} · {visible.length}</summary>
-        <div class="fields">
-          <label>{zh?"文件扩展名":"Extension"}<input placeholder="pdf" bind:value={extension}/></label>
-          <label>{zh?"提交人":"Sender"}<input bind:value={senderFilter}/></label>
-          <label>{zh?"每批最小体积 (MiB)":"Minimum batch MiB"}<input type="number" min="0" step="any" bind:value={minMiB}/></label>
-        </div>
-        <small>{zh?"扩展名和提交人仅匹配已解密的清单。导出只包含筛选出的已加载记录，不含文件名与留言。":"Sender and extension require unlocked lists. Export covers loaded matches without names or notes."}</small>
-        <div class="actions">
-          <button onclick={()=>{extension=senderFilter="";minMiB=undefined;}}>{zh?"重置更多筛选":"Reset extra filters"}</button>
-          <button disabled={!visible.length} onclick={exportRows}>{zh?"导出收件记录 CSV":"Export receipts CSV"} · {visible.length}</button>
-        </div>
-      </details>
-      {#if data.next || data.entries.some(e => !reviewById.has(e.fileId))}
+      {#if awaitingResults}
+        {#if refreshError}
+          <div class="line">
+            <p role="alert">{zh ? "无法加载筛选结果。" : "Could not load results."} {refreshError}</p>
+            <button class="retry-filter" disabled={busy} onclick={() => owner && sync(owner, true)}>{zh ? "重试" : "Retry"}</button>
+          </div>
+        {:else}
+          <small role="status">{zh ? "正在加载收件记录…" : "Loading submissions…"}</small>
+        {/if}
+      {:else if data.next || data.entries.some(e => !reviewById.has(e.fileId))}
         <div class="actions">
           <button disabled={busy} onclick={()=>reviewPage()}>{zh ? "在本机解密已加载的清单" : "Unlock loaded lists locally"}</button>
           <button disabled={busy||moreBusy} onclick={()=>reviewPage(true)}>{zh?"搜索筛选范围内的全部收件":"Search all matching submissions"}</button>
           {#if readFailed.length}<button disabled={busy} onclick={()=>reviewPage(false,true)}>{zh?"重试失败清单":"Retry failed lists"} · {readFailed.length}</button>{/if}
-          <small>{zh ? "仅解密清单，搜索内容不会上传。" : "Lists only. Search terms stay here."}</small>
+          <small>{zh ? "解密清单后可搜索文件名和留言。搜索内容不会上传。" : "Unlock lists to search filenames and notes. Search terms stay on this device."}</small>
         </div>
       {/if}
-      {#if !visible.length}<small>{zh ? "没有符合条件的提交。" : "No matching submissions."}</small>{/if}
+      {#if !awaitingResults && !visible.length}
+        <small role="status">{zh ? "没有符合条件的提交。" : "No matching submissions."}</small>
+      {/if}
     {/if}
     {#each blocks as block,bi}
       <CollectionWindow count={block.length} always={ordered.length<=72}>
@@ -1185,9 +1270,98 @@
     {/each}
     </CollectionWindow>
     {/each}
-    {#if data.next}
+    {#if data.next && !awaitingResults}
       <button disabled={busy || moreBusy} onclick={more}>{zh ? "查看更多" : "Show more"} · {data.entries.length}/{countShown}</button>
     {/if}
+    <section class="collect-settings">
+      <h2 bind:this={settings} tabindex="-1">{zh ? "收件设置" : "Collection settings"}</h2>
+      <div class="settings-stack">
+        {#if p.enabled}
+          <details class="link-usage">
+            <summary>{zh ? "收件额度和用量" : "Limits and usage"} · {data.tier.toUpperCase()}</summary>
+            <div class="usage">
+              <small>{zh ? "每次最多 " + p.files + " 个文件。临时链接按整个有效期计算，固定地址按最近 24 小时计算。上限均为 " + p.submissions + " 次、" + size(p.bytes) + "。"
+                : p.files + " files per batch. Up to " + p.submissions + " submissions and " + size(p.bytes) + " over a temporary link’s lifetime or in 24 hours for a permanent address."}</small>
+              {#if p.submissionsDay || p.bytesDay || p.createsDay}
+                <strong>{zh ? "所有地址共用额度 · 最近 24 小时" : "Shared across addresses · Last 24 hours"}</strong>
+                <div class="actions">
+                  {#if p.submissionsDay}<span>{zh ? "合计提交" : "Submissions"} {d.count}/{p.submissionsDay}</span>{/if}
+                  {#if p.bytesDay}<span>{size(d.bytes)} / {size(p.bytesDay)}</span>{/if}
+                  {#if p.createsDay}<span>{zh ? "新建链接" : "New links"} {d.creates}/{p.createsDay}</span>{/if}
+                </div>
+                {#if sharedFull || createFull}
+                  <small>
+                    {#if sharedFull}{zh ? "共享提交额度已用完。" : "Shared allowance reached. "}
+                      {#if d.next}{zh ? "下次释放 " : "Next release "}{new Date(d.next*1000).toLocaleString()}{/if}
+                    {/if}
+                    {#if createFull}{zh ? " 可再次创建链接的时间 " : " Create another link after "}{new Date(d.nextCreate*1000).toLocaleString()}{/if}
+                  </small>
+                {/if}
+              {/if}
+              {#if d.pending}<small>{zh ? d.pending + " 批传输进行中，已预留额度。" : "Reserved for " + d.pending + " uploads in progress."}</small>{/if}
+            </div>
+          </details>
+        {/if}
+        {#if data.profile}
+          {#key owner}
+            <CollectionOptions {owner} profile={data.profile} links={data.links} bind:browserAlerts bind:pushAlerts {keyVersion}
+              restored={() => keyVersion++} refresh={async () => { if (owner) await sync(owner,true); }} />
+          {/key}
+        {/if}
+        {#if data.links.length}
+          {#key owner}
+            <CollectionBackup {owner} links={data.links} restored={() => keyVersion++} />
+          {/key}
+        {/if}
+        {#if active.length}
+          <details class="box manage-links">
+            <summary>{zh ? "批量管理与调整上限" : "Manage addresses and limits"}</summary>
+            {#each active as l}
+              <label class="check"><input type="checkbox" disabled={busy} value={l.id} bind:group={linkChoices}/>
+                {l.title} · {l.id.slice(-6)} · {l.state==="open" ? (zh?"接收中":"Open") : (zh?"已暂停":"Paused")}
+              </label>
+            {/each}
+            {#if pickedLinks.length}
+              <div class="actions">
+                <button disabled={busy || !pickedLinks.some(l=>l.state==="open")} onclick={()=>manageSelected("pause")}>{zh?"暂停所选":"Pause selected"}</button>
+                <button disabled={busy || !pickedLinks.some(l=>l.state==="paused")} onclick={()=>manageSelected("resume")}>{zh?"恢复所选":"Resume selected"}</button>
+                <button disabled={busy} onclick={()=>manageSelected("close")}>{zh?"永久关闭所选":"Close selected"}</button>
+              </div>
+              {#if p.enabled && pickedLinks.every(l=>!l.fixed && l.tier===data?.tier)}
+                <details ontoggle={e=>{if(e.currentTarget.open && pickedLinks[0]){
+                  batchFiles=pickedLinks[0].files;batchCount=pickedLinks[0].submissions;batchMB=pickedLinks[0].bytes/1e6;
+                }}}>
+                  <summary>{zh?"统一调整临时链接上限":"Set temporary link limits"}</summary>
+                  <form onsubmit={e=>{e.preventDefault();void manageSelected("limits");}}>
+                    <div class="fields">
+                      <label>{zh?"单次文件数":"Files per submission"}<input type="number" disabled={busy} required min="1" max={p.files} bind:value={batchFiles}/></label>
+                      <label>{zh?"累计提交次数":"Total submissions"}<input type="number" disabled={busy} required min="1" max={p.submissions} bind:value={batchCount}/></label>
+                      <label>{zh?"累计大小（MB）":"Total MB"}<input type="number" disabled={busy} required min="0.000001" step="0.000001" max={p.bytes/1e6} bind:value={batchMB}/></label>
+                    </div>
+                    <small>{zh?"低于已用额度时停止接收，不会删除已收文件。":"Limits below current usage stop new submissions. Existing files remain."}</small>
+                    <button disabled={busy}>{zh?"更新所选上限":"Apply to selected"}</button>
+                  </form>
+                </details>
+              {/if}
+            {/if}
+          </details>
+        {/if}
+        <details class="box collect-rules">
+          <summary>{zh?"本机归档与免打扰":"Local filing and quiet hours"}</summary>
+          <div class="fields">
+            <label>{zh?"整批保存时按目录归档":"File batches by"}<select disabled={busy} bind:value={archive} onchange={()=>void storePrefs()}>
+              <option value="">{zh?"保留原目录":"Original folders"}</option>
+              <option value="date">{zh?"提交日期":"Submission date"}</option><option value="sender">{zh?"提交人":"Sender"}</option>
+              <option value="link">{zh?"收集链接":"Collection link"}</option>
+            </select></label>
+            <label class="check"><input type="checkbox" disabled={busy} bind:checked={rename} onchange={()=>void storePrefs()}/>{zh?"提交人、日期、序号重命名":"Rename by sender, date and number"}</label>
+            <label>{zh?"页面通知静音开始":"Mute page alerts from"}<input type="time" bind:value={quietFrom} onchange={()=>void storePrefs()}/></label>
+            <label>{zh?"静音结束":"Until"}<input type="time" bind:value={quietTo} onchange={()=>void storePrefs()}/></label>
+          </div>
+          <small>{zh?"只在主动保存整批时归档。静音仅影响此页面通知，邮件和系统推送单独设置。":"Filing runs on batch save only. Quiet hours apply to this page, separate from email and push."}</small>
+        </details>
+      </div>
+    </section>
   {:else if refreshError}
     <button onclick={() => owner && sync(owner)}>{zh ? "重试" : "Retry"}</button>
   {:else}

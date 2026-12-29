@@ -134,10 +134,6 @@
 .collection .deliveries .line {gap:10px;flex-wrap:wrap}
 .collection code {user-select:all;overflow-wrap:anywhere}
 
-.collection .collect-summary { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px }
-.collection .collect-summary button { display:grid;text-align:start;align-content:start;gap:6px;background:var(--surface);border-radius:14px;padding:clamp(9px,2vw,18px);text-wrap:balance }
-.collection .collect-summary strong {font-size:clamp(22px,3vw,32px);font-variant-numeric:tabular-nums}
-.collection .collect-summary button:hover {border-color:var(--accent-fg)}
 .collection .receipt-block {display:grid;gap:14px;min-width:0}
 .collection .collect-rules {width:100%;box-sizing:border-box}
 .collection .collect-rules summary {cursor:pointer;font-size:14px;color:var(--accent-fg)}
@@ -150,7 +146,6 @@
 .collection input.collection-pin[type=password] {font:600 22px monospace;letter-spacing:.75em;max-width:15em;text-align:center}
 .collection .receipt ul {max-height:45vh;overflow:auto;overscroll-behavior:contain;width:100%}
 @media(max-width:550px){
-  .collection .collect-summary button {font-size:12px}
   .collection .collect-sticky .actions{flex-wrap:nowrap;overflow-x:auto;width:100%}
   .collection .collect-sticky button{flex-shrink:0}
   .collection .receipt li bdi{width:100%}
@@ -180,14 +175,202 @@
   .collection .link-management .close-link { margin-inline-start: 0; }
 }
 
-.collection .collect-purpose { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
-.collection .collect-purpose > h2 { font-size: 20px; }
-.collection .collect-purpose > p { font-size: 14px; line-height: 1.6; margin: 0; color: var(--text); }
-.collection .personal-area { padding-bottom: 24px; border-bottom: 1px solid var(--border); }
-.collection .personal-area > button { justify-self: start; }
-
+/* The collection owner's page shares the application shell with the guest page.
+   Keep its navigation, card surfaces and compact form controls local. */
 .collection .previous-password { background: transparent; border: 0; color: var(--text); padding-inline: 0; font-size: 13px; }
-.collection .personal-area summary, .collection .link-usage summary { cursor: pointer; color: var(--accent-fg); font-size: 14px; }
-.collection .personal-area > details { width: 100%; }
-.collection .personal-area > details[open] summary, .collection .link-usage[open] summary { margin-bottom: 10px; }
-.collection .personal-area article { border-color: color-mix(in srgb, var(--accent-fg) 25%, var(--border)); }
+
+.collect-owner .collect-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  text-align: start;
+}
+.appshell.shell .collect-owner .collect-head { padding-block: 0 4px; }
+.collect-owner .collect-head h1 { margin: 0; }
+.collect-owner .collection-account { display: block; margin-top: 4px; }
+.collect-owner .collect-head button,
+.collect-owner .choices button,
+.collect-owner .dismiss-form {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.collect-owner .collect-head button { background: var(--surface); }
+.collect-owner .collect-head .actions { flex: none; }
+.collect-owner .collect-head > div:first-child { min-width: 0; flex: 1 1 185px; }
+.collect-owner :is(.collect-settings h2, .inbox-heading h2, .address-card) {
+  scroll-margin-block-start: 24px;
+}
+.collect-owner :is(.collect-settings h2, .inbox-heading h2, .address-card):focus-visible {
+  outline: 2px solid var(--accent-fg);
+  outline-offset: 3px;
+}
+.collect-owner :is(.collect-settings h2, .inbox-heading h2) { border-radius: 4px; }
+.collect-owner .collect-shortcuts {
+  display: flex;
+  align-items: stretch;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.collect-owner .collect-shortcuts button {
+  flex: 1;
+  border-radius: 0;
+  border-width: 0;
+  background: transparent;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px;
+  text-wrap: balance;
+}
+.collect-owner .collect-shortcuts button + button { border-inline-start: 1px solid var(--border); }
+.collect-owner .collect-shortcuts button:is(.active,:hover,:focus-visible) { background: var(--accent-bg); color: var(--accent-fg); }
+.collect-owner .collect-shortcuts button:focus-visible { outline-offset: -3px; }
+.collect-owner .collect-shortcuts strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+.collect-owner .upload-progress { padding-inline: 4px; }
+.collect-owner .collect-purpose, .collect-owner .settings-stack, .collect-owner .empty-inbox {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.collect-owner .collect-purpose {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(16px, 3vw, 22px);
+}
+.collect-owner .purpose-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.collect-owner .purpose-icon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+  border-radius: 11px;
+}
+.collect-owner .random-area .purpose-icon {
+  background: color-mix(in srgb, #158a88 11%, var(--surface));
+  color: color-mix(in srgb, #178984 74%, var(--text-h));
+}
+.collect-owner .purpose-copy { flex: 1 1 210px; min-width: 0; }
+.collect-owner .purpose-copy p, .collect-owner .empty-inbox p {
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.6;
+  margin: 4px 0 0;
+}
+.collect-owner .personal-area .mailbox-details { padding-top: 12px; border-top: 1px solid var(--border); }
+.collect-owner .personal-area .mailbox-details + small { margin-top: -10px; }
+.collect-owner .personal-area summary, .collect-owner .link-usage summary { cursor: pointer; color: var(--accent-fg); font-size: 14px; }
+.collect-owner .mailbox-details[open] > summary { margin-bottom: 10px; }
+.collect-owner :is(.personal-setup, .personal-area .address-card, .create-link) {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding: 14px 0 0;
+}
+.collect-owner .link-capacity { font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums; }
+.collect-owner .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.collect-owner .choices button { height: 100%; padding-inline: 10px; }
+.collect-owner .choices.choosing .primary { background: var(--accent-bg); border-color: var(--accent-fg); color: var(--accent-fg); }
+.collect-owner .random-area .address-card { padding: 15px; border-radius: 12px; }
+.collect-owner .ready-note { font-weight: 600; }
+.collect-owner .list-toggle, .collect-owner .dismiss-form, .collect-owner .filter-feedback button {
+  background: transparent;
+  color: var(--accent-fg);
+  border: none;
+  padding: 4px;
+  justify-self: start;
+}
+.collect-owner :is(.list-toggle, .dismiss-form, .filter-feedback button):hover { text-decoration: underline; }
+.collect-owner h3 { font-size: 15px; color: var(--text-h); font-weight: 600; margin: 0; }
+.collect-owner .create-link h3 { font-size: 16px; }
+.collect-owner .create-link input { scroll-margin-block-start: 120px; }
+.collect-owner .create-link .actions { width: 100%; }
+.collect-owner .create-submit { width: 100%; }
+.collect-owner .create-limits { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.collect-owner .inbox-heading, .collect-owner .collect-settings { margin-top: 10px; }
+.collect-owner .inbox-heading h2, .collect-owner .collect-settings > h2 { font-size: 18px; }
+.collect-owner .inbox-heading h2 span { font-size: 14px; color: var(--text); font-weight: 500; margin-inline-start: 4px; }
+.collect-owner .empty-inbox {
+  display: flex;
+  align-items: center;
+  padding: 20px;
+  gap: 14px;
+  color: var(--accent-fg);
+}
+.collect-owner .empty-inbox > svg { flex: none; }
+.collect-owner .cache-control .check { flex: 1 1 180px; font-size: 13px; }
+.collect-owner .search-tools { display: flex; gap: 8px; align-items: end; }
+.collect-owner .search-tools label { flex: 1; min-width: 0; }
+.collect-owner .search-tools button { max-width: 42%; }
+.collect-owner .search-tools button[aria-expanded=true] { border-color: var(--accent-fg); color: var(--accent-fg); }
+.collect-owner .inbox-tools { display: grid; gap: 10px; min-width: 0; }
+.collect-owner .inbox-tools .fields { margin-block: 8px 12px; }
+.collect-owner .settings-stack { margin-top: 14px; padding: 0 18px; }
+.collect-owner .settings-stack > details {
+  display: block;
+  border: none;
+  border-radius: 0;
+  margin: 0;
+  padding: 0;
+}
+.collect-owner .settings-stack > details + details { border-top: 1px solid var(--border); }
+.collect-owner .settings-stack > details > summary {
+  padding: 15px 0;
+  margin: 0;
+  cursor: pointer;
+  color: var(--text-h);
+  font-size: 14px;
+  font-weight: 500;
+}
+.collect-owner .settings-stack > details[open] { padding-bottom: 15px; }
+.collect-owner .settings-stack > details[open] > .box { border: none; padding: 0; }
+@media (max-width: 650px) {
+  .collect-owner .create-limits,
+  .collect-owner .share-actions:has(.copy-both),
+  .collect-owner .code-actions:has(.show-code) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .collect-owner .share-actions:has(.copy-both) button,
+  .collect-owner .code-actions button { height: 100%; padding-inline: 5px; justify-content: center; }
+  .collect-owner .code-actions code { letter-spacing: .06em; }
+  .collect-owner .code-actions > span { font-size: 14px; }
+  .collect-owner .purpose-copy { flex: 1 1 140px; }
+  .collect-owner .purpose-head { align-items: start; }
+  .collect-owner .purpose-head > button { width: 100%; }
+  .collect-owner .collect-shortcuts button { flex-direction: column-reverse; font-size: 12px; gap: 4px; }
+  .collect-owner .collect-shortcuts button:first-child { flex-direction: column; }
+  .collect-owner .choices button { font-size: 13px; gap: 5px; padding-inline: 4px; }
+  .collect-owner .choices button svg { flex: none; }
+  .collect-owner .collect-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 6px;
+  }
+  .collect-owner .collect-head > div:first-child { display: contents; }
+  .collect-owner .collect-head .actions { grid-area: 1 / 2; }
+  .collect-owner .collect-head .collection-account { grid-column: 1 / -1; margin: 0; }
+  .collect-owner .collect-head button { font-size: 13px; padding-inline: 9px; }
+  .collect-owner .collect-head .actions { gap: 6px; }
+  .collect-owner .collection-account { font-size: 12px; }
+  .collect-owner .collect-settings, .collect-owner .inbox-heading { margin-top: 6px; }
+  .collect-owner .empty-inbox { padding: 16px; }
+  .collect-owner .search-tools input { min-height: 44px; }
+}
+@media (max-width: 375px) {
+  .collect-owner .choices button svg { display: none; }
+  .collect-owner .collect-head button svg { display: none; }
+  .collect-owner .collect-head h1 { font-size: 18px; }
+}

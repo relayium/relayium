@@ -31,7 +31,22 @@ async function submit(t, text) {
   await click(t, "Encrypt and submit");
   await t.waitFor('document.body.innerText.includes("Files submitted")', "submitted", 10000);
 }
+const fits = async (t, label) => {
+  await t.waitFor("document.documentElement.scrollWidth <= document.documentElement.clientWidth",
+    label + " fits viewport", 3000);
+};
+async function pressVisible(t, selector) {
+  const button = "document.querySelector(" + JSON.stringify(selector) + ")";
+  await t.waitFor(button + "?.getClientRects().length && !" + button + ".disabled", selector, 6000);
+  await t.evaluate(button + ".click()");
+}
 try {
+  const welcome = await newTab(owner.browser, base + "/collect", boot);
+  await setWideViewport(welcome, 320, 720);
+  await wait(welcome, ".collection .welcome");
+  await fits(welcome, "Login screen");
+  await pressVisible(welcome, ".welcome button.primary");
+  await welcome.waitFor('!!document.querySelector("dialog[open], [role=dialog]")', "login opens", 5000);
   await owner.browser.send("Storage.setCookies",{cookies:[{name:"relayium_session",value:token,url:base,path:"/",httpOnly:true}]});
   tab = await newTab(owner.browser, base + "/collect", boot + SAVE_STUB);
   await setWideViewport(tab, 1230, 840);
@@ -58,6 +73,27 @@ try {
   await wait(tab,".collection [role=alert]");
   await click(tab,"Refresh");
   await tab.waitFor('window.refreshResponse===304 && !document.querySelector(".collection [role=alert]")', "refresh recovered", 6000);
+  await setWideViewport(tab, 320, 720);
+  await fits(tab, "Empty inbox");
+  await pressVisible(tab, ".collect-head .actions button:last-child");
+  await tab.waitFor('document.activeElement.matches(".collect-settings h2")', "settings focus", 3000);
+  await pressVisible(tab, ".choices button:first-child");
+  await tab.waitFor('document.activeElement.matches(".create-link input:not([type])")', "title focus", 3000);
+  await field(tab, ".create-link input:not([type])", "Keep draft");
+  await field(tab, ".create-link textarea", "A description");
+  await field(tab, ".create-limits input", "2");
+  await field(tab, ".create-link input[type=password]", "sample-pass");
+  await fits(tab, "Request form");
+  await pressVisible(tab, ".choices button:last-child");
+  assert.ok(await tab.evaluate('!document.querySelector(".create-link input[type=password]") && !document.querySelector(".create-submit").disabled'));
+  await pressVisible(tab, ".choices button:first-child");
+  assert.deepEqual(await tab.evaluate('["input:not([type])","textarea",".create-limits input","input[type=password]"].map(s=>document.querySelector(".create-link "+s).value)'),
+    ["Keep draft", "A description", "2", ""]);
+  assert.ok(await tab.evaluate('document.querySelector(".create-submit").disabled'));
+  await pressVisible(tab, ".dismiss-form");
+  await tab.waitFor('!document.querySelector(".create-link") && document.activeElement.matches(".choices button:first-child")', "cancel restores focus", 3000);
+  await setWideViewport(tab, 1230, 840);
+  console.log("Signed-out login, 320px layout, settings jump, draft protection and cancel focus verified");
   const personalPassword = "013587";
   async function activate(t) {
     await click(t,"Set up fixed link");
@@ -73,6 +109,7 @@ try {
     await wait(t,".personal-area :is(input,textarea)[readonly]");
   }
   await activate(tab);
+  await tab.waitFor('document.activeElement.matches(".personal-area .new-address")', "focus new fixed link", 3000);
   const named = await tab.evaluate('document.querySelector(":is(input,textarea)[readonly]").value');
   assert.ok(named.startsWith(base+"/receive#") && named.endsWith("@example.invalid"));
   await click(tab,"Copy link and password");
@@ -128,6 +165,31 @@ try {
   await click(guest,"Clear");
   await submit(guest,"hello relayium");
   await click(tab,"Refresh");
+  await wait(tab,".receipt");
+  await pressVisible(tab, ".collect-shortcuts button:first-child");
+  await tab.waitFor('document.activeElement.matches(".inbox-heading h2")', "inbox focus", 3000);
+  await tab.evaluate(`(() => {
+    const request = window.fetch;
+    window.failExpiring = true;
+    window.fetch = (url, init) => {
+      if (window.failExpiring && typeof url === "string" && url.startsWith("/api/collections?") && url.includes("status=soon")) {
+        return Promise.resolve(new Response(null, {status:503}));
+      }
+      return request(url, init);
+    };
+  })()`);
+  await pressVisible(tab, ".collect-shortcuts button:nth-child(3)");
+  await wait(tab, ".collection [role=alert]");
+  assert.ok(await tab.evaluate('!document.querySelector(".receipt")'), "No stale rows under the new filter");
+  await tab.evaluate("window.failExpiring = false");
+  await pressVisible(tab, ".retry-filter");
+  await tab.waitFor('!document.querySelector(".collection [role=alert]") && document.body.innerText.includes("No matching submissions.")', "retry expiry filter", 5000);
+  await pressVisible(tab, ".collect-shortcuts button:nth-child(2)");
+  await tab.waitFor('document.querySelector(".filter-feedback")?.innerText.includes("Pending") && !!document.querySelector(".receipt")', "pending queue", 5000);
+  await field(tab, ".search-tools input", "missing-receipt.example.invalid");
+  await tab.waitFor('!document.querySelector(".receipt") && document.body.innerText.includes("No matching submissions.")', "no matching rows", 3000);
+  await pressVisible(tab, ".filter-feedback button");
+  await tab.waitFor('!document.querySelector(".filter-feedback") && !!document.querySelector(".receipt")', "clear filters", 5000);
   await click(tab,"Review files");
   await wait(tab,".submission-note");
   assert.equal(await guest.evaluate("window.admissions"),1);
@@ -142,6 +204,7 @@ try {
   await field(tab,".collection form.box input[type=password]","Only-this-link");
   await tab.evaluate('document.querySelector(".collection form button.primary").click()');
   await tab.waitFor('document.querySelectorAll(":is(input,textarea)[readonly]").length===2',"two addresses",8000);
+  await tab.waitFor('document.activeElement.matches(".random-area .new-address")', "focus new random link", 3000);
   const url2=await tab.evaluate('document.querySelectorAll(":is(input,textarea)[readonly]")[1].value');
   assert.match(url2,/\/receive#v1\./);
   await tab.evaluate('document.querySelectorAll(".invite-toggle")[1].click()');
@@ -311,6 +374,9 @@ try {
   await wait(fresh,".receipt bdi");
   await inputs(fresh,copy.bytes,copy.code);
   await fresh.waitFor('document.querySelector(".key-panel [role=status]")?.innerText.includes("No missing keys")',"repeat import",6000);
+  assert.ok(await fresh.evaluate('!document.querySelector(".filter-address").getClientRects().length'));
+  await pressVisible(fresh, ".search-tools button");
+  await fresh.waitFor('document.querySelector(".filter-address").getClientRects().length > 0', "address control visible", 3000);
   await fresh.evaluate(`(() => {
     const x=document.querySelector(".collection select.filter-address");
     x.selectedIndex=1; x.dispatchEvent(new Event("change",{bubbles:true}));
@@ -361,6 +427,7 @@ try {
   await tab.waitFor('document.querySelectorAll(":is(input,textarea)[readonly]").length===2',"Chinese dashboard",8000);
   await setWideViewport(tab,360,812);
   await new Promise(r=>setTimeout(r,400));
+  await fits(tab, "Chinese inbox with links and submissions");
   await shot(tab,"mobile");
   await click(tab,"邀请语");
   await wait(tab,".invite .preview");
