@@ -478,3 +478,72 @@ func TestCollectionPrivateRefreshAndRollingUsage(t *testing.T) {
 	_, body = check(c.token, tag, 200)
 	usage(body, 0, 0, 0)
 }
+
+func TestCollectionNamedAddress(t *testing.T) {
+	c := newCollectTest(t)
+	if _, err := c.store.db.Exec("UPDATE users SET email_verified=1 WHERE id=?", c.owner); err != nil {
+		t.Fatal(err)
+	}
+	l := c.create(true, 201)
+	pin := c.pin(l)
+	const named = "email:collect@example.test"
+	path := "/api/collections/" + l.ID + "/settings"
+	edit := func(enable bool, revision int64, code int) {
+		c.do("PUT", path, c.token, "", map[string]any{"title": l.Title, "emailAlias": enable, "revision": revision}, code)
+	}
+	c.init(named, pin, 401)
+	edit(true, l.Revision, 204)
+	edit(false, l.Revision, 409)
+	links, _ := c.list()
+	if links[0].AliasEmail != "collect@example.test" {
+		t.Fatal("missing alias")
+	}
+	c.init(named, "", 401)
+	c.init("email:other@example.test", pin, 401)
+	c.init(named, "abcdef", 401)
+	upload, session := c.init(named, pin, 200)
+	edit(false, links[0].Revision, 204)
+	c.do("PATCH", upload, "", session, make([]byte, 24), 410)
+	c.init(named, pin, 401)
+	upload, session = c.init(l.ID, pin, 200)
+	c.do("DELETE", upload, "", session, nil, 204)
+	links, _ = c.list()
+	edit(true, links[0].Revision, 204)
+	route := "/api/collections/" + l.ID + "/"
+	c.do("POST", route+"weekly", c.token, "", nil, 204)
+	c.init(named, pin, 401)
+	c.init(named, "", 401)
+	links, _ = c.list()
+	pin = c.pin(links[0])
+	upload, session = c.init(named, pin, 200)
+	c.do("DELETE", upload, "", session, nil, 204)
+	c.do("POST", route+"pause", c.token, "", nil, 204)
+	c.init(named, pin, 401)
+	c.do("POST", route+"close", c.token, "", nil, 204)
+	c.init(named, pin, 401)
+}
+
+func TestCollectionEmailOptInOnlyForVerifiedFixedAddress(t *testing.T) {
+	c := newCollectTest(t)
+	if _, err := c.store.db.Exec("UPDATE users SET email_verified=1 WHERE id=?", c.owner); err != nil {
+		t.Fatal(err)
+	}
+	in := collectionCreate{Title: "Test", EmailAlias: true, PublicKey: c.key.encoded, TokenHash: authx.HashToken(c.secret), Hours: 1, Bytes: 128, Files: 1, Submissions: 1}
+	c.do("POST", "/api/collections", c.token, "", in, 400)
+	in.Fixed = true
+	raw := c.do("POST", "/api/collections", c.token, "", in, 201)
+	var l collectLink
+	if json.Unmarshal(raw, &l) != nil || l.AliasEmail != "collect@example.test" {
+		t.Fatal("missing alias")
+	}
+	pin := c.pin(l)
+	if _, err := c.store.db.Exec("UPDATE users SET email_verified=0 WHERE id=?", c.owner); err != nil {
+		t.Fatal(err)
+	}
+	c.init("email:collect@example.test", pin, 401)
+	c.init(l.ID, "", 401)
+	if _, err := c.store.db.Exec("UPDATE collections SET password_hash='' WHERE id=?", l.ID); err != nil {
+		t.Fatal(err)
+	}
+	c.init(l.ID, "", 401)
+}

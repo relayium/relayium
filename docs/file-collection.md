@@ -6,18 +6,35 @@ devices. Collection submissions always wait for your review.
 
 ## Choosing an address
 
-- For repeat senders, turn on **Permanent address**. The public path is
-  `/receive/<random-id>`. It contains neither an email address nor a PIN.
-  Send the six-digit PIN separately. Resetting it keeps the same URL and
-  invalidates pending uploads. Weekly rotation is on by default. Turning
-  rotation on or off also issues a new PIN.
+- For repeat senders, turn on **Permanent address**. Every submission
+  requires a six-digit PIN. The standard URL uses `/receive/<random-id>`
+  to keep your email private. Resetting the PIN leaves the URL intact and
+  invalidates pending uploads. Weekly rotation is on by default. Switching
+  between automatic and manual rotation also issues a fresh PIN.
+- To share a memorable URL such as `/receive#team@example.com`, select
+  **Enable an email-based address** during setup or in **Edit settings**.
+  This requires a verified email. Everyone who receives the email
+  link or its QR code can see that email. Choose **Random link** to share
+  without disclosing it. Both links lead to one address with the same PIN,
+  storage limits, submissions and pause state. Disabling the email link
+  leaves the random link available. Changing this setting interrupts
+  uploads in progress. Closing the permanent address closes both links.
 - For a class, project or one-off request, use **Temporary link**. Give it a
   title, instructions, a deadline and smaller limits if needed. A password
   is optional. Anyone with an unprotected link can use its remaining capacity.
   The URL fragment holds a random invitation and the recipient public key.
   Copy the entire URL, including everything after the hash.
 - Both options support printable and downloadable QR codes. Keep an
-  invitation QR as private as the URL. Passwords and PINs stay separate.
+  invitation QR as private as the URL. **Copy link** and the QR code
+  contain the selected URL alone. Use **Invitation** to change
+  the introduction and review the message before copying. The URL is
+  added automatically. Send the PIN or password separately by default,
+  or explicitly include it in the invitation for a trusted recipient.
+  **Restore default** resets the introduction and turns off inclusion.
+  Edits are local to the current view. The browser can include a new
+  password for two minutes after creation, until you close the editor or
+  leave the page. Later you can re-enter it. Check the password before
+  copying, since the invitation editor cannot verify a re-entered value.
   A pause preserves the address and uses a slot. Resuming does not resurrect
   interrupted uploads. Permanent closure frees the slot. Existing files
   keep their individual expiry dates.
@@ -28,6 +45,26 @@ guests. Answers are encrypted with the file list. Required fields and
 extensions guide the web form. A modified client can ignore those checks.
 Always verify the file source before opening it. Save reusable settings
 as a local template. Passwords and start times are excluded.
+
+## Choosing the email for a permanent link
+
+Open **Collection email** in Collect files or in account settings. If your
+sign-in provider has already verified your email, you can use it immediately.
+An Apple private relay address will appear exactly as shown. To use another
+address, choose **Change email** or **Use another email**. If no verified email
+is available, choose **Add email** or **Verify email**. You can always use
+the random link without completing this step.
+
+Enter the eight-digit code in the same browser tab or app within ten minutes.
+Only the latest request is valid. After five incorrect attempts, request a new
+code. Verification applies only to collection links. It does not change sign-in,
+password recovery, account connections or the destination for file alerts.
+
+Binding an email never enables a link automatically. Changing or removing the
+bound email disables an active email link and interrupts uploads in progress
+to that permanent address. The random URL and PIN stay the same. Removing a
+binding makes an eligible verified sign-in email available again. Enable the
+email link explicitly in permanent address settings to share the new address.
 
 ## Moving to another browser
 
@@ -234,7 +271,7 @@ Open **Preferences and history** on the owner page.
 ## Receiving on another device
 
 Sign in to the same account on the device. Enable key sync first in the
-browser that has the address key. Use the **key sync code** for in-app
+browser or Mac app that has the address key. Use the **key sync code** for in-app
 review. The backup recovery code and the six-digit sender PIN serve
 different purposes. By default, the app uses the code only for the current
 operation or open panel. On a private device you can explicitly remember a
@@ -299,7 +336,9 @@ New lower plan caps apply to admission immediately.
 
 Serve the built `collect.html` shell at `/collect` and the private `receive.html`
 shell at `/receive` and `/receive/<32 lowercase hexadecimal characters>`.
-The Go SPA handler supports these paths. Other front ends need equivalent
+The email link uses the existing `/receive` shell. Its URL fragment
+is read in the browser and the email is sent in the body of the access
+and upload requests. The Go SPA handler supports these paths. Other front ends need equivalent
 routing and should not cache private APIs or log request bodies and secrets.
 
 The owner API uses `/api/collections`. The client keeps an ETag in memory

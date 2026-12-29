@@ -34,6 +34,8 @@ func (s *Service) registerCollectionRoutes(mux *http.ServeMux) {
 			h(w, r.WithContext(context.WithValue(r.Context(), collectReadKey{}, u.ID)), u)
 		}))
 	}
+	owner("GET /api/collections/mailbox", s.collectionMailboxHandler)
+	owner("POST /api/collections/mailbox", s.collectionMailboxHandler)
 	owner("GET /api/collections", s.listCollections)
 	owner("POST /api/collections/manifests", s.collectionManifests)
 	for _, method := range []string{"GET", "PUT", "DELETE"} {
@@ -226,6 +228,11 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 		collectFail(w, 503)
 		return
 	}
+	mailbox, err := s.mailbox(ctx, db, u.ID)
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
 	for i := range links {
 		l := &links[i]
 		if err := s.rotateDuePIN(ctx, l, now); err != nil {
@@ -245,6 +252,16 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 		l.UsedCount = usage.LinkCount
 		l.UsedFiles = usage.LinkFiles
 		if l.Fixed {
+			if mailbox.Email != "" && l.State != "closed" {
+				var active bool
+				if err = db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM collection_email_alias WHERE link=? AND email_hash=?)", l.ID, authx.HashToken(mailbox.Email)).Scan(&active); err != nil {
+					collectFail(w, 503)
+					return
+				}
+				if active {
+					l.AliasEmail = mailbox.Email
+				}
+			}
 			l.Files = p.Files
 			l.Bytes = p.Bytes
 			l.Submissions = p.Submissions
@@ -314,7 +331,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 			return
 		}
 	}
-	result := map[string]any{"overview": overview, "slices": true, "profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "version": version, "total": total, "day": day}
+	result := map[string]any{"mailbox": mailbox, "aliasAvailable": mailbox.Email != "", "overview": overview, "slices": true, "profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "version": version, "total": total, "day": day}
 	body, err := json.Marshal([]any{page, result, r.URL.Query().Get("reference")})
 	if err != nil {
 		collectFail(w, 503)
@@ -341,7 +358,41 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 	_, _ = w.Write(body)
 }
 
+// Aliases are explicit and tied to the verified address at opt-in. A later
+// change to the account email must not silently publish a different address.
+// Clients predating mailbox binding only offered the verified login address.
+func aliasTarget(u User, expected string) string {
+	if expected == "" && u.EmailVerified {
+		return u.Email
+	}
+	return expected
+}
+
+func setCollectionAlias(ctx context.Context, tx *sql.Tx, id string, u User, enable bool, expected string) error {
+	if !enable {
+		_, err := tx.ExecContext(ctx, "DELETE FROM collection_email_alias WHERE link=?", id)
+		return err
+	}
+	expected = aliasTarget(u, expected)
+	if !validMailbox(expected) {
+		return errCollectUnavailable
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO collection_email_alias(link,email_hash)
+        SELECT c.id,? FROM collections c JOIN users u ON u.id=c.owner
+        WHERE c.id=? AND c.fixed=1 AND u.id=? AND (`+effectiveMailbox+`)=? AND u.deleted_at=0
+        ON CONFLICT(link) DO UPDATE SET email_hash=excluded.email_hash`, authx.HashToken(expected), id, u.ID, expected)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return errCollectUnavailable
+	}
+	return nil
+}
+
 type collectionCreate struct {
+	AliasFor                                           string
+	EmailAlias                                         bool
 	Form                                               *collectionForm
 	Title, Description, PublicKey, Password, TokenHash string
 	Fixed, Weekly                                      bool
@@ -361,7 +412,7 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 	ctx, db, now := r.Context(), s.collectDB(), s.now().Unix()
 	in.Title = strings.TrimSpace(in.Title)
 	_, err := inbox.ValidatePublicKey(inbox.KeyAlgX25519SealedBoxV1, in.PublicKey)
-	if err != nil || in.Title == "" || utf8.RuneCountInString(in.Title) > 80 || utf8.RuneCountInString(in.Description) > 500 ||
+	if err != nil || (in.EmailAlias && !in.Fixed) || in.Title == "" || utf8.RuneCountInString(in.Title) > 80 || utf8.RuneCountInString(in.Description) > 500 ||
 		(!in.Fixed && (!validCollectHex(in.TokenHash, 64) || (in.Password != "" && (len(in.Password) < 6 || len(in.Password) > 72)))) {
 		collectFail(w, 400)
 		return
@@ -428,6 +479,13 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 	if in.Form != nil && !in.Form.valid(l.Expires) {
 		collectFail(w, 400)
 		return
+	}
+	if in.EmailAlias {
+		if setCollectionAlias(ctx, tx, l.ID, u, true, in.AliasFor) != nil {
+			collectFail(w, 409)
+			return
+		}
+		l.AliasEmail = aliasTarget(u, in.AliasFor)
 	}
 	if n, err := createdRow.RowsAffected(); err != nil || n != 1 || writeCollectForm(ctx, tx, l.ID, in.Form) != nil || tx.Commit() != nil {
 		collectFail(w, 409)

@@ -20,6 +20,7 @@ export interface Policy {
 export type Mark = "unread" | "read" | "saved" | "done";
 export interface CollectionForm {start?:number; fields?:string[]; extensions?:string[]; thanks?:string}
 export interface Link {
+  aliasEmail?: string;
   form?:CollectionForm;
   controls?: {recent?:number; opens:number; starts:number; finishes:number; failures:number; lastDenial:number; frozen:number; rate:number; changes:number};
   revision?: number; created?: number;
@@ -39,6 +40,8 @@ export interface Profile extends CollectionStyle {
 }
 export interface Daily { day: number; batches: number; files: number; bytes: number }
 export interface Dashboard {
+  mailbox?: import("./collection-mailbox").Mailbox;
+  aliasAvailable?: boolean;
   overview?:{pending:number;soon:number}; slices?:boolean;
   next?: string; total?: number; version?: number; profile?: Profile;
   day: { count: number; bytes: number; pending: number; next: number; creates: number; nextCreate: number };
@@ -99,7 +102,7 @@ export async function dashboard(tag = "", signal?: AbortSignal, query?: URLSearc
   return { data: await r.json() as Dashboard, tag: r.headers.get("ETag") ?? "" };
 }
 export const editLink = (link: Link, changes: {
-    title:string; description:string; rate:number; password?:string; expires?:number; freezeMinutes?:number; form?:CollectionForm;
+    emailAlias?: boolean; aliasFor?: string; title:string; description:string; rate:number; password?:string; expires?:number; freezeMinutes?:number; form?:CollectionForm;
   }) => api<void>("/api/collections/"+id(link.id)+"/settings","PUT",{...changes,revision:link.revision});
 export async function markReceipts(entries:Receipt[],status:Mark|"seen",signal?:AbortSignal) {
   for (let i=0;i<entries.length;i+=100) {
@@ -125,7 +128,7 @@ export async function watchSubmissions(version: number, signal: AbortSignal) {
 export const discard = (entry: Receipt) => api("/api/collections/files/" + id(entry.fileId), "DELETE");
 
 export async function createLink(owner: string, input: {
-  form?:CollectionForm; fixed: boolean; weekly: boolean; title: string; description: string; password: string;
+  form?:CollectionForm; emailAlias?: boolean; aliasFor?: string; fixed: boolean; weekly: boolean; title: string; description: string; password: string;
   files: number; submissions: number; bytes: number; hours: number;
 }) {
   const s = await sodium();
@@ -152,7 +155,19 @@ export async function reveal(owner: string, link: Link) {
   return { url: location.origin + "/receive#v1." + local.token + "." + link.publicKey, pin: "" };
 }
 
+export function namedAddress(email: string) {
+  return location.origin + "/receive#" + encodeURIComponent(email).replace("%40", "@");
+}
+
 export function parseInvite(path: string, fragment: string) {
+  if (path === "/receive" && fragment.startsWith("#") && fragment.includes("@")) {
+    let email: string;
+    try { email = decodeURIComponent(fragment.slice(1)); }
+    catch { throw new UploadError(410); }
+    if (new TextEncoder().encode(email).length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email) ||
+        encodeURIComponent(email).replace("%40", "@") !== fragment.slice(1)) throw new UploadError(410);
+    return { token: "email:" + email, fixed: true, key: "" };
+  }
   const fixed = /^\/receive\/([0-9a-f]{32})$/.exec(path);
   if (fixed) return { token: fixed[1], fixed: true, key: "" };
   const temp = /^#v1\.([0-9a-f]{64})\.([\w-]{43})$/.exec(fragment);

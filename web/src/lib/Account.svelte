@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CollectionMailbox from "./CollectionMailbox.svelte";
   import { trapFocus } from "./focus-trap";
   import { onMount } from "svelte";
   import {
@@ -511,6 +512,9 @@
         <div class="menu">
           {#if !embedded}<div class="who">{t.account.signedInAs(session().user!.email)}</div>{/if}
 
+          {#key session().user!.id}
+            <CollectionMailbox owner={session().user!.id} loginEmail={session().user!.email} />
+          {/key}
           <div class="billing-section">
             <p class="hint plan-line">
               {t.billing.currentPlan}: {planLabel(session().user!.planId)}

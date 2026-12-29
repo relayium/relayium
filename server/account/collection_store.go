@@ -13,7 +13,7 @@ import (
 // Counters outlive a file deletion. A pending slot is paired with one upload session
 // and its independent guest credential, not with a reusable public link.
 const collectionPurpose = "collection"
-const collectionSchema = collectionOptionsSchema + `
+const collectionSchema = collectionOptionsSchema + collectionMailboxSchema + `
 CREATE TABLE IF NOT EXISTS collection_policy (
  tier TEXT PRIMARY KEY, config TEXT NOT NULL
 );
@@ -26,6 +26,11 @@ CREATE TABLE IF NOT EXISTS collections (
  epoch INTEGER NOT NULL, revision INTEGER NOT NULL DEFAULT 1,
  fixed INTEGER NOT NULL DEFAULT 0, pin_until INTEGER NOT NULL DEFAULT 0, pin_box TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS collection_email_alias (
+ link TEXT PRIMARY KEY REFERENCES collections(id) ON DELETE CASCADE,
+ email_hash TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS collection_alias_lookup ON collection_email_alias(email_hash);
 CREATE UNIQUE INDEX IF NOT EXISTS collection_fixed ON collections(owner) WHERE fixed=1 AND state<>'closed';
 CREATE INDEX IF NOT EXISTS collections_by_owner ON collections(owner,created);
 CREATE INDEX IF NOT EXISTS collection_pin_due ON collections(pin_until) WHERE fixed=1 AND pin_until>0 AND state!='closed';
@@ -70,8 +75,9 @@ func (p collectPolicy) valid() bool {
 }
 
 type collectLink struct {
-	Form   *collectionForm `json:"form,omitempty"`
-	Copied bool            `json:"copied"`
+	AliasEmail string          `json:"aliasEmail,omitempty"`
+	Form       *collectionForm `json:"form,omitempty"`
+	Copied     bool            `json:"copied"`
 	// Only the owner sees this commitment. Validate a recovered URL locally
 	// without transmitting the invitation or needing its optional password.
 	InvitationHash string             `json:"invitationHash,omitempty"`

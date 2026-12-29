@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/relayium/relayium/authx"
@@ -67,6 +68,9 @@ func (g *collectThrottle) refund(key string) {
 	}
 }
 func (g *collectThrottle) verify(l collectLink, password, ip string, now int64) int {
+	if l.Fixed && !l.Protected {
+		return 401
+	}
 	if !l.Protected {
 		return 0
 	}
@@ -154,14 +158,53 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 	}
 	var in collectRequest
 	r.Body = http.MaxBytesReader(w, r.Body, 100<<10)
-	if httpx.DecodeStrictJSONBody(w, r, &in) != nil || (!validCollectHex(in.Token, 32) && !validCollectHex(in.Token, 64)) {
+	if httpx.DecodeStrictJSONBody(w, r, &in) != nil {
 		collectFail(w, 400)
 		return
 	}
-	l, err := readCollectLink(db.QueryRowContext(ctx, `SELECT `+collectFields+` FROM collections WHERE token_hash=? AND fixed=? AND
+	var l collectLink
+	var err error
+	unavailable := false
+	if email, alias := strings.CutPrefix(in.Token, "email:"); alias {
+		if len(email) > 254 || len(in.Password) != 6 {
+			collectFail(w, 401)
+			return
+		}
+		email = normEmail(email)
+		// Never disclose account existence, a schedule or a frozen state before
+		// verifying the PIN. Both URL forms spend the same fixed-address budget.
+		l, err = readCollectLink(db.QueryRowContext(ctx, `SELECT `+collectFields+` FROM collections
+            WHERE fixed=1 AND state='open' AND id IN (SELECT link FROM collection_email_alias WHERE email_hash=?)
+            AND EXISTS(SELECT 1 FROM users u WHERE u.id=collections.owner AND (`+effectiveMailbox+`)=?
+                AND u.deleted_at=0 AND u.upload_epoch=collections.epoch)`, authx.HashToken(email), email))
+		if err != nil || !l.Protected || l.Expires <= now || l.pinExpired(now) {
+			unavailable = true
+			l = collectLink{ID: authx.HashToken("alias/" + email), Fixed: true, Protected: true, PasswordHash: string(dummyBcryptHash)}
+		}
+	} else {
+		if !validCollectHex(in.Token, 32) && !validCollectHex(in.Token, 64) {
+			collectFail(w, 400)
+			return
+		}
+		l, err = readCollectLink(db.QueryRowContext(ctx, `SELECT `+collectFields+` FROM collections WHERE token_hash=? AND fixed=? AND
  EXISTS(SELECT 1 FROM users u WHERE u.id=owner AND u.deleted_at=0 AND u.upload_epoch=epoch)`, authx.HashToken(in.Token), len(in.Token) == 32))
-	if err != nil || l.State != "open" || l.Expires <= now || l.pinExpired(now) {
-		collectFail(w, 410)
+		if err != nil || l.State != "open" || l.Expires <= now || l.pinExpired(now) {
+			collectFail(w, 410)
+			return
+		}
+	}
+	if code := s.collectAttempts.verify(l, in.Password, ip, now); code != 0 {
+		if code == 401 && in.Password != "" && !unavailable {
+			_, _ = db.ExecContext(ctx, "DELETE FROM collection_denials WHERE at<=?", now-3600)
+			_, _ = db.ExecContext(ctx, "INSERT INTO collection_denials(link,at) VALUES(?,?)", l.ID, now)
+			_, _ = db.ExecContext(ctx, `INSERT INTO collection_controls(link,failures,last_denial) VALUES(?,1,?)
+    ON CONFLICT(link) DO UPDATE SET failures=failures+1,last_denial=excluded.last_denial`, l.ID, now)
+		}
+		collectFail(w, code)
+		return
+	}
+	if unavailable {
+		collectFail(w, 401)
 		return
 	}
 	form, err := readCollectForm(ctx, db, l.ID)
@@ -180,16 +223,6 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 	}
 	if frozen > now {
 		httpx.WriteJSON(w, 429, map[string]string{"reason": "frozen"})
-		return
-	}
-	if code := s.collectAttempts.verify(l, in.Password, ip, now); code != 0 {
-		if code == 401 && in.Password != "" {
-			_, _ = db.ExecContext(ctx, "DELETE FROM collection_denials WHERE at<=?", now-3600)
-			_, _ = db.ExecContext(ctx, "INSERT INTO collection_denials(link,at) VALUES(?,?)", l.ID, now)
-			_, _ = db.ExecContext(ctx, `INSERT INTO collection_controls(link,failures,last_denial) VALUES(?,1,?)
-    ON CONFLICT(link) DO UPDATE SET failures=failures+1,last_denial=excluded.last_denial`, l.ID, now)
-		}
-		collectFail(w, code)
 		return
 	}
 	plan, p, err := s.collectPolicyFor(ctx, l.Owner)

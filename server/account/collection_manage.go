@@ -96,6 +96,8 @@ func (s *Service) editCollection(w http.ResponseWriter, r *http.Request, u User)
 	var in struct {
 		Title, Description string
 		Password           *string
+		EmailAlias         *bool
+		AliasFor           string
 		Expires            *int64
 		Rate               int64
 		FreezeMinutes      *int64
@@ -121,6 +123,10 @@ func (s *Service) editCollection(w http.ResponseWriter, r *http.Request, u User)
 	}
 	if in.Revision != l.Revision {
 		collectFail(w, 409)
+		return
+	}
+	if in.EmailAlias != nil && !l.Fixed {
+		collectFail(w, 400)
 		return
 	}
 	if l.Fixed && (in.Password != nil || in.Expires != nil) {
@@ -183,9 +189,13 @@ func (s *Service) editCollection(w http.ResponseWriter, r *http.Request, u User)
 		collectFail(w, 409)
 		return
 	}
+	if in.EmailAlias != nil && setCollectionAlias(ctx, tx, l.ID, u, *in.EmailAlias, in.AliasFor) != nil {
+		collectFail(w, 409)
+		return
+	}
 	// Move only currently authorized reservations forward. Never revive a
 	// revoked session from an earlier password, pause or rotation.
-	if in.Password == nil && in.Expires == nil && in.Form == nil && (in.FreezeMinutes == nil || *in.FreezeMinutes == 0) {
+	if in.EmailAlias == nil && in.Password == nil && in.Expires == nil && in.Form == nil && (in.FreezeMinutes == nil || *in.FreezeMinutes == 0) {
 		if _, err = tx.ExecContext(ctx, `UPDATE collection_entries SET revision=revision+1 WHERE link=? AND revision=? AND committed=0`, l.ID, in.Revision); err != nil {
 			collectFail(w, 503)
 			return

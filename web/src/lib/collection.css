@@ -159,3 +159,23 @@
 .collection .photo-scroll {max-height:68vh;overflow:auto;overscroll-behavior:contain}
 .collection .collect-viewer .photo-scroll img.actual {max-width:none;max-height:none}
 .collection .receipt details ul {max-height:14rem;overflow:auto}
+
+.collection .address-options button[aria-pressed="true"] {
+  border-color: var(--accent-fg);
+  color: var(--accent-fg);
+  background: color-mix(in srgb, var(--accent-fg) 7%, var(--surface));
+}
+
+.collection .address-options { padding: 3px; background: var(--surface-2); border-radius: 11px; gap: 3px; }
+.collection .address-options button { min-height: 34px; border-color: transparent; padding-block: 6px; }
+.collection .link-management { width: 100%; border-top: 1px solid var(--border); padding-top: 12px; }
+.collection .link-management .close-link { color: var(--danger); margin-inline-start: auto; }
+.collection .pin-actions code { letter-spacing: .03em; font-size: 15px; }
+@media (max-width: 480px) {
+  .collection .address-options { align-self: stretch; }
+  .collection .address-options button, .collection .share-actions button { flex: 1 0 auto; padding-inline: 7px; }
+  .collection .pin-actions button { padding-inline: 8px; }
+  .collection .link-management { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .collection .link-management button { padding-inline: 4px; }
+  .collection .link-management .close-link { margin-inline-start: 0; }
+}

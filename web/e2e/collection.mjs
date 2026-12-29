@@ -36,6 +36,9 @@ try {
   tab = await newTab(owner.browser, base + "/collect", boot + SAVE_STUB);
   await setWideViewport(tab, 1230, 840);
   await wait(tab, ".collection .choices");
+  assert.ok(await tab.evaluate('document.querySelector(".collection-account").innerText.includes("@example.invalid")'));
+  await tab.evaluate('Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copied=text;}}})');
+  await tab.evaluate('Object.defineProperty(navigator,"share",{value:async data=>{window.shared=data.text;}})');
   await shot(tab,"start");
   await tab.evaluate(`(() => {
     const fetch = window.fetch.bind(window);
@@ -56,18 +59,38 @@ try {
   await click(tab,"Refresh");
   await tab.waitFor('window.refreshResponse===304 && !document.querySelector(".collection [role=alert]")', "refresh recovered", 6000);
   await click(tab,"Set up address");
+  await wait(tab,".collection form .enable-alias");
+  await tab.evaluate('document.querySelector(".collection form .enable-alias").click()');
   await wait(tab,".collection form button.primary"); await tab.evaluate('document.querySelector(".collection form button.primary").click()');
   await wait(tab,"input[readonly]");
+  const named = await tab.evaluate('document.querySelector("input[readonly]").value');
+  assert.ok(named.startsWith(base+"/receive#") && named.endsWith("@example.invalid"));
+  await click(tab,"Random link");
   await click(tab,"Show PIN");
   const url = await tab.evaluate('document.querySelector("input[readonly]").value');
   const pin = await tab.evaluate('document.querySelector(".collection code").textContent.slice(-6)');
   assert.match(url,/\/receive\/[0-9a-f]{32}$/);
   assert.match(pin,/^\d{6}$/);
+  await click(tab,"Invitation");
+  await click(tab,"Copy invitation");
+  assert.ok(await tab.evaluate('window.copied.includes("six-digit PIN separately") && !window.copied.includes("@example.invalid")'));
+  await field(tab,".invite textarea","Please send your photos");
+  await tab.evaluate('document.querySelector(".invite input[type=checkbox]").click()');
+  await click(tab,"Copy invitation");
+  assert.ok(await tab.evaluate('window.copied.startsWith("Please send your photos") && window.copied.endsWith(document.querySelector(".collection code").textContent.slice(-6))'));
+  await click(tab,"Share invitation");
+  assert.ok(await tab.evaluate('window.shared===window.copied'));
+  await click(tab,"Copy link");
+  assert.ok(await tab.evaluate('window.copied===document.querySelector("input[readonly]").value'));
+  await click(tab,"Restore default");
+  await click(tab,"Copy invitation");
+  assert.ok(await tab.evaluate('window.copied.startsWith("Please open") && window.copied.endsWith("separately.")'));
+  await click(tab,"Hide invitation");
   await click(tab,"QR code");
   await wait(tab,".collection img");
   await click(tab,"QR code");
   other = await launchBrowser({debugPort:19062});
-  guest=await newTab(other.browser,url,boot);
+  guest=await newTab(other.browser,named,boot);
   await setWideViewport(guest,320,800);
   await field(guest,"input[type=password]",pin);
   // A complete fixed-address PIN submits automatically.
@@ -109,7 +132,7 @@ try {
   await submit(guest,"hello relayium");
   await click(tab,"Refresh");
   await click(tab,"Review files");
-  await wait(tab,".collection bdi");
+  await wait(tab,".submission-note");
   assert.equal(await guest.evaluate("window.admissions"),1);
   assert.equal(await tab.evaluate('document.querySelector(".submission-note").innerText.includes("local-only-note")'),true);
   assert.equal(await tab.evaluate("window.__e2e.opens"),0);
@@ -119,11 +142,25 @@ try {
   console.log("Fixed address, separate guest browser, review before save, verified bytes");
   await click(tab,"Create link");
   await field(tab,".collection form input:not([type])","For the team");
-  await field(tab,".collection form input[type=password]","Only-this-link");
+  assert.ok(await tab.evaluate('!document.querySelector(".collection form.box input[type=password]")'));
+  await tab.evaluate('document.querySelector(".require-password").click()');
+  await field(tab,".collection form.box input[type=password]","Only-this-link");
   await tab.evaluate('document.querySelector(".collection form button.primary").click()');
   await tab.waitFor('document.querySelectorAll("input[readonly]").length===2',"two addresses",8000);
   const url2=await tab.evaluate('document.querySelectorAll("input[readonly]")[1].value');
   assert.match(url2,/\/receive#v1\./);
+  await tab.evaluate('document.querySelectorAll(".invite-toggle")[1].click()');
+  await wait(tab,".invite .preview");
+  assert.ok(await tab.evaluate('!document.querySelector(".invite .preview").textContent.includes("Only-this-link")'));
+  await tab.evaluate('document.querySelector(".invite input[type=checkbox]").click()');
+  await click(tab,"Copy invitation");
+  assert.ok(await tab.evaluate('window.copied.endsWith("Password: Only-this-link") && window.copied.includes(document.querySelectorAll("input[readonly]")[1].value)'));
+  await click(tab,"Hide invitation");
+  await tab.evaluate('document.querySelectorAll(".invite-toggle")[1].click()');
+  await tab.evaluate('document.querySelector(".invite input[type=checkbox]").click()');
+  await wait(tab,".invite input[type=password]");
+  assert.ok(await tab.evaluate('!document.querySelector(".invite input[type=password]").value && document.querySelector(".invite .composer .primary").disabled'));
+  await click(tab,"Hide invitation");
   guest=await newTab(other.browser,url2,boot);
   await field(guest,"input[type=password]","Only-this-link");
   await click(guest,"Continue");
@@ -176,9 +213,9 @@ try {
   await tab.waitFor('document.body.innerText.includes("Previously saved here")',"saved across reload",5000);
   assert.equal(await tab.evaluate("document.documentElement.scrollWidth<=innerWidth"),true);
   await click(tab,"Review files");
-  await wait(tab,".collection bdi");
+  await wait(tab,".receipt bdi");
   await click(tab,"Review files");
-  await tab.waitFor('document.querySelectorAll(".collection bdi").length === 3', "two batches", 8000);
+  await tab.waitFor('document.querySelectorAll(".receipt bdi").length === 3', "two batches", 8000);
   await field(tab,"input[type=search]","local-only-note");
   await tab.waitFor('document.querySelectorAll(".receipt").length===1',"local search",4000);
   await field(tab,"input[type=search]","");
@@ -212,7 +249,9 @@ try {
   await click(tab,"Show PIN");
   await tab.waitFor('!document.querySelector(".collection code")?.textContent.includes("•")',"pin visible",5000);
   assert.ok(await tab.evaluate('document.querySelector(".collection code").textContent.slice(-6)') !== pin, 'changed PIN');
-  assert.equal(await tab.evaluate('document.querySelector("input[readonly]").value'),url);
+  assert.ok(await tab.evaluate('document.querySelector("input[readonly]").value') === named);
+  await click(tab,"Random link");
+  assert.ok(await tab.evaluate('document.querySelector("input[readonly]").value') === url);
   await tab.evaluate(`(() => {
     const url = URL.createObjectURL;
     URL.createObjectURL = file => {window.backupBlob=file; return url.call(URL,file)};
@@ -304,12 +343,34 @@ try {
     await tab.waitFor('Array.from(document.querySelectorAll(".manage-links label.check")).filter(x=>x.innerText.includes("'+state+'")).length===2',"bulk "+state,8000);
   }
   console.log("Space preflight, encrypted notes, persisted save status, local search and bulk updates verified");
+  // A pre-existing fixed address can opt in and back out without losing its original URL.
+  for (const enable of [false,true]) {
+    await click(tab,"Edit settings");
+    await wait(tab,".edit-collection .enable-alias");
+    await tab.evaluate('document.querySelector(".edit-collection .enable-alias").click()');
+    await click(tab,"Save settings");
+    await wait(tab,".modal .btn-primary");
+    await tab.evaluate('document.querySelector(".modal .btn-primary").click()');
+    await tab.waitFor('!document.querySelector(".edit-collection") && !!document.querySelector("article .address-options button[aria-pressed]") === '+enable,
+      "alias preference saved",8000);
+    if (enable) await click(tab,"Email link");
+    assert.ok(await tab.evaluate('document.querySelector("input[readonly]").value') === (enable ? named : url));
+  }
+  console.log("Email and random addresses, PIN requirement, custom invitations and link-only copy verified");
   await tab.evaluate('localStorage.setItem("relayium-lang","zh")');
   await tab.send("Page.reload");
   await tab.waitFor('document.querySelector(".collection h1")?.innerText==="文件收集"',"Chinese owner",8000);
   await tab.waitFor('document.querySelectorAll("input[readonly]").length===2',"Chinese dashboard",8000);
   await setWideViewport(tab,360,812);
   await new Promise(r=>setTimeout(r,400));
+  await click(tab,"邀请语");
+  await wait(tab,".invite .preview");
+  assert.ok(await tab.evaluate('document.querySelector(".invite .preview").innerText.includes("六位 PIN")'));
+  if (process.env.COLLECTION_INVITATION_PREVIEW) {
+    const clip = await tab.evaluate('(()=>{const r=document.querySelector(".invite").closest("article").getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:2}})()');
+    const png = await tab.send("Page.captureScreenshot", {format:"png",clip,captureBeyondViewport:true});
+    await writeFile(process.env.COLLECTION_INVITATION_PREVIEW,Buffer.from(png.data,"base64"));
+  }
   await shot(tab,"zh");
   assert.equal(await tab.evaluate("document.documentElement.scrollWidth<=innerWidth"),true);
   assert.deepEqual(tab.errors,[]);

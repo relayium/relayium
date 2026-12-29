@@ -1,8 +1,10 @@
 <script lang="ts">
+  import CollectionInvitation from "./CollectionInvitation.svelte";
   import CollectionEditor from "./CollectionEditor.svelte";
   import { lang } from "./i18n.svelte";
-  import { reveal, size, type Link, type Policy, type modify } from "./collection";
-  let { link, owner, busy, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
+  import { namedAddress, reveal, size, type Link, type Policy, type modify } from "./collection";
+  let { link, owner, busy, aliasFor, aliasAvailable, recent, forget, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
+    aliasFor?:string; aliasAvailable:boolean; recent: string; forget: () => void;
     pinned:boolean;folded:boolean;time:number;toggle:(key:"folded"|"pinned")=>void;
     change:(action:()=>Promise<unknown>,note?:string)=>Promise<void>;
     link: Link; sharedFull: boolean; owner: string; busy: boolean; tier: string; policy: Policy;
@@ -13,6 +15,9 @@
   const open = $derived(link.state === "open");
   const live = $derived(open || link.state === "paused");
   let editing=$state(false);
+  let randomAddress = $state(false);
+  let qrURL = $state("");
+  const email = $derived(link.fixed && aliasAvailable ? link.aliasEmail : undefined);
   const frozen=$derived((link.controls?.frozen??0)>time);
   let box = $state<string>();
   let qr = $state(""), result = $state(""), shown = $state(false);
@@ -55,8 +60,12 @@
     }catch{result=zh?"无法生成分享卡片，请复制地址。":"Card unavailable. Copy the address instead.";}
   }
   async function toggleQR(url: string) {
-    if (qr) { qr = ""; return; }
-    try { qr = await (await import("qrcode")).toDataURL(url, { margin: 4, width: 208 }); }
+    if (qr && qrURL === url) { qr = ""; return; }
+    qr = ""; qrURL = url;
+    try {
+      const next = await (await import("qrcode")).toDataURL(url, { margin: 4, width: 208 });
+      if (qrURL === url) qr = next;
+    }
     catch { result = zh ? "请复制地址" : "Copy the address instead"; }
   }
 </script>
@@ -78,7 +87,7 @@
     {/if}
   </div>
   {#if !folded}
-  {#if editing && live}<CollectionEditor {link} {change} {busy} close={()=>editing=false}/>{/if}
+  {#if editing && live}<CollectionEditor {aliasFor} {aliasAvailable} {link} {change} {busy} close={()=>editing=false}/>{/if}
   {#if link.form?.start && link.form.start>time}<strong>{zh?"开放时间 ":"Opens "}{new Date(link.form.start*1000).toLocaleString()}</strong>{/if}
   {#if link.form?.extensions?.length}<small>{link.form.extensions.join(" · ")}</small>{/if}
   {#if link.description}<p dir="auto">{link.description}</p>{/if}
@@ -105,25 +114,39 @@
       <p>{zh ? "请在上方恢复密钥，或使用创建地址时的浏览器。" : "Restore a backup above or use the original browser."}</p>
     {:else if access && open && !frozen && policy.enabled && box === link.pinBox}
       {@const a = access}
-      <input readonly value={a.url} onfocus={e => e.currentTarget.select()} aria-label={zh ? "收件网址" : "Receiving URL"} />
-      <div class="actions">
-        <button class="primary" onclick={() => copy(a.url)}>{zh ? "复制地址" : "Copy address"}</button>
-        <button onclick={() => toggleQR(a.url)} aria-expanded={!!qr}>{zh ? "二维码" : "QR code"}</button>
-        <span role="status">{result}</span>
-      </div>
-      {#if qr}<img src={qr} alt={zh ? "仅包含地址的二维码" : "Address only"} width="208" height="208" /><button onclick={()=>shareCard(a.url)}>{zh?"保存分享卡片":"Save share card"}</button>{/if}
+      {@const address = email && !randomAddress ? namedAddress(email) : a.url}
+      {#if email}
+        <div class="actions address-options">
+          <button aria-pressed={!randomAddress} onclick={() => {randomAddress = false; result = "";}}>{zh ? "邮箱链接" : "Email link"}</button>
+          <button aria-pressed={randomAddress} onclick={() => {randomAddress = true; result = "";}}>{zh ? "随机链接" : "Random link"}</button>
+        </div>
+        <small>{zh ? "两个链接共用一个 PIN。邮箱链接会显示你的邮箱。" : "Both links require the same PIN. The email link reveals your email address."}</small>
+      {:else if link.fixed && aliasAvailable}
+        <button class="enable-alias" disabled={busy} onclick={() => editing = true}>{zh ? "设置邮箱链接" : "Set up email link"}</button>
+      {/if}
+      <input readonly value={address} onfocus={e => e.currentTarget.select()} aria-label={zh ? "收件网址" : "Receiving URL"} />
+      {#key [owner,link.id,link.revision,box,zh].join("/")}
+        <CollectionInvitation {zh} url={address} pin={a.pin} protectedLink={link.protected} {recent} {forget} {busy}>
+          {#snippet tools()}
+            <button class="primary" onclick={() => copy(address)}>{zh ? "复制链接" : "Copy link"}</button>
+            <button onclick={() => toggleQR(address)} aria-expanded={!!qr && qrURL === address}>{zh ? "二维码" : "QR code"}</button>
+          {/snippet}
+        </CollectionInvitation>
+      {/key}
+      {#if result}<span role="status">{result}</span>{/if}
+      {#if qr && qrURL === address}<img src={qr} alt={zh ? "仅包含地址的二维码" : "Address only"} width="208" height="208" /><button onclick={()=>shareCard(address)}>{zh?"保存分享卡片":"Save share card"}</button>{/if}
       {#if link.fixed}
-        <div class="actions">
+        <div class="actions pin-actions">
           <code>PIN {shown ? a.pin : "••••••"}</code>
           <button disabled={busy} onclick={() => shown = !shown}>{shown ? (zh ? "隐藏" : "Hide") : (zh ? "显示 PIN" : "Show PIN")}</button>
           <button disabled={busy} onclick={() => copy(a.pin)}>{zh ? "复制 PIN" : "Copy PIN"}</button>
         </div>
-        <small>{zh ? "请单独发送 PIN。" : "Share the PIN separately."}
+        <small>{zh ? "固定地址始终需要 PIN。建议单独发送。" : "A PIN is always required. We recommend sending it separately."}
           {link.pinUntil ? (zh ? "下次更换 " : "Next rotation ") + new Date(link.pinUntil * 1000).toLocaleString() : (zh ? "仅手动更换" : "Manual rotation")}
         </small>
       {/if}
     {/if}
-    <div class="actions">
+    <div class="actions link-management">
       {#if link.fixed && !missing}
         <button disabled={busy} onclick={() => manage(link,"reset")}>{zh ? "重置 PIN" : "Reset PIN"}</button>
         <button disabled={busy} onclick={() => manage(link,"weekly")}>{link.pinUntil ? (zh ? "关闭每周轮换" : "Stop weekly rotation") : (zh ? "开启每周轮换" : "Rotate weekly")}</button>
@@ -131,7 +154,7 @@
         <button disabled={busy} onclick={() => manage(link,"upgrade")}>{zh ? "提升至当前套餐" : "Apply higher limits"}</button>
       {/if}
       <button disabled={busy} onclick={() => manage(link,open ? "pause" : "resume")}>{open ? (zh ? "暂停" : "Pause") : (zh ? "恢复" : "Resume")}</button>
-      <button disabled={busy} onclick={() => manage(link,"close")}>{zh ? "永久关闭" : "Close permanently"}</button>
+      <button class="close-link" disabled={busy} onclick={() => manage(link,"close")}>{zh ? "永久关闭" : "Close permanently"}</button>
     </div>
   {/if}
   {/if}
