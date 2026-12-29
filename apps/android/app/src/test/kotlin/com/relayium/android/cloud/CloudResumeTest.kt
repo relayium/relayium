@@ -173,6 +173,56 @@ class CloudResumeTest {
         return out.toByteArray()
     }
 
+    @Test
+    fun `a bad collection prefix cannot publish plaintext or block a clean retry`() {
+        val dir = java.nio.file.Files.createTempDirectory("collection-invalid-prefix").toFile()
+        try {
+            fun open() = checkNotNull(com.relayium.android.inbox.InboxCipherPrefix.open(
+                dir, "collection", 1L shl 20, 1L shl 28))
+            val damaged = cipher.copyOf(firstFrame)
+            damaged[damaged.lastIndex] = (damaged.last().toInt() xor 1).toByte()
+            open().use { it.append(damaged, damaged.size) }
+            host(cuts = listOf(null)).use { server ->
+                val out = java.io.ByteArrayOutputStream()
+                fun fetch() = runBlocking {
+                    client(server.origin).downloadCollection(
+                        StoredLink.of("abc123", key)!!, manifest, open(), {},
+                    ) { out.write(it) }
+                }
+                assertEquals(CloudFailure.Kind.DAMAGED, failure { fetch() }.kind)
+                assertTrue(dir.listFiles()!!.isEmpty())
+                assertEquals(0, out.size())
+                fetch()
+                assertNull(server.received.single().header("Range"))
+                assertArrayEquals(plaintext, out.toByteArray())
+            }
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test
+    fun `collection restart reauthenticates the disk prefix and fetches only missing frames`() {
+        val dir = java.nio.file.Files.createTempDirectory("collection-restart").toFile()
+        try {
+            // Use the smallest permitted cache allocation for this short fixture.
+            fun open() = checkNotNull(com.relayium.android.inbox.InboxCipherPrefix.open(
+                dir, "collection", 1L shl 20, 1L shl 28))
+            open().use { it.append(cipher, firstFrame + 40) }
+            host(cuts = listOf(null)).use { server ->
+                val out = java.io.ByteArrayOutputStream()
+                runBlocking {
+                    client(server.origin).downloadCollection(
+                        StoredLink.of("abc123", key)!!, manifest, open(), {},
+                    ) { out.write(it) }
+                }
+                assertEquals("bytes=$firstFrame-", server.received.single().header("Range"))
+                assertArrayEquals(plaintext, out.toByteArray())
+                assertTrue(dir.listFiles()!!.isEmpty())
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     // ── recovery that must work ─────────────────────────────────────────────
 
     @Test

@@ -71,6 +71,8 @@ export type StoredFailureCode =
   | "destination-unavailable"
   /** The helper accepted the lease and then failed a write, finish or count. */
   | "destination-io"
+  /** The selected volume cannot hold even the plaintext, before staging. */
+  | "insufficient-space"
   /** The helper refused publication outright; no file reached its final name. */
   | "publish-failed"
   /** Publication never settled, or teardown could not be confirmed. */

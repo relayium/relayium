@@ -640,10 +640,18 @@
                 <button type="button" bind:this={reviewButton} disabled={collectionBusy || !receiptReady}
                   onclick={() => void controller.receive(reference.trim().toUpperCase(), code, "review", trust)}>{at("collectReview")}</button>
                 {#each controller.collectionNames as name}<p><bdi>{name}</bdi></p>{/each}
+                <button type="button" data-test="compare-collection" disabled={collectionBusy || !receiptReady}
+                  onclick={() => void controller.receive(reference.trim().toUpperCase(), code, "compare", trust)}>{at("collectCompare")}</button>
                 <button disabled={collectionBusy || !receiptReady}>{at("collectReceive")}</button>
               </form>
             </details>
-            {#if controller.collectionResult}
+            {#if controller.collectionResult === "match" || controller.collectionResult === "mismatch"}
+              <p role="status">{at(controller.collectionResult === "match" ? "collectMatch" : "collectMismatch")}</p>
+            {:else if controller.collectionResult === "compare-unavailable" || controller.collectionResult === "compare-failed"}
+              <p role="alert">{at(controller.collectionResult === "compare-unavailable" ? "collectCompareUnavailable" : "collectCompareFailed")}</p>
+            {:else if controller.collectionResult === "insufficient-space"}
+              <p role="alert">{t("storedFailedSpace")}</p>
+            {:else if controller.collectionResult}
               <p role="status">{at(controller.collectionResult === "saved" ? "collectOK" :
                 controller.collectionResult === "local" ? "collectLocal" : collectionBusy ? "collectBusy" : "collectFail")}</p>
             {/if}

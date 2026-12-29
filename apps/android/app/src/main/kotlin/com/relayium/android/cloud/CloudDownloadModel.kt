@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 
 /**
  * Receiving a stored transfer: a link in, files in a folder the user chose.
@@ -72,6 +73,8 @@ class CloudDownloadModel(
      *  app can open — see [parseStoredLink]. */
     private val origin: String,
     private val store: ReceiveStore,
+    private val cacheDirectory: java.io.File? = null,
+    private val cacheAvailableBytes: (java.io.File) -> Long? = { null },
 ) {
 
     private val client = clientFor(storage)
@@ -97,6 +100,9 @@ class CloudDownloadModel(
             val totalBytes: Long,
             val burnAfterRead: Boolean,
             val expiresAt: Long,
+            val canCompare: Boolean = false,
+            val comparison: Boolean? = null,
+            val comparisonFailed: Boolean = false,
         ) : State
 
         /**
@@ -142,7 +148,7 @@ class CloudDownloadModel(
      *  was shown. Never persisted, never logged. Confined to [storage]. */
     private var pending: Pending? = null
 
-    private class Pending(val link: StoredLink, val manifest: StoredManifest, val source: CloudClient, val access: CollectionAccess?)
+    private class Pending(val link: StoredLink, val manifest: StoredManifest, val source: CloudClient, val access: CollectionAccess?, val cacheable: Boolean)
 
     private var generation = 0
 
@@ -276,13 +282,42 @@ class CloudDownloadModel(
                 )
                 return@launch
             }
-            pending = Pending(link, manifest, source, access)
+            val resumable = access != null && meta.canResumeCollection
+            pending = Pending(link, manifest, source, access, resumable)
             _state.value = State.Ready(
                 names = manifest.displayNames(),
                 totalBytes = manifest.files.sumOf { it.size },
                 burnAfterRead = meta.burnAfterRead,
                 expiresAt = meta.expiresAt,
+                canCompare = resumable,
             )
+        }
+    }
+
+    internal fun compare(ops: ProviderOps, root: ProviderOps.Node, transfer: Int) {
+        val ready = _state.value as? State.Ready ?: return
+        if (transfer != transferRequest.get() || !ready.canCompare) return
+        val previous = running
+        previous?.cancel()
+        running = scope.launch(storage) {
+            takeOver(previous)
+            if (transfer != transferRequest.get()) return@launch
+            val job = pending ?: return@launch
+            val access = job.access ?: return@launch
+            _state.value = State.Loading
+            try {
+                val check = CollectionCheck(job.manifest.asFileMetas())
+                job.source.downloadCollection(job.link, job.manifest, access.prefix(cacheDirectory, cacheAvailableBytes), {}, check::consume)
+                val matches = check.matches(ops, root) { ensureActive() }
+                ensureActive()
+                if (transfer == transferRequest.get()) _state.value = ready.copy(comparison = matches, comparisonFailed = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (transfer == transferRequest.get()) {
+                    _state.value = ready.copy(comparison = null, comparisonFailed = true)
+                }
+            }
         }
     }
 
@@ -350,9 +385,10 @@ class CloudDownloadModel(
             }
 
             try {
-                job.source.downloadBlob(
+                job.source.downloadCollection(
                     job.link,
                     job.manifest,
+                    if (job.cacheable) job.access?.prefix(cacheDirectory, cacheAvailableBytes) else null,
                     // The recovery WINDOW, not progress: `received` and `total`
                     // are carried through unchanged, so a surface renders the
                     // same numbers it was already showing and adds one honest

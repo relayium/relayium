@@ -132,6 +132,7 @@ export type MessageKey =
   | "resident.notify.failedBody"
   | "native.receive.pickTitle"
   | "native.receive.pickConfirm"
+  | "native.collection.check"
   | "native.download.pickConfirm"
   /**
    * The Device Inbox destination.
@@ -343,6 +344,7 @@ export const EN: Catalog = {
   // again. Those are different claims and only one of them is true.
   "native.download.pickTitleBurn":
     "Choose where to save {count} file(s) — this link is used up once they are saved",
+  "native.collection.check": "Compare saved files",
   "native.download.pickConfirm": "Save Here",
   "native.inbox.pickTitle": "Choose where your devices send files",
   "native.inbox.pickConfirm": "Receive Here",
@@ -461,6 +463,7 @@ export const ZH_HANS: Catalog = {
   "native.receive.pickConfirm": "使用此文件夹",
   "native.download.pickTitle": "选择保存位置（{count} 个文件）",
   "native.download.pickTitleBurn": "选择保存位置（{count} 个文件）——保存后这个链接就用掉了",
+  "native.collection.check": "比对已保存文件",
   "native.download.pickConfirm": "保存到这里",
   "native.inbox.pickTitle": "选择你的设备发来的文件的保存位置",
   "native.inbox.pickConfirm": "接收到这里",

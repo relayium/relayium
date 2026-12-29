@@ -122,6 +122,20 @@ internal class CollectionAccess(
         } finally { key.fill(0) }
     }
 
+    fun prefix(root: java.io.File?, availableBytes: (java.io.File) -> Long?): com.relayium.android.inbox.InboxCipherPrefix? {
+        if (root == null) return null
+        return runCatching {
+            root.mkdirs()
+            val cutoff = System.currentTimeMillis() - 86_400_000
+            root.listFiles()?.filter { it.name.endsWith(".cipherpart") && it.lastModified() < cutoff }
+                ?.forEach { it.delete() }
+            val id = listOf(origin, owner, entry.text("fileId"), entry.text("sealed")).joinToString("\u0000")
+            val tag = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                MessageDigest.getInstance("SHA-256").digest(id.toByteArray()))
+            com.relayium.android.inbox.InboxCipherPrefix.open(root, tag, entry.number("wire"), availableBytes(root))
+        }.getOrNull()
+    }
+
     fun accepts(meta: StoredFileMeta, manifest: StoredManifest): Boolean {
         val sizes = manifest.files.map { it.size }
         return sizes.size.toLong() == entry.number("files") && sizes.sum() == entry.number("plain") &&

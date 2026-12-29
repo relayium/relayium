@@ -526,6 +526,12 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
             clientFor = { io -> CloudClient(origin, cloudUserAgent, io = io) },
             origin = origin,
             store = ReceiveStore(File(app.cacheDir, "collection-incoming")),
+            cacheDirectory = File(app.cacheDir, "collection-cipher"),
+            cacheAvailableBytes = { directory ->
+                app.getSystemService(android.os.storage.StorageManager::class.java)?.let { manager ->
+                    manager.getAllocatableBytes(manager.getUuidForPath(directory))
+                }
+            },
         )
 
         // A shown upload link is a capability for ONE account's files, and so
@@ -937,7 +943,7 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
         collectionDownload.openCollection(access, reference, code)
     }
 
-    internal fun collectionFolder(tree: Uri?, transfer: Int) {
+    internal fun collectionFolder(tree: Uri?, transfer: Int, compare: Boolean = false) {
         if (tree == null || collectionGeneration != account.authority()?.generation) return
         viewModelScope.launch {
             val node = kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -945,6 +951,7 @@ class TransferViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (collectionGeneration == null || collectionGeneration != account.authority()?.generation) return@launch
             if (node == null) collectionDownload.destinationUnavailable(transfer)
+            else if (compare) collectionDownload.compare(saf, node, transfer)
             else collectionDownload.save(saf, node, transfer)
         }
     }

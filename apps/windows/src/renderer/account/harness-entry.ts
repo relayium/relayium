@@ -100,6 +100,8 @@ const bridge: AccountSummaryBridge = {
     return answers.resend;
   },
   async receive(payload) {
+    if (payload.action === "compare") return {status: "match"};
+    if (payload.action === "save") return {status: "insufficient-space"};
     if (payload.action !== "list") return {status: "failed"};
     return {
       status: "listed", next: "", remembered: false, pending: 1, soon: 0,

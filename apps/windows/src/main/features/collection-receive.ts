@@ -1,3 +1,11 @@
+import { createNativeSourceProvider } from "../io/native-source.js";
+import { planStoredManifest } from "../stored/manifest.js";
+import { compareCollection } from "./collection-check.js";
+import { mkdir } from "node:fs/promises";
+import { currentDataRoot } from "../storage.js";
+import { captureAccount } from "../inbox/account.js";
+import { InboxFiles } from "../inbox/files.js";
+import { CipherPrefix } from "../inbox/cipher-prefix.js";
 import { createDecipheriv, createHash } from "node:crypto";
 import { inboxRuntime } from "../inbox/runtime.js";
 import { storedRuntime } from "../stored/runtime.js";
@@ -60,9 +68,10 @@ export async function collectionRows(origin:string,bearer:string,cursor:string,s
 export async function receiveCollection(opts:{
   stored?:(key:string)=>Promise<string>; remember?:(key:string,code:string)=>Promise<void>;
   review?:(files:string[])=>void;
+  compare?:()=>Promise<string|null>;
   service:StoredReceiveService; origin:string; bearer:string; document:number;
   reference:string; code:string; signal:AbortSignal; current:()=>boolean;
-}):Promise<"saved"|"local"|"failed"|"reviewed"> {
+}):Promise<"saved"|"local"|"failed"|"insufficient-space"|"reviewed"|"match"|"mismatch"|"cancelled"|"compare-unavailable"> {
   const {origin,reference,signal}=opts;
   let code=opts.code;
   if (!/^[A-F0-9]{12}$/.test(reference) || (code!==""&&!/^[\w-]{43}$/.test(code))) return "failed";
@@ -74,7 +83,9 @@ export async function receiveCollection(opts:{
       headers:{Authorization:"Bearer "+opts.bearer,...(range?{Range:range}:{}),...(body?{"Content-Type":"application/json"}:{})},
       ...(body?{body}:{}),
     });
-    if (!response.ok || !opts.current()) throw Error("Unavailable");
+    // Let the range reader invalidate a stale prefix on 416. Other server
+    // failures (e.g. a temporary 503) should keep resumable data intact.
+    if ((!response.ok && !(range && response.status === 416)) || !opts.current()) throw Error("Unavailable");
     return response;
   };
   let cursor="", page:Page, entry:Entry|undefined, account="";
@@ -114,6 +125,7 @@ export async function receiveCollection(opts:{
   if(opts.remember)await opts.remember(slot,code);
   if(!opts.current()||signal.aborted)return "failed";
   if(opts.review){opts.review(manifest.files.map(f=>f.name));return "reviewed";}
+  let prefix: CipherPrefix | undefined;
   const transport:StoredObjectSource={
     async meta(file) {
       if (file!==target) throw Error("Wrong object");
@@ -121,11 +133,61 @@ export async function receiveCollection(opts:{
     },
     async blob(file,max,abort) {
       if (file!==target || max!==wire) throw Error("Wrong object");
-      return collectionBody(wire, meta.slices === true && !meta.burnAfterRead,
+      const resumable = meta.slices === true && !meta.burnAfterRead;
+      const root = currentDataRoot();
+      if (resumable && root.ok && wire > 1 << 20) {
+        const context = captureAccount({
+          accountID: slot, deviceID: "collection", epoch: opts.document,
+          inboxRoot: root.path + "/collection-cache",
+        });
+        const files = new InboxFiles(context);
+        try {
+          await mkdir(context.directory, { recursive: true, mode: 0o700 });
+          await CipherPrefix.prune(files, context.directory);
+          const identity = JSON.stringify([slot, generation, target, meta.encManifest]);
+          prefix = await CipherPrefix.open(files, context.directory, identity, wire);
+        } catch { /* Cache availability cannot gate an authorized save. */ }
+      }
+      return collectionBody(wire, resumable,
         abort ? AbortSignal.any([abort, signal]) : signal, opts.current,
-        range => send(base+"/blob",abort,undefined,range));
+        range => send(base+"/blob",abort,undefined,range), prefix);
     }
   };
+  if (opts.compare) {
+    const planned = planStoredManifest(manifest, runtime.constants);
+    if (!planned.ok) return "failed";
+    if (meta.burnAfterRead || meta.slices !== true) return "compare-unavailable";
+    const { plan } = planned;
+    const root = await opts.compare();
+    if (signal.aborted || !opts.current()) return "failed";
+    if (!root) return "cancelled";
+    const source = createNativeSourceProvider();
+    if (!source) return "failed";
+    const check = () => {
+      signal.throwIfAborted();
+      if (!opts.current()) throw Error("Changed collection session");
+    };
+    try {
+      const decryptor = runtime.createDecryptor(await runtime.importKeyFromFragment(encoded));
+      const body = await transport.blob(target, wire, signal);
+      async function* plain() {
+        try {
+          for (;;) {
+            check();
+            const chunk = await body.read();
+            if (!chunk) break;
+            yield* decryptor.push(chunk);
+          }
+          yield* decryptor.end(plan.totalBytes);
+        } finally { await body.close(); }
+      }
+      const matches = await compareCollection(root, plan, plain(), source, check);
+      return matches ? "match" : "mismatch";
+    } finally {
+      await source.dispose();
+      await prefix?.discard();
+    }
+  }
   // The local parser consumes the key and inert id. Only this authenticated
   // source can supply the manifest/blob. The native chooser grants each save.
   const job=opts.service.start({authority:{document:opts.document},link:"relayium://d/"+target+"#k="+encoded},transport);
@@ -134,7 +196,15 @@ export async function receiveCollection(opts:{
   signal.addEventListener("abort",cancel,{once:true});
   try {
     const result=await job.outcome;
-    if (!result.ok || result.report.status!=="saved") return "failed";
+    if (!result.ok) return "failed";
+    if (result.report.status === "saved" ||
+        (result.report.status === "failed" && result.report.failure.code === "integrity")) {
+      await prefix?.discard();
+    }
+    if (result.report.status === "failed" && result.report.failure.code === "insufficient-space") {
+      return "insufficient-space";
+    }
+    if (result.report.status !== "saved") return "failed";
     try {await send("/marks",signal,JSON.stringify({files:[target],status:"saved"}));return "saved";}
     catch {return "local";}
   } finally {signal.removeEventListener("abort",cancel);}
@@ -143,7 +213,7 @@ export async function receiveCollection(opts:{
 // Keep one consumer and decryptor. Only interruptions while reading the
 // body may resume. A write failure must never be mistaken for a short body.
 export async function collectionBody(wire:number, slices:boolean, signal:AbortSignal,
-  current:()=>boolean, request:(range?:string)=>Promise<Response>) {
+  current:()=>boolean, request:(range?:string)=>Promise<Response>, prefix?: CipherPrefix) {
   let offset=0, retries=0, closed=false;
   const check=()=>{
     signal.throwIfAborted();
@@ -158,6 +228,9 @@ export async function collectionBody(wire:number, slices:boolean, signal:AbortSi
           (r.headers.get("content-encoding") ?? "identity") !== "identity" ||
           (offset && (r.headers.get("content-range") !== "bytes "+offset+"-"+(wire-1)+"/"+wire ||
                       r.headers.get("content-length") !== String(wire-offset)))) {
+        // An ignored or inconsistent continuation cannot follow bytes already
+        // fed to the decryptor. The next attempt must start from byte zero.
+        if (offset) await cache?.discard();
         throw Error("Invalid collection response");
       }
       return r.body.getReader();
@@ -166,11 +239,23 @@ export async function collectionBody(wire:number, slices:boolean, signal:AbortSi
       throw error;
     }
   }
-  let reader=await open();
+  // The original decryptor authenticates replayed bytes before publication.
+  const cache = slices ? prefix : undefined;
+  const blocks = cache?.replay();
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   return {
     async read():Promise<Uint8Array|null> {
       for (;;) {
         check();
+        if (!reader) {
+          const block = await blocks?.next();
+          check();
+          if (block && !block.done) {
+            offset += block.value.length;
+            return block.value;
+          }
+          reader = await open();
+        }
         const active=reader;
         let timedOut=false;
         const timer=setTimeout(()=>{ timedOut=true; void active.cancel().catch(()=>{}); },30000);
@@ -181,6 +266,8 @@ export async function collectionBody(wire:number, slices:boolean, signal:AbortSi
         check();
         if(chunk && !chunk.done){
           if(chunk.value.length>wire-offset) throw Error("Oversized collection response");
+          await cache?.append(chunk.value);
+          check();
           offset+=chunk.value.length;
           return chunk.value;
         }
@@ -194,7 +281,7 @@ export async function collectionBody(wire:number, slices:boolean, signal:AbortSi
     },
     async close(){
       closed=true;
-      await reader.cancel().catch(()=>{});
+      await reader?.cancel().catch(()=>{});
     }
   };
 }

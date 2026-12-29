@@ -34,6 +34,9 @@ interface ProviderOps {
          *  directory's contents RECURSIVELY, so a generic directory delete can
          *  destroy a user file placed inside after creation. */
         fun delete(): Boolean
+        /** Read the selected file without opening a writer or creating a document. */
+        fun openForComparison(): java.io.InputStream = throw IOException("Read unavailable")
+
         /** A fresh output stream for a file node. */
         fun openOut(): OutputStream
     }
@@ -84,6 +87,8 @@ interface ProviderOps {
             override val name: String get() = file.name.orEmpty()
             override val isDirectory: Boolean get() = file.isDirectory
             override fun delete(): Boolean = file.delete()
+            override fun openForComparison(): java.io.InputStream =
+                context.contentResolver.openInputStream(file.uri) ?: throw IOException("Read unavailable")
             override fun openOut(): OutputStream =
                 context.contentResolver.openOutputStream(file.uri, "wt")
                     ?: throw IOException("the provider gave no output stream")

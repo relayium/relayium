@@ -11,6 +11,7 @@ import com.relayium.protocol.stored.cipherSize
 import com.relayium.protocol.stored.decryptManifestRaw
 import com.relayium.protocol.stored.encryptManifest
 import com.relayium.protocol.stored.uploadHeader
+import com.relayium.android.inbox.InboxCipherPrefix
 import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.TimeUnit
@@ -167,10 +168,13 @@ data class StoredFileMeta(
     val size: Long,
     val burnAfterRead: Boolean,
     val expiresAt: Long,
+    val slices: Boolean = false,
 ) {
+    val canResumeCollection: Boolean get() = slices && !burnAfterRead
+
     override fun equals(other: Any?): Boolean =
         other is StoredFileMeta && encManifest.contentEquals(other.encManifest) &&
-            size == other.size && burnAfterRead == other.burnAfterRead && expiresAt == other.expiresAt
+            size == other.size && burnAfterRead == other.burnAfterRead && expiresAt == other.expiresAt && slices == other.slices
 
     override fun hashCode(): Int = encManifest.contentHashCode()
 }
@@ -755,7 +759,10 @@ class CloudClient(
             ?: throw CloudException(CloudFailure(CloudFailure.Kind.MALFORMED))
         val burn = (parsed["burnAfterRead"] as? Json.Bool)?.value
             ?: throw CloudException(CloudFailure(CloudFailure.Kind.MALFORMED))
-        StoredFileMeta(manifest, size, burn, expiresAt)
+        // Only an explicit opt-in permits replay across launches or a second
+        // download for comparison. A limited collection may still be non-burn.
+        val slices = (parsed["slices"] as? Json.Bool)?.value == true
+        StoredFileMeta(manifest, size, burn, expiresAt, slices)
     }
 
     /**
@@ -776,6 +783,22 @@ class CloudClient(
      * The expected total comes from [manifest], so a stream truncated on a frame
      * boundary — every delivered frame perfectly authentic — is still refused.
      */
+    internal suspend fun downloadCollection(
+        link: StoredLink, manifest: StoredManifest, cache: InboxCipherPrefix?,
+        onRecovery: (Boolean) -> Unit, onChunk: (ByteArray) -> Unit,
+    ): Unit = cache.use {
+        withContext(io) {
+            try {
+                BlobDownload(link, manifest, onRecovery, onChunk, cache).run()
+                cache?.discard()
+            } catch (e: CloudException) {
+                if (e.failure.kind == CloudFailure.Kind.DAMAGED ||
+                    e.failure.kind == CloudFailure.Kind.DOWNLOAD_UNAVAILABLE) cache?.discard()
+                throw e
+            }
+        }
+    }
+
     suspend fun downloadBlob(
         link: StoredLink,
         manifest: StoredManifest,
@@ -848,7 +871,10 @@ class CloudClient(
         manifest: StoredManifest,
         private val onRecovery: (Boolean) -> Unit,
         private val onChunk: (ByteArray) -> Unit,
+        private val cache: InboxCipherPrefix? = null,
     ) {
+        private val wireSize = if (cache == null) 0L else cipherSize(manifest.files.map { it.size })
+
 
         /** The manifest's plaintext total: the completeness proof, unchanged. */
         private val expected = manifest.files.sumOf { it.size }
@@ -911,10 +937,30 @@ class CloudClient(
 
         suspend fun run() {
             context = coroutineContext
+            if (cache != null) {
+                // Rebuild the decryptor and staging from authenticated frames.
+                // Always leave at least the last frame for a live request.
+                val buffer = ByteArray(READ_BUFFER_BYTES)
+                var remaining = wireSize - 1
+                while (remaining > 0) {
+                    context.ensureActive()
+                    val n = try { cache.read(buffer) } catch (_: IOException) { cache.discard(); break }
+                    if (n <= 0) break
+                    val take = minOf(remaining, n.toLong()).toInt()
+                    for (chunk in wireFailure { decryptor.push(buffer.copyOf(take)) }) {
+                        context.ensureActive()
+                        onChunk(chunk)
+                    }
+                    remaining -= take
+                }
+                decryptor.resetBuffer()
+                if (decryptor.consumedCipher > 0) resumableTotal = wireSize
+            }
             var recovering = false
             while (true) {
                 coroutineContext.ensureActive()
                 val start = decryptor.consumedCipher
+                cache?.rewind(start)
                 val failure = try {
                     attempt(start, recovering)
                     null
@@ -1147,6 +1193,7 @@ class CloudClient(
                         throw SinkFailure(t)
                     }
                 }
+                if (limit == wireSize) cache?.append(buffer, read)
             }
         }
 

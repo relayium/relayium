@@ -475,6 +475,7 @@ export const en = {
   storedFailedIntegrity:
     "The file did not match its link. Nothing was saved, and trying again will not help — ask the sender for a new link.",
   storedFailedNetwork: "Relayium could not be reached. Check your connection.",
+  storedFailedSpace: "Not enough space on the selected drive. Free up space or choose another drive and try again.",
   storedFailedRuntime: "This build could not load what it needs to open the link.",
   storedFailedGeneric: "That link could not be opened.",
   storedAtCapacity: "Finish or cancel a transfer before starting another.",
@@ -1185,6 +1186,7 @@ export const zh: Record<MessageKey, string> = {
   storedFailedIntegrity:
     "文件与链接不匹配。没有保存任何内容，重试也无济于事——请让发送方重新发一个链接。",
   storedFailedNetwork: "无法连接 Relayium，请检查网络。",
+  storedFailedSpace: "所选磁盘空间不足。请释放空间或选择其他磁盘后重试。",
   storedFailedRuntime: "此版本无法加载打开链接所需的组件。",
   storedFailedGeneric: "无法打开该链接。",
   storedAtCapacity: "请先完成或取消一个传输，再开始新的。",

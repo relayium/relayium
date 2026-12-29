@@ -891,6 +891,7 @@ internal fun formatDate(epochSeconds: Long): String =
 private fun CollectionForm(model: TransferViewModel) {
     var reference by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    var compare by remember { mutableStateOf(false) }
     var ticket by remember { mutableStateOf<Int?>(null) }
     val watching by model.watchingSubmissions.collectAsStateWithLifecycle()
     val revision by model.arrivalRevision.collectAsStateWithLifecycle()
@@ -910,7 +911,7 @@ private fun CollectionForm(model: TransferViewModel) {
     var candidate by remember { mutableStateOf("") }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val context = LocalContext.current
-    var retryPage by remember { mutableStateOf(0) }
+    var retryPage by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var pageFailed by remember { mutableStateOf(false) }
     // One effect owns a page. A delayed update cannot replace another filter, cursor or account.
     LaunchedEffect(cursor, filter, retryPage, if (cursor.isEmpty()) revision else 0) {
@@ -938,7 +939,7 @@ private fun CollectionForm(model: TransferViewModel) {
     val download = model.collectionDownload
     val state by download.state.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        ticket?.let { model.collectionFolder(uri, it) }
+        ticket?.let { model.collectionFolder(uri, it, compare) }
         ticket = null
     }
     when (val current = state) {
@@ -951,7 +952,13 @@ private fun CollectionForm(model: TransferViewModel) {
                 candidate = ""
             }
             Text(current.names.joinToString("\n"))
-            Button(onClick = { ticket = download.currentTransfer(); picker.launch(null) }, enabled = ticket == null) {
+            current.comparison?.let { Text(stringResource(if (it) R.string.collect_match else R.string.collect_mismatch)) }
+            if (current.comparisonFailed) Text(stringResource(R.string.collect_compare_failed))
+            if (current.canCompare) {
+                TextButton(onClick = { compare = true; ticket = download.currentTransfer(); picker.launch(null) },
+                    enabled = ticket == null) { Text(stringResource(R.string.collect_compare)) }
+            }
+            Button(onClick = { compare = false; ticket = download.currentTransfer(); picker.launch(null) }, enabled = ticket == null) {
                 Text(stringResource(R.string.collect_save))
             }
         }

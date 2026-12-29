@@ -83,6 +83,7 @@
     if (failure.code === "integrity") return t("storedFailedIntegrity");
     if (failure.code === "network" || failure.code === "timeout") return t("storedFailedNetwork");
     if (failure.code === "runtime-unavailable") return t("storedFailedRuntime");
+    if (failure.code === "insufficient-space") return t("storedFailedSpace");
     return t("storedFailedGeneric");
   }
 
