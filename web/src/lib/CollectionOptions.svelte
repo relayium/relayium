@@ -14,6 +14,7 @@
   let open = $state(false), panel = $state("style"), busy = $state(false);
   let brand = $state(""), welcome = $state(""), theme = $state(""), email = $state(false);
   let code = $state(""), status = $state(""), error = $state(""), saved = $state(false);
+  let historyReady = $state(false);
   let days = $state.raw<Daily[]>([]);
   let connected = $state(false), available = $state(0), retry = $state(0), syncError = $state(false);
   const total = $derived(days.reduce((s,d) => ({batches:s.batches+d.batches,files:s.files+d.files,bytes:s.bytes+d.bytes}),
@@ -50,7 +51,10 @@
   function choose(next: string) {
     panel = next; code = ""; saved = false; status = ""; error = "";
     brand = profile.brand; welcome = profile.welcome; theme = profile.theme; email = profile.email;
-    if (next === "history") void run(async () => { days = await collectionHistory(); });
+    if (next === "history") {
+      historyReady = false;
+      void run(async () => { days = await collectionHistory(); historyReady = true; });
+    }
   }
   async function run(fn: () => Promise<void>) {
     if (busy) return;
@@ -153,6 +157,10 @@
         {/if}
       {:else}
         <strong>{zh ? "最近 30 天 · 按 UTC 日期" : "Last 30 days · UTC"}</strong>
+        {#if !historyReady}
+          <span role="status">{busy ? (zh ? "正在读取统计…" : "Loading statistics…") : (zh ? "统计暂不可用" : "Statistics unavailable")}</span>
+          {#if !busy}<button onclick={() => choose("history")}>{zh ? "重试" : "Retry"}</button>{/if}
+        {:else}
         <span>{total.batches}{zh ? " 批" : total.batches === 1 ? " batch" : " batches"} · {total.files}{zh ? " 个文件" : total.files === 1 ? " file" : " files"} · {size(total.bytes)}</span>
         <small>{zh ? "仅统计已完成的提交，包括之后删除和过期的文件。未保存文件名。": "Completed submissions include deleted and expired files. No filenames are retained here."}</small>
         {#if total.batches}
@@ -167,6 +175,7 @@
           <li class="line"><time>{new Date(day.day*86400000).toISOString().slice(0,10)}</time>
             <span>{day.batches}{zh ? " 批" : day.batches === 1 ? " batch" : " batches"} · {day.files}{zh ? " 个文件" : day.files === 1 ? " file" : " files"} · {size(day.bytes)}</span></li>
         {/each}</ul>
+        {/if}
       {/if}
       {#if error}<small role="alert">{error}</small>{/if}
       {#if status}<small role="status">{status}</small>{/if}

@@ -23,7 +23,7 @@ public struct CollectionPanel: View {
     @State private var query = ""
     @State private var files: [URL] = []
     @State private var preview: URL?
-    @State private var unsynced: CollectionClient.Review?
+    @State private var unsynced: [CollectionClient.SaveReceipt] = []
 
     private var store: KeychainStoredLinkKeyStore {
         KeychainStoredLinkKeyStore(service: AppEnvironment.keychainConfiguration.service,
@@ -65,11 +65,11 @@ public struct CollectionPanel: View {
                         }
                     }.disabled(task != nil)
                 }
-                if let selected = unsynced {
-                    Button(L10n.t(.collectRetryMark)) {
+                ForEach(unsynced) { selected in
+                    Button(L10n.t(.collectRetryMark) + " · " + selected.reference) {
                         run { client in
                             try await client.markSaved(selected)
-                            unsynced = nil
+                            unsynced.removeAll { $0.id == selected.id }
                             return .collectSaved
                         }
                     }.disabled(task != nil)
@@ -138,6 +138,7 @@ public struct CollectionPanel: View {
             }
         }
         .quickLookPreview($preview)
+        .onChange(of: owner) { _ in reset(); unsynced.removeAll() }
         .onDisappear { if preview == nil { reset() } }
     }
 
@@ -166,7 +167,6 @@ public struct CollectionPanel: View {
         code = ""
         files = []
         preview = nil
-        unsynced = nil
         remembered = false
         trust = false
         query = ""
@@ -219,8 +219,14 @@ public struct CollectionPanel: View {
             try Task.checkCancellation()
             files = written
             if !Task.isCancelled { review = nil }
-            do { try await client.markSaved(selected); return .collectSaved }
-            catch { if !Task.isCancelled { unsynced = selected }; return .collectNotSynced }
+            let receipt = selected.receipt
+            if !unsynced.contains(where: { $0.id == receipt.id }) { unsynced.append(receipt) }
+            do {
+                try await client.markSaved(receipt)
+                try Task.checkCancellation()
+                unsynced.removeAll { $0.id == receipt.id }
+                return .collectSaved
+            } catch { return .collectNotSynced }
         }
     }
 

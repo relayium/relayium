@@ -178,7 +178,7 @@
     if (manifest === null || key === null) { await loadMeta(); return; } // loadMeta 自己会打回 loading
     pageState = "ready";
     errKey = "";
-    await download();
+    await download(lastConflict);
   }
 
   /**
@@ -256,7 +256,9 @@
   let downloadInFlight = false;
 
   let displayedBytes = $state(0);
+  let lastConflict: ConflictPolicy = "rename";
   async function download(conflict: ConflictPolicy = "rename") {
+    if (!downloadInFlight) lastConflict = conflict;
     await startDownload(false, conflict);
   }
 
@@ -562,7 +564,7 @@
       <div class="memwarn" role="alert">
         <p>{t.download.memWarn(formatSize(totalBytes))}</p>
         <p class="how">{t.download.memWarnHow}</p>
-        <button class="btn btn-ghost" onclick={() => startDownload(true)}>{t.download.memWarnContinue}</button>
+        <button class="btn btn-ghost" onclick={() => startDownload(true, lastConflict)}>{t.download.memWarnContinue}</button>
       </div>
     {:else}
       {#if restartSize}

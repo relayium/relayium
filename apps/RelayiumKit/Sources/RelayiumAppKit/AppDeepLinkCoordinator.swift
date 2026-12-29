@@ -221,7 +221,7 @@ public final class AppDeepLinkCoordinator: ObservableObject {
     func canApply(_ link: AppDeepLink) -> Bool {
         switch link {
         case .download:
-            return !download.isBusy
+            return !download.isBusy && !download.isComplete
         case let .realtime(typed):
             guard typed != nil else { return true }
             // Ownership plus whatever the composition's own field can be busy
@@ -280,7 +280,7 @@ public final class AppDeepLinkCoordinator: ObservableObject {
     /// duplicates, so what arrives here is the boundaries themselves.
     private func watchForIdle() {
         guard watch.isEmpty else { return }
-        for edges in [download.busyChanges] + code.busyChanges + [presence.ownershipChanges] {
+        for edges in [download.busyChanges, download.resultChanges] + code.busyChanges + [presence.ownershipChanges] {
             // The edge's VALUE is deliberately ignored. Acting only on a falling
             // one would save a wake-up per transfer start and cost the property
             // that makes this safe: every edge re-asks `canApply`, which is the

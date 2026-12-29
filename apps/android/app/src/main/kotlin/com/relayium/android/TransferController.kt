@@ -772,6 +772,7 @@ class TransferController(
         // warning survives the reset because the leftover itself does.
         _state.value = State(
             phase = Phase.CONNECTING,
+            linkInterrupted = false,
             linkId = mine,
             cleanupIncomplete = _state.value.cleanupIncomplete,
             nearby = if (explicit) {
@@ -3591,6 +3592,7 @@ class TransferController(
                 relayExpiryWarning = false,
                 renewState = RelayRenewEngine.State.IDLE,
                 nearby = current.nearby.copy(selectedId = null),
+                linkInterrupted = false,
             )
             publishNearby()
             // A room drop that waited for this connection can happen now.

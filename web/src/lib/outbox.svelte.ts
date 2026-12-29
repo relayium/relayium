@@ -4,6 +4,7 @@
 // effect drains it the moment exactly one peer is reachable, so the sender never
 // has to re-pick after the connection comes up.
 
+import { MAX_FILES } from "./manifest";
 import type { PickedFile } from "./drag";
 
 /**
@@ -308,12 +309,13 @@ const identity = (p: PickedFile): string =>
  *  rather than discarding what is already there, so "drag in a few files, then a
  *  few more" behaves the way it looks. Dedupe covers both directions — against
  *  what is already queued, and within a single call. */
-export function addToOutbox(next: PickedFile[]): void {
+export function addToOutbox(next: PickedFile[]): boolean {
   const seen = new Set(files.map(identity));
   const fresh: PickedFile[] = [];
   for (const p of next) {
     const key = identity(p);
     if (seen.has(key)) continue;
+    if (files.length + fresh.length >= MAX_FILES) return false;
     seen.add(key);
     fresh.push(p);
   }
@@ -321,6 +323,7 @@ export function addToOutbox(next: PickedFile[]): void {
     files = [...files, ...fresh];
     states = [...states, ...stagedFor(fresh)];
   }
+  return true;
 }
 
 /** Drop one staged file by position; an out-of-range index changes nothing.

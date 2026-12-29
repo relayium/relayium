@@ -148,6 +148,7 @@ class UpdateChecker(
                 interpreted.versionName == recommendation.first &&
                 interpreted.versionCode == recommendation.second
             ) {
+                if (_browserMissingUrl.value != interpreted.downloadUrl) _browserMissingUrl.value = null
                 _state.value = interpreted
             }
         }

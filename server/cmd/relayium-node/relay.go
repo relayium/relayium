@@ -293,6 +293,13 @@ func run(c config, st nodeState) error {
 			return fmt.Errorf("load node TLS identity: %w", iderr)
 		}
 		storageFP = id.Fingerprint
+		// Match central's startup policy. Clean stale, unfinished writes
+		// before taking the initial usage snapshot, never during a live PUT.
+		if removed, err := ds.CleanupTemp(time.Hour); err != nil {
+			log.Printf("storage: stale temporary file cleanup: %v", err)
+		} else if removed > 0 {
+			log.Printf("storage: removed %d stale temporary files", removed)
+		}
 		// Seed the gauge before anything can read it, so the first PUT and the
 		// first heartbeat see a real number rather than 0.
 		blobGauge = &blobUsage{}

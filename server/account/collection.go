@@ -170,21 +170,62 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 		collectFail(w, 503)
 		return
 	}
-	rows, err := db.QueryContext(ctx, `SELECT `+collectFields+` FROM collections WHERE owner=?
+	// Read the dashboard on one snapshot. An expired PIN may require a
+	// write. Finish that work outside the read transaction and take a
+	// fresh snapshot once, keeping the normal path at one links query.
+	pool := db
+	if store, ok := s.store.(interface{ reader() *sql.DB }); ok {
+		pool = store.reader()
+	}
+	var links []collectLink
+	var snapshot *sql.Tx
+	for attempt := 0; ; attempt++ {
+		snapshot, err = pool.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			collectFail(w, 503)
+			return
+		}
+		rows, err := snapshot.QueryContext(ctx, `SELECT `+collectFields+` FROM collections WHERE owner=?
  AND ((expires>? AND state!='closed') OR EXISTS(SELECT 1 FROM collection_entries e JOIN stored_files f ON f.id=e.file_id WHERE e.link=collections.id AND f.expires_at>?))
  ORDER BY personal DESC,fixed DESC,created DESC,id DESC`, u.ID, now, now)
-	if err != nil {
-		collectFail(w, 503)
-		return
+		if err != nil {
+			snapshot.Rollback()
+			collectFail(w, 503)
+			return
+		}
+		links, err = readCollectLinks(rows)
+		if err != nil {
+			snapshot.Rollback()
+			collectFail(w, 503)
+			return
+		}
+
+		due := false
+		for i := range links {
+			if links[i].pinExpired(now) && links[i].State != "closed" {
+				due = true
+				break
+			}
+		}
+		if !due {
+			break
+		}
+		snapshot.Rollback()
+		if attempt != 0 {
+			collectFail(w, 503)
+			return
+		}
+		for i := range links {
+			if err := s.rotateDuePIN(ctx, &links[i], now); err != nil && !errors.Is(err, errCollectUnavailable) {
+				collectFail(w, 503)
+				return
+			}
+		}
 	}
-	links, err := readCollectLinks(rows)
-	if err != nil {
-		collectFail(w, 503)
-		return
-	}
+	defer snapshot.Rollback()
 	// One grouped query for the dashboard. A closed address may still have
 	// many live submissions awaiting review.
-	totals, err := db.QueryContext(ctx, `SELECT e.link, count(*),sum(e.plain),sum(e.files),
+	totals, err := snapshot.QueryContext(ctx, `SELECT e.link, count(*),sum(e.plain),sum(e.files),
  count(*) FILTER(WHERE e.committed=0),
  count(*) FILTER(WHERE e.committed=0 OR e.committed>?1),
  coalesce(sum(e.plain) FILTER(WHERE e.committed=0 OR e.committed>?1),0),
@@ -228,28 +269,17 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 		collectFail(w, 503)
 		return
 	}
-	if err := db.QueryRowContext(ctx, `SELECT count(*),coalesce(min(created)+?,0) FROM collections WHERE owner=? AND fixed=0 AND personal=0 AND created>?`, dayWindow, u.ID, now-dayWindow).Scan(&day.Creates, &day.NextCreate); err != nil {
+	if err := snapshot.QueryRowContext(ctx, `SELECT count(*),coalesce(min(created)+?,0) FROM collections WHERE owner=? AND fixed=0 AND personal=0 AND created>?`, dayWindow, u.ID, now-dayWindow).Scan(&day.Creates, &day.NextCreate); err != nil {
 		collectFail(w, 503)
 		return
 	}
-	mailbox, err := s.mailbox(ctx, db, u.ID)
+	mailbox, err := s.mailbox(ctx, snapshot, u.ID)
 	if err != nil {
 		collectFail(w, 503)
 		return
 	}
 	for i := range links {
 		l := &links[i]
-		if err := s.rotateDuePIN(ctx, l, now); err != nil {
-			if !errors.Is(err, errCollectUnavailable) {
-				collectFail(w, 503)
-				return
-			}
-			*l, err = readCollectLink(db.QueryRowContext(ctx, "SELECT "+collectFields+" FROM collections WHERE id=? AND owner=?", l.ID, u.ID))
-			if err != nil {
-				collectFail(w, 503)
-				return
-			}
-		}
 		usage := counts[l.ID]
 		l.Pending = usage.Pending
 		l.UsedBytes = usage.LinkBytes
@@ -258,7 +288,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 		if l.Fixed {
 			if l.Personal && mailbox.Email != "" && l.State != "closed" {
 				var active bool
-				if err = db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM collection_email_alias WHERE link=? AND email_hash=?)", l.ID, authx.HashToken(mailbox.Email)).Scan(&active); err != nil {
+				if err = snapshot.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM collection_email_alias WHERE link=? AND email_hash=?)", l.ID, authx.HashToken(mailbox.Email)).Scan(&active); err != nil {
 					collectFail(w, 503)
 					return
 				}
@@ -279,7 +309,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 		collectFail(w, 400)
 		return
 	}
-	version, err := collectionVersion(ctx, db, u.ID)
+	version, err := collectionVersion(ctx, snapshot, u.ID)
 	if err != nil {
 		collectFail(w, 503)
 		return
@@ -290,7 +320,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 			collectFail(w, 400)
 			return
 		}
-		match, e := findCollectionReference(ctx, db, u.ID, strings.ToUpper(ref), now)
+		match, e := findCollectionReference(ctx, snapshot, u.ID, strings.ToUpper(ref), now)
 		if e != nil {
 			collectFail(w, 409)
 			return
@@ -298,27 +328,27 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 		where += " AND e.file_id=?"
 		args = append(args, match)
 	}
-	profile, err := s.collectionProfileFor(ctx, u.ID)
+	profile, err := readCollectionProfile(ctx, snapshot, u.ID)
 	if err != nil {
 		collectFail(w, 503)
 		return
 	}
 	profile.MailAvailable = s.canMailCollection(u)
 	if profile.SyncID != "" {
-		profile.Copies, err = collectionCopied(ctx, db, u.ID, profile.SyncID, links)
+		profile.Copies, err = collectionCopied(ctx, snapshot, u.ID, profile.SyncID, links)
 		if err != nil {
 			collectFail(w, 503)
 			return
 		}
 	}
-	if err = enrichCollectionControls(ctx, db, u.ID, links); err != nil {
+	if err = enrichCollectionControls(ctx, snapshot, u.ID, links); err != nil {
 		collectFail(w, 503)
 		return
 	}
 	// Committed entries are immutable. Link counters include status changes. Every new submission increments
 	// version, and removal or expiry reduces total within a filter.
 	var total int
-	overview, err := collectionOverview(ctx, db, u.ID, now, links, &total)
+	overview, err := collectionOverview(ctx, snapshot, u.ID, now, links, &total)
 	if err != nil {
 		collectFail(w, 503)
 		return
@@ -330,7 +360,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 	case simple && (page.Status == "pending" || page.Status == "soon"):
 		total = overview[page.Status]
 	default:
-		if err = db.QueryRowContext(ctx, "SELECT count(*)"+where, args...).Scan(&total); err != nil {
+		if err = snapshot.QueryRowContext(ctx, "SELECT count(*)"+where, args...).Scan(&total); err != nil {
 			collectFail(w, 503)
 			return
 		}
@@ -347,11 +377,12 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	entries, next, err := page.list(ctx, db, where, args)
+	entries, next, err := page.list(ctx, snapshot, where, args)
 	if err != nil {
 		collectFail(w, 503)
 		return
 	}
+	snapshot.Rollback() // never hold a reader while writing to a slow client
 	result["entries"], result["next"] = entries, next
 	body, err = json.Marshal(result)
 	if err != nil {

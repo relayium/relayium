@@ -1095,13 +1095,13 @@ td .off{color:var(--muted);opacity:.7}
 <input type="hidden" name="on" value="{{if .Draining}}0{{else}}1{{end}}">
 <button type="submit">{{if .Draining}}{{t $.Lang "取消排空"}}{{else}}{{t $.Lang "开始排空"}}{{end}}</button>
 </form>
-{{if and .Draining (not .StoredFileCount)}}
+{{if .FileCountUnknown}}{{else if and .Draining (not .StoredFileCount)}}
 <div style="color:var(--muted);font-size:12px">{{t $.Lang "可以卸载了，在该机器上执行（先下载到文件、确认非空再运行——不要直接"}} <code>curl | sudo sh</code>，{{t $.Lang "链接一旦暂时不可达，这种管道写法会让整条命令"}}"{{t $.Lang "看起来成功"}}"、{{t $.Lang "实际什么都没做）："}}<br><code>curl -fsSL https://relayium.com/uninstall-node.sh -o uninstall-node.sh && [ -s uninstall-node.sh ] && sudo sh uninstall-node.sh</code></div>
 {{else if .Draining}}
 <div style="color:var(--muted);font-size:12px">{{t $.Lang "等最后一个文件过期后，在该机器上执行"}} <code>uninstall-node.sh</code> {{t $.Lang "卸载"}}</div>
 {{end}}
 </td>
-<td>{{if .StoredFileCount}}{{.StoredFileCount}} {{t $.Lang "个 /"}} {{ts .SafeToUninstallAt}}{{else}}{{t $.Lang "0 个 · 可随时卸载"}}{{end}}</td>
+<td>{{if .FileCountUnknown}}{{t $.Lang "文件数未知，请勿卸载"}}{{else if .StoredFileCount}}{{.StoredFileCount}} {{t $.Lang "个 /"}} {{ts .SafeToUninstallAt}}{{else}}{{t $.Lang "0 个 · 可随时卸载"}}{{end}}</td>
 <td>{{.Version}}</td>
 <td>
 <form method="post" action="{{$.AdminPath}}/nodes/{{.ID}}/label" class="lim">
@@ -1161,7 +1161,7 @@ td .off{color:var(--muted);opacity:.7}
 <button type="submit">{{if .Draining}}{{t $.Lang "取消排空"}}{{else}}{{t $.Lang "开始排空"}}{{end}}</button>
 </form>
 </td>
-<td>{{if .StoredFileCount}}{{.StoredFileCount}} {{t $.Lang "个 /"}} {{ts .SafeToUninstallAt}}{{else}}{{t $.Lang "0 个 · 可随时移除"}}{{end}}</td>
+<td>{{if .FileCountUnknown}}{{t $.Lang "文件数未知，请勿卸载"}}{{else if .StoredFileCount}}{{.StoredFileCount}} {{t $.Lang "个 /"}} {{ts .SafeToUninstallAt}}{{else}}{{t $.Lang "0 个 · 可随时移除"}}{{end}}</td>
 </tr>
 {{else}}
 <tr><td colspan="8" style="color:var(--muted)">{{if .ByoErr}}{{t $.Lang "查询失败，结果未知"}}{{else if .ByoSearch}}{{t $.Lang "没有匹配的自带节点"}}{{else}}{{t $.Lang "暂无用户自带节点"}}{{end}}</td></tr>

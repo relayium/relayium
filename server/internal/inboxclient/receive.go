@@ -304,7 +304,7 @@ func (r *Receiver) planAndJournal(d Delivery, m inboxmanifest.Manifest, journals
 		return Journal{}, classifyFS(err)
 	}
 	j := Journal{
-		TaskID: d.ID, StoredFileID: d.StoredFileID, TargetKeyID: d.TargetKeyID,
+		TaskID: d.ID, StoredFileID: d.StoredFileID, TargetKeyID: d.TargetKeyID, TaskExpiresAt: d.ExpiresAt,
 		Root: r.Root, Plan: plan, PlanAt: r.now().Unix(),
 	}
 	if err := journals.Save(&j, r.now()); err != nil {

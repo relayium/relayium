@@ -102,7 +102,7 @@ func (s *Service) collectionManifests(w http.ResponseWriter, r *http.Request, u 
 	httpx.WriteJSON(w, 200, result)
 }
 
-func collectionOverview(ctx context.Context, db *sql.DB, owner string, now int64, links []collectLink, total *int) (map[string]int, error) {
+func collectionOverview(ctx context.Context, db collectReader, owner string, now int64, links []collectLink, total *int) (map[string]int, error) {
 	where, args := (collectionPage{}).filterFrom(owner, now, " FROM collection_entries e LEFT JOIN collection_marks m ON m.upload=e.upload_id")
 	var pending, soon int
 	// Reuse the live-set walk for the dashboard count. A LEFT JOIN on the
@@ -141,7 +141,7 @@ func collectionOverview(ctx context.Context, db *sql.DB, owner string, now int64
 	return map[string]int{"pending": pending, "soon": soon}, rows.Err()
 }
 
-func findCollectionReference(ctx context.Context, db *sql.DB, owner string, ref string, now int64) (string, error) {
+func findCollectionReference(ctx context.Context, db collectReader, owner string, ref string, now int64) (string, error) {
 	// Old entries predate the index. Include unindexed live IDs when checking
 	// for ambiguity. A receipt alone never authorizes a download.
 	rows, err := db.QueryContext(ctx, `SELECT e.file_id FROM collection_entries e JOIN collections c ON c.id=e.link

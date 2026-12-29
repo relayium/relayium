@@ -29,6 +29,10 @@ const maxMetaBody = 128 << 10
 
 func (c *Client) fetchMeta(ctx context.Context, client *http.Client, idPath string) (fileMeta, error) {
 	var m fileMeta
+	// A metadata request is small. Bound the entire exchange, including the
+	// body after headers, without imposing a deadline on the blob transfer.
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Server+"/api/files/"+idPath+"/meta", nil)
 	if err != nil {
 		return m, err

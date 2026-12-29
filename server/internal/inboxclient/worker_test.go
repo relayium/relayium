@@ -897,3 +897,26 @@ func TestRejectedTasksDoNotDelayLaterFilesLikeAnIdleQueue(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkerRetriesRecoveryAfterPendingFailure(t *testing.T) {
+	f := newFixture(t)
+	f.enrol()
+	w := f.worker()
+	f.fc.mu.Lock()
+	f.fc.failNextPending = true
+	f.fc.mu.Unlock()
+	// The newly available directory stays available throughout the retry.
+	w.probeDir()
+	if !w.recovered {
+		t.Fatal("expected recovery")
+	}
+	_, _ = w.pass(t.Context())
+	w.probeDir()
+	if !w.recovered {
+		t.Fatal("lost recovery after pending failed")
+	}
+	_, _ = w.pass(t.Context())
+	if w.recovered {
+		t.Fatal("successful recovery should stop retrying")
+	}
+}

@@ -16,7 +16,7 @@ import (
 // A submission has already committed when its wakeup is sent. Registration
 // before the read closes the race with a submit between successive waits.
 // No identifying data is sent on this connection, only a change hint.
-func collectionVersion(ctx context.Context, db *sql.DB, owner string) (int64, error) {
+func collectionVersion(ctx context.Context, db collectReader, owner string) (int64, error) {
 	var n int64
 	err := db.QueryRowContext(ctx, "SELECT version FROM collection_events WHERE owner=?", owner).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) {

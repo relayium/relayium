@@ -23,31 +23,35 @@ function randId(): string {
   return (globalThis.crypto?.randomUUID?.() ?? String(Math.random()).slice(2));
 }
 
-/** Whether transfers are recorded at all. Storage being unreadable (private
- *  mode, blocked cookies) must not silently turn recording OFF — that would be
- *  a surprising loss of a feature — so it degrades to the default: on. */
+// If the preference cannot be persisted, keep this page opted out. A
+// storage error must not silently re-enable recording once space returns.
+let pageDisabled = false;
+
 export function historyEnabled(): boolean {
-  try {
-    return localStorage.getItem(OFF_KEY) !== "1";
-  } catch {
-    return true;
-  }
+  if (pageDisabled) return false;
+  try { return localStorage.getItem(OFF_KEY) !== "1"; }
+  catch { return false; }
 }
 
-/** Turn recording on or off. Turning it OFF also drops what is already stored:
- *  "don't keep transfer history" that leaves yesterday's filenames and peer
- *  names sitting in localStorage would not be the setting it claims to be. */
-export function setHistoryEnabled(on: boolean): void {
+export function setHistoryEnabled(on: boolean): boolean {
+  pageDisabled = !on;
   try {
     if (on) localStorage.removeItem(OFF_KEY);
-    else localStorage.setItem(OFF_KEY, "1");
-  } catch {
-    /* best-effort: quota / private mode */
-  }
-  if (!on) clearHistory();
+    else {
+      // Release old history before allocating the opt-out key on a full origin.
+      localStorage.removeItem(KEY);
+      localStorage.setItem(OFF_KEY, "1");
+    }
+    // A persisted choice can now be read across tabs; the fallback is
+    // necessary only when the write fails.
+    const saved = (localStorage.getItem(OFF_KEY) !== "1") === on;
+    pageDisabled = !on && !saved;
+    return saved;
+  } catch { return false; }
 }
 
 export function loadHistory(): HistEntry[] {
+  if (!historyEnabled()) return [];
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return [];

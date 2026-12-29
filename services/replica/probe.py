@@ -18,7 +18,10 @@ def request(path, method, resource, body=None):
                       f"Connection: close\r\nContent-Length: {len(data)}\r\n\r\n").encode() + data)
         response = http.client.HTTPResponse(sock)
         response.begin()
+        expected = response.length
         raw = response.read(2049)
+        if expected is not None and len(raw) < expected and len(raw) <= 2048:
+            raise http.client.IncompleteRead(raw, expected - len(raw))
         if len(raw) > 2048:
             raise ValueError("oversize response")
         if response.status != 200:
@@ -54,7 +57,7 @@ def exercise(paths, call=request):
             return (status == 200 and after["value"] == value
                     and int(receipt["revision"]) > int(rev)
                     and receipt["revision"] == after["revision"])
-        except (OSError, http.client.HTTPException):
+        except (OSError, http.client.HTTPException, json.JSONDecodeError, UnicodeDecodeError):
             continue
     return False
 

@@ -875,13 +875,14 @@ func (c *Client) Download(ctx context.Context, id, keyB64Url, destDir string) ([
 	// reset restarts from scratch (fresh writer/decryptor, re-truncating output),
 	// used when the server ignores Range and answers a resume with a full 200
 	// (an old server, or a limited/burn file).
-	reset := func() {
+	reset := func() (*storecrypto.Decryptor, *manifestWriter) {
 		priorPaths = append(priorPaths, w.paths...)
 		w.closeAll()
 		removePartials(w, nil)
 		w = &manifestWriter{destDir: destDir, files: manifest.Files}
 		dec = storecrypto.NewDecryptor(key)
 		written = 0
+		return dec, w
 	}
 
 	if c.Progress != nil {
@@ -896,7 +897,7 @@ func (c *Client) Download(ctx context.Context, id, keyB64Url, destDir string) ([
 	const maxAttempts = 5
 	attempt := 0
 	for {
-		serr := c.streamBlob(ctx, httpc, idPath, dec, w, expectedTotal, &written)
+		serr := c.streamBlob(ctx, httpc, idPath, dec, w, expectedTotal, &written, reset)
 		if serr == nil {
 			break // whole blob consumed
 		}
@@ -917,10 +918,6 @@ func (c *Client) Download(ctx context.Context, id, keyB64Url, destDir string) ([
 			removePartials(w, priorPaths)
 			return nil, fmt.Errorf("cloud: download failed after %d attempts: %w", attempt, serr)
 		}
-		if errors.Is(serr, errIgnoredRange) {
-			reset() // server won't resume — start over
-			continue
-		}
 		// Transient network/stream error: back off, then resume from the last
 		// fully-decoded frame (ResetBuffer drops the interrupted partial frame).
 		dec.ResetBuffer()
@@ -937,11 +934,6 @@ func (c *Client) Download(ctx context.Context, id, keyB64Url, destDir string) ([
 	}
 	return w.paths, nil
 }
-
-// errIgnoredRange signals the server answered a resume (Range) request with a
-// full 200 body rather than a 206 tail — it won't resume this file, so the
-// caller must restart from scratch instead of treating the body as a tail.
-var errIgnoredRange = errors.New("cloud: server ignored Range")
 
 // fatalError wraps a non-retryable download failure (bad key, corrupt/tampered
 // data, or a local write error) so the resume loop returns it immediately
@@ -985,9 +977,9 @@ func removePartials(w *manifestWriter, prior []string) {
 // streamBlob performs one blob GET — resuming from dec.ConsumedCipher via a
 // Range header when nonzero — and feeds the body through the Decryptor into the
 // writer. Returns: nil on a clean EOF; a *fatalError for non-retryable failures;
-// errIgnoredRange when a resume got a 200; or the raw transport/read error
+// or the raw transport/read error
 // (to be retried) on a mid-stream failure.
-func (c *Client) streamBlob(ctx context.Context, httpc *http.Client, idPath string, dec *storecrypto.Decryptor, w *manifestWriter, expectedTotal int64, written *int64) error {
+func (c *Client) streamBlob(ctx context.Context, httpc *http.Client, idPath string, dec *storecrypto.Decryptor, w *manifestWriter, expectedTotal int64, written *int64, reset func() (*storecrypto.Decryptor, *manifestWriter)) error {
 	start := dec.ConsumedCipher()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Server+"/api/files/"+idPath+"/blob", nil)
 	if err != nil {
@@ -1015,7 +1007,9 @@ func (c *Client) streamBlob(ctx context.Context, httpc *http.Client, idPath stri
 		return &fatalError{downloadStatusError("fetch blob", resp.StatusCode)}
 	}
 	if start > 0 && resp.StatusCode == http.StatusOK {
-		return errIgnoredRange // asked to resume, got the whole object
+		// This response may already have consumed the final download slot.
+		// Rewind locally and consume it without issuing another GET.
+		dec, w = reset()
 	}
 
 	emit := func(pt []byte) error {

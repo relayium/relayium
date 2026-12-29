@@ -65,6 +65,8 @@ type Journal struct {
 	// Completed means every planned destination is committed. It is the ONLY
 	// basis on which `saved` is reported.
 	Completed bool `json:"completed"`
+	// Zero for legacy records, whose expiry cannot safely be inferred.
+	TaskExpiresAt int64 `json:"taskExpiresAt,omitempty"`
 	// SavedReported records that central acknowledged the commit, so a receipt
 	// is not retried forever after the task has left the queue.
 	SavedReported bool  `json:"savedReported"`
@@ -169,7 +171,10 @@ func (s *JournalStore) Remove(taskID string) error {
 }
 
 // Prune deletes receipts whose work finished longer ago than JournalRetention.
-// Only COMPLETED, reported journals are eligible: an unfinished one is the only
+// Completed journals need an acknowledgement or a known task expiry
+// older than the same retention period. A lost reply must not retain paths
+// forever. Legacy journals without an expiry still require acknowledgement.
+// An unfinished journal is the only
 // record of an in-flight task's destination plan, and deleting it early would
 // turn a resumable crash into an ambiguous directory.
 func (s *JournalStore) Prune(now time.Time) error {
@@ -190,7 +195,8 @@ func (s *JournalStore) Prune(now time.Time) error {
 		if err != nil || !found {
 			continue
 		}
-		if j.Completed && j.SavedReported && j.UpdatedAt < cutoff {
+		expired := j.TaskExpiresAt > 0 && j.TaskExpiresAt < cutoff
+		if j.Completed && (j.SavedReported || expired) && j.UpdatedAt < cutoff {
 			_ = s.Remove(id)
 		}
 	}

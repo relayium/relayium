@@ -893,31 +893,6 @@ func (s *Service) handleFileBlob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Per-plan traffic gate, charged to the file's OWNER (downloader identity is
-	// never read — zero-knowledge). Over quota → the owner's shares pause until
-	// the month rolls over or they upgrade. Fail-open on a read error. Applies to
-	// every download central pays egress for, which since the fleet-direct
-	// withdrawal below is every download except the free BYO own-node case above.
-	if over, err := s.overTraffic(r.Context(), sf.UserID, sf.Size); err == nil && over {
-		http.Error(w, "this file's account has reached its monthly traffic limit", http.StatusTooManyRequests)
-		return
-	}
-	// A fleet-hosted blob is ALWAYS proxied from here down, even when
-	// s.directDownload is on and the node is online and advertising a
-	// DownloadURL. Redirecting takes central out of the data path and leaves it
-	// unable to observe the egress it pays for, so the withdrawn design charged
-	// the whole file size up front and relied on a node's receipt to give back
-	// whatever was never served. The pre-charge billed owners for bytes no
-	// request delivered, and the give-back was a credit bound to no issued
-	// grant and to no reporting node (see handleDownloadReceipt). What replaces
-	// both is the invariant below: only bytes central actually wrote are
-	// metered. The redirect may return once an issued, node-attributed,
-	// durably settled grant can carry actual-byte accounting across it.
-	bs, err := s.blobFor(r.Context(), sf.NodeID)
-	if err != nil {
-		http.Error(w, "storage node unavailable", http.StatusServiceUnavailable)
-		return
-	}
 	// Retention & resume gating: unlimited files (max_downloads==0) stream
 	// freely and support HTTP Range, so an interrupted download can resume.
 	// Limited files claim a slot BEFORE streaming so an offline node never
@@ -939,6 +914,32 @@ func (s *Service) handleFileBlob(w http.ResponseWriter, r *http.Request) {
 	if slice {
 		start = lo
 		end = hi + 1
+	}
+	// Per-plan traffic gate, charged to the file's OWNER (downloader identity is
+	// never read — zero-knowledge). Over quota → the owner's shares pause until
+	// the month rolls over or they upgrade. Fail-open on a read error. Applies to
+	// every download central pays egress for, which since the fleet-direct
+	// withdrawal below is every download except the free BYO own-node case above.
+	// Match the bounded body below. Limited downloads ignore Range and still require the full size.
+	if over, err := s.overTraffic(r.Context(), sf.UserID, end-start); err == nil && over {
+		http.Error(w, "this file's account has reached its monthly traffic limit", http.StatusTooManyRequests)
+		return
+	}
+	// A fleet-hosted blob is ALWAYS proxied from here down, even when
+	// s.directDownload is on and the node is online and advertising a
+	// DownloadURL. Redirecting takes central out of the data path and leaves it
+	// unable to observe the egress it pays for, so the withdrawn design charged
+	// the whole file size up front and relied on a node's receipt to give back
+	// whatever was never served. The pre-charge billed owners for bytes no
+	// request delivered, and the give-back was a credit bound to no issued
+	// grant and to no reporting node (see handleDownloadReceipt). What replaces
+	// both is the invariant below: only bytes central actually wrote are
+	// metered. The redirect may return once an issued, node-attributed,
+	// durably settled grant can carry actual-byte accounting across it.
+	bs, err := s.blobFor(r.Context(), sf.NodeID)
+	if err != nil {
+		http.Error(w, "storage node unavailable", http.StatusServiceUnavailable)
+		return
 	}
 	rc, err := openStoredObject(r.Context(), bs, sf, start)
 	if err != nil {

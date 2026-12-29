@@ -576,7 +576,7 @@ private fun ReadyCards(ready: AccountState.Ready, viewModel: TransferViewModel) 
                     Text(stringResource(R.string.account_collect_expiry, date.format(java.util.Date(it * 1000L))))
                 }
             }
-            if (batches > 0) key(ready.user.id, viewModel.accountGeneration()) { CollectionForm(viewModel) }
+            key(ready.user.id, viewModel.accountGeneration()) { CollectionForm(viewModel) }
             TertiaryAction(
                 label = stringResource(R.string.account_collect_open),
                 onClick = {
@@ -918,10 +918,19 @@ private fun CollectionForm(model: TransferViewModel) {
             catch (_: Exception) { /* Keep the previous list on transient failures. */ }
         }
     }
-    LaunchedEffect(cursor) {
+    var retryPage by remember { mutableStateOf(0) }
+    var pageFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(cursor, retryPage) {
         page = null
-        try { page = model.collectionPage(cursor) }
-        catch (_: Exception) { failed = true }
+        pageFailed = false
+        val requested = cursor
+        val result = try { model.collectionPage(requested) }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { null }
+        if (generation == model.accountGeneration() && cursor == requested) {
+            page = result
+            pageFailed = result == null
+        }
     }
     val download = model.collectionDownload
     val state by download.state.collectAsStateWithLifecycle()
@@ -962,7 +971,11 @@ private fun CollectionForm(model: TransferViewModel) {
                     }) { Text(stringResource(R.string.collect_open_file, index + 1)) }
                 }
             }
-            if (failed) Text(stringResource(R.string.collect_failure))
+            if (failed || pageFailed) Text(stringResource(R.string.collect_failure))
+            if (pageFailed) {
+                TextButton(onClick = { retryPage++ }) { Text(stringResource(R.string.account_retry)) }
+                if (cursor.isNotEmpty()) TextButton(onClick = { cursor = "" }) { Text(stringResource(R.string.collect_first)) }
+            }
             OutlinedTextField(value = query, onValueChange = { query = it.take(100) },
                 label = { Text(stringResource(R.string.collect_search)) }, singleLine = true)
             page?.let { batch ->

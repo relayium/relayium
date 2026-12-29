@@ -9,6 +9,12 @@ let b;
 const boot='localStorage.setItem("relayium-lang","en");';
 const wait=(tab,condition,what)=>tab.waitFor(condition,what,20000);
 const has=(tab,selector)=>wait(tab,"!!document.querySelector("+JSON.stringify(selector)+")",selector);
+async function reload(tab) {
+  // Do not let the next click land in the document being torn down.
+  const previous = await tab.evaluate("performance.timeOrigin");
+  await tab.send("Page.reload", {});
+  await wait(tab, "performance.timeOrigin !== " + previous + " && document.readyState !== 'loading'", "new document");
+}
 async function click(tab,label) {
   const q='[...document.querySelectorAll(".collection button")].find(b=>!b.disabled&&b.innerText.trim().startsWith('+JSON.stringify(label)+'))';
   // A reload may retire the document between separate wait and click calls.
@@ -34,7 +40,7 @@ try {
   await wait(owner,'document.body.innerText.includes("Receiving settings updated")',"edit");
   await click(owner,"Pin to top");
   await click(owner,"Collapse");
-  await owner.send("Page.reload",{});
+  await reload(owner);
   await click(owner,"Expand");
   await wait(owner,'document.body.innerText.includes("Unpin")',"pin survives reload");
   await has(owner,"article input[readonly]");
@@ -42,7 +48,7 @@ try {
   const guest=await newTab(b.browser,address,boot);
   async function submit(i) {
     if(i) {
-      await guest.send("Page.reload",{});
+      await reload(guest);
     }
     await has(guest,'input[type=file]');
     await guest.evaluate('(()=>{const x=document.querySelector("input[type=file]"),d=new DataTransfer();for(const name of ["report.txt","details.txt"]) d.items.add(new File([name],name));x.files=d.files;x.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
@@ -58,7 +64,7 @@ try {
   await new Promise(resolve=>setTimeout(resolve,1100));
   for (let i=1;i<21;i++) await submit(i);
   await activateTab(a.browser,owner);
-  await owner.send("Page.reload",{});
+  await reload(owner);
   await click(owner,"Show more");
   await wait(owner,'document.querySelectorAll(".receipt").length===21',"page 2");
   await owner.evaluate('document.querySelectorAll(".receipt")[20].querySelector("button").click()');
@@ -77,7 +83,7 @@ try {
   await click(owner,"Download ZIP");
   await wait(owner,'!!window.archive',"zip");
   assert.equal(await owner.evaluate('window.archive.slice(0,2).text()'),"PK");
-  await owner.send("Page.reload",{});
+  await reload(owner);
   await click(owner,"Search all matching");
   await wait(owner,'document.querySelectorAll(".receipt bdi").length===44',"cross-page unlock");
   await wait(owner,'document.body.innerText.includes("Possible duplicate")',"duplicate hint");

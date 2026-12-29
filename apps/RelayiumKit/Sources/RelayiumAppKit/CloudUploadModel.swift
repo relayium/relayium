@@ -484,7 +484,7 @@ public final class CloudUploadModel: ObservableObject {
             } catch is CancellationError {
                 await MainActor.run { self.pauseOrRestore(g: g) }
             } catch {
-                await MainActor.run { self.fail(error, g: g) }
+                await MainActor.run { self.interrupt(error, g: g) }
             }
         }
     }

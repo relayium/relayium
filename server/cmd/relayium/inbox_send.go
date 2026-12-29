@@ -484,17 +484,19 @@ func reportQueued(ctx context.Context, s *inboxsend.Session, r inboxsend.Result,
 		who = termtext.Safe(r.TargetDeviceID)
 	}
 	rc := 0
+	ended := false
 	if wait.on && r.State != "saved" {
 		fmt.Fprintf(stderr, "Queued for %s. Waiting for the device to save it…\n", who)
 		t, err := s.Wait(ctx, r.TargetDeviceID, r.TaskID, wait.d, r.State)
 		switch {
 		case err == nil:
+			ended = true
 			r.State, r.ErrorCode, r.SavedAt = t.State, t.ErrorCode, t.SavedAt
 			if t.State != "saved" {
 				rc = exitSendNotSaved
 			}
 		case errors.Is(err, inboxsend.ErrWaitTimeout):
-			r.State = t.State
+			r.State, r.ErrorCode, r.SavedAt = t.State, t.ErrorCode, t.SavedAt
 			fmt.Fprintf(stderr, "Stopped waiting after %s; the delivery is still %s.\n", wait.d, termtext.Safe(t.State))
 			rc = exitSendNotSaved
 		case errors.Is(err, inboxsend.ErrTaskGone):
@@ -515,7 +517,7 @@ func reportQueued(ctx context.Context, s *inboxsend.Session, r inboxsend.Result,
 		if r.State == "attention_required" {
 			fmt.Fprintln(stderr, "It is waiting for someone at that device to accept it.")
 		}
-	case r.State != "" && r.State != "gone":
+	case ended && r.State != "" && r.State != "gone":
 		fmt.Fprintf(stderr, "The delivery ended as %s", termtext.Safe(r.State))
 		if r.ErrorCode != "" {
 			fmt.Fprintf(stderr, " (%s)", termtext.Safe(r.ErrorCode))
@@ -718,11 +720,20 @@ func runInboxSent(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
-	tasks, err := s.Sent(ctx, to, all, limit)
+	tasks, targetID, err := s.SentWithTarget(ctx, to, all, limit)
 	if err != nil {
 		return failure(err, asJSON, stdout, stderr)
 	}
 	locals := s.LocalSends()
+	if targetID != "" {
+		filtered := locals[:0]
+		for _, l := range locals {
+			if l.TargetDeviceID == targetID {
+				filtered = append(filtered, l)
+			}
+		}
+		locals = filtered
+	}
 	if asJSON {
 		ts := make([]map[string]any, 0, len(tasks))
 		for _, t := range tasks {
@@ -740,7 +751,7 @@ func runInboxSent(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, sentLine(t))
 	}
 	for _, l := range locals {
-		fmt.Fprintf(stdout, "local %s %s\n", l.LocalSendID, l.Phase)
+		fmt.Fprintf(stdout, "local %s %s to %s\n", l.LocalSendID, l.Phase, termtext.Safe(l.TargetDeviceID))
 		if l.Resumable && l.Phase == inboxsend.PhaseUploading {
 			fmt.Fprintf(stdout, "  An encrypted copy may still occupy disk space. Use `relayium inbox retry %s` to check and resume, or "+
 				"`relayium inbox retry --discard %s` to remove its local record and copy.\n", l.LocalSendID, l.LocalSendID)

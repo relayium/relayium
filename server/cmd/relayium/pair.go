@@ -529,9 +529,9 @@ func feedPairInput(d *linkDevDriver, r io.Reader) {
 			srcs, err := splitPairPaths(rest)
 			switch {
 			case err != nil:
-				push(ldCmd{op: "note", text: "/send: " + err.Error()})
+				push(ldCmd{op: "note", n: 1, text: "/send: " + err.Error()})
 			case len(srcs) == 0:
-				push(ldCmd{op: "note", text: "/send needs at least one path"})
+				push(ldCmd{op: "note", n: 1, text: "/send needs at least one path"})
 			default:
 				push(ldCmd{op: "send", srcs: srcs})
 			}

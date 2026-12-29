@@ -36,6 +36,7 @@ function harness() {
   const rejects = { copy: false };
   const listeners = new Set<(p: unknown) => void>();
   const bridge: PairHandoffBridge = {
+    async invalidate() {},
     async state() {
       calls.state += 1;
       return answers.state;

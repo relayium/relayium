@@ -108,13 +108,24 @@ export class AccountSummaryController {
   collectionRows=$state<{reference:string;title:string;files:number;saved:boolean}[]>([]);
   collectionNext=$state("");
   collectionNames=$state<string[]>([]);
+  #selection = 0;
+  changeReceipt(): void {
+    this.#selection++;
+    this.collectionNames = [];
+    if (this.collectionResult !== "busy") this.collectionResult = null;
+  }
   collectionRemembered=$state(false);
   async receive(reference:string,code:string,action:"list"|"save"|"review"|"forget"="save",trust=false,cursor=""):Promise<void> {
     if (this.#destroyed || this.collectionResult==="busy" || !this.bridge.receive) return;
     const epoch=this.#epoch;
+    const selection = this.#selection;
     this.collectionResult="busy";
     const result=await this.bridge.receive({reference,code,epoch,action,trust,cursor}).catch(()=>({status:"failed" as const}));
     if(this.#destroyed||this.#epoch!==epoch)return;
+    if (action === "review" && selection !== this.#selection) {
+      this.collectionResult = null;
+      return;
+    }
     this.collectionNames=[];
     if(result.status==="watching"){this.collectionResult=null;return;}
     if(result.status==="listed"){

@@ -12019,7 +12019,7 @@ function iosCompactOverlapExecutionFailures(world) {
   const step = world.docs.get(IOS)?.jobs?.[IOS_COMPACT_JOB]?.steps?.find((s) => s?.id === "ui_smoke");
   const where = `${IOS}/${IOS_COMPACT_JOB}`;
   if (typeof step?.run !== "string") return [`${where}: no \`ui_smoke\` run script to execute.`];
-  const dir = spawnSync("mktemp", ["-d", `${process.env.TMPDIR ?? "/tmp"}/ios-overlap.XXXXXX`], { encoding: "utf8" }).stdout.trim();
+  const dir = spawnSync("mktemp", ["-d", resolve(process.env.TMPDIR || "/tmp", "ios-overlap.XXXXXX")], { encoding: "utf8" }).stdout.trim();
   if (!dir) return ["6v-iPhone: could not create a scratch directory."];
   try {
     const stub = (tool) => [

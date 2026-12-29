@@ -833,7 +833,7 @@ private fun HistoryCard(viewModel: TransferViewModel) {
                     }
                     for (entry in current.entries) {
                         HorizontalDivider()
-                        HistoryRow(entry, deleting == entry.id, viewModel)
+                        HistoryRow(entry, deleting == entry.id, deleting == null, viewModel)
                     }
                 }
             }
@@ -851,14 +851,26 @@ private fun HistoryCard(viewModel: TransferViewModel) {
 private fun HistoryRow(
     entry: CloudHistoryModel.Entry,
     deleting: Boolean,
+    canDelete: Boolean,
     viewModel: TransferViewModel,
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     var confirming by rememberSaveable(entry.id) { mutableStateOf(false) }
     var copied by rememberSaveable(entry.id) { mutableStateOf(false) }
-    val expired = remember(entry.expiresAt) {
-        entry.expiresAt in 1 until (System.currentTimeMillis() / 1000L)
+    val expired by androidx.compose.runtime.produceState(
+        initialValue = entry.expiresAt in 1L..(System.currentTimeMillis() / 1000L),
+        key1 = entry.expiresAt,
+    ) {
+        value = false
+        if (entry.expiresAt <= 0) return@produceState
+        while (true) {
+            val now = System.currentTimeMillis()
+            val seconds = entry.expiresAt - now / 1000L
+            if (seconds <= 0) break
+            kotlinx.coroutines.delay(seconds.coerceAtMost(60L) * 1000L - now % 1000L)
+        }
+        value = true
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
@@ -917,6 +929,7 @@ private fun HistoryRow(
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
+                    enabled = !expired,
                     onClick = {
                         clipboard.setText(AnnotatedString(link))
                         copied = true
@@ -924,6 +937,7 @@ private fun HistoryRow(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) { Text(stringResource(R.string.cloud_copy)) }
                 OutlinedButton(
+                    enabled = !expired,
                     onClick = {
                         val share = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
@@ -951,13 +965,14 @@ private fun HistoryRow(
             )
         } else {
             TextButton(
+                enabled = canDelete,
                 onClick = { confirming = true },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) { Text(stringResource(R.string.cloud_history_delete)) }
         }
     }
 
-    if (confirming) {
+    if (confirming && canDelete) {
         ConfirmDialog(
             body = R.string.cloud_history_delete_confirm,
             confirm = R.string.cloud_history_delete,

@@ -55,7 +55,11 @@ type collectionProfile struct {
 }
 
 func (s *Service) collectionProfileFor(ctx context.Context, owner string) (p collectionProfile, err error) {
-	err = s.collectDB().QueryRowContext(ctx, `SELECT brand,welcome,theme,email,sync_id FROM collection_profiles WHERE owner=?`, owner).Scan(&p.Brand, &p.Welcome, &p.Theme, &p.Email, &p.SyncID)
+	return readCollectionProfile(ctx, s.collectDB(), owner)
+}
+
+func readCollectionProfile(ctx context.Context, q collectQuery, owner string) (p collectionProfile, err error) {
+	err = q.QueryRowContext(ctx, `SELECT brand,welcome,theme,email,sync_id FROM collection_profiles WHERE owner=?`, owner).Scan(&p.Brand, &p.Welcome, &p.Theme, &p.Email, &p.SyncID)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}

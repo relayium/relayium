@@ -110,14 +110,15 @@ type fakeCentral struct {
 	staleClaimOnBlob bool     // reject blob reads as stale_claim
 
 	// Observations.
-	heartbeats   int
-	pendingHits  int
-	claimHits    int
-	claimMaxes   []int
-	blobHits     int
-	reports      []reportEvent
-	offlineHits  int
-	inboxCleared bool
+	heartbeats      int
+	pendingHits     int
+	failNextPending bool
+	claimHits       int
+	claimMaxes      []int
+	blobHits        int
+	reports         []reportEvent
+	offlineHits     int
+	inboxCleared    bool
 }
 
 func newFakeCentral(t *testing.T) *fakeCentral {
@@ -377,6 +378,11 @@ func (fc *fakeCentral) pending(w http.ResponseWriter, r *http.Request) {
 	fc.mu.Lock()
 	defer fc.mu.Unlock()
 	fc.pendingHits++
+	if fc.failNextPending {
+		fc.failNextPending = false
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	if limit <= 0 {
 		limit = 32

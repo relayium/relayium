@@ -88,6 +88,7 @@ contextBridge.exposeInMainWorld("relayium", {
   // page cannot put a URL of its own on the clipboard through it.
   pairHandoff: {
     state: invoke("relayium:pair-handoff-state"),
+    invalidate: invoke("relayium:pair-handoff-invalidate"),
     copy: invoke("relayium:pair-handoff-copy"),
     onState: subscribe("relayium:pair-handoff-state-changed"),
   },

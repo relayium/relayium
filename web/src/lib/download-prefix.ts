@@ -1,5 +1,6 @@
 import {openBlocks, type Blocks} from "./collection-cache";
 
+export class MissingDownloadBlock extends Error {}
 const block = 1 << 20;
 export const shareCacheOwner = "stored-share-v1";
 
@@ -21,7 +22,7 @@ export class DownloadPrefix {
   async *replay() {
     for (let at=0; at<this.next; at+=block) {
       const bytes=await this.blocks.read(at);
-      if (bytes?.length!==block) throw Error("Missing download block");
+      if (bytes?.length!==block) throw new MissingDownloadBlock("Missing download block");
       yield bytes;
     }
   }

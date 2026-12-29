@@ -747,10 +747,12 @@ public final class LinkFileDriver: @unchecked Sendable {
     }
 
     // Until the first progress event the UI also presents an unanswered
-    // offer as queued. Check its ID and phase under the same lock as cancel.
+    // offer as queued. Acceptance may already have started the producer.
+    // Only the matching batch can be stopped, even if the next one is live.
     func cancelPending(_ batch: Int, includeOffer: Bool) {
         withState {
-            if includeOffer, session.outboundBatch == batch, session.outboundPhase == .waitingAccept {
+            if includeOffer, session.outboundBatch == batch,
+               session.outboundPhase == .waitingAccept || session.outboundPhase == .sending {
                 applyLocked { session.cancelOutbound() }
                 return
             }

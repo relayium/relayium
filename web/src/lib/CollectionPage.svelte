@@ -12,7 +12,7 @@
   import { compatibleWindow, loadWindow, scrollAnchor, unlockLists, possibleDuplicates } from "./collection-window";
   import {linkPreferences, reminders} from "./collection-reminders";
   import {sweepForward,ForwardStorageError} from "./collection-spool";
-  import { updateLimits, markReceipts, saveOne, canZip, type Mark } from "./collection";
+  import { updateLimits, markReceipts, PartialMarkError, saveOne, canZip, type Mark } from "./collection";
   import { savedHere, remember } from "./collection-history";
   import { sweepGuest, watchSubmissions, dashboard, createLink, modify, inspect, discard, size, saveReviewed,
     type Dashboard, type Link, type Review, type Receipt } from "./collection";
@@ -515,13 +515,25 @@
     finally {if (owner===id) status=""; reviewing=busy=false; saving=undefined;}
   }
 
+  async function reportPartial(id: string, failure: PartialMarkError) {
+    await sync(id, true);
+    if (owner !== id) return;
+    const n = failure.confirmed, rest = failure.total - n;
+    error = zh ? "前 " + n + " 批已确认。请核对剩余 " + rest + " 批的状态。"
+      : "Confirmed the first " + n + " submissions. Check the status of the remaining " + rest + ".";
+  }
+
   async function setMark(entries: Receipt[],mode:Mark|"seen") {
     const id=owner;
     if (!id) return;
     try {
       await markReceipts(entries,mode);
       if (owner===id) await sync(id,true);
-    } catch { if (owner===id) error=zh?"状态未同步，请刷新核对。":"Status not synced. Refresh to check."; }
+    } catch (e) {
+      if (owner !== id) return;
+      if (e instanceof PartialMarkError) await reportPartial(id, e);
+      else error=zh?"状态未同步，请刷新核对。":"Status not synced. Refresh to check.";
+    }
   }
 
   async function change(action: () => Promise<unknown>, note = "") {
@@ -531,7 +543,11 @@
     try {
       await action();
       if (owner === id) { status = note; await sync(id, true); }
-    } catch (e) { if (id === owner) error = problem(e); }
+    } catch (e) {
+      if (id !== owner) return;
+      if (e instanceof PartialMarkError) await reportPartial(id, e);
+      else error = problem(e);
+    }
     finally { busy = false; }
   }
   function begin(mode: "fixed" | "link", protectedLink = false) {
@@ -1063,7 +1079,7 @@
           <div class="line">
             <small>{zh?"回执":"Reference"} · <code>{entry.reference??"—"}</code></small>
             {#if entry.status}
-              <select aria-label={zh?"修改处理状态":"Update status"} disabled={busy} value={entry.status}
+              <select aria-label={(zh?"修改处理状态":"Update status")+" · "+(entry.reference || entry.fileId.slice(0,12))} disabled={busy} value={entry.status}
                 onchange={e=>{const mode=e.currentTarget.value as Mark;e.currentTarget.value=entry.status!;void change(()=>markReceipts([entry],mode));}}>
                 {#each Object.entries(marks) as [key,text]}<option value={key}>{text}</option>{/each}
               </select>
@@ -1108,7 +1124,7 @@
               {#if previewType(item,i)}<button disabled={busy} onclick={()=>showFile(item,i)}>{zh?"预览":"Preview"}</button>{/if}
               {#if entry.files>1}<button title={item.slices?size(file.size):zh?"会下载整批以完成验证":"Downloads the batch for verification"} disabled={busy} onclick={()=>save([item],false,i)}>{zh?"仅保存此文件":"Save this file"}</button>{/if}
             </li>{/each}</ul>
-            <label class="check"><input type="checkbox" disabled={busy} value={entry.fileId} bind:group={chosen} />{zh ? "选择此批" : "Select submission"}</label>
+            <label class="check"><input type="checkbox" aria-label={(zh?"选择此批":"Select submission")+" · "+(entry.reference || entry.fileId.slice(0,12))} disabled={busy} value={entry.fileId} bind:group={chosen} />{zh ? "选择此批" : "Select submission"}</label>
           {/if}
           <div class="actions">
             {#if item?.slices && entry.files>1}

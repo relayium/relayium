@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { dashboard, parseInvite, openInvite, prepare, selectionSize, size } from "./collection";
+import { markReceipts, type Receipt, dashboard, parseInvite, openInvite, prepare, selectionSize, size } from "./collection";
 import { routeFromLocation } from "./router.svelte";
 import { pickedFromInput } from "./drag";
 import { UploadError } from "./stored-file";
@@ -74,4 +74,13 @@ it("includes encryption overhead for every nonempty file at the wire limit", () 
   expect(selectionSize(picked)).toEqual({plain: 2, wire: 42});
   expect(() => prepare(picked, { ...info, maxWire: 41 })).toThrow(UploadError);
   expect(prepare(picked, { ...info, maxWire: 42 }).plain).toBe(2);
+});
+
+it("reports the acknowledged prefix when the second batch of marks fails", async () => {
+  const api = vi.fn().mockResolvedValueOnce(new Response(null,{status:204}))
+    .mockResolvedValueOnce(new Response(null,{status:409}));
+  vi.stubGlobal("fetch",api);
+  const receipts = Array.from({length:101},(_,i)=>({fileId:i.toString(16).padStart(32,"0")} as Receipt));
+  await expect(markReceipts(receipts,"done")).rejects.toMatchObject({confirmed:100,total:101});
+  expect(api).toHaveBeenCalledTimes(2);
 });

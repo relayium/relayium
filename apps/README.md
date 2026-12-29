@@ -24,7 +24,7 @@ download URL are recorded in [`web/native-releases.json`](../web/native-releases
 The separately
 versioned Mac App Store channel is public at [1.5.6](https://apps.apple.com/app/id6801142976), released
 by Apple on 2026-11-30. Its version and publication date are recorded separately
-from the direct release in `web/mac-app-store-release.json`. Android **0.3.9 (18)** is the signed direct APK preview (`android-v0.3.9`), built from `d4dea9b2d`. [Relayium for iPhone and iPad][ios-app] is public.
+from the direct release in `web/mac-app-store-release.json`. Android **0.3.10 (19)** is the signed direct APK preview (`android-v0.3.10`). [Relayium for iPhone and iPad][ios-app] is public.
 iOS 0.6.4 (26) is available to internal TestFlight testers. See the [Device Inbox guide](../docs/device-inbox-guide.md) for platform differences.
 Earlier **0.5.3 (14)** introduced faster foreground Inbox checks and Copy above
 and below received text. The website and Sparkle feed have their own deployment and public verification;
@@ -59,8 +59,8 @@ the public URLs determine the version currently offered.
   six already-Approved `com.relayium.mac.*` subscription products instead of a
   catalogue of its own.
 - `android/` — native Android client (`com.relayium.android`), Kotlin + Jetpack
-  Compose over a pure-JVM `:protocol` module. **Public preview at 0.3.9
-  (versionCode 18)**, GitHub Release inputs `android-v0.3.9`; direct APK only,
+  Compose over a pure-JVM `:protocol` module. **Public preview at 0.3.10
+  (versionCode 19)**, GitHub Release inputs `android-v0.3.10`; direct APK only,
   no Google Play, no Play Services, no Play Billing. Five destinations — Transfer, Nearby, Inbox, Cloud, Account: it mints
   a six-digit code or `/cross-network#c=` link as well as joining one, finds
   devices with no code at all, receives Device Inbox deliveries into app-private
@@ -77,8 +77,8 @@ the public URLs determine the version currently offered.
   its own Kotlin implementation, held to the same frozen wire fixtures by the
   always-on `compat.yml` gate.
 - `windows/` — Windows desktop client (`com.relayium.windows`), Electron +
-  Svelte. **Public unsigned x64 preview 0.0.10**, available at
-  [windows-v0.0.10](https://github.com/relayium/relayium/releases/tag/windows-v0.0.10).
+  Svelte. **Public unsigned x64 preview 0.0.11**, available at
+  [windows-v0.0.11](https://github.com/relayium/relayium/releases/tag/windows-v0.0.11).
   Long Device Inbox messages can be individually expanded or collapsed.
   Email/password sign-in runs inside the app; browser authorization is optional.
   The NSIS installer is unsigned and automatic updating is not enabled. The

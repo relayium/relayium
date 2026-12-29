@@ -277,6 +277,36 @@ final class LinkFileDriverTests: XCTestCase {
 
     // ── routing ─────────────────────────────────────────────────────────────
 
+    func testCancellingAcceptedBatchBeforeFirstProgressStopsThatBatch() throws {
+        let codecs = LinkCodecs(sendKey: [UInt8](repeating: 0x31, count: 32),
+                                recvKey: [UInt8](repeating: 0x32, count: 32))
+        let identity = LinkIdentity(peerId: "peer", role: .initiator, sas: "1", codecs: codecs)
+        let transport = FakeLinkTransport()
+        let gate = GatedProducer(sender: codecs.fileSender)
+        let driver = LinkFileDriver(identity: identity, transport: transport,
+                                    scheduler: FakeLinkScheduler(),
+                                    producerFactory: { _ in gate },
+                                    destinationFactory: { _, _ in FakeDestination() },
+                                    ackInterval: 1,
+                                    onTextFrame: { _ in }, onEvent: { _ in })
+
+        let pendingID = try driver.enqueue(files: [meta("a.bin", 4 * C)], stage: { [] })
+        driver.pump()
+        driver.settle()
+        transport.deliver(.file, [RealtimeControl.accept.rawValue])
+        XCTAssertTrue(gate.waitUntilPulling(), "the producer started")
+
+        driver.cancelPending(pendingID, includeOffer: true)          // stop requested while a frame is sealed
+        gate.releaseOneSealedFrame()
+        driver.settle()
+
+        let controls = transport.sent.filter { $0.count == 1 }.map { $0[0] }
+        XCTAssertEqual(controls.last, LINK_FILE_BATCH_ABORT, "the barrier is last")
+        XCTAssertTrue(transport.sent.contains { $0.first == RealtimeKind.chunk },
+                      "and the frame that crossed the stop still went out")
+        XCTAssertNil(driver.activeOutboundBatch)
+    }
+
     /// File frames reach the file session; text frames reach the independent text
     /// route and are never interpreted, counted or dropped by the file owner.
     func testFileAndTextFramesTakeIndependentRoutes() throws {

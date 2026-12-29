@@ -2233,6 +2233,7 @@ type Store interface {
 	CreateInboxTask(ctx context.Context, t InboxTask) (saved InboxTask, created bool, err error)
 	GetInboxTask(ctx context.Context, taskID, userID string, now int64) (InboxTask, bool, error)
 	// ListInboxTasks returns a device's tasks newest first, account-scoped.
+	ListInboxTasksFrom(ctx context.Context, deviceID, userID, source string, now int64, limit int) ([]InboxTask, error)
 	ListInboxTasks(ctx context.Context, deviceID, userID string, now int64, limit int) ([]InboxTask, error)
 	// DeleteInboxTask removes one task the account owns. A REFERENCED share is
 	// never touched — the task borrows that object, it does not own it — but a
@@ -2520,6 +2521,7 @@ type Store interface {
 	// settings (admin-editable limits)
 	GetSetting(ctx context.Context, key string) (int64, bool, error)
 	SetSetting(ctx context.Context, key string, value, at int64) error
+	SetSettings(ctx context.Context, values map[string]int64, at int64) error
 	ListSettings(ctx context.Context) ([]Setting, error)
 	// release check (admin "a newer release exists" notice)
 	GetReleaseCheck(ctx context.Context) (ReleaseCheck, error)

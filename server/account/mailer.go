@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"log"
 	"net"
@@ -194,7 +195,7 @@ type SMTPMailer struct {
 // NewSMTPMailer builds an SMTPMailer. When user is non-empty it attaches
 // PlainAuth bound to the SMTP host (parsed from addr); otherwise Auth stays nil,
 // suitable for an unauthenticated local relay (e.g. 127.0.0.1:25). Go's
-// smtp.SendMail upgrades the connection with STARTTLS before sending
+// The SMTP client upgrades the connection with STARTTLS before sending
 // credentials, so authenticated providers on :587 (Gmail, SES, …) work.
 func NewSMTPMailer(addr, from, user, pass string) *SMTPMailer {
 	m := &SMTPMailer{Addr: addr, From: from}
@@ -234,11 +235,65 @@ func (m *SMTPMailer) buildMessage(to, subject, text, html string) []byte {
 }
 
 // send builds a text+HTML multipart/alternative message and delivers it via SMTP.
-func (m *SMTPMailer) send(to, subject, text, html string) error {
-	if err := smtp.SendMail(m.Addr, m.Auth, m.From, []string{to}, m.buildMessage(to, subject, text, html)); err != nil {
+func (m *SMTPMailer) send(ctx context.Context, to, subject, text, html string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	host, _, err := net.SplitHostPort(m.Addr)
+	if err != nil {
+		return err
+	}
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", m.Addr)
+	if err != nil {
 		return fmt.Errorf("send mail: %w", err)
 	}
-	return nil
+	defer conn.Close()
+	// Bound even the greeting and the final acknowledgement. Closing the
+	// connection also interrupts blocked reads when GC or a request stops.
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+	if deadline, ok := ctx.Deadline(); ok {
+		if err = conn.SetDeadline(deadline); err != nil {
+			return err
+		}
+	}
+	client, err := smtp.NewClient(conn, host)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if err = client.Hello("localhost"); err != nil {
+		return err
+	}
+	if ok, _ := client.Extension("STARTTLS"); ok {
+		if err = client.StartTLS(&tls.Config{ServerName: host}); err != nil {
+			return err
+		}
+	}
+	if m.Auth != nil {
+		if ok, _ := client.Extension("AUTH"); !ok {
+			return fmt.Errorf("send mail: server does not support AUTH")
+		}
+		if err = client.Auth(m.Auth); err != nil {
+			return err
+		}
+	}
+	if err = client.Mail(m.From); err != nil {
+		return err
+	}
+	if err = client.Rcpt(to); err != nil {
+		return err
+	}
+	body, err := client.Data()
+	if err != nil {
+		return err
+	}
+	if _, err = body.Write(m.buildMessage(to, subject, text, html)); err != nil {
+		return err
+	}
+	if err = body.Close(); err != nil {
+		return err
+	}
+	return client.Quit()
 }
 
 // smtpDomain derives the Message-ID right-hand-side domain from the From address
@@ -256,56 +311,56 @@ func smtpDomain(from, addr string) string {
 	return "localhost"
 }
 
-func (m *SMTPMailer) SendMagicLink(_ context.Context, email, link string) error {
-	return m.send(email, "Your Relayium sign-in link",
+func (m *SMTPMailer) SendMagicLink(ctx context.Context, email, link string) error {
+	return m.send(ctx, email, "Your Relayium sign-in link",
 		"Click to sign in to Relayium:\n"+link+"\n\nThis link expires shortly and can be used once. If you didn't request it, ignore this email.",
 		`<p>Click to sign in to Relayium:</p><p><a href="`+link+`">`+link+`</a></p><p style="color:#666">This link expires shortly and can be used once. If you didn't request it, ignore this email.</p>`)
 }
 
-func (m *SMTPMailer) SendVerifyEmail(_ context.Context, email, link string) error {
-	return m.send(email, "Verify your Relayium email",
+func (m *SMTPMailer) SendVerifyEmail(ctx context.Context, email, link string) error {
+	return m.send(ctx, email, "Verify your Relayium email",
 		"Confirm your email to activate your Relayium account:\n"+link+"\n\nThis link is valid for 24 hours. If you didn't sign up, ignore this email.",
 		`<p>Confirm your email to activate your Relayium account:</p><p><a href="`+link+`">Verify email</a></p><p style="color:#666">This link is valid for 24 hours. If you didn't sign up, ignore this email.</p>`)
 }
 
-func (m *SMTPMailer) SendPasswordReset(_ context.Context, email, link string) error {
-	return m.send(email, "Reset your Relayium password",
+func (m *SMTPMailer) SendPasswordReset(ctx context.Context, email, link string) error {
+	return m.send(ctx, email, "Reset your Relayium password",
 		"Reset your Relayium password:\n"+link+"\n\nThis link is valid for 1 hour. If you didn't request it, ignore this email and your password stays unchanged.",
 		`<p>Reset your Relayium password:</p><p><a href="`+link+`">Reset password</a></p><p style="color:#666">This link is valid for 1 hour. If you didn't request it, ignore this email and your password stays unchanged.</p>`)
 }
 
-func (m *SMTPMailer) SendFirstPasswordProof(_ context.Context, email, link string) error {
-	return m.send(email, "Confirm your Relayium password setup",
+func (m *SMTPMailer) SendFirstPasswordProof(ctx context.Context, email, link string) error {
+	return m.send(ctx, email, "Confirm your Relayium password setup",
 		"Confirm setting your first Relayium password:\n"+link+"\n\nThis link is valid for 5 minutes and can be used once. If you didn't request it, ignore this email.",
 		`<p>Confirm setting your first Relayium password:</p><p><a href="`+link+`">Set password</a></p><p style="color:#666">This link is valid for 5 minutes and can be used once. If you didn't request it, ignore this email.</p>`)
 }
 
-func (m *SMTPMailer) SendAccountDeletionConfirm(_ context.Context, email, link string) error {
-	return m.send(email, "Confirm Relayium account deletion",
+func (m *SMTPMailer) SendAccountDeletionConfirm(ctx context.Context, email, link string) error {
+	return m.send(ctx, email, "Confirm Relayium account deletion",
 		"Confirm you want to delete your Relayium account:\n"+link+"\n\nDeleting Relayium does not cancel an App Store subscription. Manage it with Apple before or after deletion: https://apps.apple.com/account/subscriptions\n\nThis link is valid for 1 hour and can be used once. If you didn't request this, ignore this email and no changes will be made.",
 		`<p>Confirm you want to delete your Relayium account:</p><p><a href="`+link+`">Confirm deletion</a></p><p>Deleting Relayium does not cancel an App Store subscription. <a href="https://apps.apple.com/account/subscriptions">Manage it with Apple</a> before or after deletion.</p><p style="color:#666">This link is valid for 1 hour and can be used once. If you didn't request this, ignore this email and no changes will be made.</p>`)
 }
 
-func (m *SMTPMailer) SendAccountDeletionScheduled(_ context.Context, email string, purgeAt int64, reactivateLink string) error {
+func (m *SMTPMailer) SendAccountDeletionScheduled(ctx context.Context, email string, purgeAt int64, reactivateLink string) error {
 	when := time.Unix(purgeAt, 0).UTC().Format(time.RFC1123)
-	return m.send(email, "Your Relayium account deletion is scheduled",
+	return m.send(ctx, email, "Your Relayium account deletion is scheduled",
 		"Your Relayium account is now scheduled for deletion. All data will be permanently purged on "+when+".\n\n"+
 			"Changed your mind? Reactivate before then:\n"+reactivateLink,
 		`<p>Your Relayium account is now scheduled for deletion. All data will be permanently purged on `+when+`.</p>`+
 			`<p>Changed your mind? <a href="`+reactivateLink+`">Reactivate your account</a> before then.</p>`)
 }
 
-func (m *SMTPMailer) SendAccountDeletionReminder(_ context.Context, email string, purgeAt int64, reactivateLink string) error {
+func (m *SMTPMailer) SendAccountDeletionReminder(ctx context.Context, email string, purgeAt int64, reactivateLink string) error {
 	when := time.Unix(purgeAt, 0).UTC().Format(time.RFC1123)
-	return m.send(email, "Reminder: your Relayium account will be permanently deleted soon",
+	return m.send(ctx, email, "Reminder: your Relayium account will be permanently deleted soon",
 		"This is a reminder that your Relayium account and all its data will be permanently purged on "+when+".\n\n"+
 			"Changed your mind? Reactivate before then:\n"+reactivateLink,
 		`<p>This is a reminder that your Relayium account and all its data will be permanently purged on `+when+`.</p>`+
 			`<p>Changed your mind? <a href="`+reactivateLink+`">Reactivate your account</a> before then.</p>`)
 }
 
-func (m *SMTPMailer) SendAccountDeleted(_ context.Context, email string) error {
-	return m.send(email, "Your Relayium account has been deleted",
+func (m *SMTPMailer) SendAccountDeleted(ctx context.Context, email string) error {
+	return m.send(ctx, email, "Your Relayium account has been deleted",
 		"Your Relayium account and all its data have been permanently deleted. If you didn't request this, please contact support immediately.",
 		`<p>Your Relayium account and all its data have been permanently deleted.</p><p style="color:#666">If you didn't request this, please contact support immediately.</p>`)
 }

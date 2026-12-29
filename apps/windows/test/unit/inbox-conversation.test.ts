@@ -31,3 +31,10 @@ it("refuses an old account snapshot and stops further deletion if the account mo
   expect(await deleteConversationSnapshot(snapshot, { epoch: () => epoch, sent: async () => { epoch = 5; return true; }, message: remove, delivery: remove })).toBe(false);
   expect(remove).not.toHaveBeenCalled();
 });
+
+it("orders millisecond receipts and second-based sends on one timeline", () => {
+  const rows = conversationRows(
+    [{ id: "msg", taskID: "m", sourceDeviceID: "peer-a", receivedAt: 1700000001200, bytes: 1 }],
+    [{ ...file, receivedAt: 1700000000000 }], [{ ...sent, createdAt: 1700000001 }]);
+  expect(rows.map(row => row.at)).toEqual([1700000001.2, 1700000001, 1700000000]);
+});

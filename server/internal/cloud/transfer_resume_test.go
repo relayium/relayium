@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -229,5 +230,56 @@ func TestDownloadRetriesNodeTokenReuse(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(dest, "a.txt")); string(got) != content {
 		t.Fatalf("content mismatch after retry: %q", got)
+	}
+}
+
+func TestDownloadConsumesFullResponseWhenResumeIgnored(t *testing.T) {
+	raw, err := storecrypto.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f1, _ := storecrypto.FrameChunk(raw, 1, []byte(strings.Repeat("A", 50)))
+	f2, _ := storecrypto.FrameChunk(raw, 2, []byte(strings.Repeat("B", 50)))
+	blob := append(append([]byte{}, f1...), f2...)
+	m := storecrypto.Manifest{Files: []storecrypto.FileEntry{{Name: "big.txt", Size: 100}}}
+	encManifest, err := storecrypto.EncryptManifest(raw, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Cut a few bytes into frame 2: frame 1 is fully consumed (ConsumedCipher =
+	// len(f1)), so the resume Range starts at a nonzero, frame-aligned offset.
+	var nreq atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/meta") {
+			writeJSONTest(w, map[string]any{"encManifest": base64.StdEncoding.EncodeToString(encManifest), "size": len(blob), "maxDownloads": 2})
+			return
+		}
+		count := nreq.Add(1)
+		if count == 2 && r.Header.Get("Range") == "" {
+			t.Error("missing resume attempt")
+		}
+		if count > 2 {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(blob)))
+		payload := blob
+		if count == 1 {
+			payload = blob[:len(f1)+5]
+		}
+		_, _ = w.Write(payload)
+	}))
+	defer srv.Close()
+
+	dest := t.TempDir()
+	c := NewClient(srv.URL)
+	c.sleep = func(time.Duration) {}
+	if _, err := c.Download(context.Background(), "abc", storecrypto.EncodeKey(raw), dest); err != nil {
+		t.Fatalf("download: %v", err)
+	}
+	got, _ := os.ReadFile(filepath.Join(dest, "big.txt"))
+	if string(got) != strings.Repeat("A", 50)+strings.Repeat("B", 50) {
+		t.Fatalf("content = %q", got)
 	}
 }

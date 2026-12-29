@@ -458,10 +458,17 @@ func (c *Client) CreateTask(ctx context.Context, targetID string, body []byte) (
 
 // ListTasks is GET /api/devices/{id}/inbox/tasks?limit=N (newest first).
 func (c *Client) ListTasks(ctx context.Context, deviceID string, limit int) ([]inboxclient.Task, error) {
+	return c.listTasksFrom(ctx, deviceID, limit, "")
+}
+
+func (c *Client) listTasksFrom(ctx context.Context, deviceID string, limit int, source string) ([]inboxclient.Task, error) {
 	var out struct {
 		Tasks []inboxclient.Task `json:"tasks"`
 	}
 	p := devicePath(deviceID, "/inbox/tasks") + "?limit=" + strconv.Itoa(limit)
+	if source != "" {
+		p += "&sourceDeviceId=" + url.QueryEscape(source)
+	}
 	if err := c.getJSON(ctx, "list deliveries", p, maxListBody, &out); err != nil {
 		return nil, err
 	}

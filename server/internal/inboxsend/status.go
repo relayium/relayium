@@ -173,19 +173,31 @@ const MaxSentLimit = 500
 // Sent lists deliveries. to narrows the scan to one device (id or unique
 // name); all includes deliveries other devices of the account sent.
 func (s *Session) Sent(ctx context.Context, to string, all bool, limit int) ([]SentTask, error) {
+	tasks, _, err := s.SentWithTarget(ctx, to, all, limit)
+	return tasks, err
+}
+
+// SentWithTarget also returns the resolved filter for local journal entries.
+// Use the same device snapshot so a rename cannot split the two lists.
+func (s *Session) SentWithTarget(ctx context.Context, to string, all bool, limit int) ([]SentTask, string, error) {
+	var targetID, sourceID string
 	if limit <= 0 || limit > MaxSentLimit {
 		limit = 50
 	}
 	devs, cur, err := s.resolveSelf(ctx)
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	if !all {
+		sourceID = cur.ID
 	}
 	targets := devs
 	if to != "" {
 		d, err := resolveTarget(devs, to)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
+		targetID = d.ID
 		targets = []inboxclient.Device{d}
 	}
 	var out []SentTask
@@ -195,12 +207,12 @@ func (s *Session) Sent(ctx context.Context, to string, all bool, limit int) ([]S
 		if !isInertID(d.ID) {
 			continue
 		}
-		tasks, err := s.client.ListTasks(ctx, d.ID, limit)
+		tasks, err := s.client.listTasksFrom(ctx, d.ID, limit, sourceID)
 		if statusOf(err) == http.StatusNotFound {
 			continue // removed between the two reads
 		}
 		if err != nil {
-			return nil, readErr(err)
+			return nil, "", readErr(err)
 		}
 		for _, t := range tasks {
 			if !isInertID(t.ID) {
@@ -212,7 +224,7 @@ func (s *Session) Sent(ctx context.Context, to string, all bool, limit int) ([]S
 		}
 	}
 	sort.SliceStable(out, func(i, k int) bool { return out[i].CreatedAt > out[k].CreatedAt })
-	return out, nil
+	return out, targetID, nil
 }
 
 // findTask locates a task by id: on the --to device when given, else by a

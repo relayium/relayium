@@ -180,6 +180,7 @@
   let pairRoom = $state<RoomController | null>(null);
   let minted = $state<Extract<PairMintResult, { ok: true }> | null>(null);
   let minting = $state(false);
+  let pairSelection = 0;
   let mintRefusal = $state<string | null>(null);
   let joinError = $state<string | null>(null);
   /**
@@ -481,6 +482,7 @@
 
   async function createCode() {
     if (cryptoPhase !== "ready" || torndown || minting || residentFenced) return;
+    const selection = ++pairSelection;
     minting = true;
     mintRefusal = null;
     try {
@@ -488,7 +490,7 @@
       // Re-checked after the mint: a quit can begin and be answered while the
       // request is in flight, and installing a live code into the page — or
       // opening the room for it — would be starting work the answer excluded.
-      if (residentFenced) return;
+      if (residentFenced || torndown || selection !== pairSelection) return;
       if (result.ok) {
         minted = result;
         pairRoom?.stop();
@@ -510,17 +512,25 @@
       // `createPairCode` throws when the authority that started it went away —
       // a sign-out, an account switch, a reload. There is no code to install
       // and nothing to say beyond that it did not happen.
-      mintRefusal = t("pairUnavailable");
+      if (selection === pairSelection && !torndown) mintRefusal = t("pairUnavailable");
     } finally {
       minting = false;
     }
   }
 
+  function invalidateInvitation() {
+    pairSelection++;
+    minted = null;
+    // Main owns both the QR code and the pending mint. Local state is
+    // withdrawn immediately even if the document is already detaching.
+    void bridge.pairHandoff.invalidate().catch(() => {});
+  }
+
   /** Leave the pairing room and clear its code. */
   function leavePair() {
+    invalidateInvitation();
     pairRoom?.stop();
     pairRoom = null;
-    minted = null;
     joinError = null;
     mintRefusal = null;
   }
@@ -532,8 +542,9 @@
       joinError = t("pairBadCode");
       return;
     }
+    invalidateInvitation();
     joinError = null;
-    minted = null;
+    mintRefusal = null;
     pairRoom?.stop();
     pairRoom = openRoom({ kind: "code", code: trimmed });
   }
@@ -917,7 +928,9 @@
          for the device that is not going to type six characters. Beside the
          pairing controls rather than inside them, because it exists only while
          a code does and renders nothing otherwise. -->
-    <PairHandoff controller={pairHandoff} />
+    {#if minted && pairHandoff.view.kind === "live" && pairHandoff.view.code === minted.code}
+      <PairHandoff controller={pairHandoff} />
+    {/if}
   {:else if page() === "stored"}
     <StoredPage
       {stored}

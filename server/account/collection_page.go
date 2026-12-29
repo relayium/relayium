@@ -2,7 +2,6 @@ package account
 
 import (
 	"context"
-	"database/sql"
 	"net/url"
 	"strconv"
 	"strings"
@@ -88,7 +87,7 @@ func (p collectionPage) filterFrom(owner string, now int64, from string) (string
 	}
 	return where, args
 }
-func (p collectionPage) list(ctx context.Context, db *sql.DB, where string, args []any) ([]collectEntry, string, error) {
+func (p collectionPage) list(ctx context.Context, db collectReader, where string, args []any) ([]collectEntry, string, error) {
 	field, op, order := "committed", "<", " DESC"
 	if p.Order == "expiry" {
 		field, op, order = "file_expires", ">", " ASC"
@@ -130,7 +129,7 @@ func (p collectionPage) list(ctx context.Context, db *sql.DB, where string, args
 
 // Read only the IDs of addresses with copies. Encrypted records are
 // fetched separately and only by a connected browser missing that key.
-func collectionCopied(ctx context.Context, db *sql.DB, owner, gen string, links []collectLink) (int, error) {
+func collectionCopied(ctx context.Context, db collectReader, owner, gen string, links []collectLink) (int, error) {
 	rows, err := db.QueryContext(ctx, `SELECT b.link FROM collection_copies b JOIN collections c ON c.id=b.link JOIN collection_profiles p ON c.owner=p.owner WHERE c.owner=? AND p.sync_id=?`, owner, gen)
 	if err != nil {
 		return 0, err

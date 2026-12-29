@@ -284,6 +284,7 @@ var adminEN = map[string]string{
 	"取消排空":        "Cancel drain",
 	"开始排空":        "Start drain",
 	"个 /":         "of",
+	"文件数未知，请勿卸载":  "File count unavailable. Do not uninstall.",
 	"0 个 · 可随时卸载": "0 · safe to uninstall now",
 	"0 个 · 可随时移除": "0 · safe to remove now",
 	"查询失败，结果未知":   "query failed, result unknown",

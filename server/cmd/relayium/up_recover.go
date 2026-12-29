@@ -8,8 +8,10 @@ import (
 	"io"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/relayium/relayium/internal/cloud"
+	"github.com/relayium/relayium/internal/sshx"
 )
 
 // exitUpUnknown is `up`'s exit status when the server may or may not have
@@ -21,19 +23,31 @@ const exitUpUnknown = 3
 // link (and with it the key); no other outcome carries anything secret.
 type upDoc struct {
 	*UploadPolicy
-	Status    string                     `json:"status"` // uploaded | unknown | gone | conflict | failed | pending
-	Link      string                     `json:"link,omitempty"`
-	ID        string                     `json:"id,omitempty"`
-	ExpiresAt int64                      `json:"expiresAt,omitempty"`
-	Operation string                     `json:"operation,omitempty"`
-	Error     string                     `json:"error,omitempty"`
-	Message   string                     `json:"message,omitempty"`
-	Pending   []cloud.UpOperationSummary `json:"pending,omitempty"`
+	Status    string                      `json:"status"` // uploaded | unknown | gone | conflict | failed | pending
+	Link      string                      `json:"link,omitempty"`
+	ID        string                      `json:"id,omitempty"`
+	ExpiresAt int64                       `json:"expiresAt,omitempty"`
+	Operation string                      `json:"operation,omitempty"`
+	Error     string                      `json:"error,omitempty"`
+	Message   string                      `json:"message,omitempty"`
+	Pending   *[]cloud.UpOperationSummary `json:"pending,omitempty"`
 }
 
 type upOutput struct {
 	stdout, stderr io.Writer
 	json           bool
+	configDir      string
+}
+
+// Include an explicitly selected directory in every recovery command.
+func (o upOutput) hint(id string) string {
+	if o.configDir == "" {
+		return id
+	}
+	if strings.IndexFunc(o.configDir, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+		return id + " --config-dir '<original directory>'"
+	}
+	return id + " --config-dir " + sshx.ShellQuote(o.configDir)
 }
 
 func (o upOutput) emit(d upDoc) {
@@ -56,7 +70,7 @@ func (o upOutput) unknown(opID string, err error) int {
 	}
 	fmt.Fprintln(o.stderr, err)
 	fmt.Fprintf(o.stderr, "This upload was recorded on this machine as operation %s.\n", opID)
-	fmt.Fprintf(o.stderr, "  `relayium up --recover %s` asks the server whether it arrived -- without uploading or counting it again --\n", opID)
+	fmt.Fprintf(o.stderr, "  `relayium up --recover %s` asks the server whether it arrived -- without uploading or counting it again --\n", o.hint(opID))
 	fmt.Fprintln(o.stderr, "  and prints the link if it did. Run it later if the server cannot answer yet.")
 	return exitUpUnknown
 }
@@ -80,15 +94,14 @@ func (o upOutput) uploaded(cfgDir string, op cloud.UpOperation, client *cloud.Cl
 		if op.Version == 2 {
 			command = "--resume"
 		}
-		fmt.Fprintf(o.stderr, "  It is kept as operation %s: `relayium up %s %s` prints it again.\n", op.ID, command, op.ID)
+		fmt.Fprintf(o.stderr, "  It is kept as operation %s: `relayium up %s %s` prints it again.\n", op.ID, command, o.hint(op.ID))
 		return 1
 	}
-	if rerr := cloud.RemoveUpOperation(cfgDir, op.ID); rerr != nil {
-		fmt.Fprintf(o.stderr, "note: could not remove the finished operation record %s: %v\n", op.ID, rerr)
-	}
-	if op.Version == 2 {
-		if err := cloud.RemoveUpSpool(cfgDir, op.ID); err != nil {
-			fmt.Fprintln(o.stderr, "note: finished encrypted copy could not be removed:", err)
+	// Keep the record discoverable until its encrypted copy is gone.
+	if err := removeUploadFiles(cfgDir, op); err != nil {
+		fmt.Fprintf(o.stderr, "note: local cleanup incomplete for operation %s: %v\n", op.ID, err)
+		if op.Version == 2 {
+			fmt.Fprintf(o.stderr, "Retry cleanup with relayium up --discard %s\n", o.hint(op.ID))
 		}
 	}
 	if !o.json {
@@ -142,7 +155,7 @@ func upRecover(id, configDir string, out upOutput) int {
 		return out.fail("operation_unusable", err)
 	}
 	if op.Version == 2 {
-		return out.fail("use_resume", fmt.Errorf("this upload has an encrypted local copy; use `relayium up --resume %s`", op.ID))
+		return out.fail("use_resume", fmt.Errorf("this upload has an encrypted local copy; use `relayium up --resume %s`", out.hint(op.ID)))
 	}
 	creds, ok, err := cloud.Load(cfgDir)
 	if err != nil {
@@ -204,7 +217,7 @@ func upPending(configDir string, out upOutput) int {
 		if list == nil {
 			list = []cloud.UpOperationSummary{}
 		}
-		out.emit(upDoc{Status: "pending", Pending: list})
+		out.emit(upDoc{Status: "pending", Pending: &list})
 		return 0
 	}
 	if len(list) == 0 {
@@ -219,8 +232,17 @@ func upPending(configDir string, out upOutput) int {
 		fmt.Fprintf(out.stdout, "%s  %s  %d file(s), %d bytes  %s  %s\n", s.ID,
 			time.Unix(s.CreatedAt, 0).UTC().Format(time.RFC3339), s.Files, s.Bytes, s.Account, s.Server)
 		if s.Resumable {
-			fmt.Fprintf(out.stdout, "  encrypted copy: %s; continue with `relayium up --resume %s`\n", s.Phase, s.ID)
+			fmt.Fprintf(out.stdout, "  encrypted copy: %s; continue with `relayium up --resume %s`\n", s.Phase, out.hint(s.ID))
 		}
 	}
 	return 0
+}
+
+func removeUploadFiles(dir string, op cloud.UpOperation) error {
+	if op.Version == 2 {
+		if err := cloud.RemoveUpSpool(dir, op.ID); err != nil {
+			return err
+		}
+	}
+	return cloud.RemoveUpOperation(dir, op.ID)
 }

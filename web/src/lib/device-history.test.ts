@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { deviceRecords, matchRecord, recordDeviceSend, setHistoryAccount } from "./device-history.svelte";
+import { describe, expect, it, vi } from "vitest";
+import * as persisted from "./device-history-store";
+import { historyStorage, deviceRecords, matchRecord, recordDeviceSend, setHistoryAccount } from "./device-history.svelte";
 
 describe("Device Inbox sent history", () => {
   it("retains the target and record identity for a matching name or folded body", () => {
@@ -16,4 +17,22 @@ describe("Device Inbox sent history", () => {
     expect(deviceRecords("bob")).toEqual([]);
     expect(deviceRecords("alice")).toEqual([]);
   });
+});
+
+it("refreshes storage status when another tab opted out during a send", async () => {
+  const restore = vi.spyOn(persisted, "restoreSavedHistory")
+    .mockResolvedValueOnce({ enabled: true, failed: false, records: [] })
+    .mockResolvedValue({ enabled: false, failed: false, records: [] });
+  vi.spyOn(persisted, "persistRecord").mockResolvedValue(false);
+  try {
+    setHistoryAccount("two-tabs");
+    await vi.waitFor(() => expect(historyStorage().enabled).toBe(true));
+    recordDeviceSend("two-tabs", { id: "a", device: "desktop", peer: "other", at: 3, fields: ["new"] });
+    await vi.waitFor(() => expect(historyStorage()).toMatchObject({ enabled: false, busy: false }));
+    expect(restore).toHaveBeenCalledTimes(2);
+    expect(deviceRecords("two-tabs").map(row => row.id)).toEqual(["a"]);
+  } finally {
+    setHistoryAccount("");
+    vi.restoreAllMocks();
+  }
 });

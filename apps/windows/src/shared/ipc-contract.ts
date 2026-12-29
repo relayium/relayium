@@ -109,6 +109,8 @@ export const IPC = {
    * minted code into something a person can hand to another device.
    */
   pairHandoffState: "relayium:pair-handoff-state",
+  /** Drop both the pending mint ticket and the current invitation on room change. */
+  pairHandoffInvalidate: "relayium:pair-handoff-invalidate",
   /**
    * Copy the join link, by NAMING the action rather than supplying the text.
    *

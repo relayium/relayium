@@ -29,6 +29,7 @@
   let duplicate=$state(false), confirmed=$state(false);
   let offline=$state(false), resumeWhenOnline=false;
   let stamp="";
+  let checkingRepeat = $state(false);
   let submittedNames=$state.raw<string[]>([]);
   let opens=$state(0), remaining=$state(0);
   $effect(()=>{
@@ -44,14 +45,16 @@
     return ()=>clearInterval(timer);
   });
   function checkRepeat(list:PickedFile[]){
-    duplicate=confirmed=false;
+    duplicate=confirmed=checkingRepeat=false;
+    stamp="";
     if(!address||!list.length)return;
     const token=address.token;
+    checkingRepeat=true;
     void tokenHash(JSON.stringify([token,list.map(p=>[p.file.name,p.file.size,p.file.lastModified]).sort()])).then(hash=>{
       if(files!==list)return;
       stamp=hash;
       duplicate=Number(sessionStorage.getItem("collect-confirmed/"+hash))>Date.now()-86400000;
-    }).catch(()=>{});
+    }).catch(()=>{}).finally(()=>{ if(files===list) checkingRepeat=false; });
   }
   function connection(){
     offline=!navigator.onLine;
@@ -145,7 +148,7 @@
     } else if (info.maxWire !== undefined && wire > info.maxWire) {
       error = zh ? "加密后超出传输上限，请减少文件。" : "The encrypted batch is too large. Choose fewer files.";
     } else {
-      try { prepare(list, info); files = list; stamp="";checkRepeat(list); }
+      try { prepare(list, info); files = list; checkRepeat(list); }
       catch { error = zh ? "文件名重复、无效或清单过长。" : "Duplicate or invalid name, or the file list is too long."; }
     }
   }
@@ -166,7 +169,7 @@
   }
 
   async function send() {
-    if (done || !address || busy || (!pending && (!info || !total))) return;
+    if (done || !address || busy || checkingRepeat || (!pending && (!info || !total))) return;
     error = ""; busy = true; progress = undefined; stage = "preparing";
     upload = new AbortController();
     const release = holdCollection();
@@ -324,7 +327,8 @@
         <ul>{#each files as item,i}
           <li class="line"><bdi>{item.path ?? item.file.name}</bdi>
             <small>{size(item.file.size)}</small>
-            <button disabled={busy} onclick={() => {files = files.filter((_, j) => i !== j); error = "";}}>{zh ? "移除" : "Remove"}</button>
+            <button disabled={busy} aria-label={(zh ? "移除" : "Remove") + " " + (i + 1) + " · " + (item.path ?? item.file.name)}
+              onclick={() => { files = files.filter((_, j) => i !== j); checkRepeat(files); error = ""; }}>{zh ? "移除" : "Remove"}</button>
           </li>
         {/each}</ul>
         {#if upload}
@@ -342,7 +346,7 @@
           </div>
         {:else}
           <div class="actions">
-            <button class="primary" disabled={!total || busy || offline || (duplicate&&!confirmed)} onclick={send}>{zh ? "加密并提交" : "Encrypt and submit"} · {size(total)}</button>
+            <button class="primary" disabled={!total || busy || checkingRepeat || offline || (duplicate&&!confirmed)} onclick={send}>{zh ? "加密并提交" : "Encrypt and submit"} · {size(total)}</button>
             <button disabled={busy} onclick={() => {files = []; error = "";}}>{zh ? "清空" : "Clear"}</button>
           </div>
         {/if}

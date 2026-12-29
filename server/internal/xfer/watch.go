@@ -317,10 +317,8 @@ func (l *watchLoop) reconcile() error {
 // excluded is true only if every source root containing p excludes it.
 // A nested directory explicitly selected as a root still gets its own watch.
 func (l *watchLoop) excluded(p string) bool {
-	if len(l.opts.Excludes) == 0 {
-		return false
-	}
-	matchedRoot := false
+	// Single files share a directory watch with unrelated siblings.
+	// Only descendants and ancestors of selected roots affect a sync.
 	prefix := strings.TrimSuffix(p, string(filepath.Separator)) + string(filepath.Separator)
 	for _, root := range l.roots {
 		// An excluded ancestor may still hold another explicit source. Watch
@@ -332,12 +330,11 @@ func (l *watchLoop) excluded(p string) bool {
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			continue
 		}
-		matchedRoot = true
-		if !l.opts.Excludes.excludesPath(filepath.ToSlash(rel)) {
+		if len(l.opts.Excludes) == 0 || !l.opts.Excludes.excludesPath(filepath.ToSlash(rel)) {
 			return false
 		}
 	}
-	return matchedRoot
+	return true
 }
 
 // observe keeps the watch set in step with the tree.

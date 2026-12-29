@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { vi, describe, it, expect, beforeEach } from "vitest";
 import {
   recordTransfer,
   loadHistory,
@@ -69,4 +69,26 @@ describe("history opt-out", () => {
     recordTransfer({ name: "a.txt", size: 1, direction: "send", peer: "p" });
     expect(loadHistory()).toHaveLength(1);
   });
+});
+
+it("frees space before writing the opt-out and keeps the page off even if that write fails", () => {
+  const entry = { name: "a", size: 1, direction: "send" as const, peer: "p" };
+  recordTransfer(entry);
+  const put = Storage.prototype.setItem;
+  const limited = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function(this: Storage, key, value) {
+    if (this.getItem("relayium.history")) throw new Error("full");
+    put.call(this, key, value);
+  });
+  try {
+    expect(setHistoryEnabled(false)).toBe(true);
+    expect(localStorage.getItem("relayium.history.off")).toBe("1");
+    setHistoryEnabled(true);
+    limited.mockImplementationOnce(() => { throw new Error("full"); });
+    expect(setHistoryEnabled(false)).toBe(false);
+    recordTransfer(entry);
+    expect(localStorage.getItem("relayium.history")).toBeNull();
+  } finally {
+    limited.mockRestore();
+    setHistoryEnabled(true);
+  }
 });

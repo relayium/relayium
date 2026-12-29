@@ -329,6 +329,7 @@
   // storage during render.
   let history = $state<HistEntry[]>(loadHistory());
   let historyKeep = $state(historyEnabled());
+  let historyPreferenceFailed = $state(false);
   let notice = $state(""); // transient hint (e.g. "busy", "too many files")
   let dragActive = $state(false);
   let dragDepth = 0; // non-reactive: dragenter/dragleave fire per element; count to know when the drag truly leaves the window
@@ -1771,7 +1772,8 @@
     // A failed hand-off must be said out loud: without it the app opens as if
     // nothing had been shared (the cached plaintext is already deleted by then).
     drainSharedFiles().then(({ files, failed }) => {
-      if (files.length) setOutbox(files.map((file) => ({ file })));
+      if (files.length > MAX_FILES) flash(messages[lang()].tooManyFiles(MAX_FILES));
+      else if (files.length) setOutbox(files.map((file) => ({ file })));
       if (failed) flash(messages[lang()].shareTargetFailed);
     });
     if (!window.isSecureContext || !crypto.subtle) {
@@ -2186,7 +2188,8 @@
   // so the panel has to be re-read either way.
   function toggleHistoryKeep(e: Event) {
     historyKeep = (e.currentTarget as HTMLInputElement).checked;
-    setHistoryEnabled(historyKeep);
+    historyPreferenceFailed = !setHistoryEnabled(historyKeep);
+    historyKeep = historyEnabled();
     history = loadHistory();
   }
   function toggleVerify(e: Event) {
@@ -3019,6 +3022,9 @@
                 <input type="checkbox" checked={historyKeep} onchange={toggleHistoryKeep} />
                 {t.historyKeep}
               </label>
+              {#if historyPreferenceFailed}
+                <p role="alert">{lang()==="zh" ? "无法保存偏好。请检查浏览器存储权限和可用空间。" : "Could not save this preference. Check storage access and free space."}</p>
+              {/if}
             </details>
           </section>
         {/if}

@@ -1,5 +1,6 @@
 <!-- web/src/lib/CodePairing.svelte -->
 <script lang="ts">
+  import { MAX_FILES } from "./manifest";
   import { CODE_LEN, isValidCode, normalizeCode } from "./pair-code";
   import { copyFeedback } from "./clipboard.svelte";
   import { createPair, CROSS_PATH, HttpError, pairPreflight, PAIR_TRAFFIC_SPENT, type PairPreflight } from "./transfer-link";
@@ -148,7 +149,7 @@
   // other device joins, so nothing here needs to know about the transport.
   function stagePicked(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
-    if (input.files?.length) addToOutbox(pickedFromInput(input.files));
+    if (input.files?.length) err = addToOutbox(pickedFromInput(input.files)) ? "" : t.tooManyFiles(MAX_FILES);
     input.value = ""; // allow re-picking the same files
   }
 
@@ -299,7 +300,7 @@
     try {
       const picked = await filesFromDataTransfer(e.dataTransfer);
       if (generation !== preflightGen) return interrupted?.();
-      if (picked.length) addToOutbox(picked);
+      if (picked.length) err = addToOutbox(picked) ? "" : t.tooManyFiles(MAX_FILES);
     } catch {
       if (generation !== preflightGen) return interrupted?.();
       err = t.stored.errFolder;

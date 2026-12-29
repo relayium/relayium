@@ -105,9 +105,19 @@ export async function dashboard(tag = "", signal?: AbortSignal, query?: URLSearc
 export const editLink = (link: Link, changes: {
     title:string; description:string; rate:number; password?:string; expires?:number; freezeMinutes?:number; form?:CollectionForm;
   }) => api<void>("/api/collections/"+id(link.id)+"/settings","PUT",{...changes,revision:link.revision});
+export class PartialMarkError extends Error {
+  constructor(readonly confirmed: number, readonly total: number, cause: unknown) {
+    super("Some batches were already marked", { cause });
+  }
+}
 export async function markReceipts(entries:Receipt[],status:Mark|"seen",signal?:AbortSignal) {
   for (let i=0;i<entries.length;i+=100) {
-    await api<void>("/api/collections/marks","PUT",{files:entries.slice(i,i+100).map(e=>id(e.fileId)),status},signal);
+    try {
+      await api<void>("/api/collections/marks","PUT",{files:entries.slice(i,i+100).map(e=>id(e.fileId)),status},signal);
+    } catch (error) {
+      if (!i || signal?.aborted) throw error;
+      throw new PartialMarkError(i, entries.length, error);
+    }
   }
 }
 export const collectionHistory = () => api<Daily[]>("/api/collections/history");

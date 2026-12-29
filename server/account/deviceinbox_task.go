@@ -365,7 +365,7 @@ func (s *Service) handleListInboxTasks(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	tasks, err := s.store.ListInboxTasks(r.Context(), deviceID, u.ID, s.now().Unix(), limit)
+	tasks, err := s.store.ListInboxTasksFrom(r.Context(), deviceID, u.ID, r.URL.Query().Get("sourceDeviceId"), s.now().Unix(), limit)
 	if err != nil {
 		http.Error(w, "server error", http.StatusInternalServerError)
 		return

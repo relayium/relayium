@@ -825,6 +825,7 @@ export function registerHandlers(
   });
 
   router.handle(IPC.pairHandoffState, async () => pairHandoff.view());
+  router.handle(IPC.pairHandoffInvalidate, async () => pairHandoff.invalidate());
 
   router.handle(IPC.pairHandoffCopy, async (payload) => {
     const body = expectObject(payload);

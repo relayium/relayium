@@ -60,7 +60,14 @@ export function recordDeviceSend(account: string, record: DeviceHistoryRecord) {
   if (!account || account !== owner || records.some(item => item.id === record.id)) return;
   records = [record, ...records];
   const epoch = generation;
-  if (storage.enabled || storage.busy) void persistRecord(account, record).catch(() => {
+  if (storage.enabled || storage.busy) void persistRecord(account, record).then(stored => {
+    // Another tab may have switched storage off or replaced its generation.
+    // Keep this tab's temporary row, but read the actual preference again.
+    if (!stored && epoch === generation && storage.enabled && !storage.busy) {
+      storage = { ...storage, busy: true };
+      void restore(account, ++generation);
+    }
+  }).catch(() => {
     if (epoch === generation) storage = { ...storage, failed: true };
   });
 }

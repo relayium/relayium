@@ -1,3 +1,4 @@
+import { MissingDownloadBlock } from "./download-prefix";
 import { checkpoint, pendingShare, readShare, spoolShare, withShareLock, type SavedShare, type CollectionSpool } from "./upload-recovery";
 // API wrappers for the zero-knowledge stored-transfer mode. All encryption
 // happens here/in store-crypto; the server only ever receives ciphertext.
@@ -1881,7 +1882,10 @@ export async function downloadBlob(
       }
     } catch (e) {
       await discard(res);
-      if (!writing && !signal?.aborted) await prefix.clear().catch(()=>{});
+      if (!writing && !signal?.aborted) {
+        await prefix.clear().catch(()=>{});
+        if (e instanceof MissingDownloadBlock) throw new DownloadNetworkError(e);
+      }
       throw e;
     }
   }

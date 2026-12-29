@@ -395,7 +395,7 @@ func runUp(args []string, stdout, stderr io.Writer) int {
 	if err := parseArgs(fs, args); err != nil {
 		return 2
 	}
-	out := upOutput{stdout: stdout, stderr: stderr, json: asJSON}
+	out := upOutput{stdout: stdout, stderr: stderr, json: asJSON, configDir: configDir}
 	paths := fs.Args()
 	if resumeID != "" || discardID != "" {
 		if len(paths) != 0 || burn || ttlArg != "" || maxDownloads != 0 || server != "" || pending || recoverID != "" || resumable || (resumeID != "" && discardID != "") {

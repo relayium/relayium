@@ -598,7 +598,7 @@ func retryInboxLocalBlockers(ctx context.Context, cfgDir string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	tasks, err := sess.client.Pending(ctx, 0)
+	tasks, err := sess.client.Pending(ctx, inbox.MaxPendingTasksPerDevice)
 	if err != nil {
 		return 0, err
 	}

@@ -804,6 +804,11 @@ public final class InboxController: ObservableObject {
                                          senderName: names[receipt.senderDeviceID] ?? "")
             record.add(receipt)
         }
+        live.allowNewWork = { [weak self] in
+            guard let self else { return false }
+            return self.isCurrent(generation) && self.passToken == token
+                && !self.isPaused && self.isForeground
+        }
         live.onPending = { [record] tasks in record.observe(pending: tasks) }
         live.log = { [weak self, record] event in
             switch event {

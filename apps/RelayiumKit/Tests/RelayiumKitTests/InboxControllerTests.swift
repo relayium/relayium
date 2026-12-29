@@ -170,6 +170,36 @@ final class InboxControllerTests: XCTestCase {
                         "the loop never reached sleep #\(count)", file: file, line: line)
     }
 
+    func testPauseWhilePendingIsInFlightPreventsClaim() async throws {
+        // Pause while the check is outstanding.
+        do {
+            let harness = try makeHarness()
+            try await seedKey(harness, account: accountA)
+            try enable(harness, account: accountA, policy: .auto)
+            let transport = transport(harness, accountA)
+            harness.controller.session(identity(accountA))
+            await waitForSleep(harness, atLeast: 1)
+            transport.pendingGate.close()
+            transport.pendingResults = [.success([InboxTask(id: "task1", state: .queued)])]
+            transport.claimResult = .success((deliveries: [], leaseSeconds: 300))
+            let priorCount = transport.calls.count
+            XCTAssertTrue(harness.controller.checkNow())
+            await waitUntil({ transport.pendingGate.isWaiting }, "the check never ran")
+            harness.controller.pause()
+            XCTAssertEqual(harness.controller.manualCheck, .none)
+            transport.pendingGate.open()
+            await waitForSleep(harness, atLeast: 2)
+            XCTAssertEqual(harness.controller.state, .paused)
+            XCTAssertEqual(harness.controller.manualCheck, .none,
+                           "a paused inbox reported the answer to a withdrawn check")
+            XCTAssertFalse(transport.calls.dropFirst(priorCount).contains {
+                if case .claim = $0 { return true }
+                return false
+            }, "claim after pause")
+            harness.controller.signedOut()
+        }
+    }
+
     func testVisibleInboxDiscoversEveryTwoSecondsWithoutRepeatedHeartbeats() async throws {
         let h = try makeHarness()
         try await seedKey(h, account: accountA)

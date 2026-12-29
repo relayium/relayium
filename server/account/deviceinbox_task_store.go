@@ -348,6 +348,11 @@ func (s *SQLiteStore) GetInboxTask(ctx context.Context, taskID, userID string, n
 }
 
 func (s *SQLiteStore) ListInboxTasks(ctx context.Context, deviceID, userID string, now int64, limit int) ([]InboxTask, error) {
+	return s.ListInboxTasksFrom(ctx, deviceID, userID, "", now, limit)
+}
+
+// Apply the optional sender filter before truncating the target history.
+func (s *SQLiteStore) ListInboxTasksFrom(ctx context.Context, deviceID, userID, source string, now int64, limit int) ([]InboxTask, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 500
 	}
@@ -362,7 +367,8 @@ func (s *SQLiteStore) ListInboxTasks(ctx context.Context, deviceID, userID strin
 	rows, err := tx.QueryContext(ctx,
 		`SELECT `+inboxTaskCols+` FROM inbox_tasks
 		  WHERE target_device_id = ? AND user_id = ?
-		  ORDER BY created_at DESC, id DESC LIMIT ?`, deviceID, userID, limit)
+            AND (? = '' OR source_device_id = ?)
+		  ORDER BY created_at DESC, id DESC LIMIT ?`, deviceID, userID, source, source, limit)
 	if err != nil {
 		return nil, err
 	}

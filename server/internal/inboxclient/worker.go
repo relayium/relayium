@@ -310,7 +310,7 @@ func (w *Worker) heartbeat(ctx context.Context) error {
 // probeDir refreshes the receive-directory verdict and notices a recovery.
 func (w *Worker) probeDir() {
 	ready := CheckReceiveDir(w.opt.Config.Dir) == nil
-	w.recovered = ready && !w.dirReady
+	w.recovered = ready && (!w.dirReady || w.recovered)
 	if ready != w.dirReady {
 		w.log.logf("inbox: receive directory is now %s", readyWord(ready))
 	}
@@ -357,8 +357,7 @@ func (w *Worker) pass(ctx context.Context) (pollResult, error) {
 		// local reason, and nothing else: a task held under the `ask` policy is
 		// waiting for a person, and auto-accepting it would be this machine
 		// answering a question that was asked of its owner (PRD §8).
-		w.requeueLocallyBlocked(ctx)
-		w.recovered = false
+		w.recovered = !w.requeueLocallyBlocked(ctx)
 	}
 
 	// Inspect every parked task for recovery. The lease still covers just one.
@@ -518,11 +517,12 @@ func (w *Worker) markReported(journals *JournalStore, taskID string) {
 // task still does not fit. A `name_conflict` needs a person to look at the
 // directory, and a task held under the `ask` policy carries no error code at
 // all, so neither is touched automatically.
-func (w *Worker) requeueLocallyBlocked(ctx context.Context) {
+func (w *Worker) requeueLocallyBlocked(ctx context.Context) bool {
 	tasks, err := w.opt.Client.Pending(ctx, inbox.MaxPendingTasksPerDevice)
 	if err != nil {
-		return
+		return false
 	}
+	complete := true
 	blockedLocally := []string{
 		inbox.TaskErrPermissionDenied, inbox.TaskErrDirectoryUnavailabl,
 	}
@@ -531,11 +531,13 @@ func (w *Worker) requeueLocallyBlocked(ctx context.Context) {
 			continue
 		}
 		if _, err := w.opt.Client.Accept(ctx, t.ID, true); err != nil {
+			complete = false
 			w.log.logf("inbox: task %s could not be re-queued: %v", t.ID, redact(err))
 			continue
 		}
 		w.log.logf("inbox: task %s re-queued after the local blocker cleared", t.ID)
 	}
+	return complete
 }
 
 // fatalServerError recognises the rejections that mean "stop", not "retry".

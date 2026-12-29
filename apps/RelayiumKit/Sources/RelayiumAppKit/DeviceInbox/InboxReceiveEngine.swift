@@ -48,6 +48,9 @@ public struct InboxReceiveEngine: Sendable {
     /// Called with the raw list, before any decision is taken about it, so a
     /// caller sees what central said rather than what this pass did with it.
     public var onPending: (@Sendable ([InboxTask]) -> Void)?
+    // Check after suspension, before initiating new work. Already leased
+    // deliveries still finish normally while the user is paused.
+    var allowNewWork: (@MainActor @Sendable () -> Bool)?
     /// A DURABLE commit, and the only event in the product from which a "saved"
     /// claim may be built. Emitted after `InboxReceiver.deliver` has returned and
     /// the journal says completed — never from a claim, a byte count or a report.
@@ -219,6 +222,7 @@ public struct InboxReceiveEngine: Sendable {
             await requeueUnjudged(pending)
         }
 
+        guard await allowNewWork?() != false else { return .idle }
         let claimed = try await transport.claim(max: InboxProtocol.claimBatch)
         guard let delivery = claimed.deliveries.first else {
             // Pending said there was work but the claim leased none: another worker
@@ -356,6 +360,7 @@ public struct InboxReceiveEngine: Sendable {
     private func requeueUnjudged(_ tasks: [InboxTask]) async {
         guard announcedPolicy == .auto else { return }
         for task in tasks where task.state == .attentionRequired && task.errorCode.isNone {
+            guard await allowNewWork?() != false else { return }
             _ = try? await transport.accept(taskID: task.id, accept: true)
         }
     }
@@ -380,6 +385,7 @@ public struct InboxReceiveEngine: Sendable {
             default:
                 continue
             }
+            guard await allowNewWork?() != false else { return }
             _ = try? await transport.accept(taskID: task.id, accept: true)
         }
     }

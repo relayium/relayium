@@ -470,6 +470,8 @@ jobs:
       # new lane in this job — vite-preview only, single tabs, no rendezvous fixture —
       # placed here so a page-shell regression fails fast before the heavier
       # real-signalling journeys below spend their minutes.
+      - run: node e2e/share-prefix.mjs
+        if: needs.evidence.outputs.reuse != 'true'
       - run: npm run test:e2e:page-shell
         if: needs.evidence.outputs.reuse != 'true'
       # Two real tabs in one real pairing-code room, driving the freshly built
@@ -662,6 +664,8 @@ jobs:
       # The script serves web/dist through the real server, so the build has to
       # exist before it runs — the same ordering constraint as the a11y scan.
       - run: npm run build
+        if: needs.evidence.outputs.reuse != 'true'
+      - run: npm run test:collection
         if: needs.evidence.outputs.reuse != 'true'
       - run: npm run test:device-inbox
         if: needs.evidence.outputs.reuse != 'true'

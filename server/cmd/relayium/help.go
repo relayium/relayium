@@ -210,8 +210,9 @@ positional arguments:
 One line per message when typing interactively. Pipe stdin to send exact
 multiline content: pbpaste | relayium text 483920. At most 65,536 UTF-8 bytes
 per message — anything larger is a file, so use "relayium send". The other
-side's messages go to stdout (exact bytes when stdout is not a terminal); on a
-terminal each of their lines is shown as "peer> …" with control characters made
+side's messages go to stdout (exact bytes when neither stdin nor stdout is a terminal).
+With interactive input, redirected output ends each message with a newline.
+On a terminal each of their lines is shown as "peer> …" with control characters made
 visible. The session ends when both ends have finished, when either leaves, or
 after 10 minutes.
 

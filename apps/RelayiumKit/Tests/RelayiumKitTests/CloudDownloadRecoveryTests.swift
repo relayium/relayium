@@ -145,6 +145,24 @@ final class CloudDownloadRecoveryTests: XCTestCase {
 
     // MARK: - resolution
 
+    func testChangingReadyLinkInvalidatesPreviousDownload() async throws {
+        let first = try fixture(id: "busy-first",
+                                files: [ManifestFile(name: "first.txt", size: 3)],
+                                contents: ["first.txt": [1, 2, 3]])
+        let second = try fixture(id: "busy-second",
+                                 files: [ManifestFile(name: "second.txt", size: 1)],
+                                 contents: ["second.txt": [9]])
+        StubURLProtocol.router = { _ in .init(status: 200, body: first.metaBody) }
+        let m = model()
+        await resolved(m, first)
+        let parent = try tempDir()
+        m.linkText = second.link
+        XCTAssertEqual(m.state, .idle)
+        m.download(into: parent)
+        XCTAssertEqual(m.state, .idle)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: parent.appendingPathComponent("first.txt").path))
+    }
+
     /// A dropped connection while fetching metadata: the link is fine, the key
     /// is fine, nothing was decrypted. Retrying repeats the resolution.
     func testAMetadataNetworkFailureRetriesResolution() async throws {

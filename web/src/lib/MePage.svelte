@@ -331,7 +331,11 @@
   async function copyLink(id: string) {
     const key = shareKey(session().user?.id ?? "", id);
     if (!key) { fileKeys[id] = false; failed(); return; }
-    await linkCopy.copy(buildDownloadLink(location.origin, id, key), id);
+    const owner = session().user?.id;
+    const link = buildDownloadLink(location.origin, id, key);
+    if (!(await linkCopy.copy(link, id)) && owner && session().user?.id === owner && fileKeys[id]) {
+      window.prompt(lang() === "zh" ? "无法写入剪贴板，请手动复制完整链接。" : "Clipboard unavailable. Copy the complete link manually.", link);
+    }
   }
 
   async function addNode() {

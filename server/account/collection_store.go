@@ -124,6 +124,11 @@ type collectEntry struct {
 	FileID      string `json:"fileId"`
 	FileExpires int64  `json:"fileExpires"`
 }
+type collectReader interface {
+	collectQuery
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
 type collectQuery interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }

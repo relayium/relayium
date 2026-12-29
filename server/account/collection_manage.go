@@ -49,7 +49,7 @@ type collectionControls struct {
 	Changes    int64 `json:"changes"`
 }
 
-func enrichCollectionControls(ctx context.Context, db *sql.DB, owner string, links []collectLink) error {
+func enrichCollectionControls(ctx context.Context, db collectReader, owner string, links []collectLink) error {
 	rows, err := db.QueryContext(ctx, `SELECT link,opens,starts,finishes,failures,last_denial,frozen,rate,changes
  FROM collection_controls WHERE link IN (SELECT id FROM collections WHERE owner=?)`, owner)
 	if err != nil {

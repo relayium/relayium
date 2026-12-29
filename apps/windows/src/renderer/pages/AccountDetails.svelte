@@ -603,12 +603,12 @@
               {#if controller.collectionRows.length}
                 <label>{at("collectFilter")}<input type="search" bind:value={query}/></label>
                 {#each controller.collectionRows.filter(r=>(r.title+" "+r.reference).toLowerCase().includes(query.toLowerCase())) as row}
-                  <button onclick={()=>{reference=row.reference;controller.collectionNames=[];}}>{row.title} · {row.reference} · {row.files} {row.saved?"✓":""}</button>
+                  <button onclick={()=>{reference=row.reference;controller.changeReceipt();}}>{row.title} · {row.reference} · {row.files} {row.saved?"✓":""}</button>
                 {/each}
                 {#if controller.collectionNext}<button onclick={()=>void controller.receive("","","list",false,controller.collectionNext)}>{at("collectNext")}</button>{/if}
               {/if}
               <form onsubmit={e=>{e.preventDefault();void controller.receive(reference.trim().toUpperCase(),code,"save",trust);code="";}}>
-                <label>{at("collectRef")}<input autocomplete="off" maxlength="12" required pattern={"[A-Fa-f0-9]{12}"} oninput={()=>controller.collectionNames=[]} bind:value={reference}/></label>
+                <label>{at("collectRef")}<input autocomplete="off" maxlength="12" required pattern={"[A-Fa-f0-9]{12}"} oninput={()=>controller.changeReceipt()} bind:value={reference}/></label>
                 <label>{at("collectCode")}<input autocomplete="off" type="password" minlength="43" maxlength="43" required={!controller.collectionRemembered} bind:value={code}/></label>
                 <label><input type="checkbox" bind:checked={trust}/>{at("collectTrust")}</label>
                 {#if controller.collectionRemembered}<button type="button" onclick={()=>{trust=false;code="";void controller.receive("","","forget");}}>{at("collectForget")}</button>{/if}

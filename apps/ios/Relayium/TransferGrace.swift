@@ -70,8 +70,15 @@ final class TransferAlerts: InboxNotifying {
         }
     }
 
-    func uploadChanged(_ state: UploadState) {
+    @MainActor private var wasUploading = false
+
+    @MainActor func uploadChanged(_ state: UploadState) {
+        let active = wasUploading
+        wasUploading = false
         switch state {
+        case .uploading: wasUploading = true
+        case .interrupted(_, _, let message) where active && message != nil:
+            post(L10n.t(.notifyTransferStopped))
         case .done: post(L10n.t(.notifyUploadReady))
         case .failed: post(L10n.t(.notifyTransferStopped))
         default: break

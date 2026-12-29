@@ -7177,12 +7177,29 @@ func (s *SQLiteStore) GetSetting(ctx context.Context, key string) (int64, bool, 
 	return v, true, nil
 }
 
+const upsertSettingSQL = `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+
 func (s *SQLiteStore) SetSetting(ctx context.Context, key string, value, at int64) error {
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		upsertSettingSQL,
 		key, value, at)
 	return err
+}
+
+// SetSettings commits a validated form as one change, including coupled limits.
+func (s *SQLiteStore) SetSettings(ctx context.Context, values map[string]int64, at int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for key, v := range values {
+		if _, err := tx.ExecContext(ctx, upsertSettingSQL, key, v, at); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *SQLiteStore) GetReleaseCheck(ctx context.Context) (ReleaseCheck, error) {

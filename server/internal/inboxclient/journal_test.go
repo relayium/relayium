@@ -205,3 +205,27 @@ func TestWorkerLockExcludesASecondWorker(t *testing.T) {
 }
 
 var _ = time.Second
+
+func TestUnconfirmedReceiptsOutliveTaskAndRetention(t *testing.T) {
+	s := NewJournalStore(filepath.Join(t.TempDir(), "tasks"))
+	now := testNow()
+	old := now.Add(-2 * JournalRetention)
+	for _, j := range []Journal{
+		{TaskID: "expired", Completed: true, TaskExpiresAt: old.Unix()},
+		{TaskID: "recent", Completed: true, TaskExpiresAt: now.Unix()},
+		{TaskID: "legacy", Completed: true},
+		{TaskID: "unfinished", TaskExpiresAt: old.Unix()},
+	} {
+		if err := s.Save(&j, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Prune(now); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"expired", "recent", "legacy", "unfinished"} {
+		if _, found, err := s.Load(id); err != nil || found != (id != "expired") {
+			t.Errorf("%s found=%v err=%v", id, found, err)
+		}
+	}
+}

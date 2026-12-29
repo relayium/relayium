@@ -14,7 +14,7 @@ func upPaused(out upOutput, id string, err error) int {
 		out.emit(upDoc{Status: "paused", Operation: id, Error: "resumable_upload_stopped", Message: err.Error()})
 	}
 	fmt.Fprintln(out.stderr, "Upload stopped:", err)
-	fmt.Fprintf(out.stderr, "Encrypted copy and operation %s kept; `relayium up --resume %s` checks it and continues the same session.\n", id, id)
+	fmt.Fprintf(out.stderr, "Encrypted copy and operation %s kept; `relayium up --resume %s` checks it and continues the same session.\n", id, out.hint(id))
 	return exitUpUnknown
 }
 
@@ -54,13 +54,10 @@ func upResume(id, configDir string, out upOutput, discard bool) int {
 		return out.fail("operation_unusable", err)
 	}
 	if op.Version != 2 {
-		return out.fail("use_recover", fmt.Errorf("legacy upload: use `relayium up --recover %s`", id))
+		return out.fail("use_recover", fmt.Errorf("legacy upload: use `relayium up --recover %s`", out.hint(id)))
 	}
 	if discard {
-		if err = cloud.RemoveUpOperation(dir, id); err != nil {
-			return out.fail("cleanup_failed", err)
-		}
-		if err = cloud.RemoveUpSpool(dir, id); err != nil {
+		if err = removeUploadFiles(dir, op); err != nil {
 			return out.fail("cleanup_failed", err)
 		}
 		if out.json {

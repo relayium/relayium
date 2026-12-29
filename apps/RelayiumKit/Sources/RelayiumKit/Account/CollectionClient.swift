@@ -31,7 +31,17 @@ private final class NoCollectionRedirect: NSObject, URLSessionTaskDelegate {
 /// address private key and unsealed file key are never sent to the server.
 /// The panel can separately opt into a device-only Keychain copy of the sync code.
 public final class CollectionClient {
+    /// Mark a saved batch without retaining its manifest or key for retry.
+    public struct SaveReceipt: Identifiable {
+        public let id, reference: String
+        fileprivate let owner: String
+    }
+
     public struct Review {
+        public var receipt: SaveReceipt {
+            SaveReceipt(id: entry.fileId, reference: entry.reference, owner: owner)
+        }
+
         public let manifest: StoredManifest
         public let entry: CollectionPage.Entry
         fileprivate let key: [UInt8]
@@ -199,11 +209,15 @@ public final class CollectionClient {
     }
 
     public func markSaved(_ review: Review) async throws {
-        guard review.owner == owner else { throw CloudError.unauthorized }
+        try await markSaved(review.receipt)
+    }
+
+    public func markSaved(_ receipt: SaveReceipt) async throws {
+        guard receipt.owner == owner else { throw CloudError.unauthorized }
         var req = try request("/marks")
         req.httpMethod = "PUT"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try JSONSerialization.data(withJSONObject: ["status":"saved","files":[review.entry.fileId]])
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["status":"saved","files":[receipt.id]])
         let (_, response) = try await session.data(for: req)
         guard (response as? HTTPURLResponse)?.statusCode == 204 else { throw CloudError.decoding }
     }

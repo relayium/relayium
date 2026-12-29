@@ -1264,3 +1264,16 @@ func TestWatchAndSyncWithRealWatcher(t *testing.T) {
 		t.Fatal("WatchAndSync did not stop on cancellation")
 	}
 }
+
+func TestSingleFileWatchIgnoresUnrelatedSiblings(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "chosen")
+	l := watchLoop{roots: []watchRoot{{path: file}}}
+	if l.excluded(file) || l.excluded(dir) || !l.excluded(filepath.Join(dir, "sibling")) {
+		t.Fatal("incorrect watch boundary")
+	}
+	l.roots = append(l.roots, watchRoot{path: dir})
+	if l.excluded(filepath.Join(dir, "sibling")) {
+		t.Fatal("explicit directory was ignored")
+	}
+}

@@ -459,7 +459,7 @@ The source in `apps/ios/` is at version `0.6.6`. See the
 [native client notes](apps/README.md) for candidate builds.
 
 **On Android:** `apps/android/` is a native Kotlin/Compose client, at version
-`0.3.9` (versionCode 18), offered as a **public preview** distributed as a direct
+`0.3.10` (versionCode 19), offered as a **public preview** distributed as a direct
 APK — no Google Play listing and no Google Play Services dependency of any kind.
 It has five destinations — Transfer, Nearby, Inbox, Cloud and Account. The Transfer and Nearby session messages each have a Copy button:
 

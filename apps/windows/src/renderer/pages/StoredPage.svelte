@@ -68,7 +68,7 @@
   // A link that arrived from outside lands in the box, and only there. The user
   // still has to ask, and still has to choose a folder.
   $effect(() => {
-    if (offered === "" || stored.busy) return;
+    if (offered === "" || stored.busy || stored.report) return;
     stored.offer(offered);
     onConsumed?.();
   });
@@ -224,6 +224,12 @@
   {/if}
 
   {#if stored.report}
+    {#if offered !== "" && !stored.busy}
+      <button data-test="stored-next-link" onclick={() => {
+        stored.offer(offered);
+        onConsumed?.();
+      }}>{t("storedNextLink")}</button>
+    {/if}
     {#if stored.report.status === "saved"}
       <p data-test="stored-outcome">{t("storedSaved", { count: stored.report.publishedCount })}</p>
       {#if stored.report.residue}<p class="dim small" data-test="stored-residue">{t("storedResidue")}</p>{/if}

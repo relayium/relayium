@@ -540,3 +540,14 @@ it("deduplicates a repeated path without dropping an identical basename in a dif
   expect(outbox().map(p=>p.path)).toEqual(["a/x","b/x"]);
   clearOutbox();
 });
+
+it("rejects an oversized append atomically after removing duplicates", () => {
+  clearOutbox();
+  const first = pf("first");
+  addToOutbox([first]);
+  const next = Array.from({length: 1000}, (_, i) => pf(String(i)));
+  expect(addToOutbox(next)).toBe(false);
+  expect(takeOutbox()).toEqual([first]);
+  expect(addToOutbox([...next, next[0]!])).toBe(true);
+  expect(takeOutbox()).toHaveLength(1000);
+});

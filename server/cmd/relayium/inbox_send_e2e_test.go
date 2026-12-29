@@ -577,6 +577,11 @@ func TestInboxCancelAndSentFilters(t *testing.T) {
 	// with --all.
 	_, selfOut, _ := s.cli("send", "--config-dir", s.recvCfg, "--to", s.recvID, filepath.Join(root, "a.txt"))
 	other := strings.Fields(selfOut)[0]
+	// The newest target row cannot crowd out this source's own delivery.
+	code, newest, _ := s.cli("sent", "--to", s.recvID, "--limit", "1", "--config-dir", s.senderCfg)
+	if code != 0 || strings.Contains(newest, other) || (!strings.Contains(newest, busy) && !strings.Contains(newest, queued)) {
+		t.Fatalf("filtered history: %d %s", code, newest)
+	}
 	_, def, _ := s.cli("sent", "--config-dir", s.senderCfg)
 	_, all, _ := s.cli("sent", "--all", "--config-dir", s.senderCfg)
 	if strings.Contains(def, other) || !strings.Contains(all, other) || !strings.Contains(def, busy) {
@@ -620,6 +625,9 @@ func TestInboxSendWaitTimesOutHonestly(t *testing.T) {
 	code, out, errOut := s.send("--to", s.recvID, "--wait=1s", "--json", filepath.Join(root, "a.txt"))
 	if code != 4 {
 		t.Fatalf("wait = %d, want 4\n%s", code, errOut)
+	}
+	if strings.Contains(errOut, "delivery ended") || !strings.Contains(errOut, "Stopped waiting") {
+		t.Fatalf("timeout described incorrectly: %s", errOut)
 	}
 	if doc := decodeJSON(t, out); doc["state"] == "saved" || doc["taskId"] == "" {
 		t.Fatalf("JSON = %v", doc)

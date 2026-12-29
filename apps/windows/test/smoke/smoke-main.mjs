@@ -699,7 +699,7 @@ async function main() {
     // The pairing handoff. `copy` NAMES an action and carries no text, so this
     // channel cannot be used to put a URL of the page's choosing on the
     // clipboard.
-    "relayium:pair-handoff-state", "relayium:pair-handoff-copy",
+    "relayium:pair-handoff-state", "relayium:pair-handoff-invalidate", "relayium:pair-handoff-copy",
     // Dragging or revealing ONE received file, named by its capability token.
     // No path crosses in either direction.
     "relayium:received-act",
@@ -1157,6 +1157,7 @@ async function assertPairHandoffRefusesWithoutACode(win) {
   // clipboard.
   const before = await clipboard.readText();
 
+  await call("globalThis.relayium.pairHandoff.invalidate()");
   const idle = await call("globalThis.relayium.pairHandoff.state()");
   check("the handoff starts with no code", idle.kind === "idle", JSON.stringify(idle));
 

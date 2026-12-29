@@ -97,7 +97,8 @@ type adminNodeView struct {
 	Draining bool
 	// StoredFileCount is how many LIVE stored files (CountFilesOnNode's "live":
 	// expires_at > now) still sit on this node.
-	StoredFileCount int
+	StoredFileCount  int
+	FileCountUnknown bool
 	// SafeToUninstallAt is the largest ExpiresAt among this node's live files —
 	// the earliest moment every file on it will have expired, and so the
 	// earliest moment it is actually safe to remove. 0 means the node holds
@@ -995,6 +996,7 @@ func (s *Service) buildAdminFleetData(r *http.Request, data adminHomeData) (admi
 	if err != nil {
 		log.Printf("admin: NodeFileCounts failed: %v", err)
 	}
+	unknownCounts := err != nil
 	var allNodes []Node
 	nodesErr := false
 	if rows, err := s.Store().ListNodes(r.Context()); err != nil {
@@ -1003,6 +1005,9 @@ func (s *Service) buildAdminFleetData(r *http.Request, data adminHomeData) (admi
 	} else {
 		allNodes = rows
 		data.Nodes = nodeViews(rows, monthly, fileCounts, s.Now(), st)
+		for i := range data.Nodes {
+			data.Nodes[i].FileCountUnknown = unknownCounts
+		}
 		if blockers, err := s.Store().NodeDeleteBlockers(r.Context()); err != nil {
 			// Unknown is not zero: without the count the panel cannot say the
 			// node is deletable, so it offers no delete button at all.
@@ -1266,6 +1271,7 @@ func (s *Service) handleAdminSettings(w http.ResponseWriter, r *http.Request) {
 	// seconds to write, so the write path and the confirmation-page/audit
 	// diff (beforeImageFor) share the exact same unit conversion.
 	now := s.Now().Unix()
+	values := make(map[string]int64)
 	for key, v := range parseSettingsForm(r.Form) {
 		n := int64(0)
 		switch t := v.(type) {
@@ -1276,10 +1282,11 @@ func (s *Service) handleAdminSettings(w http.ResponseWriter, r *http.Request) {
 				n = 1
 			}
 		}
-		if err := s.Store().SetSetting(r.Context(), key, n, now); err != nil {
-			http.Error(w, "server error", http.StatusInternalServerError)
-			return
-		}
+		values[key] = n
+	}
+	if err := s.Store().SetSettings(r.Context(), values, now); err != nil {
+		http.Error(w, "server error", http.StatusInternalServerError)
+		return
 	}
 	http.Redirect(w, r, s.AdminPath()+"/fleet", http.StatusFound)
 }

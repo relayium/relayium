@@ -849,4 +849,17 @@ class NearbyControllerTest {
         const val PEER_B = "2222222222222222222222222222222b"
         const val PEER_C = "3333333333333333333333333333333c"
     }
+    @Test
+    fun interruptionDoesNotFollowTheNextPeer() {
+        val rig = rig()
+        announce(rig, PEER_A, PEER_B)
+        connect(rig, PEER_A)
+        rig.transport.events.onInterrupted(true)
+        awaitTrue("interrupted") { rig.state.linkInterrupted }
+        rig.controller.disconnect()
+        awaitTrue("browsing") { rig.state.phase == TransferController.Phase.WAITING_PEER }
+        connect(rig, PEER_B)
+        assertEquals(2, rig.transports.size)
+        assertEquals("new connection still interrupted", false, rig.state.linkInterrupted)
+    }
 }

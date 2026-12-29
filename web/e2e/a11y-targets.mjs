@@ -84,6 +84,10 @@ export const TARGETS = [
   // 卡片、页脚和那句红色错误的对比度。
   { id: "spa/download/no-key", url: "/d/zzz", ready: "section.dl", viewport: DESKTOP, scheme: "dark",
     note: "收件人下载页：外壳 + 最常见的失败态，深色 token" },
+  { id: "spa/collect/signed-out", url: "/collect", ready: "section.collection .box button.primary",
+    viewport: DESKTOP, scheme: "light", note: "Collection sign-in action" },
+  { id: "spa/receive/fixed", url: "/receive/" + "a".repeat(32), ready: "section.collection form input.collection-pin",
+    viewport: MOBILE, scheme: "dark", note: "Fixed address submission form on a narrow screen" },
   { id: "spa/cli", url: "/cli", ready: ".cli", viewport: DESKTOP, scheme: "light" },
   // /device-inbox waits for the LAST platform section, not for `.dinbox`: the
   // shell is present before the six sections are, and a target that is satisfied

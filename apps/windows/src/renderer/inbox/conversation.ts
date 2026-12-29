@@ -5,10 +5,12 @@ export type ConversationRow = { readonly unread: boolean } & (
   | { readonly id: string; readonly peer: string; readonly at: number; readonly kind: "files"; readonly delivery: InboxNamedDeliveryView }
   | { readonly id: string; readonly peer: string; readonly at: number; readonly kind: "sent"; readonly sent: InboxSentHistoryView });
 
+// Received files and messages are stamped in Unix milliseconds. The
+// sent journal and both date formatters use Unix seconds.
 export function conversationRows(messages: readonly InboxMessageView[], named: readonly InboxNamedDeliveryView[], sent: readonly InboxSentHistoryView[]): readonly ConversationRow[] {
   const rows: ConversationRow[] = [
-    ...messages.map((message) => ({ id: `message:${message.id}`, peer: message.sourceDeviceID, at: message.receivedAt, kind: "message" as const, message, unread: message.readAt === undefined })),
-    ...named.filter((entry) => !entry.text).map((delivery) => ({ id: `files:${delivery.taskID}`, peer: delivery.sourceDeviceID ?? "", at: delivery.receivedAt, kind: "files" as const, delivery, unread: delivery.readAt === undefined })),
+    ...messages.map((message) => ({ id: `message:${message.id}`, peer: message.sourceDeviceID, at: message.receivedAt / 1000, kind: "message" as const, message, unread: message.readAt === undefined })),
+    ...named.filter((entry) => !entry.text).map((delivery) => ({ id: `files:${delivery.taskID}`, peer: delivery.sourceDeviceID ?? "", at: delivery.receivedAt / 1000, kind: "files" as const, delivery, unread: delivery.readAt === undefined })),
     ...sent.map((entry) => ({ id: `sent:${entry.id}`, peer: entry.peerID, at: entry.createdAt, kind: "sent" as const, sent: entry, unread: false })),
   ];
   return rows.sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));

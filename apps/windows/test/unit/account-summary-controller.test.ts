@@ -71,6 +71,7 @@ function makeView(over: Partial<AccountSummaryView> = {}): AccountSummaryView {
 }
 
 interface Harness {
+  bridge: AccountSummaryBridge;
   readonly controller: AccountSummaryController;
   readonly calls: {
     state: number;
@@ -149,6 +150,7 @@ function harness(): Harness {
   };
 
   return {
+    bridge,
     controller: new AccountSummaryController(bridge),
     calls,
     holds,
@@ -678,4 +680,28 @@ it("runs a single collection watch until account replacement or shutdown", async
     await vi.advanceTimersByTimeAsync(60001);
     expect(receive).toHaveBeenCalledTimes(3);
   } finally { h.controller.destroy(); vi.useRealTimers(); }
+});
+
+it("ignores a late review when the selected receipt changed", async () => {
+  const h = harness();
+  try {
+    let finish: (result: { status: "reviewed"; names: string[] }) => void;
+    h.bridge.receive = () => new Promise(resolve => { finish = resolve; });
+    h.push(makeView({ epoch: 21 }));
+    const pending = h.controller.receive("AAAAAAAAAAAA", "", "review", true);
+    h.controller.changeReceipt();
+    finish!({ status: "reviewed", names: ["A.txt"] });
+    await pending;
+    expect(h.controller.collectionNames).not.toContain("A.txt");
+
+    let used = "";
+    h.bridge.receive = async request => {
+      used = request.reference;
+      return { status: "saved" };
+    };
+    await h.controller.receive("BBBBBBBBBBBB", "", "save", true);
+    expect(used).toBe("BBBBBBBBBBBB");
+  } finally {
+    h.controller.destroy();
+  }
 });

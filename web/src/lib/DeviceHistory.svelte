@@ -6,6 +6,7 @@
   import type { DeviceRow } from "./device-list";
   let { account, devices, selected, onSelect }: { account: string; devices: DeviceRow[]; selected: string; onSelect: (peer: string) => void } = $props();
   let query = $state("");
+  let searchLimit = $state(50);
   let focus = $state<DeviceHistoryRecord | null>(null);
   const copy = $derived(messages[lang()].deviceInboxPage);
   const rows = $derived(deviceRecords(account));
@@ -45,10 +46,15 @@
     <p role="status">{copy.historyFailed}</p>
     <button type="button" disabled={historyStorage().busy} onclick={() => void eraseHistory()}>{copy.historyErase}</button>
   {/if}
-  <label>{copy.historySearch}<input type="search" bind:value={query} /></label>
+  <label>{copy.historySearch}<input type="search" bind:value={query} oninput={() => searchLimit = 50} /></label>
   {#if query.trim()}
     {#if !matches.length}<p role="status">{copy.historyEmpty}</p>{/if}
-    <ul>{#each matches as hit (hit.row.id)}<li><button type="button" onclick={() => void locate(hit.row)}>{names.get(hit.row.peer) || hit.row.device} · {hit.snippet} · {new Date(hit.row.at * 1000).toLocaleString()}</button></li>{/each}</ul>
+    <ul>{#each matches.slice(0,searchLimit) as hit (hit.row.id)}<li><button type="button" onclick={() => void locate(hit.row)}>{names.get(hit.row.peer) || hit.row.device} · {hit.snippet} · {new Date(hit.row.at * 1000).toLocaleString()}</button></li>{/each}</ul>
+    {#if matches.length > searchLimit}
+      <button type="button" onclick={() => searchLimit += 50}>
+        {lang() === "zh" ? "查看更多" : "Show more"} · {searchLimit} / {matches.length}
+      </button>
+    {/if}
   {/if}
   {#if selected || (focus && !names.has(focus.peer))}
     {@const peer = selected || focus?.peer}

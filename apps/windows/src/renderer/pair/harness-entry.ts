@@ -31,6 +31,10 @@ const answers = {
 const rejects = { state: false, copy: false };
 
 const bridge: PairHandoffBridge = {
+  async invalidate() {
+    answers.view = PAIR_HANDOFF_IDLE;
+    for (const listener of listeners) listener(answers.view);
+  },
   async state() {
     calls.state += 1;
     if (rejects.state) throw new Error("channel gone");

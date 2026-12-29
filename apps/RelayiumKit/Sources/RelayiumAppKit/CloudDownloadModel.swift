@@ -119,6 +119,11 @@ public final class CloudDownloadModel: ObservableObject {
     @Published public var linkText: String = "" {
         didSet {
             guard linkText != oldValue else { return }
+            if case .ready = state {
+                // Editing the address withdraws consent to save the previous list.
+                cancel()
+                link = nil
+            }
             if case .failed = state, recovery == .none { state = .idle }
         }
     }
@@ -209,6 +214,15 @@ public final class CloudDownloadModel: ObservableObject {
     /// this package. The app targets ask `isBusy` directly.
     var busyChanges: AnyPublisher<Bool, Never> {
         $state.map(Self.isBusy).removeDuplicates().eraseToAnyPublisher()
+    }
+
+    // A queued external link must also wait for Done. Done -> idle is
+    // invisible to busyChanges, so publish that edge separately.
+    var resultChanges: AnyPublisher<Bool, Never> {
+        $state.map { state -> Bool in
+            if case .done = state { return true }
+            return false
+        }.removeDuplicates().eraseToAnyPublisher()
     }
 
     /// Whether to render a retry action at all. Both platforms ask this one
