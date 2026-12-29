@@ -543,6 +543,10 @@
     <string name="collect_ref">Submission reference</string>
     <string name="collect_code">Key sync code</string>
     <string name="collect_review">Review in app</string>
+    <string name="collect_compare_failed">Could not compare the files. Check the connection and folder access, then try again.</string>
+    <string name="collect_compare">Download again to compare saved files</string>
+    <string name="collect_match">All listed files match.</string>
+    <string name="collect_mismatch">Files are missing or different. No files were changed.</string>
     <string name="collect_save">Save to folder</string>
     <string name="collect_failure">Check the reference, key sync, connection and destination.</string>
     <string name="collect_saved">Saved on this device</string>

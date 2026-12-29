@@ -139,6 +139,11 @@ export const accountEn = {
   collectTrust: "Remember verified code securely on this PC",
   collectForget: "Forget code",
   collectReview: "Review files",
+  collectCompare: "Download again to compare saved files",
+  collectCompareFailed: "Could not compare files. Check the reference, sync code, connection and folder access.",
+  collectCompareUnavailable: "Only files that allow repeat downloads can be compared.",
+  collectMatch: "All listed files match. No files were changed.",
+  collectMismatch: "File content or size differs. No files were changed.",
 
   collectReceive: "Review and save in app",
   collectLocal: "Saved locally. Status not synced.",
@@ -290,6 +295,11 @@ export const accountZh: Record<AccountMessageKey, string> = {
   collectTrust: "在此电脑安全保存已验证的同步码",
   collectForget: "忘记同步码",
   collectReview: "查看文件清单",
+  collectCompare: "重新下载并比对已保存文件",
+  collectCompareFailed: "无法比对文件。请检查回执、同步码、网络和文件夹读取权限。",
+  collectCompareUnavailable: "只有允许重复下载的文件才能比对。",
+  collectMatch: "清单中的文件全部一致，原文件未改动。",
+  collectMismatch: "文件内容或大小不一致，原文件未改动。",
 
   collectReceive: "在应用中查收",
   collectLocal: "已保存到本机，状态未同步。",

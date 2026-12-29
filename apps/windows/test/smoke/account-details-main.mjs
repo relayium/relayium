@@ -800,6 +800,14 @@ async function main() {
   check("cannot submit before the sync code", await js('document.querySelector(".collection form button:last-child").disabled'));
   await js(`document.querySelector(".collection")?.scrollIntoView({block:"center"});window.__tick()`);
   await shoot(page, "11-en-collection");
+  check("comparison requires an accessible receipt", await js('document.querySelector("[data-test=compare-collection]").disabled'));
+  check("enter the test sync code", await js('window.__type(".collection input[type=password]", "Z".repeat(43))'));
+  check("compare saved files", await js('window.__click("[data-test=compare-collection]")'));
+  check("comparison result is visible", await js('window.__text(".collection [role=status]")?.includes("All listed files match")'));
+  equal("read-only comparison leaves the pending row", await js('window.__count(".collect-row")'), 1);
+  check("try saving after comparison", await js('window.__click(".collection form button:last-child")'));
+  check("space shortage is actionable", await js('window.__text(".collection [role=alert]")?.includes("Not enough space")'));
+  check("cannot resubmit cleared code", await js('document.querySelector(".collection form button:last-child").disabled'));
   check("load expiring", await js(`window.__click('.collection .collect-tabs button:nth-child(3)')`));
   equal("old pending rows are gone", await js(`window.__count(".collect-row")`), 0);
   equal("the prior receipt has been cleared", await js(`document.querySelector(".collection details input")?.value`), "");

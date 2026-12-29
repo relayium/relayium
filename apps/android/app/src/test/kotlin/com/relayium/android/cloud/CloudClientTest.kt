@@ -254,6 +254,23 @@ class CloudClientTest {
     }
 
     @Test
+    fun `collection replay and comparison need an explicit multi-download grant`() {
+        fun allowed(burn: Boolean, slices: Boolean?): Boolean {
+            val extra = slices?.let { ""","slices":$it""" }.orEmpty()
+            val body = metaJson().replace("true", burn.toString()).dropLast(1) + extra + "}"
+            return RecordingHttpServer { _, out ->
+                RecordingHttpServer.respond(out, body = body.toByteArray())
+            }.use { server ->
+                runBlocking { client(server.origin).fetchMeta("abc123").canResumeCollection }
+            }
+        }
+        assertTrue(allowed(false, true))
+        assertTrue(!allowed(false, null))
+        assertTrue(!allowed(false, false))
+        assertTrue(!allowed(true, true))
+    }
+
+    @Test
     fun `metadata is fetched anonymously and decrypts to the manifest`() {
         RecordingHttpServer { _, out ->
             RecordingHttpServer.respond(out, body = metaJson().toByteArray())

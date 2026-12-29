@@ -48,12 +48,39 @@ class CollectionAccessTest {
             val meta = client.fetchMeta(link.id)
             val manifest = decryptManifestRaw(link.key, meta.encManifest)
             assertTrue(access.accepts(meta, manifest))
-            var count = 0
-            client.downloadBlob(link, manifest) { bytes ->
-                assertTrue(bytes.all { it.toInt() == 93 })
-                count += bytes.size
-            }
-            assertTrue(count == 64 * 1024 * 1024)
+            assertTrue(meta.canResumeCollection)
+            val dir = java.nio.file.Files.createTempDirectory("browser-collection").toFile()
+            try {
+                // Stop a live transfer mid-file. Reopen the receipt with no in-memory
+                // download state and verify both replayed bytes and the live suffix.
+                assertTrue(access.prefix(dir) { null } == null)
+                assertTrue(access.prefix(dir) { throw java.io.IOException("Volume unavailable") } == null)
+                assertTrue(access.prefix(dir) { meta.size } == null)
+                class Interrupted : RuntimeException()
+                var first = 0
+                try {
+                    client.downloadCollection(link, manifest, checkNotNull(access.prefix(dir) { 1L shl 30 }), {}) { bytes ->
+                        first += bytes.size
+                        if (first >= 2 * 1024 * 1024) throw Interrupted()
+                    }
+                    error("Expected to interrupt the transfer")
+                } catch (_: Interrupted) { }
+                assertTrue(dir.listFiles()!!.single().length() in 1 until meta.size)
+                val reopened = CollectionAccess(origin, env.getValue("COLLECTION_TEST_OWNER"),
+                    env.getValue("COLLECTION_TEST_SESSION"), "Relayium-Android/test")
+                val fresh = reopened.resolve(env.getValue("COLLECTION_TEST_REF"), env.getValue("COLLECTION_TEST_CODE"))
+                val resumed = reopened.client(Dispatchers.IO)
+                val current = resumed.fetchMeta(fresh.id)
+                val plan = decryptManifestRaw(fresh.key, current.encManifest)
+                assertTrue(current.canResumeCollection && reopened.accepts(current, plan))
+                var count = 0
+                resumed.downloadCollection(fresh, plan, checkNotNull(reopened.prefix(dir) { 1L shl 30 }), {}) { bytes ->
+                    assertTrue(bytes.all { it.toInt() == 93 })
+                    count += bytes.size
+                }
+                assertTrue(count == 64 * 1024 * 1024)
+                assertTrue(dir.listFiles()!!.isEmpty())
+            } finally { dir.deleteRecursively() }
             assertTrue(access.markSaved())
         }
     }

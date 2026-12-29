@@ -1368,7 +1368,7 @@ export function registerHandlers(
         if(!current())return {status:"failed"};
         return {status:"listed",rows:page.rows,next:page.next,pending:page.pending,soon:page.soon,remembered};
       }
-      if(action!==undefined&&action!=="save"&&action!=="review")return {status:"failed"};
+      if(action!==undefined&&action!=="save"&&action!=="compare"&&action!=="review")return {status:"failed"};
       let names:string[]|undefined;
       const status = await receiveCollection({reference,code,origin,bearer:auth.bearer,document:doc,
         stored:async key=>(await service.secretStore()).get(key),
@@ -1376,6 +1376,13 @@ export function registerHandlers(
           const store=await service.secretStore();if(!current())throw Error("Account changed");
           await store.put(key,value);
         }}:{}),
+        ...(action === "compare" ? { compare: async () => {
+          const picked = await dialog.showOpenDialog(window, {
+            properties: ["openDirectory"], title: t("native.collection.check"),
+            buttonLabel: t("native.collection.check"),
+          });
+          return picked.canceled ? null : picked.filePaths[0] ?? null;
+        }} : {}),
         ...(action==="review"?{review:(files:string[])=>{names=files;}}:{}),
         service:storedReceive,signal:control.signal,current});
       if(!current())return {status:"failed"};

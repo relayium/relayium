@@ -74,7 +74,7 @@ export class AccountSummaryController {
   renameDraft = $state("");
   /** The last "open my account page" attempt failed. */
   manageFailed = $state(false);
-  collectionResult=$state<"saved"|"failed"|"local"|"busy"|null>(null);
+  collectionResult=$state<"saved"|"failed"|"local"|"insufficient-space"|"match"|"mismatch"|"compare-unavailable"|"compare-failed"|"busy"|null>(null);
   #watching = $state(false);
   #collectionPoll?: AbortController;
   get watchingCollection() { return this.#watching; }
@@ -120,15 +120,26 @@ export class AccountSummaryController {
     if (this.collectionResult !== "busy") this.collectionResult = null;
   }
   collectionRemembered=$state(false);
-  async receive(reference:string,code:string,action:"list"|"save"|"review"|"forget"="save",trust=false,cursor="",filter=this.collectionFilter):Promise<void> {
+  async receive(reference:string,code:string,action:"list"|"save"|"review"|"compare"|"forget"="save",trust=false,cursor="",filter=this.collectionFilter):Promise<void> {
     if (this.#destroyed || this.collectionResult==="busy" || !this.bridge.receive) return;
     const epoch=this.#epoch;
     const selection = this.#selection;
     this.collectionResult="busy";
     const result=await this.bridge.receive({reference,code,epoch,action,trust,cursor,filter}).catch(()=>({status:"failed" as const}));
     if(this.#destroyed||this.#epoch!==epoch)return;
-    if (action === "review" && selection !== this.#selection) {
+    if ((action === "review" || action === "compare") && selection !== this.#selection) {
       this.collectionResult = null;
+      return;
+    }
+    if (result.status === "cancelled") {
+      this.collectionResult = null;
+      return;
+    }
+    if (action === "compare") {
+      // A read-only comparison never consumes a receipt or changes list counts.
+      this.collectionResult = result.status === "match" || result.status === "mismatch" ||
+        result.status === "compare-unavailable" ? result.status : "compare-failed";
+      if (trust && (result.status === "match" || result.status === "mismatch")) this.collectionRemembered = true;
       return;
     }
     this.collectionNames=[];

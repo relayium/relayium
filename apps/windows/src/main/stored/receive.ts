@@ -40,6 +40,7 @@
 // prompt: there is no such field in the protocol, and the fragment key is not a
 // pairing code. No upload.
 
+import { statfs } from "node:fs/promises";
 import {
   NativeHelperClient,
   NativeHelperError,
@@ -296,6 +297,25 @@ async function discard(
   }
 }
 
+// A lower bound only. Allocation overhead and concurrent writes can still
+// exhaust the volume. Never let a slow or unsupported volume stall the picker.
+async function lacksSpace(path: string, bytes: number, signal?: AbortSignal): Promise<boolean> {
+  if (bytes === 0) return false;
+  return new Promise((resolve) => {
+    const unknown = () => finish(false);
+    const timer = setTimeout(unknown, 2000);
+    function finish(short: boolean) {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", unknown);
+      resolve(short);
+    }
+    signal?.addEventListener("abort", unknown, { once: true });
+    void statfs(path, { bigint: true }).then(({ bavail, bsize }) => {
+      finish(bsize > 0n && bavail >= 0n && bavail * bsize < BigInt(bytes));
+    }, unknown);
+  });
+}
+
 export async function receiveStoredLink(options: StoredReceiveOptions): Promise<StoredReceiveReport> {
   const { signal } = options;
   const throwIfCancelled = (): void => {
@@ -392,6 +412,10 @@ export async function receiveStoredLink(options: StoredReceiveOptions): Promise<
   if (grant === null) return { status: "declined" };
   // A cancellation that landed while the dialog was open must not open a lease.
   if (signal?.aborted === true) return cancelled();
+
+  const short = await lacksSpace(grant.rootPath, plan.totalBytes, signal);
+  if (signal?.aborted) return cancelled();
+  if (short) return failed("insufficient-space");
 
   // Capacity for a cleanup that might not settle is taken BEFORE the child
   // exists. Checking it afterwards would mean discovering at the cap that this

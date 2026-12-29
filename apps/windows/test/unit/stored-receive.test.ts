@@ -20,7 +20,13 @@
 // reason: "cancel, and never publish" is the property, and a test that only
 // checked the returned status would pass while the files were being published
 // anyway.
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+const disk = vi.hoisted(() => vi.fn(async () => ({ bavail: 1000000n, bsize: 4096n })));
+vi.mock("node:fs/promises", async (original) => ({
+  ...await original<typeof import("node:fs/promises")>(),
+  statfs: disk,
+}));
 
 import {
   NativeHelperError,
@@ -569,6 +575,51 @@ describe("manifests this build refuses", () => {
     expect(report.status).toBe("failed");
     if (report.status !== "failed") return;
     expect(JSON.stringify(report.failure)).not.toContain("NUL");
+  });
+});
+
+describe("destination capacity", () => {
+  it("refuses before starting the helper or consuming a burn-after-read body", async () => {
+    const object = await seal([
+      { name: "a.txt", data: bytes("abc") },
+      { name: "b.txt", data: bytes("de") },
+    ], { burn: true });
+    disk.mockResolvedValueOnce({ bavail: 2n, bsize: 2n });
+    const { report, source, destination } = await receive(object);
+    expect(report).toMatchObject({
+      status: "failed",
+      failure: { code: "insufficient-space", residue: false, published: "none", cleanupTicket: null },
+    });
+    expect(disk).toHaveBeenLastCalledWith(GRANT.rootPath, { bigint: true });
+    expect(source.calls).toEqual([`meta:${ID}`]);
+    expect(destination).toBeNull();
+  });
+
+  it("allows exact plaintext capacity and falls back to normal writes if unknown", async () => {
+    const object = await seal([{ name: "a.txt", data: bytes("abcd") }]);
+    disk.mockResolvedValueOnce({ bavail: 1n, bsize: 4n });
+    expect((await receive(object)).report.status).toBe("saved");
+    disk.mockRejectedValueOnce(new Error("statfs unavailable"));
+    expect((await receive(object)).report.status).toBe("saved");
+  });
+
+  it("continues after a stalled capacity check times out", async () => {
+    const object = await seal([{ name: "a.txt", data: bytes("a") }]);
+    disk.mockImplementationOnce(() => new Promise(() => {}));
+    expect((await receive(object)).report.status).toBe("saved");
+  });
+
+  it("cancels even if the volume never responds", async () => {
+    const object = await seal([{ name: "a.txt", data: bytes("a") }]);
+    const controller = new AbortController();
+    disk.mockImplementationOnce(() => {
+      queueMicrotask(() => controller.abort());
+      return new Promise(() => {});
+    });
+    const { report, source, destination } = await receive(object, { signal: controller.signal });
+    expect(report.status).toBe("cancelled");
+    expect(source.calls).toEqual([`meta:${ID}`]);
+    expect(destination).toBeNull();
   });
 });
 

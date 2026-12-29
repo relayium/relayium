@@ -732,3 +732,35 @@ it("commits the filter with its page, retries failures and removes saved pending
     expect(h.controller.collectionPending).toBeUndefined();
   } finally { h.controller.destroy(); }
 });
+
+it("keeps comparisons separate from saves and ignores results for an old receipt", async () => {
+  const h = harness();
+  try {
+    h.push(makeView({epoch: 11}));
+    const id = "AABBCC112233";
+    h.bridge.receive = async req => req.action === "list"
+      ? {status:"listed", remembered:true, next:"", pending:1, soon:1,
+          rows:[{reference:id, title:"Team", files:1, saved:false}]}
+      : {status:"match"};
+    await h.controller.receive("", "", "list", false, "", "pending");
+    await h.controller.receive(id, "", "compare");
+    expect(h.controller.collectionResult).toBe("match");
+    expect(h.controller.collectionRows[0]?.saved).toBe(false);
+    expect(h.controller.collectionPending).toBe(1);
+    expect(h.controller.collectionSoon).toBe(1);
+    for (const status of ["cancelled", "failed", "compare-unavailable"] as const) {
+      h.bridge.receive = async () => ({status});
+      await h.controller.receive(id, "", "compare");
+      expect(h.controller.collectionResult).toBe(status === "cancelled" ? null :
+        status === "failed" ? "compare-failed" : "compare-unavailable");
+      expect(h.controller.collectionPending).toBe(1);
+    }
+    let finish: (result: {status:"mismatch"}) => void;
+    h.bridge.receive = () => new Promise(resolve => { finish = resolve; });
+    const pending = h.controller.receive(id, "", "compare");
+    h.controller.changeReceipt();
+    finish!({ status:"mismatch" });
+    await pending;
+    expect(h.controller.collectionResult).toBeNull();
+  } finally { h.controller.destroy(); }
+});
