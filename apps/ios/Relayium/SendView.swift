@@ -82,6 +82,8 @@ struct SendView: View {
             // — `RootView.title(for:)` already answers `nav.storedSend` for this
             // surface. One name per destination, and this is where it belongs.
             .navigationTitle(L10n.t(.navStoredSend))
+            // Keep the full destination name visible on narrow screens.
+            .navigationBarTitleDisplayMode(.inline)
         }
         // Re-read on arrival. A draft can be staged while this tab is off screen
         // — that is the normal case, since the user was in another app — and
