@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/relayium/relayium/authx"
+	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/crypto/nacl/box"
 )
 
@@ -484,7 +485,7 @@ func (c *collectTest) personal(email, pw string, status int) collectLink {
 	in := collectionCreate{Title: "My files", Fixed: true, Personal: true, AliasFor: email, Password: pw, PublicKey: c.key.encoded}
 	raw := c.do("POST", "/api/collections", c.token, "", in, status)
 	var l collectLink
-	if status == 201 && (json.Unmarshal(raw, &l) != nil || !l.Personal || !l.Fixed || !l.Protected || l.AliasEmail != email || l.PinBox != "" || l.PinUntil != 0 || bytes.Contains(raw, []byte(pw))) {
+	if status == 201 && (json.Unmarshal(raw, &l) != nil || !l.Personal || !l.Fixed || !l.Protected || l.AliasEmail != email || l.PinBox == "" || l.PinUntil != 0 || c.pin(l) != pw || bytes.Contains(raw, []byte(`"password"`))) {
 		c.t.Fatal("invalid personal collection")
 	}
 	return l
@@ -494,7 +495,7 @@ func TestCollectionNamedAddress(t *testing.T) {
 	c := newCollectTest(t)
 	const email = "collect@example.test"
 	const named = "email:" + email
-	const pw = "private-only"
+	const pw = "012345"
 	const guest = "guest-only"
 	if _, err := c.store.db.Exec("UPDATE users SET email_verified=1 WHERE id=?", c.owner); err != nil {
 		t.Fatal(err)
@@ -509,7 +510,9 @@ func TestCollectionNamedAddress(t *testing.T) {
 	l := c.personal(email, pw, 201)
 	c.personal(email, pw, 429)
 	c.init(l.ID, pw, 410)
-	c.init(named, pin, 401)
+	if pin != pw {
+		c.init(named, pin, 401)
+	}
 	c.init(named, guest, 401)
 	c.init(named, "", 401)
 	c.init("email:other@example.test", pw, 401)
@@ -523,30 +526,38 @@ func TestCollectionNamedAddress(t *testing.T) {
 		c.do("PUT", route+"settings", c.token, "", map[string]any{"title": l.Title, "revision": l.Revision, "password": password}, code)
 	}
 	edit("", 400)
-	edit(pin, 400)
+	edit("12345", 400)
+	edit("abcdef", 400)
+	edit("long-password", 400)
+	edit(pw, 400)
 	upload, session := c.init(named, pw, 200)
-	edit("changed-personal", 204)
+	edit("006280", 204)
+	edit("456789", 409)
+	links, _ := c.list()
+	if links[0].ID != l.ID || c.pin(links[0]) != "006280" {
+		t.Fatal("fixed address or sealed password changed unexpectedly")
+	}
 	c.do("PATCH", upload, "", session, make([]byte, 24), 410)
 	c.init(named, pw, 401)
-	for token, password := range map[string]string{named: "changed-personal", legacy.ID: pin, c.secret: guest} {
+	for token, password := range map[string]string{named: "006280", legacy.ID: pin, c.secret: guest} {
 		upload, session = c.init(token, password, 200)
 		c.do("DELETE", upload, "", session, nil, 204)
 	}
 	c.do("POST", route+"pause", c.token, "", nil, 204)
-	c.init(named, "changed-personal", 401)
+	c.init(named, "006280", 401)
 	c.do("POST", route+"close", c.token, "", nil, 204)
-	c.init(named, "changed-personal", 401)
+	c.init(named, "006280", 401)
 }
 
 func TestCollectionEmailOptInOnlyForVerifiedFixedAddress(t *testing.T) {
 	c := newCollectTest(t)
 	const email = "collect@example.test"
-	const pw = "private-only"
+	const pw = "012345"
 	c.personal(email, pw, 409)
 	if _, err := c.store.db.Exec("UPDATE users SET email_verified=1 WHERE id=?", c.owner); err != nil {
 		t.Fatal(err)
 	}
-	for _, invalid := range []string{"", "123456", "        ", "12345678" + string(make([]byte, 72))} {
+	for _, invalid := range []string{"", "12345", "1234567", "12345678", "12A456", " 12345", "１２３４５６", "        ", "12345678" + string(make([]byte, 72))} {
 		c.personal(email, invalid, 400)
 	}
 	c.personal("", pw, 409)
@@ -562,4 +573,26 @@ func TestCollectionEmailOptInOnlyForVerifiedFixedAddress(t *testing.T) {
 	}
 	c.init(l.ID, "", 410)
 	c.init("email:"+email, "", 401)
+}
+
+func TestCollectionLegacyEmailPasswordCanBeReplaced(t *testing.T) {
+	c := newCollectTest(t)
+	const email = "collect@example.test"
+	const named = "email:" + email
+	if _, err := c.store.db.Exec("UPDATE users SET email_verified=1 WHERE id=?", c.owner); err != nil {
+		t.Fatal(err)
+	}
+	l := c.personal(email, "000358", 201)
+	hash, err := bcrypt.GenerateFromPassword([]byte("prior-upload-only"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.store.db.Exec("UPDATE collections SET pin_box='',password_hash=? WHERE id=?", string(hash), l.ID); err != nil {
+		t.Fatal(err)
+	}
+	upload, session := c.init(named, "prior-upload-only", 200)
+	c.do("PUT", "/api/collections/"+l.ID+"/settings", c.token, "", map[string]any{"title": l.Title, "revision": l.Revision, "password": "004291"}, 204)
+	c.do("PATCH", upload, "", session, make([]byte, 24), 410)
+	c.init(named, "prior-upload-only", 401)
+	c.init(named, "004291", 200)
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CollectionCode from "./CollectionCode.svelte";
   import CollectionMailbox from "./CollectionMailbox.svelte";
   import { onDestroy, tick, untrack } from "svelte";
   import { session } from "./auth.svelte";
@@ -36,7 +37,7 @@
   let busy = $state(false), error = $state(""), status = $state("");
   let form = $state<"fixed" | "link" | "">("");
   let title = $state(""), description = $state(""), password = $state("");
-  let requirePassword = $state(false), repeatPassword = $state("");
+  let requirePassword = $state(false);
   // Hand off a newly chosen password only to this link, for the first share.
   let recent = $state.raw<{ owner:string; id:string; revision:number; password:string }>();
   $effect(() => {
@@ -377,7 +378,7 @@
       }
       loadedQuery=query.toString(); tag=result.tag;
       readFailed=readFailed.filter(k=>live.has(k));
-      if (form === "fixed" && data?.mailbox?.email !== d.mailbox?.email) { form = ""; password = repeatPassword = ""; }
+      if (form === "fixed" && data?.mailbox?.email !== d.mailbox?.email) { form = ""; password = ""; }
       data = d;
       await tick();
       if (turn===latest) adjust?.();
@@ -385,7 +386,7 @@
       if (turn !== latest || id !== owner || controller.signal.aborted) return;
       if (e instanceof UploadError && e.status === 401) {
         retrySave=undefined; readFailed=[]; forDevice=""; targets=[];
-        tag = ""; data = undefined; inspected = []; chosen = []; saved = {}; password = repeatPassword = ""; recent = undefined; form = ""; saving?.abort();
+        tag = ""; data = undefined; inspected = []; chosen = []; saved = {}; password = ""; recent = undefined; form = ""; saving?.abort();
       }
       refreshError = problem(e);
     } finally { if (refresh === controller) refresh = undefined; }
@@ -396,7 +397,7 @@
     tag = ""; data = undefined; inspected = []; chosen = []; saved = {}; filterLink = "";
     filterStatus=""; loadedQuery=""; readFailed=[]; retrySave=undefined;
     linkChoices = []; targets = []; forDevice = "";
-    refreshError = ""; thisVisit = {}; dateFilter = ""; search = ""; sort = "recent"; form = ""; status = ""; error = ""; password = repeatPassword = "";
+    refreshError = ""; thisVisit = {}; dateFilter = ""; search = ""; sort = "recent"; form = ""; status = ""; error = ""; password = "";
     extension=senderFilter="";minMiB=undefined;
     templates=[];memos={};archive="";rename=false;quietFrom=quietTo="";partial.clear();restored={};separate={};rules={};
     untrack(closePreview);
@@ -536,19 +537,19 @@
   function begin(mode: "fixed" | "link", protectedLink = false) {
     if (!data) return;
     const p = data.policy;
-    requirePassword = protectedLink; repeatPassword = ""; recent = undefined;
-    rules={}; form = mode; title = mode === "fixed" ? (zh ? "传给自己" : "Send to myself") : "";
+    requirePassword = protectedLink; recent = undefined;
+    rules={}; form = mode; title = mode === "fixed" ? (zh ? "固定收件链接" : "Fixed upload link") : "";
     description = ""; password = ""; files = p.files; count = p.submissions;
     mb = p.bytes / 1e6; hours = p.hours;
     error = ""; status = "";
   }
-  async function create() {
+  async function create(code = "") {
     if (!owner || !title.trim()) return;
     const id = owner;
     await change(async () => {
       const personal = form === "fixed";
-      if (!form || (personal && (!data?.personalAvailable || !data.mailbox?.email || !validPersonalPassword(password) || password !== repeatPassword))) return;
-      const secret = personal || requirePassword ? password : "";
+      if (!form || (personal && (!data?.fixedCodeAvailable || !data.mailbox?.email || !validPersonalPassword(code)))) return;
+      const secret = personal ? code : requirePassword ? password : "";
       if (requirePassword && !validCollectionPassword(secret)) return;
       const created = await createLink(id, { form:$state.snapshot(rules),fixed: personal, personal: personal || undefined,
         aliasFor: personal ? data?.mailbox?.email : undefined,
@@ -559,7 +560,7 @@
         recent = {owner: id, id:created.id, revision:created.revision, password:secret};
       }
       linkList = true;
-      form = ""; password = repeatPassword = ""; requirePassword = false;
+      form = ""; password = ""; requirePassword = false;
     }, zh ? "已创建，可以复制地址了。" : "Ready to share.");
   }
   async function manage(link: Link, action: Parameters<typeof modify>[1]) {
@@ -755,7 +756,7 @@
 <section class="collection page-enter">
   <header class="ui-page-head">
     <h1>{zh ? "文件收集" : "Collect files"}</h1>
-    <p class="tagline">{zh ? "用邮箱链接跨设备传文件，或用随机链接向他人收件。上传无需登录。" : "Send files to yourself or collect them from others. Uploaders don’t need an account."}</p>
+    <p class="tagline">{zh ? "对方打开链接就能上传，无需注册。你可以稍后回来下载。" : "Anyone can upload with your link, no account required. Return here to download the files."}</p>
     {#if owner && session().user?.email}
       <small class="collection-account">{zh ? "当前账户" : "Signed in as"} · <span dir="auto">{session().user?.email}</span></small>
     {/if}
@@ -764,7 +765,7 @@
   {#if status}<p role="status">{status}</p>{/if}
   {#if !owner}
     <div class="box">
-      <p>{zh ? "登录后可设置个人邮箱链接，或创建带密码、免密码的随机链接。" : "Sign in to set up a personal email link or create random links with or without a password."}</p>
+      <p>{zh ? "登录后可启用固定链接，或创建带密码、免密码的随机链接。" : "Sign in to set up a fixed email link or create random links with or without a password."}</p>
       <button class="primary" onclick={() => setLoginOpen(true)}>{zh ? "登录" : "Sign in"}</button>
     </div>
   {:else if data && owner === data.owner}
@@ -772,60 +773,44 @@
     {@const d = data.day}
     {@const createFull = p.createsDay > 0 && d.creates >= p.createsDay}
     {@const sharedFull = (p.submissionsDay > 0 && d.count >= p.submissionsDay) || (p.bytesDay > 0 && d.bytes >= p.bytesDay)}
-    {#if data.overview}
-      <nav class="collect-summary" aria-label={zh?"收件概览":"Collection overview"}>
-        <button disabled={busy} onclick={()=>{filterStatus="pending";extension=senderFilter="";minMiB=undefined;filterLink=dateFilter=search="";sort="recent";filtersChanged();received?.scrollIntoView();}}>
-          <strong>{data.overview.pending}</strong>{zh?"待处理":"Pending"}
-        </button>
-        <button disabled={busy} onclick={()=>{filterStatus="soon";extension=senderFilter="";minMiB=undefined;filterLink=dateFilter=search="";sort="expiry";filtersChanged();received?.scrollIntoView();}}>
-          <strong>{data.overview.soon}</strong>{zh?"一小时内到期":"Expiring within 1h"}
-        </button>
-        <button onclick={()=>linkList=!linkList} aria-expanded={linkList}>
-          <strong>{d.pending}</strong>{zh?"正在上传":"Uploading"} · {linkList?(zh?"收起地址":"Hide links"):(zh?"管理地址":"Manage links")}
-        </button>
-      </nav>
-    {/if}
     {#snippet addressCard(link: Link)}
-      <CollectionLink {change} {time}
+      <CollectionLink {change} {time} codeAvailable={!!data?.fixedCodeAvailable}
         recent={recent && recent.owner === owner && recent.id === link.id && recent.revision === link.revision ? recent.password : ""}
         forget={() => { if (recent?.id === link.id) recent = undefined; }} pinned={!!prefs[link.id]?.pinned} folded={!!prefs[link.id]?.folded} toggle={key=>toggle(link.id,key)} {link} {owner} {busy} {manage} policy={p} tier={data!.tier} {sharedFull} />
     {/snippet}
     <section class="collect-purpose personal-area">
-      <h2>{zh ? "传给自己" : "Send to myself"}</h2>
-      <p>{zh ? "在任意设备的浏览器打开邮箱链接，输入个人收件密码即可上传。稍后回到这里，在文件到期前下载。" : "Open your email link in any browser and enter your personal upload password. Come back here to download the files before they expire."}</p>
-      {#if data.mailbox}
-        {#key JSON.stringify(data.mailbox)}
-          <CollectionMailbox {owner} loginEmail={session().user?.email} initial={data.mailbox} />
-        {/key}
-      {/if}
+      <h2>{zh ? "固定收件链接" : "Fixed upload link"}</h2>
+      <p>{zh ? "自用或分享给别人都可以。随时换密码，链接不变。" : "Use it yourself or share it with anyone. Change the password without changing the link."}</p>
       {#if personalLink}
         {#key personalLink.id + "/" + keyVersion}{@render addressCard(personalLink)}{/key}
-      {:else if p.enabled && !data.personalAvailable}
-        <small>{zh ? "个人收件功能正在更新，请稍后刷新。" : "Personal uploads are being updated. Refresh shortly."}</small>
-      {:else if p.enabled && data.mailbox?.email}
-        {#if form === "fixed"}
-          <form class="box personal-setup" onsubmit={e=>{e.preventDefault(); void create();}}>
-            <strong>{zh ? "为邮箱链接设置专用密码" : "Set a password for your email link"}</strong>
-            <small>{zh ? "旧版 PIN 不适用。请使用独立密码，至少 8 个字符，最多 72 字节。请勿使用登录密码。" : "The old PIN won’t work here. Use a separate password with at least 8 characters and at most 72 bytes. Never use your sign-in password."}</small>
-            <div class="fields">
-              <label>{zh ? "个人收件密码" : "Personal upload password"}<input type="password" maxlength="72" autocomplete="new-password" required bind:value={password}/></label>
-              <label>{zh ? "再次输入密码" : "Confirm password"}<input type="password" maxlength="72" autocomplete="new-password" required bind:value={repeatPassword}/></label>
-            </div>
-            {#if repeatPassword && repeatPassword !== password}<small role="alert">{zh ? "两次输入的密码不一致。" : "Passwords don’t match."}</small>{/if}
-            <small>{zh ? "解密密钥保存在本浏览器。请在更换设备或清除数据前备份密钥。" : "Back up your decryption keys before switching browsers or clearing site data."}</small>
-            <div class="actions">
-              <button class="primary" disabled={busy || !validPersonalPassword(password) || password !== repeatPassword}>{zh ? "启用邮箱链接" : "Activate email link"}</button>
-              <button type="button" disabled={busy} onclick={()=>{form="";password=repeatPassword="";}}>{zh ? "取消" : "Cancel"}</button>
-            </div>
-          </form>
+      {/if}
+      {#if data.mailbox}
+        {#snippet mailbox()}
+          {#key JSON.stringify(data?.mailbox)}
+            <CollectionMailbox {owner} loginEmail={session().user?.email} initial={data?.mailbox} />
+          {/key}
+        {/snippet}
+        {#if personalLink}
+          <details><summary>{zh ? "管理收件邮箱" : "Manage email"}</summary>{@render mailbox()}</details>
         {:else}
-          <button class="primary" disabled={busy} onclick={()=>begin("fixed")}>{zh ? "设置个人收件密码" : "Set personal password"}</button>
+          {@render mailbox()}
+        {/if}
+      {/if}
+      {#if !personalLink && p.enabled && data.mailbox?.email}
+        {#if !data.fixedCodeAvailable}
+          <small>{zh ? "正在更新固定链接，请稍后刷新。" : "Fixed links are being updated. Refresh shortly."}</small>
+        {:else if form === "fixed"}
+          <div class="box personal-setup">
+            <CollectionCode setup {busy} save={create} cancel={()=>{form="";}}/>
+          </div>
+        {:else}
+          <button class="primary" disabled={busy} onclick={()=>begin("fixed")}>{zh ? "启用固定链接" : "Set up fixed link"}</button>
         {/if}
       {/if}
     </section>
     <div class="collect-purpose">
-      <h2>{zh ? "向他人收集" : "Collect from others"}</h2>
-      <p>{zh ? "创建随机链接发给对方。链接不会显示你的邮箱，对方只能上传，无法查看已收文件。" : "Share a random link that keeps your email private. Senders can only upload files and can’t see other submissions."}</p>
+      <h2>{zh ? "随机收件链接" : "Random upload links"}</h2>
+      <p>{zh ? "适合临时收件。每条链接单独设置有效期，不会显示你的邮箱。" : "For one-off requests. Each link has its own expiry and keeps your email private."}</p>
     </div>
     <div class="line">
       <strong>{data.tier.toUpperCase()} · {zh ? "临时链接" : "Temporary links"} {temporary}/{p.links}</strong>
@@ -839,42 +824,13 @@
     {#if !p.enabled}
       <p>{zh ? "当前套餐的文件收集暂时停用。" : "Collection is paused for this plan."}</p>
     {:else}
-      <div class="choices">
-        <div class="box">
-          <h2>{zh ? "带密码链接" : "Password link"}</h2>
-          <p>{zh ? "适合指定人员。对方需要链接和这条链接的密码才能上传。" : "For invited senders. They’ll need both the link and its password to upload."}</p>
-          <button class="primary" disabled={busy || createFull || temporary >= p.links} onclick={() => begin("link", true)}>{zh ? "创建带密码链接" : "Create password link"}</button>
-        </div>
-        <div class="box">
-          <h2>{zh ? "免密码链接" : "Password-free link"}</h2>
-          <p>{zh ? "适合公开征集。任何拿到链接的人都能直接上传。" : "For open requests. Anyone with the link can upload immediately."}</p>
-          <button disabled={busy || createFull || temporary >= p.links} onclick={() => begin("link")}>{zh ? "创建免密码链接" : "Create password-free link"}</button>
-        </div>
+      <div class="actions choices">
+        <button class="primary" disabled={busy || createFull || temporary >= p.links} onclick={() => begin("link", true)}>{zh ? "创建带密码链接" : "Create password link"}</button>
+        <button disabled={busy || createFull || temporary >= p.links} onclick={() => begin("link")}>{zh ? "创建免密码链接" : "Create password-free link"}</button>
       </div>
       {#if temporary >= p.links}
         <small>{zh ? "随机链接数量已达上限。可继续使用已有链接，或关闭一条后再创建。" : "All random link slots are in use. Keep using an existing link or close one to create another."}</small>
       {/if}
-      <div class="usage">
-        <small>{zh ? "每次最多 " + p.files + " 个文件。临时链接按整个有效期计算，固定地址按最近 24 小时计算。上限均为 " + p.submissions + " 次、" + size(p.bytes) + "。"
-          : p.files + " files per batch. Up to " + p.submissions + " submissions and " + size(p.bytes) + " over a temporary link’s lifetime or in 24 hours for a permanent address."}</small>
-        {#if p.submissionsDay || p.bytesDay || p.createsDay}
-          <strong>{zh ? "所有地址共用额度 · 最近 24 小时" : "Shared across addresses · Last 24 hours"}</strong>
-          <div class="actions">
-            {#if p.submissionsDay}<span>{zh ? "合计提交" : "Submissions"} {d.count}/{p.submissionsDay}</span>{/if}
-            {#if p.bytesDay}<span>{size(d.bytes)} / {size(p.bytesDay)}</span>{/if}
-            {#if p.createsDay}<span>{zh ? "新建链接" : "New links"} {d.creates}/{p.createsDay}</span>{/if}
-          </div>
-          {#if sharedFull || createFull}
-            <small>
-              {#if sharedFull}{zh ? "共享提交额度已用完。" : "Shared allowance reached. "}
-                {#if d.next}{zh ? "下次释放 " : "Next release "}{new Date(d.next*1000).toLocaleString()}{/if}
-              {/if}
-              {#if createFull}{zh ? " 可再次创建链接的时间 " : " Create another link after "}{new Date(d.nextCreate*1000).toLocaleString()}{/if}
-            </small>
-          {/if}
-        {/if}
-        {#if d.pending}<small>{zh ? d.pending + " 批传输进行中，已预留额度。" : "Reserved for " + d.pending + " uploads in progress."}</small>{/if}
-      </div>
     {/if}
     {#if form === "link" && p.enabled}
       <form class="box" onsubmit={e => {e.preventDefault(); void create();}}>
@@ -904,9 +860,40 @@
               </div>{/each}
           </details>
           <button class="primary" disabled={busy || !title.trim() || (requirePassword && !validCollectionPassword(password))}>{zh ? "确认创建" : "Create"}</button>
-          <button type="button" disabled={busy} onclick={() => { form = ""; password = repeatPassword = ""; }}>{zh ? "取消" : "Cancel"}</button>
+          <button type="button" disabled={busy} onclick={() => { form = ""; password = ""; }}>{zh ? "取消" : "Cancel"}</button>
         </div>
       </form>
+    {/if}
+    {#if linkList}
+    {#each sorted.filter(l => !l.personal) as link (link.id + "/" + keyVersion)}
+      {@render addressCard(link)}
+    {/each}
+    {/if}
+    {#if p.enabled}
+      <details class="link-usage">
+        <summary>{zh ? "收件额度和用量" : "Limits and usage"}</summary>
+      <div class="usage">
+        <small>{zh ? "每次最多 " + p.files + " 个文件。临时链接按整个有效期计算，固定地址按最近 24 小时计算。上限均为 " + p.submissions + " 次、" + size(p.bytes) + "。"
+          : p.files + " files per batch. Up to " + p.submissions + " submissions and " + size(p.bytes) + " over a temporary link’s lifetime or in 24 hours for a permanent address."}</small>
+        {#if p.submissionsDay || p.bytesDay || p.createsDay}
+          <strong>{zh ? "所有地址共用额度 · 最近 24 小时" : "Shared across addresses · Last 24 hours"}</strong>
+          <div class="actions">
+            {#if p.submissionsDay}<span>{zh ? "合计提交" : "Submissions"} {d.count}/{p.submissionsDay}</span>{/if}
+            {#if p.bytesDay}<span>{size(d.bytes)} / {size(p.bytesDay)}</span>{/if}
+            {#if p.createsDay}<span>{zh ? "新建链接" : "New links"} {d.creates}/{p.createsDay}</span>{/if}
+          </div>
+          {#if sharedFull || createFull}
+            <small>
+              {#if sharedFull}{zh ? "共享提交额度已用完。" : "Shared allowance reached. "}
+                {#if d.next}{zh ? "下次释放 " : "Next release "}{new Date(d.next*1000).toLocaleString()}{/if}
+              {/if}
+              {#if createFull}{zh ? " 可再次创建链接的时间 " : " Create another link after "}{new Date(d.nextCreate*1000).toLocaleString()}{/if}
+            </small>
+          {/if}
+        {/if}
+        {#if d.pending}<small>{zh ? d.pending + " 批传输进行中，已预留额度。" : "Reserved for " + d.pending + " uploads in progress."}</small>{/if}
+      </div>
+      </details>
     {/if}
     {#if data.profile}
       {#key owner}
@@ -954,11 +941,6 @@
     {/if}
     {#key owner}<CollectionDeliveries {owner} bind:this={deliveries}/>{/key}
     {#each notices as notice}<p role="status">{notice}</p>{/each}
-    {#if linkList}
-    {#each sorted.filter(l => !l.personal) as link (link.id + "/" + keyVersion)}
-      {@render addressCard(link)}
-    {/each}
-    {/if}
     <details class="box collect-rules">
       <summary>{zh?"本机归档与免打扰":"Local filing and quiet hours"}</summary>
       <div class="fields">
@@ -973,6 +955,19 @@
       </div>
       <small>{zh?"只在主动保存整批时归档。静音仅影响此页面通知，邮件和系统推送单独设置。":"Filing runs on batch save only. Quiet hours apply to this page, separate from email and push."}</small>
     </details>
+    {#if data.overview}
+      <nav class="collect-summary" aria-label={zh?"收件概览":"Collection overview"}>
+        <button disabled={busy} onclick={()=>{filterStatus="pending";extension=senderFilter="";minMiB=undefined;filterLink=dateFilter=search="";sort="recent";filtersChanged();received?.scrollIntoView();}}>
+          <strong>{data.overview.pending}</strong>{zh?"待处理":"Pending"}
+        </button>
+        <button disabled={busy} onclick={()=>{filterStatus="soon";extension=senderFilter="";minMiB=undefined;filterLink=dateFilter=search="";sort="expiry";filtersChanged();received?.scrollIntoView();}}>
+          <strong>{data.overview.soon}</strong>{zh?"一小时内到期":"Expiring within 1h"}
+        </button>
+        <button onclick={()=>linkList=!linkList} aria-expanded={linkList}>
+          <strong>{d.pending}</strong>{zh?"正在上传":"Uploading"} · {linkList?(zh?"收起随机链接":"Hide random links"):(zh?"显示随机链接":"Show random links")}
+        </button>
+      </nav>
+    {/if}
     <div class="line" class:collect-sticky={selected.length>0||!!saving}>
       <h2 bind:this={received} tabindex="-1">{zh ? "收到的文件" : "Submissions"} · {countShown}</h2>
       {#if saving}

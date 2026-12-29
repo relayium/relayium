@@ -44,7 +44,7 @@ func TestCollectionMailboxLinkLifecycle(t *testing.T) {
 	const address = "team@example.test"
 	l := c.create(true, 201)
 	pin := c.pin(l)
-	const password = "my-own-password"
+	const password = "015729"
 	edit := func(email string, status int) { c.personal(email, password, status) }
 	edit(address, 409)
 	in := start(address)

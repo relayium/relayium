@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { namedAddress, parseInvite } from "./collection";
-import { invitationIntro, invitationText, validCollectionPassword } from "./collection-invitation";
+import { generateCollectionCode, validPersonalPassword, invitationIntro, invitationText, validCollectionPassword } from "./collection-invitation";
 
 it("puts a verified email in a fragment and prompts for a fixed-address PIN", () => {
   const email = "files+photos@example.test";
@@ -31,4 +31,14 @@ it("appends one URL and only the credential explicitly selected", () => {
   }
   expect(validCollectionPassword("照片")).toBe(true);
   expect(validCollectionPassword("字".repeat(25))).toBe(false);
+});
+
+it("generates and validates six ASCII digits without dropping leading zeroes", () => {
+  expect(validPersonalPassword("000006")).toBe(true);
+  for (const bad of ["12345","1234567","12AB56","１２３４５６","12345 "]) {
+    expect(validPersonalPassword(bad)).toBe(false);
+  }
+  const value = generateCollectionCode("123456", "000006");
+  expect(validPersonalPassword(value)).toBe(true);
+  expect(["123456","000006"]).not.toContain(value);
 });

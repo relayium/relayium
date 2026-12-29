@@ -13,6 +13,7 @@
 
   const zh = $derived(lang() === "zh");
   let password = $state("");
+  let previousFormat = $state(false);
   let name = $state(""), contact = $state(""), note = $state("");
   let address = $state<ReturnType<typeof parseInvite>>();
   let info = $state<Invite>();
@@ -353,10 +354,12 @@
   {:else if address && challenge}
     <form class="box" onsubmit={e => {e.preventDefault(); void unlock();}}>
       {#if address.token.startsWith("email:")}
-        <label>{zh ? "个人收件密码" : "Personal upload password"}
-          <input class="personal-password" type="password" maxlength="72" autocomplete="off" disabled={busy} required bind:value={password} />
+        <label>{previousFormat ? (zh ? "旧版收件密码" : "Previous upload password") : (zh ? "6 位数字收件密码" : "6-digit upload password")}
+          <input class="personal-password" type="password" autocomplete="off" disabled={busy} required
+            inputmode={previousFormat ? "text" : "numeric"} maxlength={previousFormat ? 72 : 6}
+            pattern={previousFormat ? undefined : "[0-9]{6}"} bind:value={password} />
         </label>
-        <small>{zh ? "请输入为这个邮箱链接单独设置的密码。请勿输入账户登录密码。" : "Enter the password set for this email link. Never enter your account password here."}</small>
+        <small>{zh ? "请输入收件人给你的密码。无需注册或登录。" : "Enter the password from the recipient. No sign-in required."}</small>
       {:else if address.fixed}
         <label>{zh ? "收件人提供的 6 位 PIN" : "6-digit PIN from the recipient"}
           <input type="password" class="collection-pin" disabled={busy} inputmode="numeric" oninput={e=>{
@@ -371,6 +374,11 @@
         <label>{zh ? "收集密码" : "Collection password"}<input type="password" maxlength="72" autocomplete="off" required bind:value={password} /></label>
       {/if}
       <button class="primary" disabled={busy}>{zh ? "继续" : "Continue"}</button>
+      {#if address.token.startsWith("email:")}
+        <button type="button" class="previous-password" disabled={busy} onclick={()=>{previousFormat=!previousFormat;password=error="";}}>
+          {previousFormat ? (zh ? "使用 6 位数字" : "Use 6 digits") : (zh ? "使用旧版密码" : "Use previous password format")}
+        </button>
+      {/if}
     </form>
   {:else if busy}
     <p role="status">{zh ? "正在检查收件地址…" : "Checking address…"}</p>

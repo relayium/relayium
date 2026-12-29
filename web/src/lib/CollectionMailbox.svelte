@@ -12,8 +12,8 @@
   let email = $state(""), request = $state(""), code = $state("");
   let busy = $state(false), error = $state(""), saved = $state(false);
   const warning = $derived(zh
-    ? "换绑或解绑会关闭个人邮箱链接并中断向它上传的文件。已收文件和随机链接不受影响。"
-    : "Changing or removing this email closes your personal link and stops its current uploads. Received files and random links are unaffected.");
+    ? "换绑或解绑会关闭固定链接并中断向它上传的文件。已收文件和随机链接不受影响。"
+    : "Changing or removing this email closes your fixed link and stops its current uploads. Received files and random links are unaffected.");
   function reset(next: typeof mode) {
     mode = next;
     email = box?.email ? "" : loginEmail;
@@ -76,10 +76,10 @@
   {#if box}
     {#if mode === "view"}
       <small>{box.relay ? (zh ? "启用邮箱链接会显示这个 Apple 隐私转发地址。" : "Your email link will show this Apple private relay address.")
-        : box.email ? (zh ? "已验证。个人链接中会显示此邮箱。" : "Verified. Your personal link will show this email.")
+        : box.email ? (zh ? "已验证。分享固定链接时，对方会看到此邮箱。" : "Verified. People you share the fixed link with will see this email.")
         : (zh ? "验证邮箱后可用它生成固定收件链接。也可以直接使用随机链接。" : "Verify an email to use it in a permanent link. You can use a random link now.")}</small>
       {#if !box.canSend}<small>{zh ? "暂时无法发送验证码。" : "Verification emails are temporarily unavailable."}</small>{/if}
-      {#if saved}<small role="status">{zh ? "已保存。设置个人收件密码后即可使用邮箱链接。" : "Saved. Set a personal upload password to activate your email link."}</small>{/if}
+      {#if saved}<small role="status">{zh ? "已保存。现在可以启用固定链接了。" : "Saved. You can now activate your fixed link."}</small>{/if}
     {:else if mode === "remove"}
       <small>{warning}</small>
       <div class="row">

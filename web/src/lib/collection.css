@@ -185,3 +185,9 @@
 .collection .collect-purpose > p { font-size: 14px; line-height: 1.6; margin: 0; color: var(--text); }
 .collection .personal-area { padding-bottom: 24px; border-bottom: 1px solid var(--border); }
 .collection .personal-area > button { justify-self: start; }
+
+.collection .previous-password { background: transparent; border: 0; color: var(--text); padding-inline: 0; font-size: 13px; }
+.collection .personal-area summary, .collection .link-usage summary { cursor: pointer; color: var(--accent-fg); font-size: 14px; }
+.collection .personal-area > details { width: 100%; }
+.collection .personal-area > details[open] summary, .collection .link-usage[open] summary { margin-bottom: 10px; }
+.collection .personal-area article { border-color: color-mix(in srgb, var(--accent-fg) 25%, var(--border)); }

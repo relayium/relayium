@@ -78,10 +78,6 @@ const collectForever = 253402300799
 // Store a verifier and a sealed copy for the originating browser. The PIN
 // authorizes delivery only. It is never a decryption key or part of a URL.
 func (l *collectLink) resetPIN(now int64, weekly bool) error {
-	pk, err := inbox.ValidatePublicKey(inbox.KeyAlgX25519SealedBoxV1, l.PublicKey)
-	if err != nil {
-		return err
-	}
 	var raw []byte
 	for {
 		value, err := rand.Int(rand.Reader, big.NewInt(1000000))
@@ -92,6 +88,14 @@ func (l *collectLink) resetPIN(now int64, weekly bool) error {
 		if bcrypt.CompareHashAndPassword([]byte(l.PasswordHash), raw) != nil {
 			break
 		}
+	}
+	return l.storePIN(raw, now, weekly)
+}
+
+func (l *collectLink) storePIN(raw []byte, now int64, weekly bool) error {
+	pk, err := inbox.ValidatePublicKey(inbox.KeyAlgX25519SealedBoxV1, l.PublicKey)
+	if err != nil {
+		return err
 	}
 	hash, err := bcrypt.GenerateFromPassword(raw, bcrypt.DefaultCost)
 	if err != nil {
@@ -331,7 +335,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 			return
 		}
 	}
-	result := map[string]any{"mailbox": mailbox, "personalAvailable": true, "overview": overview, "slices": true, "profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "version": version, "total": total, "day": day}
+	result := map[string]any{"mailbox": mailbox, "fixedCodeAvailable": true, "overview": overview, "slices": true, "profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "version": version, "total": total, "day": day}
 	body, err := json.Marshal([]any{page, result, r.URL.Query().Get("reference")})
 	if err != nil {
 		collectFail(w, 503)
@@ -359,7 +363,13 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 }
 
 func validPersonalPassword(pw string) bool {
-	return utf8.RuneCountInString(strings.TrimSpace(pw)) >= 8 && len(pw) <= 72
+	return len(pw) == 6 && strings.Trim(pw, "0123456789") == ""
+}
+
+// Accept the previous email password format for existing verifiers only.
+// All new codes have exactly six digits, including any leading zeroes.
+func validMailboxCredential(pw string) bool {
+	return validPersonalPassword(pw) || (len(pw) <= 72 && utf8.RuneCountInString(strings.TrimSpace(pw)) >= 8)
 }
 
 // Bind the exact verified mailbox selected by the owner in the creation transaction.
@@ -442,7 +452,12 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 		}
 		l.Expires = now + in.Hours*3600
 	}
-	if in.Password != "" {
+	if in.Personal {
+		if err := l.storePIN([]byte(in.Password), now, false); err != nil {
+			collectFail(w, 503)
+			return
+		}
+	} else if in.Password != "" {
 		hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
 		if err != nil {
 			collectFail(w, 503)

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { validCollectionPassword, validPersonalPassword } from "./collection-invitation";
+  import { validCollectionPassword } from "./collection-invitation";
   import CollectionFormFields from "./CollectionFormFields.svelte";
   import {untrack} from "svelte";
   import {lang} from "./i18n.svelte";
@@ -20,7 +20,7 @@
     return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
   }
   let expires=$state(initial.fixed?"":local(initial.expires));
-  const validPassword = $derived(initial.personal ? validPersonalPassword(password) : validCollectionPassword(password));
+  const validPassword = $derived(validCollectionPassword(password));
   async function save(){
     if (protection === "change" && !validPassword) return;
     const edited=JSON.stringify(rules)!==JSON.stringify(initial.form??{});
@@ -41,16 +41,16 @@
     <label>{zh?"到期时间（本地）":"Expires (local)"}<input type="datetime-local" required bind:value={expires}/></label>
     <small>{zh?"总有效期仍受创建时和当前套餐限制。":"Total lifetime must fit both the original and current plans."}</small>
   {/if}
-  {#if !initial.fixed || initial.personal}
-    <label>{initial.personal ? (zh?"个人收件密码":"Personal upload password") : (zh?"访问密码":"Password")}
+  {#if !initial.fixed}
+    <label>{zh?"访问密码":"Password"}
       <select bind:value={protection}>
         <option value="keep">{zh?"保持不变":"Keep current"}</option>
         <option value="change">{zh?"设置新密码":"Set new password"}</option>
-        {#if initial.protected && !initial.personal}<option value="remove">{zh?"移除密码":"Remove password"}</option>{/if}
+        {#if initial.protected}<option value="remove">{zh?"移除密码":"Remove password"}</option>{/if}
       </select>
     </label>
-    {#if protection==="change"}<label>{initial.personal ? (zh?"新密码（至少 8 个字符，最多 72 字节）":"New password (8+ characters, up to 72 bytes)") : (zh?"新密码（6 至 72 字节）":"New password (6–72 bytes)")}<input type="password" autocomplete="new-password" maxlength="72" required bind:value={password}/></label>{/if}
-  {:else}
+    {#if protection==="change"}<label>{zh?"新密码（6 至 72 字节）":"New password (6–72 bytes)"}<input type="password" autocomplete="new-password" maxlength="72" required bind:value={password}/></label>{/if}
+  {:else if !initial.personal}
     <small>{zh ? "固定地址必须使用六位 PIN。可在地址卡片中重置 PIN。" : "A six-digit PIN is required. Reset it on the address card."}</small>
   {/if}
   <div class="fields">

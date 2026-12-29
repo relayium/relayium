@@ -163,8 +163,18 @@ func (s *Service) editCollection(w http.ResponseWriter, r *http.Request, u User)
 			collectFail(w, 429)
 			return
 		}
-		l.PasswordHash = ""
-		if pw != "" {
+		if l.Personal {
+			if bcrypt.CompareHashAndPassword([]byte(l.PasswordHash), []byte(pw)) == nil {
+				collectFail(w, 400)
+				return
+			}
+			if err := l.storePIN([]byte(pw), now, false); err != nil {
+				collectFail(w, 503)
+				return
+			}
+		} else if pw == "" {
+			l.PasswordHash = ""
+		} else {
 			h, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
 			if err != nil {
 				collectFail(w, 503)
@@ -179,8 +189,8 @@ func (s *Service) editCollection(w http.ResponseWriter, r *http.Request, u User)
 		return
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE collections SET title=?,description=?,expires=?,password_hash=?,revision=revision+1 WHERE id=? AND owner=? AND revision=? AND expires>?`,
-		in.Title, in.Description, l.Expires, l.PasswordHash, l.ID, u.ID, in.Revision, now)
+	res, err := tx.ExecContext(ctx, `UPDATE collections SET title=?,description=?,expires=?,password_hash=?,pin_box=?,revision=revision+1 WHERE id=? AND owner=? AND revision=? AND expires>?`,
+		in.Title, in.Description, l.Expires, l.PasswordHash, l.PinBox, l.ID, u.ID, in.Revision, now)
 	if err != nil {
 		collectFail(w, 503)
 		return

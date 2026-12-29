@@ -42,7 +42,7 @@ export interface Profile extends CollectionStyle {
 export interface Daily { day: number; batches: number; files: number; bytes: number }
 export interface Dashboard {
   mailbox?: import("./collection-mailbox").Mailbox;
-  personalAvailable?: boolean;
+  fixedCodeAvailable?: boolean;
   overview?:{pending:number;soon:number}; slices?:boolean;
   next?: string; total?: number; version?: number; profile?: Profile;
   day: { count: number; bytes: number; pending: number; next: number; creates: number; nextCreate: number };
@@ -148,7 +148,9 @@ async function unseal(owner: string, link: Link, encoded: string) {
 export async function reveal(owner: string, link: Link) {
   if (link.personal) {
     if (!link.aliasEmail || !await vault(owner, link.publicKey)) throw new Error("Personal address unavailable");
-    return { url: namedAddress(link.aliasEmail), pin: "" };
+    const pin = link.pinBox ? new TextDecoder().decode(await unseal(owner, link, link.pinBox)) : "";
+    if (link.pinBox && !/^[0-9]{6}$/.test(pin)) throw new Error("Invalid code");
+    return { url: namedAddress(link.aliasEmail), pin };
   }
   if (link.fixed) {
     const pin = new TextDecoder().decode(await unseal(owner, link, link.pinBox ?? ""));

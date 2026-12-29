@@ -2,8 +2,8 @@
   import type { Snippet } from "svelte";
   import { invitationIntro, invitationText } from "./collection-invitation";
 
-  let { tools, zh, url, pin, protectedLink, recent, forget, busy }: {
-    tools: Snippet; zh: boolean; url: string; pin: string; protectedLink: boolean;
+  let { tools, zh, url, pin, protectedLink, fixedCode = false, recent, forget, busy }: {
+    tools: Snippet; fixedCode?: boolean; zh: boolean; url: string; pin: string; protectedLink: boolean;
     recent: string; forget: () => void; busy: boolean;
   } = $props();
   let open = $state(false);
@@ -34,10 +34,11 @@
       result = zh ? "请复制邀请语后发送。" : "Copy the invitation to share it instead.";
     }
   }
-  async function copy() {
-    if (!message || busy) return;
+  async function copy(withPassword = false) {
+    const text = withPassword ? invitationText(intro, url, zh, "password", true, recent) : message;
+    if (!text || busy) return;
     try {
-      await navigator.clipboard.writeText(message);
+      await navigator.clipboard.writeText(text);
       result = zh ? "已复制邀请语" : "Invitation copied";
     } catch {
       result = zh ? "请选中预览文字手动复制。" : "Select the preview and copy it manually.";
@@ -48,10 +49,14 @@
 <div class="invite">
   <div class="actions share-actions">
     {@render tools()}
+    {#if fixedCode && !open}
+      <button type="button" class="copy-both" disabled={busy} onclick={()=>copy(true)}>{zh ? "复制链接和密码" : "Copy link and password"}</button>
+    {/if}
     <button type="button" class="invite-toggle" aria-expanded={open} onclick={toggle}>
       {open ? (zh ? "收起邀请语" : "Hide invitation") : (zh ? "邀请语" : "Invitation")}
     </button>
   </div>
+  {#if !open && result}<small role="status">{result}</small>{/if}
   {#if open}
     <div class="composer">
       <label>{zh ? "邀请语" : "Invitation message"}
@@ -79,7 +84,7 @@
         <div class="preview" dir="auto">{message}</div>
       {/if}
       <div class="actions">
-        <button type="button" class="primary" disabled={busy || !message} onclick={copy}>{zh ? "复制邀请语" : "Copy invitation"}</button>
+        <button type="button" class="primary" disabled={busy || !message} onclick={() => copy()}>{zh ? "复制邀请语" : "Copy invitation"}</button>
         {#if typeof navigator.share === "function"}
           <button type="button" disabled={busy || !message} onclick={share}>{zh ? "分享邀请语" : "Share invitation"}</button>
         {/if}

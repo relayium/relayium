@@ -5,23 +5,28 @@ upload. Sign in with your receiving keys to review and save files before expiry.
 
 ## Choosing an address
 
-- **Send to myself** gives you a personal URL such as `/receive#team@example.com`.
-  Verify an email and set a dedicated upload password (at least eight characters,
-  up to 72 bytes). Open the URL in any browser to upload now and download later
-  from Collect files. Keep the link private. The URL and QR code show your email.
-  The password is required and can be changed under **Edit settings**.
-  Never enter your account password on an upload page.
-- Under **Collect from others**, choose **Password link** for invited senders.
-  Choose a password for that link, independent of your personal address.
+- **Fixed upload link** uses a verified email, for example
+  `/receive#team@example.com`. Use it yourself or give the link and its
+  six-digit upload password to anyone. The password is required. Use the
+  generated number or enter your own six digits, including leading zeroes.
+  **Change password** keeps the URL and received files intact. Saving a new
+  password immediately invalidates the old one and interrupts pending uploads.
+  The receiving browser can show and copy the password using its private key.
+  **Copy link** and the QR code contain only the URL. **Copy link and password**
+  includes the password in a ready-to-send message. Share it only with intended
+  senders. Older email passwords work until replaced. Select **Use previous
+  password format** on the upload page to enter one.
+- Under **Random upload links**, choose **Password link** for invited senders.
+  Choose a password for that link, independent of your fixed address.
 - Choose **Password-free link** if anyone with the full link may upload.
 
-Both options under **Collect from others** use random URLs that keep your email
+Both options under **Random upload links** use random URLs that keep your email
 private. Set a title, expiry and limits. Copy the entire URL including the
 fragment with the random invitation and recipient public key.
 
 Existing permanent random URLs (`/receive/<random-id>`) still require their
 own six-digit PIN, with manual reset and optional weekly rotation. Previous
-email aliases no longer accept this PIN. Activate a personal link with its
+email aliases no longer accept this PIN. Activate a fixed email link with its
 own password. Existing files keep their original keys and expiry dates.
 
 - Random links support printable and downloadable QR codes. Keep an
@@ -64,7 +69,7 @@ Binding an email never enables a link automatically. Changing or removing the
 bound email disables an active email link and interrupts uploads in progress
 to that permanent address. The random URL and PIN stay the same. Removing a
 binding makes an eligible verified sign-in email available again. Enable the
-new personal link explicitly by setting its own password.
+new fixed link explicitly by setting its own password.
 
 ## Moving to another browser
 
@@ -222,7 +227,7 @@ Anyone with access can submit arbitrary content. Verify the sender and inspect
 files before opening them. The server cannot scan encrypted contents.
 
 Pin addresses to the top or collapse them in this browser. **Edit settings**
-changes the title, description, optional password and expiry. Personal links always require a password. Legacy random addresses
+changes the title, description, optional password and expiry. Fixed email links always require a password. Legacy random addresses
 keep their PIN controls. The total lifetime of a temporary link remains
 bounded by its original and current plans. You can freeze either type of
 address for 15 minutes to one day and set a lower rate of new submissions.
@@ -307,7 +312,7 @@ retrying a transfer with an unknown outcome.
 
 ## Default limits
 
-Every plan has one optional personal address in addition to its temporary links. Existing permanent PIN addresses can remain active alongside it.
+Every plan has one optional fixed email address in addition to its temporary links. Existing permanent PIN addresses can remain active alongside it.
 
 | Plan | Temporary links | Files per submission | Submissions | Total plaintext | Link lifetime | Concurrent uploads |
 |---|---:|---:|---:|---:|---:|---:|

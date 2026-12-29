@@ -1,5 +1,16 @@
 export function validPersonalPassword(value: string) {
-  return [...value.trim()].length >= 8 && new TextEncoder().encode(value).length <= 72;
+  return /^[0-9]{6}$/.test(value);
+}
+
+export function generateCollectionCode(current = "", previous = "") {
+  // A uniformly sampled 20-bit integer covers the six-digit range.
+  const sample = new Uint32Array(1);
+  for (;;) {
+    const number = crypto.getRandomValues(sample)[0] & 0xfffff;
+    if (number >= 1_000_000) continue;
+    const value = String(number).padStart(6, "0");
+    if (value !== current && value !== previous) return value;
+  }
 }
 
 export function validCollectionPassword(value: string) {

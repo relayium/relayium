@@ -58,20 +58,27 @@ try {
   await wait(tab,".collection [role=alert]");
   await click(tab,"Refresh");
   await tab.waitFor('window.refreshResponse===304 && !document.querySelector(".collection [role=alert]")', "refresh recovered", 6000);
-  const personalPassword = "My-private-upload";
+  const personalPassword = "013587";
   async function activate(t) {
-    await click(t,"Set personal password");
-    await field(t,".personal-setup input",personalPassword);
-    await field(t,".personal-setup label:last-child input","mismatch");
-    assert.ok(await t.evaluate('document.querySelector(".personal-setup button.primary").disabled'));
-    await field(t,".personal-setup label:last-child input",personalPassword);
-    await click(t,"Activate email link");
-    await wait(t,".personal-area input[readonly]");
+    await click(t,"Set up fixed link");
+    await wait(t,".code-value");
+    const initial = await t.evaluate('document.querySelector(".code-value").value');
+    assert.match(initial,/^[0-9]{6}$/);
+    await click(t,"Generate");
+    assert.ok(await t.evaluate('document.querySelector(".code-value").value')!==initial);
+    await field(t,".code-value","12x456");
+    assert.ok(await t.evaluate('document.querySelector(".code-editor button.primary").disabled'));
+    await field(t,".code-value",personalPassword);
+    await click(t,"Activate link");
+    await wait(t,".personal-area :is(input,textarea)[readonly]");
   }
   await activate(tab);
-  const named = await tab.evaluate('document.querySelector("input[readonly]").value');
+  const named = await tab.evaluate('document.querySelector(":is(input,textarea)[readonly]").value');
   assert.ok(named.startsWith(base+"/receive#") && named.endsWith("@example.invalid"));
-  assert.ok(await tab.evaluate('!document.querySelector(".personal-area .invite-toggle, .personal-area .pin-actions")'));
+  await click(tab,"Copy link and password");
+  assert.ok(await tab.evaluate('window.copied.endsWith("Password: 013587") && window.copied.includes(document.querySelector(".personal-area :is(input,textarea)[readonly]").value)'));
+  await click(tab,"Copy password");
+  assert.ok(await tab.evaluate('window.copied==="013587"'));
   await click(tab,"Copy link");
   assert.equal(await tab.evaluate('window.copied'),named);
   await click(tab,"QR code");
@@ -134,15 +141,15 @@ try {
   await field(tab,".collection form input:not([type])","For the team");
   await field(tab,".collection form.box input[type=password]","Only-this-link");
   await tab.evaluate('document.querySelector(".collection form button.primary").click()');
-  await tab.waitFor('document.querySelectorAll("input[readonly]").length===2',"two addresses",8000);
-  const url2=await tab.evaluate('document.querySelectorAll("input[readonly]")[1].value');
+  await tab.waitFor('document.querySelectorAll(":is(input,textarea)[readonly]").length===2',"two addresses",8000);
+  const url2=await tab.evaluate('document.querySelectorAll(":is(input,textarea)[readonly]")[1].value');
   assert.match(url2,/\/receive#v1\./);
-  await tab.evaluate('document.querySelector(".invite-toggle").click()');
+  await tab.evaluate('document.querySelectorAll(".invite-toggle")[1].click()');
   await wait(tab,".invite .preview");
   assert.ok(await tab.evaluate('!document.querySelector(".invite .preview").textContent.includes("Only-this-link")'));
   await tab.evaluate('document.querySelector(".invite input[type=checkbox]").click()');
   await click(tab,"Copy invitation");
-  assert.ok(await tab.evaluate('window.copied.endsWith("Password: Only-this-link") && window.copied.includes(document.querySelectorAll("input[readonly]")[1].value)'));
+  assert.ok(await tab.evaluate('window.copied.endsWith("Password: Only-this-link") && window.copied.includes(document.querySelectorAll(":is(input,textarea)[readonly]")[1].value)'));
   await field(tab,".invite textarea","Please send your photos");
   await click(tab,"Copy invitation");
   assert.ok(await tab.evaluate('window.copied.startsWith("Please send your photos") && !window.copied.includes("@example.invalid")'));
@@ -152,7 +159,7 @@ try {
   await click(tab,"Copy invitation");
   assert.ok(await tab.evaluate('window.copied.startsWith("Please open")'));
   await click(tab,"Hide invitation");
-  await tab.evaluate('document.querySelector(".invite-toggle").click()');
+  await tab.evaluate('document.querySelectorAll(".invite-toggle")[1].click()');
   await tab.evaluate('document.querySelector(".invite input[type=checkbox]").click()');
   await wait(tab,".invite input[type=password]");
   assert.ok(await tab.evaluate('!document.querySelector(".invite input[type=password]").value && document.querySelector(".invite .composer .primary").disabled'));
@@ -202,7 +209,7 @@ try {
   await tab.evaluate("window.beforeReload = true");
   await tab.send("Page.reload");
   await tab.waitFor("!window.beforeReload && document.readyState==='complete'", "new document", 8000);
-  await tab.waitFor('document.querySelectorAll("input[readonly]").length===2',"keys restored",8000);
+  await tab.waitFor('document.querySelectorAll(":is(input,textarea)[readonly]").length===2',"keys restored",8000);
   await setWideViewport(tab,375,840);
   await new Promise(r => setTimeout(r, 500));
   await shot(tab,"owner");
@@ -237,7 +244,7 @@ try {
   assert.equal(await tab.evaluate('Object.keys(window.saved).filter(p=>p.includes("/items/")).length'),2);
   console.log("Lost init, PATCH and finalize, navigation protection, folder tree and batch save");
   await tab.waitFor('document.querySelectorAll(".receipt input:checked").length===0 && document.body.innerText.includes("Saved locally this visit")', "saved selection cleared", 6000);
-  assert.equal(await tab.evaluate('document.querySelector("input[readonly]").value'), named);
+  assert.equal(await tab.evaluate('document.querySelector(":is(input,textarea)[readonly]").value'), named);
   await tab.evaluate(`(() => {
     const url = URL.createObjectURL;
     URL.createObjectURL = file => {window.backupBlob=file; return url.call(URL,file)};
@@ -248,7 +255,7 @@ try {
   const copy = await tab.evaluate(`(async () => {
     const data = new Uint8Array(await window.backupBlob.arrayBuffer());
     const code = document.querySelector(".recovery-code").value;
-    const invitation = document.querySelectorAll("article input[readonly]")[1].value.split("#v1.")[1].split(".")[0];
+    const invitation = document.querySelectorAll("article :is(input,textarea)[readonly]")[1].value.split("#v1.")[1].split(".")[0];
     if (invitation.length !== 64 || new TextDecoder().decode(data).includes(invitation)) throw new Error("Unsealed invitation");
     return { bytes: Array.from(data), code };
   })()`);
@@ -284,22 +291,22 @@ try {
     await unrelated.evaluate('document.querySelector(".key-panel").open=true');
     await inputs(unrelated,copy.bytes,copy.code);
     await wait(unrelated,".restore + [role=alert]");
-    assert.equal(await unrelated.evaluate('document.querySelectorAll("article input[readonly]").length'),1);
+    assert.equal(await unrelated.evaluate('document.querySelectorAll("article :is(input,textarea)[readonly]").length'),1);
     console.log("Valid backup and matching code rejected on a different account");
   }
   await signIn(token);
   const fresh = await newTab(other.browser, base + "/collect", boot + SAVE_STUB);
   await fresh.waitFor('document.body.innerText.includes("Restore a backup")', "missing key", 6000);
-  assert.equal(await fresh.evaluate('document.querySelectorAll("article input[readonly]").length'),0);
+  assert.equal(await fresh.evaluate('document.querySelectorAll("article :is(input,textarea)[readonly]").length'),0);
   await fresh.evaluate('document.querySelector(".key-panel").open=true');
   await inputs(fresh,copy.bytes,"A".repeat(43));
   await wait(fresh,".restore + [role=alert]");
   await inputs(fresh,copy.bytes.slice(0,-1),copy.code);
   await wait(fresh,".restore + [role=alert]");
-  assert.equal(await fresh.evaluate('document.querySelectorAll("article input[readonly]").length'),0);
+  assert.equal(await fresh.evaluate('document.querySelectorAll("article :is(input,textarea)[readonly]").length'),0);
   await inputs(fresh,copy.bytes,copy.code);
-  await fresh.waitFor('document.querySelectorAll("article input[readonly]").length===2', "both keys restored",8000);
-  assert.ok(await fresh.evaluate('document.querySelectorAll("article input[readonly]")[1].value') === url2);
+  await fresh.waitFor('document.querySelectorAll("article :is(input,textarea)[readonly]").length===2', "both keys restored",8000);
+  assert.ok(await fresh.evaluate('document.querySelectorAll("article :is(input,textarea)[readonly]")[1].value') === url2);
   await click(fresh,"Review files");
   await wait(fresh,".receipt bdi");
   await inputs(fresh,copy.bytes,copy.code);
@@ -313,11 +320,11 @@ try {
   await fresh.evaluate("window.beforeReload = true");
   await fresh.send("Page.reload");
   await fresh.waitFor("!window.beforeReload && document.readyState==='complete'", "new document", 8000);
-  await fresh.waitFor('document.querySelectorAll("article input[readonly]").length===2',"keys after reload",8000);
+  await fresh.waitFor('document.querySelectorAll("article :is(input,textarea)[readonly]").length===2',"keys after reload",8000);
   assert.deepEqual(fresh.errors,[]);
   console.log("Drag limit preserved selection, backup integrity, fresh browser recovery, idempotent import, address filter");
   await tab.send("Page.bringToFront");
-  await tab.evaluate('document.querySelector(".manage-links").open=true;document.querySelector(".manage-links").scrollIntoView()');
+  await tab.evaluate('document.querySelector(".box.manage-links").open=true;document.querySelector(".box.manage-links").scrollIntoView()');
   await wait(tab,".manage-links input[type=checkbox]:enabled");
   for (const action of ["Pause selected","Resume selected"]) {
     await tab.evaluate('document.querySelectorAll(".manage-links input[type=checkbox]").forEach(x=>{if(!x.checked)x.click()})');
@@ -328,31 +335,38 @@ try {
     await tab.waitFor('Array.from(document.querySelectorAll(".manage-links label.check")).filter(x=>x.textContent.includes("'+state+'")).length===2',"bulk "+state,8000);
   }
   console.log("Space preflight, encrypted notes, persisted save status, local search and bulk updates verified");
-  await click(tab,"Edit settings");
-  await wait(tab,".personal-area .edit-collection");
-  assert.ok(await tab.evaluate('!document.querySelector(".personal-area option[value=remove]")'));
-  await tab.evaluate('(()=>{const s=document.querySelector(".personal-area .edit-collection select");s.value="change";s.dispatchEvent(new Event("change",{bubbles:true}))})()');
-  await field(tab,".personal-area .edit-collection input[type=password]","New-personal-password");
-  await click(tab,"Save settings");
-  await wait(tab,".modal .btn-primary");
-  await tab.evaluate('document.querySelector(".modal .btn-primary").click()');
-  await tab.waitFor('!document.querySelector(".edit-collection")',"personal password changed",8000);
+  await tab.evaluate('Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copied=text;}}})');
+  await click(tab,"Change password");
+  await wait(tab,".code-editor input");
+  await field(tab,".code-editor input",personalPassword);
+  assert.ok(await tab.evaluate('document.querySelector(".code-editor .primary").disabled'));
+  await field(tab,".code-editor input","007026");
+  await click(tab,"Save new password");
+  await tab.waitFor('!document.querySelector(".code-editor") && !!document.querySelector(".copy-both:enabled")',"upload password changed",8000);
+  assert.equal(await tab.evaluate('document.querySelector(".personal-area :is(input,textarea)[readonly]").value'),named);
+  await click(tab,"Copy link and password");
+  assert.ok(await tab.evaluate('window.copied.endsWith("Password: 007026") && !window.copied.includes("013587")'));
   const personalGuest = await newTab(other.browser,named,boot);
-  await field(personalGuest,".personal-password","New-personal-password");
+  await field(personalGuest,".personal-password",personalPassword);
+  await click(personalGuest,"Continue");
+  await wait(personalGuest,".collection [role=alert]");
+  assert.ok(await personalGuest.evaluate('!document.querySelector("input[type=file]")'));
+  await field(personalGuest,".personal-password","007026");
   await click(personalGuest,"Continue");
   await wait(personalGuest,"input[type=file]");
   console.log("Independent personal address, custom invitations and link-only copy verified");
   await tab.evaluate('localStorage.setItem("relayium-lang","zh")');
   await tab.send("Page.reload");
   await tab.waitFor('document.querySelector(".collection h1")?.innerText==="文件收集"',"Chinese owner",8000);
-  await tab.waitFor('document.querySelectorAll("input[readonly]").length===2',"Chinese dashboard",8000);
+  await tab.waitFor('document.querySelectorAll(":is(input,textarea)[readonly]").length===2',"Chinese dashboard",8000);
   await setWideViewport(tab,360,812);
   await new Promise(r=>setTimeout(r,400));
+  await shot(tab,"mobile");
   await click(tab,"邀请语");
   await wait(tab,".invite .preview");
   assert.ok(await tab.evaluate('document.querySelector(".invite .preview").innerText.includes("密码")'));
   if (process.env.COLLECTION_INVITATION_PREVIEW) {
-    const clip = await tab.evaluate('(()=>{const r=document.querySelector(".invite").closest("article").getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:2}})()');
+    const clip = await tab.evaluate('(()=>{const r=document.querySelector(".invite .preview").closest("article").getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:2}})()');
     const png = await tab.send("Page.captureScreenshot", {format:"png",clip,captureBeyondViewport:true});
     await writeFile(process.env.COLLECTION_INVITATION_PREVIEW,Buffer.from(png.data,"base64"));
   }
@@ -386,15 +400,15 @@ try {
   await field(tab,".collection form input:not([type])","Open submissions");
   assert.ok(await tab.evaluate('!document.querySelector(".collection form.box input[type=password]")'));
   await tab.evaluate('document.querySelector(".collection form button.primary").click()');
-  await tab.waitFor('document.querySelectorAll("input[readonly]").length===2',"replacement link",8000);
-  const openURL=await tab.evaluate('Array.from(document.querySelectorAll("article")).find(x=>x.innerText.includes("Open submissions")).querySelector("input[readonly]").value');
+  await tab.waitFor('document.querySelectorAll(":is(input,textarea)[readonly]").length===2',"replacement link",8000);
+  const openURL=await tab.evaluate('Array.from(document.querySelectorAll("article")).find(x=>x.innerText.includes("Open submissions")).querySelector(":is(input,textarea)[readonly]").value');
   assert.match(openURL,/\/receive#v1\./);
   const openGuest=await newTab(other.browser,openURL,boot);
   await wait(openGuest,"input[type=file]");
   assert.ok(await openGuest.evaluate('!document.querySelector("input[type=password]")'));
   console.log("Personal address is independent of the free random link slot. Open link needs no password");
 } catch (e) {
-  for (const t of [tab,guest]) if (t) console.error(t.errors, (await t.evaluate('document.body.innerText')).replace(/\d{6}/g,"******").slice(0,700));
+  for (const t of [tab,guest]) if (t) console.error(t.errors);
   throw e;
 } finally {
   await other?.close();
