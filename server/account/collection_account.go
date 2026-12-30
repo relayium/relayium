@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -33,6 +34,9 @@ CREATE TABLE IF NOT EXISTS collection_agreements(
 CREATE TABLE IF NOT EXISTS collection_account_keys(
  link TEXT PRIMARY KEY REFERENCES collections(id) ON DELETE CASCADE,
  sealed BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS collection_retired(
+ link TEXT NOT NULL PRIMARY KEY REFERENCES collections(id) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS collection_account_config(
  singleton INTEGER PRIMARY KEY CHECK(singleton=1), fingerprint BLOB NOT NULL
@@ -140,6 +144,11 @@ func (s *Service) ConfigureCollectionKeys(path string) error {
 	if err = db.QueryRow("SELECT fingerprint=? FROM collection_account_config WHERE singleton=1", binding[:]).Scan(&ok); err != nil || !ok {
 		return invalid
 	}
+	// Run only after authenticating the configured key. This is a snapshot,
+	// not a standing rule against new device-created links on later boots.
+	if err = migrateOnce(db, "retire_pre_account_collections_v1", retirePreAccountCollections); err != nil {
+		return fmt.Errorf("retire pre-account collections: %w", err)
+	}
 	s.collectionKeys = &collectionKeyring{box: box}
 	return nil
 }
@@ -230,7 +239,7 @@ func (s *Service) readCollectionKeys(w http.ResponseWriter, r *http.Request, u U
 	}
 	rows, err := s.collectDB().QueryContext(r.Context(), `SELECT c.id,c.public_key,c.token_hash,(c.fixed OR c.personal),k.sealed
  FROM collection_account_keys k JOIN collections c ON c.id=k.link
- WHERE c.owner=?1 AND ((c.state!='closed' AND c.expires>?2) OR EXISTS (
+ WHERE c.owner=?1 AND c.id NOT IN (SELECT link FROM collection_retired) AND ((c.state!='closed' AND c.expires>?2) OR EXISTS (
  SELECT 1 FROM collection_entries e JOIN stored_files f ON f.id=e.file_id WHERE e.link=c.id AND f.expires_at>?2))
  AND c.id IN (?`+strings.Repeat(",?", len(in.Links)-1)+")", args...)
 	if err != nil {
@@ -271,59 +280,23 @@ func (s *Service) readCollectionKeys(w http.ResponseWriter, r *http.Request, u U
 	httpx.WriteJSON(w, 200, out)
 }
 
-func (s *Service) migrateCollectionKey(w http.ResponseWriter, r *http.Request, u User) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	if s.collectionKeys == nil || !s.collectionBrowser(r, u) {
-		collectFail(w, 403)
-		return
+// Retire local-only addresses and the discontinued fixed-PIN format together.
+// The personal email format is stored as personal=1, fixed=0. Never reassign
+// submissions to a replacement key or remove live blobs outside retention GC.
+func retirePreAccountCollections(tx *sql.Tx) error {
+	for _, query := range []string{
+		`INSERT INTO collection_retired(link)
+		 SELECT id FROM collections WHERE fixed=1 OR NOT EXISTS (
+		 SELECT 1 FROM collection_account_keys k WHERE k.link=collections.id)`,
+		`UPDATE collections SET state='closed',revision=revision+1
+		 WHERE state!='closed' AND id IN (SELECT link FROM collection_retired)`,
+		`DELETE FROM collection_email_alias WHERE link IN (SELECT link FROM collection_retired)`,
+	} {
+		if _, err := tx.Exec(query); err != nil {
+			return err
+		}
 	}
-	if accepted, err := s.collectionAccepted(r.Context(), u.ID); err != nil || !accepted {
-		collectFail(w, 403)
-		return
-	}
-	var in struct {
-		Revision int64
-		Key      collectionSecret
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, 2048)
-	if httpx.DecodeStrictJSONBody(w, r, &in) != nil || in.Key.Owner != u.ID {
-		collectFail(w, 400)
-		return
-	}
-	ctx := r.Context()
-	tx, err := s.collectDB().BeginTx(ctx, nil)
-	if err != nil {
-		collectFail(w, 503)
-		return
-	}
-	defer tx.Rollback()
-	l, err := readCollectLink(tx.QueryRowContext(ctx, "SELECT "+collectFields+" FROM collections WHERE owner=? AND id=?", u.ID, r.PathValue("link")))
-	if err != nil {
-		collectFail(w, 404)
-		return
-	}
-	if !in.Key.matches(l) {
-		collectFail(w, 400)
-		return
-	}
-	// Bump the revision so a stale disclosure cannot admit an upload across
-	// this transition. Let the owner finish any active uploads first.
-	res, err := tx.ExecContext(ctx, `UPDATE collections SET revision=revision+1 WHERE owner=? AND id=? AND revision=?
- AND NOT EXISTS(SELECT 1 FROM collection_account_keys WHERE link=collections.id)
- AND NOT EXISTS(SELECT 1 FROM collection_entries e JOIN upload_sessions s ON s.id=e.upload_id WHERE e.link=collections.id AND e.committed=0 AND e.revision=collections.revision)`, u.ID, l.ID, in.Revision)
-	if err != nil {
-		collectFail(w, 503)
-		return
-	}
-	if n, err := res.RowsAffected(); err != nil || n != 1 {
-		collectFail(w, 409)
-		return
-	}
-	if s.collectionKeys.save(ctx, tx, l, in.Key) != nil || tx.Commit() != nil {
-		collectFail(w, 503)
-		return
-	}
-	w.WriteHeader(204)
+	return nil
 }
 
 func markAccountCollections(ctx context.Context, tx *sql.Tx, owner string, links []collectLink) error {

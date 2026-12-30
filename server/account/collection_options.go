@@ -150,7 +150,7 @@ func (s *Service) collectionSync(w http.ResponseWriter, r *http.Request, u User)
 		}
 		res, err := db.ExecContext(ctx, `INSERT INTO collection_copies(link,ciphertext)
  SELECT c.id,? FROM collections c JOIN collection_profiles p ON p.owner=c.owner
- WHERE c.owner=? AND c.id=? AND p.sync_id=? ON CONFLICT(link) DO NOTHING`, in.Ciphertext, u.ID, in.Link, in.SyncID)
+ WHERE c.owner=? AND c.id=? AND p.sync_id=? AND c.id NOT IN (SELECT link FROM collection_retired) ON CONFLICT(link) DO NOTHING`, in.Ciphertext, u.ID, in.Link, in.SyncID)
 		collectionChanged(w, res, err)
 	case "disable":
 		tx, err := db.BeginTx(ctx, nil)
@@ -197,7 +197,7 @@ func (s *Service) collectionCopies(w http.ResponseWriter, r *http.Request, u Use
 	}
 	rows, err := s.collectDB().QueryContext(r.Context(), `SELECT b.link,b.ciphertext FROM collection_copies b
  JOIN collections c ON c.id=b.link JOIN collection_profiles p ON c.owner=p.owner
- WHERE c.owner=? AND p.sync_id=? AND p.sync_id<>''`+filter, args...)
+ WHERE c.owner=? AND p.sync_id=? AND p.sync_id<>'' AND c.id NOT IN (SELECT link FROM collection_retired)`+filter, args...)
 	if err != nil {
 		collectFail(w, 503)
 		return
@@ -260,7 +260,7 @@ func (s *Service) collectionSummary(ctx context.Context, owner string, now int64
 	var batches, files, size, expiry int64
 	err := db.QueryRowContext(ctx, `SELECT count(*),coalesce(sum(e.files),0),coalesce(sum(e.plain),0),coalesce(min(f.expires_at),0)
  FROM collection_entries e JOIN collections c ON c.id=e.link JOIN stored_files f ON f.id=e.file_id
- WHERE c.owner=? AND f.user_id=c.owner AND f.purpose=? AND e.committed>0 AND f.expires_at>? AND e.file_expires>?`, owner, collectionPurpose, now, now).Scan(&batches, &files, &size, &expiry)
+ WHERE c.owner=? AND c.id NOT IN (SELECT link FROM collection_retired) AND f.user_id=c.owner AND f.purpose=? AND e.committed>0 AND f.expires_at>? AND e.file_expires>?`, owner, collectionPurpose, now, now).Scan(&batches, &files, &size, &expiry)
 	if err != nil {
 		return nil
 	}
@@ -323,7 +323,7 @@ func (s *Service) deliverCollectionMail(ctx context.Context, m collectionMailer)
 	err = db.QueryRowContext(ctx, `SELECT u.email FROM users u JOIN collection_profiles p ON p.owner=u.id
  WHERE u.id=? AND u.deleted_at=0 AND u.email_verified=1 AND p.email=1 AND p.pending=1 AND p.next_mail=? AND EXISTS(
  SELECT 1 FROM collections c JOIN collection_entries e ON c.id=e.link JOIN stored_files f ON f.id=e.file_id
- WHERE c.owner=u.id AND f.user_id=u.id AND f.expires_at>? AND e.committed>0)`, owner, claim, now).Scan(&address)
+ WHERE c.owner=u.id AND c.id NOT IN (SELECT link FROM collection_retired) AND f.user_id=u.id AND f.expires_at>? AND e.committed>0)`, owner, claim, now).Scan(&address)
 	// A crash, temporary DB failure or SMTP timeout leaves pending set. The
 	// claim expires at the normal digest boundary. A submission arriving
 	// during SMTP advances version and cannot be erased by this worker.

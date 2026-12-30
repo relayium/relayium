@@ -143,36 +143,37 @@ func TestCollectionAccountCustody(t *testing.T) {
 	c.accountRequest("POST", access, session, ask, 503)
 }
 
-func TestCollectionAccountMigration(t *testing.T) {
+func TestCollectionRetirementRollback(t *testing.T) {
 	c := newCollectTest(t)
-	legacy := c.create(false, 201)
-	if err := c.svc.ConfigureCollectionKeys(testCollectionKeyFile(t)); err != nil {
+	const email = "collect@example.test"
+	db := c.svc.collectDB()
+	if _, err := db.Exec("UPDATE users SET email_verified=1 WHERE id=?", c.owner); err != nil {
 		t.Fatal(err)
 	}
-	cookie := c.cookie(t, c.owner)
-	key := collectionSecret{Owner: c.owner, PrivateKey: base64.RawURLEncoding.EncodeToString(c.key.priv.Bytes()), Token: c.secret}
-	in := map[string]any{"revision": legacy.Revision, "key": &key}
-	path := "/api/collections/" + legacy.ID + "/account-key"
-	c.accountRequest("PUT", path, cookie, in, 403)
-	c.acceptAgreement(collectionNotice)
-	c.accountRequest("PUT", path, cookie, in, 400)
-	key.Notice = collectionNotice
-	original := key.PrivateKey
-	key.PrivateKey = base64.RawURLEncoding.EncodeToString(newInboxKeypair(t).priv.Bytes())
-	c.accountRequest("PUT", path, cookie, in, 400)
-	key.PrivateKey = original
-	in["revision"] = legacy.Revision + 1
-	c.accountRequest("PUT", path, cookie, in, 409)
-	in["revision"] = legacy.Revision
-	pending, ticket := c.init(c.secret, "", 200)
-	c.accountRequest("PUT", path, cookie, in, 409)
-	c.do("DELETE", pending, "", ticket, nil, 204)
-	c.accountRequest("PUT", path, cookie, in, 204)
-	c.accountRequest("PUT", path, cookie, in, 409)
-	links, _ := c.list()
-	if len(links) != 1 || !links[0].AccountManaged || links[0].PublicKey != legacy.PublicKey {
-		t.Fatal("legacy identity changed")
+	old := c.personal(email, "023056", 201)
+	cfg := testCollectionKeyFile(t)
+	if _, err := db.Exec(`CREATE TRIGGER fail_retire BEFORE DELETE ON collection_email_alias BEGIN SELECT RAISE(ABORT,'stop'); END`); err != nil {
+		t.Fatal(err)
 	}
+	if c.svc.ConfigureCollectionKeys(cfg) == nil || c.svc.collectionKeys != nil {
+		t.Fatal("partial startup")
+	}
+	links, _ := c.list()
+	if len(links) != 1 || links[0].AliasEmail != email || links[0].Revision != old.Revision || links[0].State != "open" {
+		t.Fatal("partial retirement")
+	}
+	if _, err := db.Exec("DROP TRIGGER fail_retire"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.svc.ConfigureCollectionKeys(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if links, _ = c.list(); len(links) != 0 {
+		t.Fatal("retirement was not retried")
+	}
+	c.acceptAgreement(collectionNotice)
+	key := collectionSecret{Owner: c.owner, Notice: collectionNotice, PrivateKey: base64.RawURLEncoding.EncodeToString(c.key.priv.Bytes())}
+	c.accountRequest("PUT", "/api/collections/"+old.ID+"/account-key", c.cookie(t, c.owner), map[string]any{"revision": old.Revision, "key": key}, 405)
 }
 
 func TestCollectionAccountConfiguration(t *testing.T) {
@@ -189,5 +190,113 @@ func TestCollectionAccountConfiguration(t *testing.T) {
 	}
 	if c.svc.ConfigureCollectionKeys(key) == nil {
 		t.Fatal("invalid file accepted")
+	}
+}
+
+func TestCollectionAccountFreshStart(t *testing.T) {
+	c := newCollectTest(t)
+	const email = "collect@example.test"
+	db := c.svc.collectDB()
+	if _, err := db.Exec("UPDATE users SET email_verified=1 WHERE id=?", c.owner); err != nil {
+		t.Fatal(err)
+	}
+	legacy := c.personal(email, "023056", 201)
+	c.create(false, 201)
+	pinLink := c.create(true, 201)
+	pending, ticket := c.init(c.secret, "", 200)
+	const syncPath = "/api/collections/sync"
+	gen := authx.RandToken()
+	c.do("PUT", syncPath, c.token, "", map[string]string{"owner": c.owner, "mode": "enable", "syncId": gen}, 204)
+	put := map[string]string{"owner": c.owner, "mode": "put", "syncId": gen, "link": legacy.ID, "ciphertext": base64.RawURLEncoding.EncodeToString(make([]byte, 111))}
+	c.do("PUT", syncPath, c.token, "", put, 204)
+	cfg := testCollectionKeyFile(t)
+	if err := c.svc.ConfigureCollectionKeys(cfg); err != nil {
+		t.Fatal(err)
+	}
+	c.acceptAgreement(collectionNotice)
+	session := c.cookie(t, c.owner)
+	const create = "/api/collections"
+	if links, entries := c.list(); len(links) != 0 || len(entries) != 0 {
+		t.Fatal("old links still occupy the inbox")
+	}
+	c.init("email:"+email, "023056", 401)
+	c.init(c.secret, "", 410)
+	c.init(pinLink.ID, c.pin(pinLink), 410)
+	c.do("PATCH", pending, "", ticket, make([]byte, 24), 410)
+	if raw := c.do("GET", syncPath+"?generation="+gen, c.token, "", nil, 200); string(bytes.TrimSpace(raw)) != "{}" {
+		t.Fatal("retired copy exposed")
+	}
+	put["link"] = pinLink.ID
+	c.do("PUT", syncPath, c.token, "", put, 409)
+	c.do("POST", create+"/"+legacy.ID+"/resume", c.token, "", nil, 404)
+	key := newInboxKeypair(t)
+	secret := collectionSecret{Owner: c.owner, Notice: collectionNotice, PrivateKey: base64.RawURLEncoding.EncodeToString(key.priv.Bytes())}
+	in := collectionCreate{Title: "Inbox", Fixed: true, Personal: true, AliasFor: "unverified@example.test", PublicKey: key.encoded, Password: "007023", AccountKey: &secret}
+	c.accountRequest("POST", create, session, in, 409)
+	in.AliasFor = email
+	c.accountRequest("POST", create, c.cookie(t, c.user(t, "different@example.test")), in, 403)
+	c.accountRequest("POST", create, session, in, 201)
+	in.Password = "456789"
+	c.accountRequest("POST", create, session, in, 429)
+	if err := c.svc.ConfigureCollectionKeys(cfg); err != nil {
+		t.Fatal(err)
+	}
+	links, _ := c.list()
+	if len(links) != 1 || !links[0].AccountManaged || links[0].PublicKey != key.encoded || links[0].ID == legacy.ID {
+		t.Fatal("restart changed managed link")
+	}
+	c.init("email:"+email, "023056", 401)
+	c.do("POST", "/api/collect/open", "", "", collectRequest{Token: "email:" + email, Password: "007023"}, 200)
+}
+
+// A site may already have both kinds of address when it upgrades.
+func TestCollectionRetirementMixedAccount(t *testing.T) {
+	c := newCollectTest(t)
+	db := c.svc.collectDB()
+	cfg := testCollectionKeyFile(t)
+	if err := c.svc.ConfigureCollectionKeys(cfg); err != nil {
+		t.Fatal(err)
+	}
+	c.acceptAgreement(collectionNotice)
+	const email = "collect@example.test"
+	if _, err := db.Exec("UPDATE users SET email_verified=1 WHERE id=?", c.owner); err != nil {
+		t.Fatal(err)
+	}
+	c.create(false, 201)
+	session := c.cookie(t, c.owner)
+	key := newInboxKeypair(t)
+	secret := collectionSecret{Owner: c.owner, Notice: collectionNotice, PrivateKey: base64.RawURLEncoding.EncodeToString(key.priv.Bytes())}
+	in := collectionCreate{Title: "Keep", Fixed: true, Personal: true, AliasFor: email, PublicKey: key.encoded, Password: "003721", AccountKey: &secret}
+	var keep collectLink
+	if json.Unmarshal(c.accountRequest("POST", "/api/collections", session, in, 201), &keep) != nil {
+		t.Fatal("missing managed link")
+	}
+	// Model the pre-upgrade database without the one-time marker.
+	if _, err := db.Exec("DELETE FROM schema_migrations WHERE id='retire_pre_account_collections_v1'"); err != nil {
+		t.Fatal(err)
+	}
+	if c.svc.ConfigureCollectionKeys(testCollectionKeyFile(t)) == nil {
+		t.Fatal("accepted wrong key")
+	}
+	if links, _ := c.list(); len(links) != 2 {
+		t.Fatal("retired addresses before verifying the key")
+	}
+	if err := c.svc.ConfigureCollectionKeys(cfg); err != nil {
+		t.Fatal(err)
+	}
+	links, _ := c.list()
+	if len(links) != 1 || links[0].ID != keep.ID || links[0].AliasEmail != email || links[0].Revision != keep.Revision || links[0].PinBox != keep.PinBox {
+		t.Fatal("managed email was changed")
+	}
+	c.do("POST", "/api/collect/open", "", "", collectRequest{Token: "email:" + email, Password: "003721"}, 200)
+	c.init(c.secret, "", 410)
+	// A future restart must not retire new app-created links.
+	c.secret = authx.RandToken()
+	c.create(false, 201)
+	if err := c.svc.ConfigureCollectionKeys(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if links, _ := c.list(); len(links) != 2 {
+		t.Fatal("retirement ran twice")
 	}
 }

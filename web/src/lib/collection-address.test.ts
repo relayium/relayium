@@ -20,10 +20,10 @@ const email: Link = {
 const target = document.createElement("div");
 let instance: ReturnType<typeof mount> | undefined;
 const restoreKeys = vi.fn();
-function render(link: Link) {
+function render(link: Link, allowPasswordReset = false) {
   document.body.append(target);
   instance = mount(CollectionLink, { target, props: {
-    link, owner: "local", recent: "", restoreKeys, rememberPassword: vi.fn(), forget: vi.fn(),
+    link, allowPasswordReset, owner: "local", recent: "", restoreKeys, rememberPassword: vi.fn(), forget: vi.fn(),
     busy: false, codeAvailable: true, folded: false, pinned: false, toggle: vi.fn(),
     manage: vi.fn(), change: vi.fn(), sharedFull: false, tier: "free", time: 0,
     policy: { enabled: true, links: 1, files: 5, submissions: 5, bytes: 100000,
@@ -60,6 +60,17 @@ for (const lang of ["zh", "en"] as const) {
     expect(restoreKeys).toHaveBeenCalledOnce();
   });
 
+  it("can set a password without exposing unreadable credentials in the account inbox, " + lang, async () => {
+    await setLang(lang);
+    vi.mocked(reveal).mockRejectedValue(new Error("Unavailable"));
+    render({ ...email, accountManaged: true }, true);
+    await vi.waitFor(() => expect(target.querySelector(".change-code")).toBeTruthy());
+    target.querySelector<HTMLButtonElement>(".change-code")!.click();
+    flushSync();
+    expect(target.querySelector<HTMLInputElement>(".code-editor input")?.value).toBe("");
+    expect(target.querySelector(".copy-password, .show-code, .copy-both, .restore-keys")).toBeNull();
+  });
+
   it("does not invent an address when the verified alias is absent, " + lang, async () => {
     await setLang(lang);
     vi.mocked(reveal).mockRejectedValue(new Error("No alias"));
@@ -73,7 +84,7 @@ for (const lang of ["zh", "en"] as const) {
     vi.mocked(reveal).mockResolvedValue({ url: namedAddress(address), pin: "" });
     render(email);
     await vi.waitFor(() => expect(target.querySelector(".change-code")).toBeTruthy());
-    expect(target.textContent).toContain(lang === "zh" ? "旧密码仍可使用" : "existing password still works");
+    expect(target.textContent).toContain(lang === "zh" ? "设置 6 位数字密码" : "Set a 6-digit password");
     expect(target.querySelector(".show-code, .copy-password, .copy-both")).toBeNull();
   });
 

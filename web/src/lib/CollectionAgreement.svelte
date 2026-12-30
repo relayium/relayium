@@ -68,8 +68,8 @@
     </div>
   {/if}
   <p>{zh
-    ? "同意并开通后，才能查看收件链接、文件和设置。开通不会自动迁移旧链接，查收旧文件仍需原密钥。"
-    : "Agree and enable file collection to see your links, files and settings. Older links still need their original keys until you migrate them."}</p>
+    ? "同意并开通后，才能查看收件链接、文件和设置。"
+    : "Agree and enable file collection to see your links, files and settings."}</p>
   {#if notice !== localNotice && !managed}
     <p role="alert">{zh ? "暂时无法加载当前协议，请稍后刷新。" : "The current agreement is unavailable. Reload shortly."}</p>
   {:else if !allowed}

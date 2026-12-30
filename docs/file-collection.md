@@ -33,25 +33,6 @@ account. Choosing **Not now**, checking the box without enabling, or failing
 to activate leaves links, passwords, submissions and settings hidden. Return
 to the agreement with **Review agreement**. Expiry dates continue to apply.
 
-**Older links.** After activation, open **Previous upload links** to see old
-addresses. Activation does not change whether a link accepts uploads. Legacy
-fixed PIN addresses appear here separately from random links. Only open and
-paused random links count toward the random link limit, including those awaiting
-migration.
-
-After activation, use a browser that has the link’s original key, choose
-**Enable account access** for that link and review the confirmation. If needed,
-restore the original key first. This irreversible choice covers previous and
-future submissions on this link. The URL, password and file expiry dates stay
-the same. Cancel to keep the original protection. A missing key cannot be
-reconstructed from an account login.
-
-If all copies of the key for a fixed email link are lost, open **Manage
-previous email link** and choose **Set up this email again**. Confirm permanent
-closure only if you are ready to stop using the old password. Set a new
-password for the same verified address to resume uploads. Existing files
-retain their expiry dates and still require their original key.
-
 ## Choosing an address
 
 - **Fixed email link** uses a verified receiving email, for example
@@ -62,13 +43,11 @@ retain their expiry dates and still require their original key.
   **Change password** keeps the URL and received files intact. Saving a new
   password immediately invalidates the old one and interrupts pending uploads.
   For account-managed links, any signed-in browser can show or change the
-  current six-digit code. Older passwords without a sealed copy must be replaced
-  to enable copying. For local-only links, use the original browser or
+  current six-digit code. For local-only links, use the original browser or
   [restore the receiving keys](#moving-to-another-browser).
   **Copy link** and the QR code contain only the URL. **Copy link and password**
   includes the password in a ready-to-send message. Share it only with intended
-  senders. Older email passwords work until replaced. Select **Use previous
-  password format** on the upload page to enter one.
+  senders.
 - Under **Random upload links**, choose **Create password link**. Enter a
   separate password (6–72 bytes) or choose **Generate** for six random digits.
   Copy it on the new link’s card. If you forget it, choose **Change password**
@@ -80,11 +59,6 @@ Both options under **Random upload links** use random URLs that keep your email
 private. Set a title, expiry and limits. Select **One submission only** to accept
 one batch, which can contain multiple files within the limits. Copy the entire
 URL including the fragment with the random invitation and recipient public key.
-
-Existing permanent random URLs (`/receive/<random-id>`) still require their
-own six-digit PIN, with manual reset and optional weekly rotation. Previous
-email aliases no longer accept this PIN. Activate a fixed email link with its
-own password. Existing files keep their original keys and expiry dates.
 
 - Random links support printable and downloadable QR codes. Keep an
   invitation QR as private as the URL. **Copy link** and the QR code
@@ -111,7 +85,7 @@ as a local template. Passwords and start times are excluded.
 
 ## Choosing the email for a permanent link
 
-Open **Manage receiving email** in Collect files, or select **Collect files**
+Open **Email settings** in Collect files, or select **Collect files**
 in account settings. Both paths require activation before you can manage
 the email. If your sign-in provider has verified your email, you can use it
 immediately. An Apple private relay address will appear exactly as shown.
@@ -126,14 +100,14 @@ password recovery, account connections or the destination for file alerts.
 
 Binding an email never enables a link automatically. Changing or removing the
 bound email disables an active email link and interrupts uploads in progress
-to that permanent address. The random URL and PIN stay the same. Removing a
+to that permanent address. Random links are unaffected. Removing a
 binding makes an eligible verified sign-in email available again. Enable the
 new fixed link explicitly by setting its own password.
 
 ## Moving to another browser
 
-Account-managed links open after sign-in. Backup and sync are optional and
-operate only on keys stored in the current browser. Automatic access on a new
+Account-managed links open after sign-in. Optional device sync operates
+only on keys stored in the current browser. Automatic access on a new
 browser does not add a persistent copy to its key vault.
 
 For local-only links, the private key is stored locally in IndexedDB, wrapped with a
@@ -186,7 +160,6 @@ A name, contact and message are optional. These fields are encrypted inside
 the file list. Treat all three as unverified text supplied by the sender.
 If a new selection exceeds the remaining allowance or the encrypted size
 limit, the previous selection stays in place.
-On a legacy PIN address, entering or pasting all six digits checks the PIN.
 A repeat selection in the same tab can prompt for confirmation based on
 file names, sizes and modification times. It cannot prove identical content.
 The web client encrypts the manifest and data, seals a fresh content key to
@@ -290,8 +263,7 @@ Anyone with access can submit arbitrary content. Verify the sender and inspect
 files before opening them. The service does not verify that a submission is safe to open.
 
 Pin addresses to the top or collapse them in this browser. **Edit settings**
-changes the title, description, optional password and expiry. Fixed email links always require a password. Legacy random addresses
-keep their PIN controls. The total lifetime of a temporary link remains
+changes the title, description, optional password and expiry. Fixed email links always require a password. The total lifetime of a temporary link remains
 bounded by its original and current plans. You can freeze either type of
 address for 15 minutes to one day and set a lower rate of new submissions.
 Editing title, instructions or rate keeps authorized uploads active.
@@ -314,8 +286,7 @@ Open **Preferences and history** on the owner page.
   by the recipient and are not verified identity information.
 - **Alerts** can ask the browser to show a generic notification while this
   page is open in the background. Browser sleep or throttling can delay it.
-  The collection page also warns when PIN rotation is due within a day,
-  a rotation has been observed, or an address or pending file on the page
+  The collection page also warns when an address or pending file on the page
   expires within an hour. Closing the page stops those checks.
 - **Notify after closing this page** appears when Web Push is configured
   and available. Subscribing allows a generic notification through the
@@ -375,7 +346,7 @@ retrying a transfer with an unknown outcome.
 
 ## Default limits
 
-Every plan has one optional fixed email address in addition to its temporary links. Existing permanent PIN addresses can remain active alongside it.
+Every plan has one optional fixed email address in addition to its temporary links.
 
 | Plan | Temporary links | Files per submission | Submissions | Total plaintext | Link lifetime | Concurrent uploads |
 |---|---:|---:|---:|---:|---:|---:|
@@ -388,7 +359,7 @@ The count and byte limits apply over a temporary link's lifetime or a rolling
 24 hours on the permanent address. MB and GB use decimal units. Free also
 shares 5 submissions and 10 MB across both methods in any rolling 24 hours,
 and allows 3 new temporary links during that window. Address replacement is
-limited to 3 creations per 24 hours. Regular PIN rotation does not recreate
+limited to 3 creations per 24 hours. Changing a password does not recreate
 an address. Concurrent submissions reserve capacity until settled or reaped.
 The dashboard includes reservations and shows when the next committed
 usage will leave the shared 24-hour window if that limit has been reached.
@@ -420,13 +391,27 @@ or a downgrade to a release unaware of custody and upload disclosures.
 `PUT /api/collections/agreement` records the authenticated owner, agreement
 version and acceptance time. Local-only consent does not authorize custody.
 New web links on a managed server include the receiving material in the
-creation transaction. `PUT /api/collections/{link}/account-key` migrates an
-individual link with its original key, current revision and explicit notice.
-Wait until pending submissions finish. `POST /api/collections/account-keys`
+creation transaction. `POST /api/collections/account-keys`
 requires an owner browser session. It returns only requested keys, with
 private no-store responses. Closing a link keeps unexpired files accessible.
 When the link record is cleaned up, its managed envelope is deleted with it.
 The guest API never returns the receiving private key.
+
+### Upgrading an account-enabled service
+
+Back up the database and its matching service key before upgrading. Stop all
+writers and deploy the service before the web assets. On the first startup
+with a verified service key, a single transaction retires existing local-key
+addresses and fixed-PIN addresses across all accounts. This includes local-key
+addresses created in apps. Their URLs stop accepting submissions and unfinished
+uploads cannot resume. The service removes their email bindings and excludes
+their links and submissions from the inbox. It keeps stored ciphertext until
+normal expiry and retains usage accounting. There is no key import.
+Managed email and random links keep their keys, passwords and files.
+
+The cutover runs once. A failed transaction rolls back and prevents startup.
+Reverting the binary alone cannot undo a completed cutover. To restore the
+pre-upgrade state, restore the matching snapshot before reopening writes.
 
 ## Integration notes
 

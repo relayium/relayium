@@ -167,7 +167,7 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 	var err error
 	unavailable := false
 	if email, alias := strings.CutPrefix(in.Token, "email:"); alias {
-		if len(email) > 254 || !validMailboxCredential(in.Password) {
+		if len(email) > 254 || !validPersonalPassword(in.Password) {
 			collectFail(w, 401)
 			return
 		}

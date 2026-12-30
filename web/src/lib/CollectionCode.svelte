@@ -25,7 +25,7 @@
     <button class="generate-code" type="button" disabled={busy}
       onclick={() => value = generateCollectionCode(current, value)}>{zh ? "随机生成" : "Generate"}</button>
     <button class="primary" disabled={busy || !valid}>
-      {setup ? (zh ? "启用邮箱链接" : "Activate link") : (zh ? "保存新密码" : "Save new password")}
+      {setup ? (zh ? "设置密码并启用" : "Activate link") : (zh ? "保存新密码" : "Save new password")}
     </button>
     {#if cancel}<button type="button" disabled={busy} onclick={cancel}>{zh ? "取消" : "Cancel"}</button>{/if}
   </div>
@@ -35,7 +35,7 @@
     <small role="alert">{zh ? "只能输入 6 位数字。" : "Enter six digits only."}</small>
   {:else}
     <small>{setup
-      ? managed ? (zh ? "密码只用于上传。使用账号收件，登录即可下载，服务器可以解密文件。" : "The code controls uploads. Sign in to download. The server can decrypt files with account access.")
+      ? managed ? (zh ? "收件密码只用于上传，请与链接分开发送。" : "This password is for uploads only. Send it separately from the link.")
       : (zh ? "启用后请备份收件密钥，方便在手机或其他设备上取件。" : "Back up your receiving keys after setup to collect files on another device.")
       : (zh ? "链接不变。保存后旧密码立即失效，进行中的上传将中断。" : "The link stays the same. Saving revokes the old password and stops uploads in progress.")}</small>
   {/if}

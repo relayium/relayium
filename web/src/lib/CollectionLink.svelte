@@ -7,10 +7,8 @@
   import CollectionEditor from "./CollectionEditor.svelte";
   import { lang } from "./i18n.svelte";
   import { editLink, namedAddress, reveal, size, type Link, type Policy, type modify } from "./collection";
-  let { fresh = false, historical = false, replaceEmail, migrate, restoreKeys, rememberPassword, link, owner, busy, codeAvailable, recent, forget, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
-    historical?: boolean;
-    replaceEmail?: (link: Link) => Promise<void>;
-    migrate?: (link: Link) => Promise<void>;
+  let { fresh = false, allowPasswordReset = false, restoreKeys, rememberPassword, link, owner, busy, codeAvailable, recent, forget, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
+    allowPasswordReset?: boolean;
     restoreKeys: () => void;
     rememberPassword: (account: string, link: Link, password: string, revision: number) => void;
     fresh?: boolean; codeAvailable: boolean; recent: string; forget: () => void;
@@ -112,27 +110,13 @@
     <span class="ready-note" role="status">{zh ? "已创建收件链接" : "Ready to share."}</span>
   {/if}
   <div class="line">
-    <small>{link.personal && !live ? (zh ? "历史邮箱链接" : "Previous email link") + " · #" + link.id.slice(-6) :
-      link.personal && historical ? (zh ? "旧邮箱链接 · 网址包含邮箱" : "Previous email link · Email visible in URL") :
-      link.personal ? (zh ? "链接中会显示你的邮箱" : "This link shows your email") :
-      link.fixed ? (zh ? "旧版固定地址 · PIN" : "Legacy address · PIN") :
+    <small>{link.personal ? (zh ? "收件网址" : "Upload URL") :
+      link.fixed ? (zh ? "固定地址 · PIN" : "Permanent address · PIN") :
       link.protected ? (zh ? "带密码链接" : "Password link") : (zh ? "免密码链接" : "Password-free link")}
     </small>
     <strong>{!policy.enabled && live ? (zh ? "已停用" : "Disabled") : open && frozen ? (zh?"冻结中":"Frozen") : open && full ? (zh ? "额度已满" : "At limit") : open ? (zh ? "接收中" : "Open") : live ? (zh ? "已暂停" : "Paused") :
       link.state === "expired" ? (zh ? "已到期" : "Expired") : (zh ? "已关闭" : "Closed")}</strong>
   </div>
-  {#if link.accountManaged}
-    <small class="access-mode">{zh ? "账号收件 · 登录即可下载" : "Account access · Sign in to download"}</small>
-  {:else if migrate && (!missing || link.pending)}
-    <div class="line legacy-access">
-      <small>{zh ? "旧链接 · 仍使用原收件密钥" : "Older link · Original key required"}</small>
-      {#if link.pending}
-        <small>{zh ? "请等上传完成后再启用账号收件。" : "Finish pending uploads before enabling account access."}</small>
-      {:else if !live || (access && !missing)}
-        <button class="migrate-account" disabled={busy} onclick={() => migrate?.(link)}>{zh ? "迁移到账号收件" : "Enable account access"}</button>
-      {/if}
-    </div>
-  {/if}
   {#if !link.personal}
   <div class="line"><h2>{link.title}</h2><small>#{link.id.slice(-6)}</small></div>
   <div class="actions display-controls">
@@ -176,38 +160,30 @@
     {/if}
     {#if link.personal && !emailURL}
       <p role="alert">{zh ? "无法确认此链接绑定的邮箱。请刷新页面，核对收件邮箱。" : "Could not verify the email for this link. Reload and check your receiving email."}</p>
+    {:else if missing && link.personal && allowPasswordReset && codeAvailable && link.revision}
+      <div class="missing-keys">
+        <p>{link.accountManaged
+          ? (zh ? "暂时无法读取密码。请刷新重试，或直接设置新密码。" : "Cannot load the password. Refresh to retry or set a new one.")
+          : (zh ? "可以直接更换上传密码。查看密码和下载文件仍需在创建链接的设备上操作，或连接密钥同步。" : "You can change the upload password here. To view it or download files, use the device that created the link or connect key sync.")}</p>
+        {#if changing}
+          <CollectionCode {busy} save={changePassword} cancel={cancelPassword}/>
+        {:else}
+          <button class="change-code" disabled={busy || editing} onclick={() => changing = true}>{zh ? "换密码" : "Change password"}</button>
+        {/if}
+      </div>
     {:else if missing && link.accountManaged}
       <div class="missing-keys" role="alert">
         {zh ? "暂时无法从账号读取这条链接，请刷新或重新登录后重试。" : "Could not load this link from your account. Refresh or sign in again."}
       </div>
     {:else if missing}
       <div class="missing-keys">
-        {#if historical}
-          <strong>{zh ? "此浏览器没有原收件密钥" : "Original receiving key unavailable here"}</strong>
-          {#if link.personal && replaceEmail}
-            <p>{zh
-              ? "要保留旧密码和查收原文件，请先恢复密钥。若密钥已丢失，可重新设置邮箱收取新文件，无法借此找回旧文件。"
-              : "Restore the key to keep the password and read earlier files. If the key is lost, you can set up this email again for future uploads only."}</p>
-            <details class="replace-email">
-              <summary>{zh ? "重新设置收件邮箱" : "Set up this email again"}</summary>
-              <p>{zh
-                ? "这会永久关闭旧链接并停用原密码。关闭后需另设新密码。请先确认不再需要用此链接收件。"
-                : "This permanently closes the old link and disables its password. You will need to set a new password before accepting uploads."}</p>
-              {#if link.pending}<small>{zh ? "请等上传完成。" : "Wait for current uploads to finish."}</small>{/if}
-              <button disabled={busy || !!link.pending} onclick={() => replaceEmail?.(link)}>
-                {zh ? "永久关闭旧链接并继续…" : "Close old link permanently and continue…"}
-              </button>
-            </details>
-          {/if}
-        {:else}
         <strong>{link.personal ? (zh ? "收件密码 · 此浏览器无法读取" : "Upload password unavailable in this browser")
           : (zh ? "此浏览器无法读取收件链接" : "Link unavailable in this browser")}</strong>
         <p>{zh ? (link.personal
           ? "请使用原浏览器，或恢复收件密钥来查看、修改密码和下载文件。已开启同步的，可在「收件设置与统计」中连接。"
           : "请使用原浏览器，或恢复收件密钥来查看链接和下载文件。") : "Restore a backup or use the original browser to access this link and its files. If you enabled key sync, connect this browser in Settings."}</p>
-        {/if}
         <div class="actions">
-          {#if !historical}<button class="restore-keys" onclick={restoreKeys}>{zh ? "恢复收件密钥" : "Restore receiving keys"}</button>{/if}
+          <button class="restore-keys" onclick={restoreKeys}>{zh ? "恢复收件密钥" : "Restore receiving keys"}</button>
           {#if emailURL && open && !frozen && policy.enabled}
             <button onclick={() => copy(emailURL)}>{zh ? "仅复制邮箱链接" : "Copy email link only"}</button>
           {/if}
@@ -238,7 +214,7 @@
             </button>
             <button class="copy-password" disabled={busy} onclick={() => copy(secret)}>{zh ? "复制密码" : "Copy password"}</button>
           {:else if link.personal}
-            <small>{zh ? "旧密码仍可使用，换成 6 位数字后可直接复制。" : "Your existing password still works. Set a 6-digit code to enable copying."}</small>
+            <small>{zh ? "设置 6 位数字密码后即可复制。" : "Set a 6-digit password to enable copying."}</small>
           {:else if link.protected}
             <strong>{zh ? "已设置" : "Password set"}</strong>
           {/if}
@@ -320,8 +296,7 @@
   .code-actions .show-code { max-width: 100%; display: inline-flex; align-items: center; gap: 6px; }
   .fixed-url { width: 100%; resize: none; overflow-wrap: anywhere; field-sizing: content; }
 
-  .replace-email summary, .fixed-settings summary { cursor: pointer; color: var(--accent-fg); padding-block: 6px; }
-  .replace-email p { margin: 6px 0 12px; }
+  .fixed-settings summary { cursor: pointer; color: var(--accent-fg); padding-block: 6px; }
   .fixed-settings { width: 100%; }
   .fixed-settings > * + * { margin-top: 12px; }
 </style>

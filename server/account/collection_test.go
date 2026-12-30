@@ -577,7 +577,7 @@ func TestCollectionEmailOptInOnlyForVerifiedFixedAddress(t *testing.T) {
 	c.init("email:"+email, "", 401)
 }
 
-func TestCollectionLegacyEmailPasswordCanBeReplaced(t *testing.T) {
+func TestCollectionEmailRequiresSixDigitsEvenWithPriorVerifier(t *testing.T) {
 	c := newCollectTest(t)
 	const email = "collect@example.test"
 	const named = "email:" + email
@@ -585,6 +585,7 @@ func TestCollectionLegacyEmailPasswordCanBeReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := c.personal(email, "000358", 201)
+	upload, session := c.init(named, "000358", 200)
 	hash, err := bcrypt.GenerateFromPassword([]byte("prior-upload-only"), bcrypt.MinCost)
 	if err != nil {
 		t.Fatal(err)
@@ -592,7 +593,7 @@ func TestCollectionLegacyEmailPasswordCanBeReplaced(t *testing.T) {
 	if _, err = c.store.db.Exec("UPDATE collections SET pin_box='',password_hash=? WHERE id=?", string(hash), l.ID); err != nil {
 		t.Fatal(err)
 	}
-	upload, session := c.init(named, "prior-upload-only", 200)
+	c.init(named, "prior-upload-only", 401)
 	c.do("PUT", "/api/collections/"+l.ID+"/settings", c.token, "", map[string]any{"title": l.Title, "revision": l.Revision, "password": "004291"}, 204)
 	c.do("PATCH", upload, "", session, make([]byte, 24), 410)
 	c.init(named, "prior-upload-only", 401)

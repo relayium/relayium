@@ -60,7 +60,7 @@ func (p collectionPage) filter(owner string, now int64) (string, []any) {
 }
 func (p collectionPage) filterFrom(owner string, now int64, from string) (string, []any) {
 	where := from + ` WHERE committed>0 AND file_expires>?
- AND link IN (SELECT id FROM collections WHERE owner=?) AND EXISTS (
+ AND link IN (SELECT id FROM collections WHERE owner=? AND id NOT IN (SELECT link FROM collection_retired)) AND EXISTS (
  SELECT 1 FROM stored_files f WHERE f.id=e.file_id AND f.user_id=? AND f.purpose=? AND f.expires_at>?)`
 	args := []any{now, owner, owner, collectionPurpose, now}
 	if p.Status == "pending" || p.Status == "soon" {
@@ -130,7 +130,7 @@ func (p collectionPage) list(ctx context.Context, db collectReader, where string
 // Read only the IDs of addresses with copies. Encrypted records are
 // fetched separately and only by a connected browser missing that key.
 func collectionCopied(ctx context.Context, db collectReader, owner, gen string, links []collectLink) (int, error) {
-	rows, err := db.QueryContext(ctx, `SELECT b.link FROM collection_copies b JOIN collections c ON c.id=b.link JOIN collection_profiles p ON c.owner=p.owner WHERE c.owner=? AND p.sync_id=?`, owner, gen)
+	rows, err := db.QueryContext(ctx, `SELECT b.link FROM collection_copies b JOIN collections c ON c.id=b.link JOIN collection_profiles p ON c.owner=p.owner WHERE c.owner=? AND p.sync_id=? AND c.id NOT IN (SELECT link FROM collection_retired)`, owner, gen)
 	if err != nil {
 		return 0, err
 	}

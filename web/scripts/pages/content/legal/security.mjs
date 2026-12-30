@@ -38,7 +38,7 @@ const en = {
       body: [
         "File collection starts off. When you agree to account access, your browser generates a key pair for each new link. The server encrypts the receiving private key and random invitation with AES-256-GCM and binds them to the account and link. It stores the master key separately from the database.",
         "The sender’s browser encrypts each batch and its file list with a fresh key and seals that key to the receiving public key. After sign-in, the server verifies ownership and returns the receiving key to the browser for decryption. The server can also decrypt these files, names and messages. This is not end-to-end encryption.",
-        "An upload password limits who can submit files. Anyone signed in to the receiving account can download before expiry. A local-only link requires the original key. Moving that key to account access requires separate confirmation and covers past and future submissions.",
+        "An upload password limits who can submit files. Anyone signed in to the receiving account can download before expiry.",
         "For realtime transfers and ordinary download links, our servers cannot decrypt the following plaintext.",
         "In browser realtime mode on the same network, file and message bytes flow directly between the two devices. Across networks they pass through TURN as ciphertext, and the relay holds no content key. The signaling service still handles connection-setup data and can see metadata such as public IP addresses, room membership, timing, a chosen device nickname, and presence.",
       ],
@@ -160,7 +160,7 @@ const zh = {
       body: [
         "文件收集默认关闭。同意开通账号收件后，收件人的浏览器为每条新链接生成一对密钥。服务器用 AES-256-GCM 加密收件私钥和随机邀请凭据，绑定账号和链接后写入数据库。主密钥与数据库分开保管。",
         "提交者的浏览器为每批文件生成新密钥，加密文件和清单，再用收件公钥封装这把密钥。收件人登录后，服务器核对链接归属，把收件密钥交给浏览器解密。服务器也能解密文件、文件名和留言。这种方式不提供端到端加密。",
-        "收件密码用于限制谁可以上传。任何能登录收件账号的人都能下载未到期的文件。旧链接仍需原密钥。为旧链接启用账号收件需逐条确认，范围包括该链接过去和今后收到的内容。",
+        "收件密码用于限制谁可以上传。任何能登录收件账号的人都能下载未到期的文件。",
         "在实时传输和普通下载链接中，服务器无法解密以下内容。",
         "浏览器实时模式下，同一网络中的文件和消息字节在两台设备之间直接流动；跨网络时则以密文经过 TURN，中继不持有内容密钥。信令服务仍会处理建立连接所需的数据，并能看到公网 IP、房间归属、时间、你自选的设备昵称和在线状态等元数据。",
       ],

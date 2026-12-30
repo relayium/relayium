@@ -177,7 +177,6 @@
 
 /* The collection owner's page shares the application shell with the guest page.
    Keep its navigation, card surfaces and compact form controls local. */
-.collection .previous-password { background: transparent; border: 0; color: var(--text); padding-inline: 0; font-size: 13px; }
 
 .collect-owner .collect-head {
   display: flex;
@@ -277,9 +276,9 @@
   line-height: 1.65;
   color: var(--text);
 }
-.collect-owner .account-notice strong { margin-inline-end: .5em; }
-.collect-owner .account-notice p { margin: .3em 0; }
-.collect-owner .account-notice summary { cursor: pointer; font-weight: 600; }
+.collect-owner .account-notice { font-size: 13px; line-height: 1.55; text-wrap: pretty; }
+.collect-owner .personal-area .code-row input { min-height: 44px; }
+.collect-owner .personal-area .code-row button { min-height: 44px; }
 .collect-owner .email-preview {
   display: grid;
   gap: 5px;
@@ -403,26 +402,3 @@
   .collect-owner .collect-head button svg { display: none; }
   .collect-owner .collect-head h1 { font-size: 18px; }
 }
-
-.collect-owner .link-history {
-  min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
-}
-.collect-owner .link-history > summary {
-  cursor: pointer;
-  padding: 16px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--accent-fg);
-}
-.collect-owner .previous-links {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  padding: 0 14px 14px;
-}
-.collect-owner .previous-links > p { font-size: 14px; line-height: 1.55; margin: 0; }
-.collect-owner .previous-links .address-card { padding: 14px; border-radius: 12px; }
-.collect-owner .review-previous { justify-self: start; }

@@ -207,19 +207,6 @@ function receivingKey(owner: string, link: Link) {
   return request;
 }
 
-// Only called after the owner confirms this specific link and the change
-// in privacy for files that have already arrived.
-export async function enableAccountAccess(owner: string, link: Link) {
-  if (link.accountManaged || !link.revision) throw new Error("Invalid migration");
-  const local = await vault(owner, link.publicKey);
-  if (!local) return false;
-  await api<void>("/api/collections/" + id(link.id) + "/account-key", "PUT", {
-    revision: link.revision,
-    key: {owner, notice: accountNotice, privateKey: local.privateKey, token: link.fixed ? "" : local.token},
-  });
-  return true;
-}
-
 export async function createLink(owner: string, input: {
   form?:CollectionForm; personal?: boolean; aliasFor?: string; fixed: boolean; weekly?: boolean; title: string; description: string; password: string;
   files: number; submissions: number; bytes: number; hours: number;

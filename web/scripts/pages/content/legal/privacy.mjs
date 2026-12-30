@@ -46,7 +46,7 @@ const en = {
         "File collection starts off. We record the agreement version and acceptance time for your account when you activate it. Guests can upload without an account. Upload passwords control submission only.",
         "With account access, the sender’s browser encrypts files and the file list before upload. The server stores an encrypted copy of each receiving key and random invitation, protected by a separate master key. The server can decrypt files, file names, answers and contact details. This mode does not provide end-to-end encryption.",
         "After checking the account and link, the server returns the receiving key to the signed-in browser. Anyone signed in to that account can download unexpired files. Closing the link stops new submissions. Existing files retain their expiry dates. The server removes its key copy when the link record is deleted during cleanup.",
-        "The service also processes link titles and settings, counts, sizes and timestamps. The creating browser may retain an encrypted local key for backup and sync. Older local keys are never moved automatically. Enabling account access for an older link also lets the server decrypt previous submissions on that link.",
+        "The service also processes link titles and settings, counts, sizes and timestamps. The creating browser may retain an encrypted local key for backup and sync. Each new link has its own receiving key. Creating a link does not transfer files or keys from another link.",
         "For live transfers and ordinary stored download links, Relayium servers cannot decrypt the following.",
       ],
       bullets: [
@@ -193,7 +193,7 @@ const zh = {
         "首次开通时，我们会按账号记录协议版本和同意时间。提交者无需注册。收件密码只控制上传权限。",
         "账号收件时，提交者的浏览器在上传前加密文件和清单。服务器使用单独保管的主密钥，加密存储每条链接的收件密钥及随机邀请凭据。因此服务器能够解密文件、文件名、表单回答和联系方式。此方式不提供端到端加密。",
         "服务器核对账号和链接归属后，把收件密钥发给已登录的浏览器。任何能登录该账号的人都可以下载未到期的文件。关闭链接会停止新提交，已收文件仍按原期限保留。清理任务删除链接记录时会一并删除对应的托管密钥。",
-        "服务还会处理链接标题、设置、数量、大小和时间等信息。创建链接的浏览器可保留加密的本机密钥副本，供备份和同步。旧链接的本机密钥不会自动迁移。为某条旧链接启用账号收件后，服务器也能解密这条链接以前收到的内容。",
+        "服务还会处理链接标题、设置、数量、大小和时间等信息。创建链接的浏览器可保留加密的本机密钥副本，供备份和同步。每条新链接都有独立的收件密钥。创建链接不会转移其他链接的文件或密钥。",
         "在实时传输和普通暂存下载链接中，服务器无法解密以下内容。",
       ],
       bullets: ["你的文件内容。", "你的文件名。", "你的实时文本消息正文。", "你的加密密钥。"],

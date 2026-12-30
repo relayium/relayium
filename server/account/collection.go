@@ -39,7 +39,6 @@ func (s *Service) registerCollectionRoutes(mux *http.ServeMux) {
 	owner("GET /api/collections", s.listCollections)
 	mux.HandleFunc("PUT /api/collections/agreement", s.RequireSession(s.acceptCollectionAgreement))
 	mux.HandleFunc("POST /api/collections/account-keys", s.RequireSession(s.readCollectionKeys))
-	mux.HandleFunc("PUT /api/collections/{link}/account-key", s.RequireSession(s.migrateCollectionKey))
 	owner("POST /api/collections/manifests", s.collectionManifests)
 	for _, method := range []string{"GET", "PUT", "DELETE"} {
 		owner(method+" /api/collections/push", s.collectionPush)
@@ -196,6 +195,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 			return
 		}
 		rows, err := snapshot.QueryContext(ctx, `SELECT `+collectFields+` FROM collections WHERE owner=?
+ AND id NOT IN (SELECT link FROM collection_retired)
  AND ((expires>? AND state!='closed') OR EXISTS(SELECT 1 FROM collection_entries e JOIN stored_files f ON f.id=e.file_id WHERE e.link=collections.id AND f.expires_at>?))
  ORDER BY personal DESC,fixed DESC,created DESC,id DESC`, u.ID, now, now)
 		if err != nil {
@@ -279,7 +279,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 		collectFail(w, 503)
 		return
 	}
-	if err := snapshot.QueryRowContext(ctx, `SELECT count(*),coalesce(min(created)+?,0) FROM collections WHERE owner=? AND fixed=0 AND personal=0 AND created>?`, dayWindow, u.ID, now-dayWindow).Scan(&day.Creates, &day.NextCreate); err != nil {
+	if err := snapshot.QueryRowContext(ctx, `SELECT count(*),coalesce(min(created)+?,0) FROM collections WHERE owner=? AND fixed=0 AND personal=0 AND created>? AND id NOT IN (SELECT link FROM collection_retired)`, dayWindow, u.ID, now-dayWindow).Scan(&day.Creates, &day.NextCreate); err != nil {
 		collectFail(w, 503)
 		return
 	}
@@ -411,12 +411,6 @@ func validPersonalPassword(pw string) bool {
 	return len(pw) == 6 && strings.Trim(pw, "0123456789") == ""
 }
 
-// Accept the previous email password format for existing verifiers only.
-// All new codes have exactly six digits, including any leading zeroes.
-func validMailboxCredential(pw string) bool {
-	return validPersonalPassword(pw) || (len(pw) <= 72 && utf8.RuneCountInString(strings.TrimSpace(pw)) >= 8)
-}
-
 // Bind the exact verified mailbox selected by the owner in the creation transaction.
 func bindPersonalCollection(ctx context.Context, tx *sql.Tx, id string, u User, expected string) error {
 	if !validMailbox(expected) {
@@ -505,8 +499,9 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 		l.Expires = now + in.Hours*3600
 	}
 	l.InvitationHash = in.TokenHash
-	// A stale web client cannot silently create another browser-bound link.
-	if s.collectionKeys != nil && in.AccountKey == nil && s.collectionBrowser(r, u) {
+	// Account sites do not create permanent PIN addresses. A stale web
+	// client cannot silently create a browser-bound link either.
+	if s.collectionKeys != nil && ((in.Fixed && !in.Personal) || (in.AccountKey == nil && s.collectionBrowser(r, u))) {
 		collectFail(w, 409)
 		return
 	}
@@ -542,7 +537,7 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 	defer tx.Rollback()
 	var active, created int64
 	if err = tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE expires>? AND state!='closed'),count(*) FILTER (WHERE created>?)
- FROM collections WHERE owner=? AND fixed=? AND personal=?`, now, now-dayWindow, u.ID, l.Fixed && !l.Personal, l.Personal).Scan(&active, &created); err != nil {
+ FROM collections WHERE owner=? AND fixed=? AND personal=? AND id NOT IN (SELECT link FROM collection_retired)`, now, now-dayWindow, u.ID, l.Fixed && !l.Personal, l.Personal).Scan(&active, &created); err != nil {
 		collectFail(w, 503)
 		return
 	}

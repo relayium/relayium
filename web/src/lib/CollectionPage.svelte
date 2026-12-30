@@ -17,7 +17,7 @@
   import {sweepForward,ForwardStorageError} from "./collection-spool";
   import { updateLimits, markReceipts, PartialMarkError, saveOne, canZip, type Mark } from "./collection";
   import { savedHere, remember } from "./collection-history";
-  import { sweepGuest, watchSubmissions, dashboard, createLink, enableAccountAccess, acceptCollectionAgreement, namedAddress, modify, inspect, discard, size, saveReviewed,
+  import { sweepGuest, watchSubmissions, dashboard, createLink, acceptCollectionAgreement, namedAddress, modify, inspect, discard, size, saveReviewed,
     type Dashboard, type Link, type Review, type Receipt } from "./collection";
   import CollectionOptions from "./CollectionOptions.svelte";
   import { notifyTransfer } from "./notify";
@@ -36,7 +36,7 @@
   const zh = $derived(lang() === "zh");
   const owner = $derived(session().user?.id);
   let data = $state.raw<Dashboard>();
-  // Only the current owner's confirmed activation unlocks the inbox, including legacy links.
+  // Only the current owner's confirmed activation unlocks the inbox.
   const enabled = $derived(!!owner && data?.owner === owner && data.collectionEnabled === true);
   let refreshError = $state("");
   let busy = $state(false), error = $state(""), status = $state("");
@@ -255,17 +255,8 @@
     mb=Math.min(t.mb,p.bytes/1e6);hours=Math.min(t.hours,p.hours);rules=$state.snapshot(t.rules);password="";
   }
   let notices=$state<string[]>([]);
-  let historyOpen = $state(false);
-  let historyPanel = $state<HTMLDetailsElement>();
   let emailPanel = $state<HTMLElement>();
-  // Old fixed PINs have their own quota, even after migration.
-  function inHistory(link: Link) {
-    return (link.fixed && !link.personal) || (!!data?.accountAccess && !link.accountManaged);
-  }
-  const historyLinks = $derived((data?.links ?? []).filter(inHistory)
-    .sort((a,b) => Number(!!b.personal) - Number(!!a.personal) ||
-      Number(!!prefs[b.id]?.pinned) - Number(!!prefs[a.id]?.pinned)));
-  const otherLinks = $derived((data?.links ?? []).filter(link => !link.fixed && !link.personal && !inHistory(link))
+  const otherLinks = $derived((data?.links ?? []).filter(link => !link.fixed && !link.personal)
     .sort((a,b) => Number(!!prefs[b.id]?.pinned) - Number(!!prefs[a.id]?.pinned)));
   function toggle(id:string,key:"folded"|"pinned"){
     prefs[id]={...prefs[id],[key]:!prefs[id]?.[key]};
@@ -364,11 +355,6 @@
     target.scrollIntoView({ block: "start" });
   }
 
-  async function showHistory() {
-    historyOpen = true;
-    await tick();
-    jump(historyPanel?.querySelector("summary") ?? undefined);
-  }
   function showSubmissions(status: "" | "soon" | "pending") {
     if (busy) return;
     const order = status === "soon" ? "expiry" : "recent";
@@ -389,7 +375,6 @@
   const pickedLinks = $derived(active.filter(l => linkChoices.includes(l.id)));
   const personalLink = $derived(active.find(l => l.personal));
   const temporary = $derived(active.filter(l => !l.fixed).length);
-  const historicalSlots = $derived(active.filter(l => !l.fixed && inHistory(l)).length);
   const selected = $derived(visible.flatMap(e => {
     const review = reviewById.get(e.fileId);
     return review && chosen.includes(e.fileId) ? [review] : [];
@@ -487,7 +472,7 @@
   $effect(() => {
     const id = owner;
     untrack(forgetAll); requestError = ""; requirePassword = false;
-    lastCreated = ""; linkList = true; historyOpen = false; filtersOpen = false; groupBy = "day";
+    lastCreated = ""; linkList = true; filtersOpen = false; groupBy = "day";
     tag = ""; data = undefined; inspected = []; chosen = []; saved = {}; filterLink = "";
     filterStatus=""; loadedQuery=""; readFailed=[]; retrySave=undefined;
     linkChoices = []; targets = []; forDevice = "";
@@ -604,7 +589,7 @@
       if (owner!==id) return;
       flush();
       readFailed=failures;
-      if (failures.length) error=zh?failures.length+" 批未能验证，请重试。旧链接可能需要先恢复密钥。":"Could not verify "+failures.length+" lists. Retry or restore missing keys for older links.";
+      if (failures.length) error=zh?failures.length+" 批未能验证，请刷新后重试。":"Could not verify "+failures.length+" lists. Refresh and try again.";
     } catch (e) {if(owner===id&&!signal.aborted) error=problem(e);}
     finally {if (owner===id) status=""; reviewing=busy=false; saving=undefined;}
   }
@@ -650,9 +635,8 @@
     if (!id || !data || data.collectionEnabled || data.collectionAgreement !== version) return;
     await change(() => acceptCollectionAgreement(id, version), zh ? "已开通文件收集。" : "File collection enabled.");
     if (owner === id && data?.collectionEnabled) {
-      historyOpen = false;
       await tick();
-      if (owner === id) jump(historyPanel?.querySelector("summary") ?? emailPanel);
+      if (owner === id) jump(emailPanel);
     }
   }
   function begin(protectedLink: boolean) {
@@ -678,22 +662,6 @@
   function cancelRequest() {
     modeButtons?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
     creating = false; password = ""; requestError = "";
-  }
-  async function migrate(link: Link) {
-    const id = owner, revision = link.revision;
-    if (!id || !data?.accountAccess || busy || link.accountManaged) return;
-    const label = link.title + " · #" + link.id.slice(-6);
-    const message = zh
-      ? "为「" + label + "」启用账号收件？\n\n浏览器会把该链接的收件密钥交给 Relayium 加密保存。服务器将能解密这条链接过去和今后收到的文件、文件名和留言。任何登录你账号的人都能下载未到期的文件。\n\n网址、上传密码和文件到期时间不变。启用后无法撤回。"
-      : "Enable account access for “" + label + "”?\n\nYour browser will send this link’s receiving key to Relayium for encrypted storage. The server will be able to decrypt past and future files, names and messages. Anyone signed in to your account can download unexpired files.\n\nThe link, upload password and expiry dates stay the same. This cannot be undone.";
-    if (!await confirmDialog(message, zh ? "同意并启用" : "Agree and enable") || busy || owner !== id ||
-        !data?.links.some(l => l.id === link.id && l.revision === revision && !l.accountManaged)) return;
-    await change(async () => {
-      const enabled = await enableAccountAccess(id, link);
-      if (id !== owner) return;
-      if (enabled) status = zh ? "已启用账号收件。现在可以在其他浏览器登录下载。" : "Account access enabled. Sign in on another browser to download.";
-      else error = zh ? "这条旧链接的密钥不在此浏览器。请用原浏览器启用，或先恢复收件密钥。" : "This browser lacks the original key. Enable access in the original browser or restore its receiving key first.";
-    });
   }
   // The email form has its own secret and uses only the verified mailbox.
   // Never copy the temporary request’s fields, limits or password into it.
@@ -733,23 +701,6 @@
     const card = document.querySelector<HTMLElement>(".collection .new-address");
     if (card) jump(card);
     else if (refreshError) status = zh ? "链接已创建，请刷新查看。" : "Link created. Refresh to view it.";
-  }
-  async function replaceEmail(link: Link) {
-    const id = owner, revision = link.revision;
-    const eligible = () => id && id === owner && !busy && data?.accountAccess && data.policy.enabled &&
-      data.fixedCodeAvailable && personalLink?.id === link.id && personalLink.revision === revision &&
-      !personalLink.pending && !personalLink.accountManaged && !!link.aliasEmail && data.mailbox?.email === link.aliasEmail;
-    if (!eligible()) return;
-    const message = zh
-      ? "永久关闭原邮箱链接并重新设置？旧密码将立即失效。下一步需为同一邮箱设置新密码才能继续收件。已收文件保留到期，仍需原密钥才能下载。关闭后无法撤销。"
-      : "Permanently close the current email link? Its password will stop working immediately. Set a new password for the same email in the next step to resume uploads. Existing files keep their expiry dates and still require the original key. Closing cannot be undone.";
-    if (!await confirmDialog(message) || !eligible()) return;
-    await change(() => modify(link, "close"), zh ? "原链接已关闭。请设置新密码继续收件。" : "Old link closed. Set a new password to resume uploads.");
-    await tick();
-    if (owner === id && !personalLink) {
-      historyOpen = false;
-      jump(emailPanel?.querySelector<HTMLInputElement>(".code-value") ?? emailPanel);
-    }
   }
   async function manage(link: Link, action: Parameters<typeof modify>[1]) {
     const msg = action === "close" ? (zh ? "永久关闭此地址？已收到的文件保留到各自到期。" : "Close this address permanently? Received files keep their expiry dates.")
@@ -979,35 +930,11 @@
     {@const createFull = p.createsDay > 0 && d.creates >= p.createsDay}
     {@const sharedFull = (p.submissionsDay > 0 && d.count >= p.submissionsDay) || (p.bytesDay > 0 && d.bytes >= p.bytesDay)}
     {#snippet addressCard(link: Link)}
-      <CollectionLink historical={inHistory(link)}
-        replaceEmail={data?.accountAccess && p.enabled && data.fixedCodeAvailable && link.personal && link.aliasEmail && data.mailbox?.email === link.aliasEmail ? replaceEmail : undefined}
-        migrate={data?.accountAccess ? migrate : undefined} {restoreKeys} {rememberPassword} fresh={lastCreated === link.id} {change} {time} codeAvailable={!!data?.fixedCodeAvailable}
+      <CollectionLink allowPasswordReset={!!data?.accountAccess && !!link.aliasEmail && data.mailbox?.email === link.aliasEmail}
+        {restoreKeys} {rememberPassword} fresh={lastCreated === link.id} {change} {time} codeAvailable={!!data?.fixedCodeAvailable}
         recent={currentPassword(link)}
         forget={() => forgetPassword(link.id)} pinned={!!prefs[link.id]?.pinned} folded={!!prefs[link.id]?.folded} toggle={key=>toggle(link.id,key)} {link} {owner} {busy} {manage} policy={p} tier={data!.tier} {sharedFull} />
     {/snippet}
-    {#if historyLinks.length}
-      <details class="link-history" bind:open={historyOpen} bind:this={historyPanel}>
-        <summary>
-          <span>{zh ? "历史收件链接" : "Previous upload links"} · {historyLinks.length}</span>
-        </summary>
-        {#if historyOpen}
-          <div class="previous-links">
-            {#if historyLinks.some(l => !l.accountManaged)}
-              <p>{data.accountAccess
-                ? (zh ? "在持有原密钥的浏览器逐条迁移，或先恢复备份、连接密钥同步。迁移前仍使用原密钥。" : "Migrate each link in the original browser, or restore a backup or connect key sync here first. Until then, the original keys are required.")
-                : (zh ? "旧链接仍使用原密钥。可在原浏览器继续查收，或在这里恢复收件密钥。" : "Older links still need their original keys. Use the original browser or restore your receiving keys here.")}</p>
-              <div class="actions">
-                <button class="restore-keys" onclick={restoreKeys}>{zh ? "恢复收件密钥" : "Restore receiving keys"}</button>
-                {#if countShown}<button onclick={() => jump(received)}>{zh ? "查看收件" : "View submissions"}</button>{/if}
-              </div>
-            {/if}
-            {#each historyLinks as link (link.id + "/" + keyVersion)}
-              {@render addressCard(link)}
-            {/each}
-          </div>
-        {/if}
-      </details>
-    {/if}
     {#if countShown || filtered || data.overview?.pending || data.overview?.soon}
       <nav class="collect-shortcuts" aria-label={zh ? "收件概览" : "Collection overview"}>
         <button onclick={() => jump(received)}>
@@ -1027,51 +954,28 @@
       <div class="upload-progress" role="status">{zh ? d.pending + " 批正在上传，已预留收件额度。" : d.pending + " uploads in progress. Capacity reserved."}</div>
     {/if}
     {#if data.accountAccess}
-      <div class="collect-guide account-notice">
-        <strong>{zh ? "账号收件" : "Account access"}</strong>
-        <span>{zh
-          ? "新链接可发给任何人，对方无需登录就能上传。你在任意浏览器登录同一账号，即可查看链接、管理密码并下载未到期的文件。"
-          : "Anyone you invite can upload without signing in. Sign in to the same account in any browser to see new links, manage passwords and download files before expiry."}</span>
-        <p>{zh
-          ? "文件在上传前加密。Relayium 服务器保管收件密钥，能解密这些文件。账号收件不提供端到端加密。"
-          : "Files are encrypted before upload. Relayium holds the receiving key, so the server can decrypt these files. Account access does not provide end-to-end encryption."}</p>
-        <details>
-          <summary>{zh ? "登录后为什么能下载？" : "How does signing in unlock files?"}</summary>
-          <p>{zh
-            ? "每个链接都有自己的收件密钥。创建时，浏览器将密钥交给服务器加密保存。登录后，服务器核对账号和链接归属，再把密钥发给浏览器，用于解密文件、文件名和留言。创建链接的浏览器也可保留加密副本，供备份或同步。"
-            : "Each link has its own receiving key. At creation your browser sends it to the server for encrypted storage. The server checks your signed-in account owns the link before returning its key. Your browser decrypts files, names and messages. The original browser may also keep an encrypted copy for backup or sync."}</p>
-          <p>{zh
-            ? "收件密码只控制上传。任何能登录你账号的人都能下载，请在公用设备上用完退出。旧链接需单独启用账号收件，其他传输方式不变。"
-            : "Upload passwords only control submission. Anyone signed in to your account can download, so sign out on shared devices. Older links need individual approval. Other transfer modes are unchanged."}</p>
-        </details>
-      </div>
+      <p class="collect-guide account-notice">{zh
+        ? "对方无需登录即可上传。账号收件由服务器保管密钥，能解密文件，不提供端到端加密。"
+        : "Guests can upload without signing in. Sign in to download. Relayium holds the key and can decrypt files. Collection is not end-to-end encrypted."}</p>
     {:else}
-    <p class="collect-guide">{zh
-      ? "把链接发给对方，对方无需登录就能上传。你可以在文件到期前，随时用持有收件密钥的手机或电脑下载。"
-      : "Send a link so others can upload without signing in. Download their files before expiry on any phone or computer with your receiving keys."}</p>
+      <p class="collect-guide">{zh
+        ? "对方无需登录即可上传。请在持有收件密钥的设备上下载。"
+        : "Senders can upload without signing in. Download on a device with your receiving keys."}</p>
     {/if}
     <section class="collect-purpose personal-area" bind:this={emailPanel} tabindex="-1">
       <div class="purpose-head">
         <span class="purpose-icon"><Icon name="link" size={20} /></span>
         <div class="purpose-copy">
           <h2>{zh ? "固定邮箱链接" : "Fixed email link"}</h2>
-          {#if personalLink && inHistory(personalLink)}
-            <p>{zh ? "此邮箱已有旧链接。请在「历史收件链接」迁移或重新设置。" : "This email has an older link. Open Previous upload links to migrate it or set it up again."}</p>
-          {:else if personalLink && !personalLink.pinBox}
-            <p>{zh ? "对方凭原密码反复上传。可换成 6 位数字密码，链接不变，旧密码立即失效。" : "Senders can reuse your current password. Set a 6-digit password to replace it and keep the same URL."}</p>
-          {:else}
-            <p>{zh ? "对方凭 6 位数字密码反复上传。换密码后，链接不变，旧密码立即失效。" : "Each upload requires a 6-digit password. Change it to revoke the old password and keep the same URL."}</p>
-          {/if}
+          <p>{zh ? "链接会显示邮箱。每次上传需输入 6 位数字密码。" : "Your email is visible in the URL. Senders need a 6-digit password for each upload."}</p>
         </div>
       </div>
-      {#if personalLink && inHistory(personalLink)}
-        <button class="review-previous" onclick={showHistory}>{zh ? "管理旧邮箱链接" : "Manage previous email link"}</button>
-      {:else if personalLink}
+      {#if personalLink}
         {#key owner + "/" + personalLink.id + "/" + keyVersion}{@render addressCard(personalLink)}{/key}
       {:else if data.mailbox?.email}
         <div class="email-preview">
           <div class="line">
-            <span>{zh ? "邮箱链接预览" : "Email link preview"}</span>
+            <span>{zh ? "收件网址" : "Email link preview"}</span>
             <small>{zh ? "尚未启用" : "Not active"}</small>
           </div>
           <bdi dir="ltr">{namedAddress(data.mailbox.email)}</bdi>
@@ -1094,7 +998,7 @@
         {/snippet}
         {#if personalLink || data.mailbox.email}
           <details class="mailbox-details">
-            <summary>{zh ? "管理收件邮箱" : "Manage receiving email"}</summary>
+            <summary>{zh ? "邮箱设置" : "Email settings"}</summary>
             {@render mailbox()}
           </details>
         {:else}
@@ -1114,9 +1018,6 @@
         </div>
         <span class="link-capacity" title={data.tier.toUpperCase()}>{zh ? "已用" : "In use"} {temporary}/{p.links}</span>
       </div>
-      {#if historicalSlots}
-        <small>{zh ? "已用额度包含历史收件链接中的 " + historicalSlots + " 条随机链接。" : "Random links in Previous upload links also count toward this limit (" + historicalSlots + ")."}</small>
-      {/if}
       {#if !p.enabled}
         <p>{zh ? "当前套餐的文件收集暂时停用。" : "Collection is paused for this plan."}</p>
       {:else}
@@ -1200,6 +1101,11 @@
         {/each}
       {/if}
     </section>
+    {#if !data.accountAccess}
+      {#each data.links.filter(link => link.fixed && !link.personal) as link (link.id + "/" + keyVersion)}
+        {@render addressCard(link)}
+      {/each}
+    {/if}
     {#key owner}<CollectionDeliveries {owner} bind:this={deliveries}/>{/key}
     {#each notices as notice}<p role="status">{notice}</p>{/each}
     <div class="line inbox-heading" class:collect-sticky={selected.length>0||!!saving}>
@@ -1486,7 +1392,7 @@
               restored={() => keyVersion++} refresh={async () => { if (owner) await sync(owner,true); }} />
           {/key}
         {/if}
-        {#if data.links.length}
+        {#if data.links.some(l => !l.accountManaged)}
           {#key owner}
             <CollectionBackup bind:panel={backup} {owner} links={data.links} restored={() => keyVersion++} />
           {/key}

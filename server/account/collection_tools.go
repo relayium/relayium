@@ -147,7 +147,7 @@ func findCollectionReference(ctx context.Context, db collectReader, owner string
 	rows, err := db.QueryContext(ctx, `SELECT e.file_id FROM collection_entries e JOIN collections c ON c.id=e.link
  LEFT JOIN collection_references i ON i.upload=e.upload_id
  JOIN stored_files s ON s.id=e.file_id AND s.user_id=c.owner
- WHERE c.owner=? AND s.purpose=? AND s.expires_at>? AND e.file_expires>? AND e.committed>0 AND (i.ref=? OR i.ref IS NULL)`, owner, collectionPurpose, now, now, ref)
+ WHERE c.owner=? AND c.id NOT IN (SELECT link FROM collection_retired) AND s.purpose=? AND s.expires_at>? AND e.file_expires>? AND e.committed>0 AND (i.ref=? OR i.ref IS NULL)`, owner, collectionPurpose, now, now, ref)
 	if err != nil {
 		return "", err
 	}

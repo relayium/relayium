@@ -85,7 +85,7 @@ const en = {
       heading: "Stored content and file collection",
       body: [
         "File collection is off by default. Review the agreement and activate it in your account to create upload links. With account access, the server holds an encrypted copy of the receiving key and can decrypt the submitted files, file names and messages. This mode does not provide end-to-end encryption.",
-        "The recipient can sign in on any device to download unexpired files. An upload password controls submission only. If the recipient later enables account access on an older link, the change also covers files already submitted. Only submit files you have permission to share.",
+        "The recipient can sign in on any device to download unexpired files. An upload password controls submission only. Only submit files you have permission to share.",
         "When you use the optional stored download-link mode, the files are encrypted on your own device before they are uploaded, and the server stores only ciphertext. Because we cannot decrypt files on these ordinary download links (zero-knowledge), we cannot pre-screen it. You agree to use stored transfers only for content you have the right to share and that does not violate applicable law.",
         "Stored transfers are a temporary way to deliver files, not a backup. Because links expire and files are deleted after download or at expiry, please keep your own copy of anything important — we cannot recover stored content once it is gone.",
       ],
@@ -205,7 +205,7 @@ const zh = {
       heading: "暂存内容与文件收集",
       body: [
         "文件收集默认关闭。你可以在账号内阅读协议并同意开通，然后创建收件链接。账号收件时，服务器保管加密的收件密钥副本，能够解密提交的文件、文件名和留言。此方式不提供端到端加密。",
-        "收件人可在不同设备上登录下载未到期的文件。收件密码只控制上传。如果收件人后来为旧链接启用账号收件，变更也涵盖已通过该链接提交的文件。请仅提交有权分享的文件。",
+        "收件人可在不同设备上登录下载未到期的文件。收件密码只控制上传。请仅提交有权分享的文件。",
         "使用可选的暂存下载链接功能时，文件在上传前就已在你自己的设备本机加密，服务器仅存储密文。由于我们无法解密普通下载链接的内容（零知识），因此无法预审其内容。你同意暂存传输仅用于你有权分享且不违反适用法律的内容。",
         "暂存传输是投递文件的临时方式，并非备份。由于链接会过期、文件在下载后或到期时即被删除，请自行保留重要文件的副本——内容一旦消失，我们无法恢复。",
       ],
