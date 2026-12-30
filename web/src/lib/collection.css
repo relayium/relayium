@@ -269,10 +269,34 @@
   margin: 4px 0 0;
 }
 .collect-owner .personal-area .mailbox-details { padding-top: 12px; border-top: 1px solid var(--border); }
-.collect-owner .personal-area .mailbox-details + small { margin-top: -10px; }
+.collect-owner .collect-guide {
+  margin: -6px 0 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text);
+}
+.collect-owner .email-preview {
+  display: grid;
+  gap: 5px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.collect-owner .email-preview bdi {
+  color: var(--text-h);
+  font-size: 15px;
+  user-select: all;
+}
+.collect-owner .once-only[aria-pressed="true"] {
+  background: var(--accent-bg);
+  border-color: var(--accent-fg);
+  color: var(--accent-fg);
+}
+.collect-owner .key-panel { scroll-margin-block-start: 28px; }
 .collect-owner .personal-area summary, .collect-owner .link-usage summary { cursor: pointer; color: var(--accent-fg); font-size: 14px; }
 .collect-owner .mailbox-details[open] > summary { margin-bottom: 10px; }
-.collect-owner :is(.personal-setup, .personal-area .address-card, .create-link) {
+.collect-owner :is(.personal-area .address-card, .create-link) {
   border: 0;
   border-top: 1px solid var(--border);
   border-radius: 0;

@@ -30,7 +30,7 @@ try {
   const owner=await newTab(a.browser,base+"/collect",boot+SAVE_STUB);
   await click(owner,"Create password-free link");
   await field(owner,".collection form input:not([type])","Initial");
-  await owner.evaluate('document.querySelector(".collection form button.primary").click()');
+  await owner.evaluate('document.querySelector(".create-link .create-submit").click()');
   await has(owner,"article input[readonly]");
   await click(owner,"Edit settings");
   await field(owner,".edit-collection input:not([type])","Assignment");

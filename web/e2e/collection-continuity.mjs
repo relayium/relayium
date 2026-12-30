@@ -67,8 +67,8 @@ try {
   })()`);
   await click(tab,"Create password-free link");
   await fill(tab,".collection form input:not([type])","Legacy address");
-  await wait(tab,".collection form button.primary");
-  await tab.evaluate('document.querySelector(".collection form button.primary").click()');
+  await wait(tab,".create-link .create-submit");
+  await tab.evaluate('document.querySelector(".create-link .create-submit").click()');
   await wait(tab,"article input[readonly]");
   await tab.waitFor('document.querySelector(".collection-options strong")?.innerText.includes("1/1")',"sync upload",8000);
   await click(tab,"Show PIN");
@@ -276,7 +276,7 @@ try {
   assert.equal(await connected.evaluate("window.__e2e.chunks.every(c=>c.every(b=>b===93))"),true);
   await click(tab,"Create password-free link");
   await fill(tab,".collection form input:not([type])","Second");
-  await tab.evaluate('document.querySelector(".collection form button.primary").click()');
+  await tab.evaluate('document.querySelector(".create-link .create-submit").click()');
   await tab.waitFor('document.querySelectorAll("article input[readonly]").length===2',"created second link",8000);
   await tab.waitFor('(async()=> (await (await fetch("/api/collections")).json()).profile.copies === 2)()',"second copy",8000);
   await click(connected,"Refresh");

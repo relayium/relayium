@@ -27,7 +27,7 @@ try {
   await owner.evaluate('document.querySelectorAll("form .collect-rules").forEach(el=>el.open=true)');
   await owner.evaluate('(()=>{const rules=document.querySelector(".collect-rules"),edit=(x,v)=>{x.value=v;x.dispatchEvent(new Event("change",{bubbles:true}));x.dispatchEvent(new Event("input",{bubbles:true}))};edit(rules.querySelector("input[type=text]"),"txt, png");edit(rules.querySelector("textarea"),"Student");edit(rules.querySelectorAll("textarea")[1],"Received safely")})()');
   await click(owner,"Save current settings");
-  await owner.evaluate('document.querySelector(".collection form button.primary").click()');
+  await owner.evaluate('document.querySelector(".create-link .create-submit").click()');
   await has(owner,"article input[readonly]");
   const address=await owner.evaluate('document.querySelector("article input[readonly]").value');
   const guest=await newTab(b.browser,address,boot);

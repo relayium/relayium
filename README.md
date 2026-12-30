@@ -26,8 +26,10 @@ an encrypted link for later pickup. [Compare transfer modes](https://relayium.co
 and [check current limits](https://relayium.com/pricing).
 
 The web [file collection module](docs/file-collection.md) lets other people
-submit files to a permanent address with a six-digit PIN or a temporary link.
-The recipient reviews submissions before saving them.
+upload without an account. Use a fixed email link with a replaceable six-digit
+password, or a random link with or without a password. Random links can accept
+a single submission. Review and save files before expiry on a device with your
+receiving keys.
 
 The **next-generation file and ephemeral text transfer protocol** keeps content
 **end-to-end encrypted by default**. The sender and recipient hold the keys.

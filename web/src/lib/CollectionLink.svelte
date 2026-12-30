@@ -1,31 +1,54 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import CollectionPassword from "./CollectionPassword.svelte";
+  import { validCollectionPassword } from "./collection-invitation";
   import CollectionCode from "./CollectionCode.svelte";
   import CollectionInvitation from "./CollectionInvitation.svelte";
   import CollectionEditor from "./CollectionEditor.svelte";
   import { lang } from "./i18n.svelte";
-  import { editLink, reveal, size, type Link, type Policy, type modify } from "./collection";
-  let { fresh = false, link, owner, busy, codeAvailable, recent, forget, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
+  import { editLink, namedAddress, reveal, size, type Link, type Policy, type modify } from "./collection";
+  let { fresh = false, restoreKeys, rememberPassword, link, owner, busy, codeAvailable, recent, forget, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
+    restoreKeys: () => void;
+    rememberPassword: (account: string, link: Link, password: string, revision: number) => void;
     fresh?: boolean; codeAvailable: boolean; recent: string; forget: () => void;
     pinned:boolean;folded:boolean;time:number;toggle:(key:"folded"|"pinned")=>void;
     change:(action:()=>Promise<unknown>,note?:string)=>Promise<void>;
     link: Link; sharedFull: boolean; owner: string; busy: boolean; tier: string; policy: Policy;
     manage: (l: Link, action: Parameters<typeof modify>[1]) => Promise<void>;
   } = $props();
+  const cardOwner = untrack(() => owner);
   const zh = $derived(lang() === "zh");
   const full = $derived(sharedFull || link.usedCount >= Math.min(link.submissions, policy.submissions) || link.usedBytes >= Math.min(link.bytes, policy.bytes));
   const open = $derived(link.state === "open");
   const live = $derived(open || link.state === "paused");
+  // A verified, active alias already identifies the URL, even on a device
+  // without keys. Never infer it from the sign-in address or a new binding.
+  const emailURL = $derived(link.personal && link.aliasEmail ? namedAddress(link.aliasEmail) : "");
   let editing=$state(false);
   let changing = $state(false);
   let savedRevision = $state<number>();
+  let replacement = $state("");
+  function cancelPassword() {
+    changing = shown = false;
+    replacement = "";
+  }
+  function passwordSaved(previous: Link, password: string) {
+    if (owner !== cardOwner || link.id !== previous.id) return;
+    // The server increments the revision once in the successful settings update.
+    // Never use the password with another revision, even if a later edit wins the refresh.
+    savedRevision = previous.revision;
+    if (password && !previous.fixed && previous.revision) rememberPassword(cardOwner, previous, password, previous.revision + 1);
+    else forget();
+    cancelPassword();
+    result = "";
+  }
   async function changePassword(password: string) {
     const previous = link;
+    if (!previous.personal && !validCollectionPassword(password)) return;
     await change(async () => {
       await editLink(previous, { title: previous.title, description: previous.description,
         rate: previous.controls?.rate ?? 0, password });
-      savedRevision = previous.revision;
-      changing = shown = false;
-      result = "";
+      passwordSaved(previous, password);
     }, zh ? "收件密码已更换，链接不变。" : "Upload password changed. The link stays the same.");
   }
   let qrURL = $state("");
@@ -47,7 +70,7 @@
   });
   $effect(() => {
     // Clear any visible PIN immediately on rotation.
-    void link.revision; shown = changing = false; result = "";
+    void link.revision; cancelPassword(); result = "";
   });
   async function shareCard(url:string){
     try{
@@ -97,14 +120,14 @@
   <div class="line"><h2>{link.title}</h2><small>#{link.id.slice(-6)}</small></div>
   <div class="actions display-controls">
     <button aria-pressed={pinned} onclick={()=>toggle("pinned")}>{pinned?(zh?"取消置顶":"Unpin"):(zh?"置顶":"Pin to top")}</button>
-    <button aria-expanded={!folded} onclick={()=>{editing=false;shown=false;qr="";toggle("folded");}}>{folded?(zh?"展开":"Expand"):(zh?"收起":"Collapse")}</button>
+    <button aria-expanded={!folded} onclick={()=>{editing=false;cancelPassword();qr="";toggle("folded");}}>{folded?(zh?"展开":"Expand"):(zh?"收起":"Collapse")}</button>
     {#if !folded && live && link.revision}
-      <button disabled={busy} onclick={()=>editing=!editing}>{editing?(zh?"取消编辑":"Cancel editing"):(zh?"编辑设置":"Edit settings")}</button>
+      <button disabled={busy || changing} onclick={()=>editing=!editing}>{editing?(zh?"取消编辑":"Cancel editing"):(zh?"编辑设置":"Edit settings")}</button>
     {/if}
   </div>
   {/if}
   {#snippet information()}
-  {#if editing && live}<CollectionEditor {link} {change} {busy} close={()=>editing=false}/>{/if}
+  {#if editing && live}<CollectionEditor {link} {change} {busy} {passwordSaved} close={()=>editing=false}/>{/if}
   {#if link.form?.start && link.form.start>time}<strong>{zh?"开放时间 ":"Opens "}{new Date(link.form.start*1000).toLocaleString()}</strong>{/if}
   {#if link.form?.extensions?.length}<small>{link.form.extensions.join(" · ")}</small>{/if}
   {#if link.description}<p dir="auto">{link.description}</p>{/if}
@@ -130,46 +153,82 @@
   {#if link.personal || !folded}
   {#if !link.personal}{@render information()}{/if}
   {#if live}
-    {#if missing}
-      <p>{zh ? "请从备份恢复密钥，或使用创建地址时的浏览器。" : "Restore a backup or use the original browser."}</p>
-    {:else if link.personal && savedRevision === link.revision}
+    {#if emailURL}
+      <textarea class="fixed-url" readonly rows="2" dir="ltr" value={emailURL} onfocus={e => e.currentTarget.select()}
+        aria-label={zh ? "邮箱收件网址" : "Email upload URL"}></textarea>
+    {/if}
+    {#if link.personal && !emailURL}
+      <p role="alert">{zh ? "无法确认此链接绑定的邮箱。请刷新页面，核对收件邮箱。" : "Could not verify the email for this link. Reload and check your receiving email."}</p>
+    {:else if missing}
+      <div class="missing-keys">
+        <strong>{link.personal ? (zh ? "收件密码 · 此浏览器无法读取" : "Upload password unavailable in this browser")
+          : (zh ? "此浏览器无法读取收件链接" : "Link unavailable in this browser")}</strong>
+        <p>{zh ? (link.personal
+          ? "请使用原浏览器，或恢复收件密钥来查看、修改密码和下载文件。已开启同步的，可在「收件设置与统计」中连接。"
+          : "请使用原浏览器，或恢复收件密钥来查看链接和下载文件。") : "Restore a backup or use the original browser to access this link and its files. If you enabled key sync, connect this browser in Settings."}</p>
+        <div class="actions">
+          <button class="restore-keys" onclick={restoreKeys}>{zh ? "恢复收件密钥" : "Restore receiving keys"}</button>
+          {#if emailURL && open && !frozen && policy.enabled}
+            <button onclick={() => copy(emailURL)}>{zh ? "仅复制邮箱链接" : "Copy email link only"}</button>
+          {/if}
+        </div>
+        {#if result}<span role="status">{result}</span>{/if}
+      </div>
+    {:else if savedRevision !== undefined && savedRevision === link.revision}
       <small>{zh ? "请刷新以查看新密码。" : "Refresh to see the new password."}</small>
-    {:else if access && box === link.pinBox && (link.personal || (open && !frozen && policy.enabled))}
+    {:else if access && box === link.pinBox && (link.personal ? access.url === emailURL : (open && !frozen && policy.enabled))}
       {@const a = access}
       {@const address = a.url}
-      {#if link.personal}
-        <textarea class="fixed-url" readonly rows="2" value={address} onfocus={e => e.currentTarget.select()} aria-label={zh ? "收件网址" : "Receiving URL"}></textarea>
-      {:else}
+      {#if !link.personal}
         <input readonly value={address} onfocus={e => e.currentTarget.select()} aria-label={zh ? "收件网址" : "Receiving URL"} />
       {/if}
       {#snippet tools()}
         <button class="primary" onclick={() => copy(address)}>{zh ? "复制链接" : "Copy link"}</button>
         <button onclick={() => toggleQR(address)} aria-expanded={!!qr && qrURL === address}>{zh ? "二维码" : "QR code"}</button>
       {/snippet}
-      {#if link.personal}
+      {#if link.personal || !link.fixed}
+        {@const secret = link.personal ? a.pin : recent}
         <div class="actions code-actions">
-          <span>{zh ? "收件密码" : "Upload password"}</span>
-          {#if a.pin}
+          <span>{link.personal ? (zh ? "收件密码" : "Upload password") : link.protected
+            ? (zh ? "访问密码" : "Password") : (zh ? "无需密码" : "No password required")}</span>
+          {#if secret}
             <button class="show-code" aria-pressed={shown} disabled={busy} onclick={() => shown = !shown}>
-              <code>{shown ? a.pin : "••••••"}</code>
+              <code dir="auto">{shown ? secret : "••••••"}</code>
               {shown ? (zh ? "隐藏" : "Hide") : (zh ? "查看" : "Show")}
             </button>
-            <button disabled={busy} onclick={() => copy(a.pin)}>{zh ? "复制密码" : "Copy password"}</button>
-          {:else}
+            <button class="copy-password" disabled={busy} onclick={() => copy(secret)}>{zh ? "复制密码" : "Copy password"}</button>
+          {:else if link.personal}
             <small>{zh ? "旧密码仍可使用，换成 6 位数字后可直接复制。" : "Your existing password still works. Set a 6-digit code to enable copying."}</small>
+          {:else if link.protected}
+            <strong>{zh ? "已设置" : "Password set"}</strong>
           {/if}
-          {#if !changing && codeAvailable}
-            <button class="change-code" disabled={busy} onclick={() => {changing=true;shown=editing=false;result="";}}>{zh ? "换密码" : "Change password"}</button>
+          {#if !changing && (link.personal ? codeAvailable : link.revision)}
+            <button class="change-code" disabled={busy || editing} onclick={() => {changing=true;shown=false;result="";}}>
+              {link.personal || link.protected ? (zh ? "换密码" : "Change password") : (zh ? "设置密码" : "Set password")}
+            </button>
           {/if}
         </div>
-        {#if changing}
-          <CollectionCode current={a.pin} {busy} save={changePassword} cancel={()=>changing=false}/>
+        {#if changing && link.personal}
+          <CollectionCode current={a.pin} {busy} save={changePassword} cancel={cancelPassword}/>
+        {:else if changing}
+          <form class="password-change" onsubmit={e => { e.preventDefault(); void changePassword(replacement); }}>
+            <CollectionPassword bind:password={replacement} {busy}/>
+            <small>{zh ? "保存后链接不变，正在进行的上传将中断。" : "Saving keeps the link and stops uploads in progress."}</small>
+            <div class="actions">
+              <button class="primary" disabled={busy || !validCollectionPassword(replacement)}>{zh ? "保存新密码" : "Save new password"}</button>
+              <button class="cancel-password" disabled={busy} type="button" onclick={cancelPassword}>{zh ? "取消" : "Cancel"}</button>
+            </div>
+          </form>
+        {:else if !link.fixed && link.protected}
+          <small>{recent
+            ? (zh ? "请及时复制。密码最多显示 2 分钟，离开页面或收起邀请语后不再显示。" : "Copy now. The password is available for up to 2 minutes, until you leave or close the invitation.")
+            : (zh ? "原密码仍有效。忘记密码可直接更换，链接不变。" : "The password still works. If you forgot it, change it without changing the link.")}</small>
         {/if}
       {/if}
       {#if !changing && open && !frozen && policy.enabled}
         {#key [owner,link.id,link.revision,box,zh].join("/")}
           <CollectionInvitation {zh} url={address} pin={link.personal ? "" : a.pin} protectedLink={link.protected}
-            recent={link.personal ? a.pin : recent} fixedCode={!!link.personal && !!a.pin} {forget} {busy} {tools} />
+            recent={link.personal ? a.pin : recent} canCopyBoth={link.personal ? !!a.pin : !link.fixed && !!recent} {forget} {busy} {tools} />
         {/key}
       {/if}
       {#if result}<span role="status">{result}</span>{/if}
@@ -184,6 +243,8 @@
           {link.pinUntil ? (zh ? "下次更换 " : "Next rotation ") + new Date(link.pinUntil * 1000).toLocaleString() : (zh ? "仅手动更换" : "Manual rotation")}
         </small>
       {/if}
+    {:else if link.personal}
+      <small role="status">{zh ? "正在读取收件密码…" : "Reading upload password…"}</small>
     {/if}
     {#snippet management()}
     <div class="actions link-management">
@@ -212,8 +273,11 @@
 </article>
 
 <style>
-  .code-actions code { font-size: 16px; letter-spacing: .14em; background: transparent; }
-  .code-actions .show-code { display: inline-flex; align-items: center; gap: 6px; }
+  .password-change, .missing-keys { display: grid; width: 100%; gap: 10px; min-width: 0; }
+  .missing-keys { padding: 14px; border-radius: 12px; background: var(--surface-2); }
+  .code-actions { width: 100%; }
+  .code-actions code { font-size: 16px; background: transparent; min-width: 0; white-space: pre-wrap; }
+  .code-actions .show-code { max-width: 100%; display: inline-flex; align-items: center; gap: 6px; }
   .fixed-url { width: 100%; resize: none; overflow-wrap: anywhere; field-sizing: content; }
 
   .fixed-settings { width: 100%; }

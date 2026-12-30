@@ -4,7 +4,7 @@
   import { exportCollectionKeys, importCollectionKeys } from "./collection-keys";
   import type { Link } from "./collection";
 
-  const { owner, links, restored }: { owner: string; links: Link[]; restored: () => void } = $props();
+  let { owner, links, restored, panel = $bindable() }: { panel?: HTMLDetailsElement; owner: string; links: Link[]; restored: () => void } = $props();
   const zh = $derived(lang() === "zh");
   let busy = $state(false), file = $state<File>(), code = $state(""), notice = $state(""), error = $state("");
   let backup = $state.raw<Awaited<ReturnType<typeof exportCollectionKeys>>>();
@@ -56,7 +56,7 @@
   }
 </script>
 
-<details class="key-panel" ontoggle={e => { if (!e.currentTarget.open) clear(); }}>
+<details bind:this={panel} class="key-panel" ontoggle={e => { if (!e.currentTarget.open) clear(); }}>
   <summary>{zh ? "备份或恢复收件密钥" : "Back up or restore collection keys"}</summary>
   <div class="box">
     <small>{zh ? "换设备或清除站点数据前，请备份本机密钥。备份包含当前地址的密钥和临时链接凭据，不含收到的文件或密码。新增地址后需重新备份。"

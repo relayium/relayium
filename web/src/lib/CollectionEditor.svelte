@@ -1,11 +1,13 @@
 <script lang="ts">
   import { validCollectionPassword } from "./collection-invitation";
+  import CollectionPassword from "./CollectionPassword.svelte";
   import CollectionFormFields from "./CollectionFormFields.svelte";
   import {untrack} from "svelte";
   import {lang} from "./i18n.svelte";
   import {confirmDialog} from "./confirm-dialog.svelte";
   import {editLink,type Link} from "./collection";
-  let {link,busy,change,close}:{
+  let {link,busy,change,close,passwordSaved}:{
+    passwordSaved:(previous:Link, value:string)=>void;
     link:Link;busy:boolean;change:(action:()=>Promise<unknown>,note?:string)=>Promise<void>;close:()=>void;
   }=$props();
   // Keep the original revision while the user is editing. Refreshes may
@@ -30,6 +32,7 @@
       await editLink(initial,{form:edited?$state.snapshot(rules):undefined,title,description,rate,freezeMinutes:freeze<0?undefined:freeze,
         password:protection==="keep"?undefined:protection==="remove"?"":password,
         expires:initial.fixed||expires===local(initial.expires)?undefined:Math.floor(new Date(expires).getTime()/1000)});
+      if (protection !== "keep") passwordSaved(initial, protection === "remove" ? "" : password);
       close();
     },zh?"已更新收件设置。":"Receiving settings updated.");
   }
@@ -43,13 +46,13 @@
   {/if}
   {#if !initial.fixed}
     <label>{zh?"访问密码":"Password"}
-      <select bind:value={protection}>
+      <select bind:value={protection} disabled={busy} onchange={() => password = ""}>
         <option value="keep">{zh?"保持不变":"Keep current"}</option>
         <option value="change">{zh?"设置新密码":"Set new password"}</option>
         {#if initial.protected}<option value="remove">{zh?"移除密码":"Remove password"}</option>{/if}
       </select>
     </label>
-    {#if protection==="change"}<label>{zh?"新密码（6 至 72 字节）":"New password (6–72 bytes)"}<input type="password" autocomplete="new-password" maxlength="72" required bind:value={password}/></label>{/if}
+    {#if protection==="change"}<CollectionPassword bind:password {busy}/>{/if}
   {:else if !initial.personal}
     <small>{zh ? "固定地址必须使用六位 PIN。可在地址卡片中重置 PIN。" : "A six-digit PIN is required. Reset it on the address card."}</small>
   {/if}

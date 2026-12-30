@@ -2,8 +2,8 @@
   import type { Snippet } from "svelte";
   import { invitationIntro, invitationText } from "./collection-invitation";
 
-  let { tools, zh, url, pin, protectedLink, fixedCode = false, recent, forget, busy }: {
-    tools: Snippet; fixedCode?: boolean; zh: boolean; url: string; pin: string; protectedLink: boolean;
+  let { tools, zh, url, pin, protectedLink, canCopyBoth = false, recent, forget, busy }: {
+    tools: Snippet; canCopyBoth?: boolean; zh: boolean; url: string; pin: string; protectedLink: boolean;
     recent: string; forget: () => void; busy: boolean;
   } = $props();
   let open = $state(false);
@@ -49,7 +49,7 @@
 <div class="invite">
   <div class="actions share-actions">
     {@render tools()}
-    {#if fixedCode && !open}
+    {#if canCopyBoth && !open}
       <button type="button" class="copy-both" disabled={busy} onclick={()=>copy(true)}>{zh ? "复制链接和密码" : "Copy link and password"}</button>
     {/if}
     <button type="button" class="invite-toggle" aria-expanded={open} onclick={toggle}>

@@ -10,7 +10,7 @@
   <div class="intro">
     <div class="copy">
       <h2>{zh ? "分享链接，接收文件" : "Share a link to receive files"}</h2>
-      <p>{zh ? "对方打开链接就能上传，无需注册。你可以随时回来查看和保存文件。" : "Senders can upload without an account. Come back here to review and save their files."}</p>
+      <p>{zh ? "对方无需注册就能上传。文件到期前，你可以在持有收件密钥的手机或电脑上下载。" : "Senders can upload without an account. Use your receiving keys to download files on your phone or computer before expiry."}</p>
       <button class="primary" onclick={() => setLoginOpen(true)}>
         {zh ? "登录后收集文件" : "Sign in to collect files"}
         <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -56,13 +56,13 @@
   <div class="modes">
     <div>
       <Icon name="link" size={20} />
-      <h3>{zh ? "固定收件链接" : "Fixed upload link"}</h3>
-      <p>{zh ? "长期使用同一地址，随时更换密码。对方会看到你的收件邮箱。" : "Reuse one address and change its password anytime. Senders see your receiving email."}</p>
+      <h3>{zh ? "固定邮箱链接" : "Fixed email link"}</h3>
+      <p>{zh ? "链接中会显示收件邮箱。每次上传都需要 6 位密码，换密码不换链接。" : "Senders see your receiving email and need a 6-digit password. Change the password and keep the link."}</p>
     </div>
     <div>
       <Icon name="clock" size={20} />
       <h3>{zh ? "随机收件链接" : "Random upload links"}</h3>
-      <p>{zh ? "临时收件，自选有效期和是否设置密码。链接不显示邮箱。" : "Set an expiry and an optional password for each request. Your email stays private."}</p>
+      <p>{zh ? "可选带密码或免密码，支持只收一次。链接不显示邮箱。" : "Choose a password or allow uploads without one. Limit submissions to one if needed. Your email stays private."}</p>
     </div>
   </div>
 </div>

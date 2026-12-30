@@ -5,24 +5,31 @@ upload. Sign in with your receiving keys to review and save files before expiry.
 
 ## Choosing an address
 
-- **Fixed upload link** uses a verified email, for example
-  `/receive#team@example.com`. Use it yourself or give the link and its
-  six-digit upload password to anyone. The password is required. Use the
-  generated number or enter your own six digits, including leading zeroes.
+- **Fixed email link** uses a verified receiving email, for example
+  `/receive#team@example.com`. Check the preview, enter six digits or choose
+  **Generate**, then select **Activate link**. The preview alone cannot receive
+  files. Senders see the email in the URL and need the password for each upload.
+  Leading zeroes are allowed.
   **Change password** keeps the URL and received files intact. Saving a new
   password immediately invalidates the old one and interrupts pending uploads.
-  The receiving browser can show and copy the password using its private key.
+  A signed-in browser can display the active email URL. To show, copy or change
+  its password and save files, use the browser that created the link or
+  [restore the receiving keys](#moving-to-another-browser).
   **Copy link** and the QR code contain only the URL. **Copy link and password**
   includes the password in a ready-to-send message. Share it only with intended
   senders. Older email passwords work until replaced. Select **Use previous
   password format** on the upload page to enter one.
-- Under **Random upload links**, choose **Password link** for invited senders.
-  Choose a password for that link, independent of your fixed address.
-- Choose **Password-free link** if anyone with the full link may upload.
+- Under **Random upload links**, choose **Create password link**. Enter a
+  separate password (6–72 bytes) or choose **Generate** for six random digits.
+  Copy it on the new link’s card. If you forget it, choose **Change password**
+  on that card to replace it without changing the URL.
+- Choose **Create password-free link** if anyone with the full link may upload.
+  You can add a password later with **Set password**.
 
 Both options under **Random upload links** use random URLs that keep your email
-private. Set a title, expiry and limits. Copy the entire URL including the
-fragment with the random invitation and recipient public key.
+private. Set a title, expiry and limits. Select **One submission only** to accept
+one batch, which can contain multiple files within the limits. Copy the entire
+URL including the fragment with the random invitation and recipient public key.
 
 Existing permanent random URLs (`/receive/<random-id>`) still require their
 own six-digit PIN, with manual reset and optional weekly rotation. Previous
@@ -36,9 +43,10 @@ own password. Existing files keep their original keys and expiry dates.
   added automatically. Send the PIN or password separately by default,
   or explicitly include it in the invitation for a trusted recipient.
   **Restore default** resets the introduction and turns off inclusion.
-  Edits are local to the current view. The browser can include a new
-  password for two minutes after creation, until you close the editor or
-  leave the page. Later you can re-enter it. Check the password before
+  Edits are local to the current view. The browser can show and copy a new
+  random link password for up to two minutes after creation or replacement.
+  Closing the invitation editor or leaving the page clears it sooner. Later
+  you can re-enter it in the invitation. Check the password before
   copying, since the invitation editor cannot verify a re-entered value.
   A pause preserves the address and uses a slot. Resuming does not resurrect
   interrupted uploads. Permanent closure frees the slot. Existing files
