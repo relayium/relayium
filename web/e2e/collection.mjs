@@ -185,6 +185,8 @@ try {
   await submit(guest,"hello relayium");
   await click(tab,"Refresh");
   await wait(tab,".receipt");
+  const fixedReceipt = await tab.evaluate('document.querySelector(".receipt").dataset.file');
+  assert.ok(fixedReceipt);
   await pressVisible(tab, ".collect-shortcuts button:first-child");
   await tab.waitFor('document.activeElement.matches(".inbox-heading h2")', "inbox focus", 3000);
   await tab.evaluate(`(() => {
@@ -379,17 +381,23 @@ try {
   };
   // A second synthetic account exercises account binding even when both
   // the recovery code and the encrypted file are correct.
-  if (process.env.COLLECTION_TEST_OTHER_SESSION) {
+  {
+    assert.ok(process.env.COLLECTION_TEST_OTHER_SESSION, "Expected a separate account");
     await signIn(process.env.COLLECTION_TEST_OTHER_SESSION);
     const unrelated = await newTab(other.browser, base + "/collect", boot + SAVE_STUB);
+    await wait(unrelated, ".collection .choices");
+    assert.ok(await unrelated.evaluate('!document.querySelector(".receipt, .fixed-url, .random-area article")'));
     await activate(unrelated);
     await unrelated.evaluate('document.querySelector(".key-panel").open=true');
     await inputs(unrelated,copy.bytes,copy.code);
     await wait(unrelated,".restore + [role=alert]");
     assert.equal(await unrelated.evaluate('document.querySelectorAll("article :is(input,textarea)[readonly]").length'),1);
+    await other.browser.send("Target.closeTarget", { targetId: unrelated.targetId });
     console.log("Valid backup and matching code rejected on a different account");
   }
-  await signIn(token);
+  const nextSession = process.env.COLLECTION_TEST_NEW_SESSION;
+  assert.ok(nextSession && nextSession !== token, "Expected a separate login for the second browser");
+  await signIn(nextSession);
   const fresh = await newTab(other.browser, base + "/collect", boot + SAVE_STUB);
   await fresh.waitFor('document.body?.innerText.includes("Restore a backup")', "missing key", 6000);
   // An email URL is already known to its owner. A random URL and both
@@ -412,8 +420,20 @@ try {
   await pressVisible(fresh, ".personal-area .show-code");
   assert.equal(await fresh.evaluate('document.querySelector(".personal-area .show-code code").textContent'),personalPassword);
   await pressVisible(fresh, ".personal-area .show-code");
-  await click(fresh,"Review files");
-  await wait(fresh,".receipt bdi");
+  // Locate the original single-file batch even when a later folder upload sorts first.
+  const fixedCard = '.receipt[data-file="' + fixedReceipt + '"]';
+  const onReceipt = async label => {
+    const button = '[...document.querySelectorAll(' + JSON.stringify(fixedCard + ' button') +
+      ')].find(b=>b.getClientRects().length && !b.disabled && b.textContent.trim()===' + JSON.stringify(label) + ')';
+    await fresh.waitFor('!!'+button, label, 8000);
+    await fresh.evaluate(button+'.click()');
+  };
+  await onReceipt("Review files");
+  await wait(fresh,fixedCard+" bdi");
+  await onReceipt("Save files");
+  await fresh.waitFor("window.__e2e.closed","restored download",8000);
+  assert.equal(await fresh.evaluate("new TextDecoder().decode(window.__e2e.chunks[0])"),"hello relayium");
+  console.log("Independent login and legacy backup restored fixed address bytes");
   await inputs(fresh,copy.bytes,copy.code);
   await fresh.waitFor('document.querySelector(".key-panel [role=status]")?.innerText.includes("No missing keys")',"repeat import",6000);
   assert.ok(await fresh.evaluate('!document.querySelector(".filter-address").getClientRects().length'));

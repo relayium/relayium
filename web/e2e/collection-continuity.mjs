@@ -7,8 +7,8 @@ const base = process.env.COLLECTION_TEST_URL || "http://127.0.0.1:19193";
 const token = process.env.COLLECTION_TEST_SESSION;
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !token) throw new Error("Local fixture required");
 const boot = 'localStorage.setItem("relayium-lang","en");' + SAVE_STUB;
-const login = browser => browser.send("Storage.setCookies", {cookies:[
-  {name:"relayium_session",value:token,url:base,path:"/",httpOnly:true},
+const login = (browser, value) => browser.send("Storage.setCookies", {cookies:[
+  {name:"relayium_session",value,url:base,path:"/",httpOnly:true},
 ]});
 const wait = (t, selector) => t.waitFor("!!document.querySelector(" + JSON.stringify(selector) + ")",selector,10000);
 const click = async (t,label) => {
@@ -38,7 +38,7 @@ const owner = await launchBrowser({debugPort:19065});
 let guest;
 try {
   guest = await launchBrowser({debugPort:19066});
-  await login(owner.browser);
+  await login(owner.browser, token);
   const tab = await newTab(owner.browser,base+"/collect",boot);
   await options(tab);
   await fill(tab,".collection-options input","Studio");
@@ -155,7 +155,9 @@ try {
   await click(tab,"History");
   await wait(tab,".collection-options li");
   assert.ok(await tab.evaluate('document.querySelector(".collection-options li").innerText.includes("1 batch")'));
-  await login(guest.browser);
+  const nextSession = process.env.COLLECTION_TEST_NEW_SESSION;
+  assert.ok(nextSession && nextSession !== token, "Expected a separate login for the second browser");
+  await login(guest.browser, nextSession);
   let connected=await newTab(guest.browser,base+"/collect",boot);
   await options(connected);
   await click(connected,"Key sync");
