@@ -403,3 +403,28 @@
   .collect-owner .collect-head button svg { display: none; }
   .collect-owner .collect-head h1 { font-size: 18px; }
 }
+
+.collect-owner .collection-tools:not([hidden]) { display: contents; }
+.collect-owner .link-history {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.collect-owner .link-history > summary {
+  cursor: pointer;
+  padding: 16px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent-fg);
+}
+.collect-owner .link-history > summary small { margin-inline-start: 12px; color: var(--text); }
+.collect-owner .previous-links {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 14px 14px;
+}
+.collect-owner .previous-links > p { font-size: 14px; line-height: 1.55; margin: 0; }
+.collect-owner .previous-links .address-card { padding: 14px; border-radius: 12px; }
+.collect-owner .review-previous { justify-self: start; }

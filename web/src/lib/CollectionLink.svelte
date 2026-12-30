@@ -7,7 +7,9 @@
   import CollectionEditor from "./CollectionEditor.svelte";
   import { lang } from "./i18n.svelte";
   import { editLink, namedAddress, reveal, size, type Link, type Policy, type modify } from "./collection";
-  let { fresh = false, migrate, restoreKeys, rememberPassword, link, owner, busy, codeAvailable, recent, forget, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
+  let { fresh = false, historical = false, replaceEmail, migrate, restoreKeys, rememberPassword, link, owner, busy, codeAvailable, recent, forget, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
+    historical?: boolean;
+    replaceEmail?: (link: Link) => Promise<void>;
     migrate?: (link: Link) => Promise<void>;
     restoreKeys: () => void;
     rememberPassword: (account: string, link: Link, password: string, revision: number) => void;
@@ -110,7 +112,9 @@
     <span class="ready-note" role="status">{zh ? "已创建收件链接" : "Ready to share."}</span>
   {/if}
   <div class="line">
-    <small>{link.personal ? (zh ? "链接中会显示你的邮箱" : "This link shows your email") :
+    <small>{link.personal && !live ? (zh ? "历史邮箱链接" : "Previous email link") + " · #" + link.id.slice(-6) :
+      link.personal && historical ? (zh ? "旧邮箱链接 · 网址包含邮箱" : "Previous email link · Email visible in URL") :
+      link.personal ? (zh ? "链接中会显示你的邮箱" : "This link shows your email") :
       link.fixed ? (zh ? "旧版固定地址 · PIN" : "Legacy address · PIN") :
       link.protected ? (zh ? "带密码链接" : "Password link") : (zh ? "免密码链接" : "Password-free link")}
     </small>
@@ -119,13 +123,13 @@
   </div>
   {#if link.accountManaged}
     <small class="access-mode">{zh ? "账号收件 · 登录即可下载" : "Account access · Sign in to download"}</small>
-  {:else if migrate}
+  {:else if migrate && (!missing || link.pending)}
     <div class="line legacy-access">
       <small>{zh ? "旧链接 · 仍使用原收件密钥" : "Older link · Original key required"}</small>
       {#if link.pending}
         <small>{zh ? "请等上传完成后再启用账号收件。" : "Finish pending uploads before enabling account access."}</small>
-      {:else if !missing}
-        <button class="migrate-account" disabled={busy} onclick={() => migrate?.(link)}>{zh ? "启用账号收件" : "Enable account access"}</button>
+      {:else if !live || (access && !missing)}
+        <button class="migrate-account" disabled={busy} onclick={() => migrate?.(link)}>{zh ? "迁移到账号收件" : "Enable account access"}</button>
       {/if}
     </div>
   {/if}
@@ -149,7 +153,7 @@
     {#if frozen}<strong>{zh?"冻结至 ":"Frozen until "}{new Date(c.frozen*1000).toLocaleString()}</strong>{/if}
     {#if c.rate}<small>{zh?"每分钟新提交上限":"Starts per minute"} · {c.rate}</small>{/if}
     <details class="manage-links">
-      <summary>{zh?"访问和提交统计":"Access and submissions"} · {c.finishes}/{c.starts}</summary>
+      <summary>{zh?"访问和提交统计":"Access and submissions"} · {zh ? "已完成 " : "Completed "}{c.finishes}</summary>
       <small>{zh?"成功打开":"Opens"} {c.opens} · {zh?"开始":"Started"} {c.starts} · {zh?"完成":"Completed"} {c.finishes}
       · {zh?"完成率":"Completion"} {c.starts?Math.round(100*c.finishes/c.starts)+"%":"—"}</small>
       <small>{zh?"密码错误":"Password failures"} {c.failures}{c.lastDenial?" · "+new Date(c.lastDenial*1000).toLocaleString():""}</small>
@@ -178,13 +182,22 @@
       </div>
     {:else if missing}
       <div class="missing-keys">
-        {#if migrate}
-          <strong>{zh ? "旧链接尚未启用账号收件" : "Account access is off for this older link"}</strong>
-          <p>{zh
-            ? "请在原浏览器点「启用账号收件」，或先在这里恢复备份或连接密钥同步。原密钥全部丢失后，无法找回以前的文件。"
-            : "Choose Enable account access in the original browser, or restore a backup or connect key sync here first. If all copies of the key are lost, old files cannot be recovered."}</p>
-          {#if link.personal}
-            <p>{zh ? "如果只需接收新文件，可在「更多设置和统计」中永久关闭旧链接，再用同一收件邮箱设置新密码。" : "To accept new files only, close this link in Settings and activity, then set a new code for the same email."}</p>
+        {#if historical}
+          <strong>{zh ? "此浏览器没有原收件密钥" : "Original receiving key unavailable here"}</strong>
+          {#if link.personal && replaceEmail}
+            <p>{zh
+              ? "要保留旧密码和查收原文件，请先恢复密钥。若密钥已丢失，可重新设置邮箱收取新文件，无法借此找回旧文件。"
+              : "Restore the key to keep the password and read earlier files. If the key is lost, you can set up this email again for future uploads only."}</p>
+            <details class="replace-email">
+              <summary>{zh ? "重新设置收件邮箱" : "Set up this email again"}</summary>
+              <p>{zh
+                ? "这会永久关闭旧链接并停用原密码。关闭后需另设新密码。请先确认不再需要用此链接收件。"
+                : "This permanently closes the old link and disables its password. You will need to set a new password before accepting uploads."}</p>
+              {#if link.pending}<small>{zh ? "请等上传完成。" : "Wait for current uploads to finish."}</small>{/if}
+              <button disabled={busy || !!link.pending} onclick={() => replaceEmail?.(link)}>
+                {zh ? "永久关闭旧链接并继续…" : "Close old link permanently and continue…"}
+              </button>
+            </details>
           {/if}
         {:else}
         <strong>{link.personal ? (zh ? "收件密码 · 此浏览器无法读取" : "Upload password unavailable in this browser")
@@ -194,7 +207,7 @@
           : "请使用原浏览器，或恢复收件密钥来查看链接和下载文件。") : "Restore a backup or use the original browser to access this link and its files. If you enabled key sync, connect this browser in Settings."}</p>
         {/if}
         <div class="actions">
-          <button class="restore-keys" onclick={restoreKeys}>{zh ? "恢复收件密钥" : "Restore receiving keys"}</button>
+          {#if !historical}<button class="restore-keys" onclick={restoreKeys}>{zh ? "恢复收件密钥" : "Restore receiving keys"}</button>{/if}
           {#if emailURL && open && !frozen && policy.enabled}
             <button onclick={() => copy(emailURL)}>{zh ? "仅复制邮箱链接" : "Copy email link only"}</button>
           {/if}
@@ -307,6 +320,8 @@
   .code-actions .show-code { max-width: 100%; display: inline-flex; align-items: center; gap: 6px; }
   .fixed-url { width: 100%; resize: none; overflow-wrap: anywhere; field-sizing: content; }
 
+  .replace-email summary, .fixed-settings summary { cursor: pointer; color: var(--accent-fg); padding-block: 6px; }
+  .replace-email p { margin: 6px 0 12px; }
   .fixed-settings { width: 100%; }
   .fixed-settings > * + * { margin-top: 12px; }
 </style>

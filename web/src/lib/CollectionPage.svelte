@@ -253,7 +253,18 @@
     mb=Math.min(t.mb,p.bytes/1e6);hours=Math.min(t.hours,p.hours);rules=$state.snapshot(t.rules);password="";
   }
   let notices=$state<string[]>([]);
-  const otherLinks = $derived((data?.links ?? []).filter(link => !link.personal)
+  let historyOpen = $state(false);
+  let historyPanel = $state<HTMLDetailsElement>();
+  let emailPanel = $state<HTMLElement>();
+  // Old fixed PINs have their own quota, even after migration.
+  function inHistory(link: Link) {
+    return !data?.collectionEnabled || (link.fixed && !link.personal) ||
+      (!!data.accountAccess && !link.accountManaged);
+  }
+  const historyLinks = $derived((data?.links ?? []).filter(inHistory)
+    .sort((a,b) => Number(!!b.personal) - Number(!!a.personal) ||
+      Number(!!prefs[b.id]?.pinned) - Number(!!prefs[a.id]?.pinned)));
+  const otherLinks = $derived((data?.links ?? []).filter(link => !link.fixed && !link.personal && !inHistory(link))
     .sort((a,b) => Number(!!prefs[b.id]?.pinned) - Number(!!prefs[a.id]?.pinned)));
   function toggle(id:string,key:"folded"|"pinned"){
     prefs[id]={...prefs[id],[key]:!prefs[id]?.[key]};
@@ -352,6 +363,16 @@
     target.scrollIntoView({ block: "start" });
   }
 
+  async function showSettings() {
+    if (!data?.collectionEnabled) historyOpen = true;
+    await tick();
+    jump(settings);
+  }
+  async function showHistory() {
+    historyOpen = true;
+    await tick();
+    jump(historyPanel?.querySelector("summary") ?? undefined);
+  }
   function showSubmissions(status: "" | "soon" | "pending") {
     if (busy) return;
     const order = status === "soon" ? "expiry" : "recent";
@@ -372,6 +393,7 @@
   const pickedLinks = $derived(active.filter(l => linkChoices.includes(l.id)));
   const personalLink = $derived(active.find(l => l.personal));
   const temporary = $derived(active.filter(l => !l.fixed).length);
+  const historicalSlots = $derived(active.filter(l => !l.fixed && inHistory(l)).length);
   const selected = $derived(visible.flatMap(e => {
     const review = reviewById.get(e.fileId);
     return review && chosen.includes(e.fileId) ? [review] : [];
@@ -469,7 +491,7 @@
   $effect(() => {
     const id = owner;
     untrack(forgetAll); requestError = ""; requirePassword = false;
-    lastCreated = ""; linkList = true; filtersOpen = false; groupBy = "day";
+    lastCreated = ""; linkList = true; historyOpen = false; filtersOpen = false; groupBy = "day";
     tag = ""; data = undefined; inspected = []; chosen = []; saved = {}; filterLink = "";
     filterStatus=""; loadedQuery=""; readFailed=[]; retrySave=undefined;
     linkChoices = []; targets = []; forDevice = "";
@@ -631,6 +653,11 @@
     const id = owner;
     if (!id || !data || data.collectionEnabled || data.collectionAgreement !== version) return;
     await change(() => acceptCollectionAgreement(id, version), zh ? "已开通文件收集。" : "File collection enabled.");
+    if (owner === id && data?.collectionEnabled) {
+      historyOpen = false;
+      await tick();
+      if (owner === id) jump(historyPanel?.querySelector("summary") ?? emailPanel);
+    }
   }
   function begin(protectedLink: boolean) {
     if (!data?.collectionEnabled || busy) return;
@@ -710,6 +737,23 @@
     const card = document.querySelector<HTMLElement>(".collection .new-address");
     if (card) jump(card);
     else if (refreshError) status = zh ? "链接已创建，请刷新查看。" : "Link created. Refresh to view it.";
+  }
+  async function replaceEmail(link: Link) {
+    const id = owner, revision = link.revision;
+    const eligible = () => id && id === owner && !busy && data?.accountAccess && data.policy.enabled &&
+      data.fixedCodeAvailable && personalLink?.id === link.id && personalLink.revision === revision &&
+      !personalLink.pending && !personalLink.accountManaged && !!link.aliasEmail && data.mailbox?.email === link.aliasEmail;
+    if (!eligible()) return;
+    const message = zh
+      ? "永久关闭原邮箱链接并重新设置？旧密码将立即失效。下一步需为同一邮箱设置新密码才能继续收件。已收文件保留到期，仍需原密钥才能下载。关闭后无法撤销。"
+      : "Permanently close the current email link? Its password will stop working immediately. Set a new password for the same email in the next step to resume uploads. Existing files keep their expiry dates and still require the original key. Closing cannot be undone.";
+    if (!await confirmDialog(message) || !eligible()) return;
+    await change(() => modify(link, "close"), zh ? "原链接已关闭。请设置新密码继续收件。" : "Old link closed. Set a new password to resume uploads.");
+    await tick();
+    if (owner === id && !personalLink) {
+      historyOpen = false;
+      jump(emailPanel?.querySelector<HTMLInputElement>(".code-value") ?? emailPanel);
+    }
   }
   async function manage(link: Link, action: Parameters<typeof modify>[1]) {
     const msg = action === "close" ? (zh ? "永久关闭此地址？已收到的文件保留到各自到期。" : "Close this address permanently? Received files keep their expiry dates.")
@@ -920,7 +964,7 @@
           {zh ? "刷新" : "Refresh"}
         </button>
         {#if data.collectionEnabled || data.links.length}
-          <button onclick={() => jump(settings)}>{zh ? "收件设置" : "Settings"}</button>
+          <button onclick={showSettings}>{zh ? "收件设置" : "Settings"}</button>
         {/if}
       </div>
     {/if}
@@ -942,10 +986,39 @@
     {@const createFull = p.createsDay > 0 && d.creates >= p.createsDay}
     {@const sharedFull = (p.submissionsDay > 0 && d.count >= p.submissionsDay) || (p.bytesDay > 0 && d.bytes >= p.bytesDay)}
     {#snippet addressCard(link: Link)}
-      <CollectionLink migrate={data?.accountAccess ? migrate : undefined} {restoreKeys} {rememberPassword} fresh={lastCreated === link.id} {change} {time} codeAvailable={!!data?.fixedCodeAvailable}
+      <CollectionLink historical={inHistory(link)}
+        replaceEmail={data?.accountAccess && p.enabled && data.fixedCodeAvailable && link.personal && link.aliasEmail && data.mailbox?.email === link.aliasEmail ? replaceEmail : undefined}
+        migrate={data?.accountAccess ? migrate : undefined} {restoreKeys} {rememberPassword} fresh={lastCreated === link.id} {change} {time} codeAvailable={!!data?.fixedCodeAvailable}
         recent={currentPassword(link)}
         forget={() => forgetPassword(link.id)} pinned={!!prefs[link.id]?.pinned} folded={!!prefs[link.id]?.folded} toggle={key=>toggle(link.id,key)} {link} {owner} {busy} {manage} policy={p} tier={data!.tier} {sharedFull} />
     {/snippet}
+    {#if historyLinks.length}
+      <details class="link-history" bind:open={historyOpen} bind:this={historyPanel}>
+        <summary>
+          <span>{zh ? "历史收件链接" : "Previous upload links"} · {historyLinks.length}</span>
+          {#if !data.collectionEnabled && countShown}
+            <small>{zh ? "收到的文件" : "Submissions"} · {countShown}</small>
+          {/if}
+        </summary>
+        {#if historyOpen}
+          <div class="previous-links">
+            {#if historyLinks.some(l => !l.accountManaged)}
+              <p>{data.accountAccess
+                ? (zh ? "在持有原密钥的浏览器逐条迁移，或先恢复备份、连接密钥同步。迁移前仍使用原密钥。" : "Migrate each link in the original browser, or restore a backup or connect key sync here first. Until then, the original keys are required.")
+                : (zh ? "开通与否不影响旧链接。可在原浏览器继续查收，或在这里恢复收件密钥。" : "Existing links keep their current status. Use the original browser or restore your receiving keys here.")}</p>
+              <div class="actions">
+                <button class="restore-keys" onclick={restoreKeys}>{zh ? "恢复收件密钥" : "Restore receiving keys"}</button>
+                {#if countShown}<button onclick={() => jump(received)}>{zh ? "查看收件" : "View submissions"}</button>{/if}
+              </div>
+            {/if}
+            {#each historyLinks as link (link.id + "/" + keyVersion)}
+              {@render addressCard(link)}
+            {/each}
+          </div>
+        {/if}
+      </details>
+    {/if}
+    <div class="collection-tools" hidden={!data.collectionEnabled && !historyOpen}>
     {#if countShown || filtered || data.overview?.pending || data.overview?.soon}
       <nav class="collect-shortcuts" aria-label={zh ? "收件概览" : "Collection overview"}>
         <button onclick={() => jump(received)}>
@@ -983,31 +1056,29 @@
             : "Upload passwords only control submission. Anyone signed in to your account can download, so sign out on shared devices. Older links need individual approval. Other transfer modes are unchanged."}</p>
         </details>
       </div>
-      {#each data.links.filter(l => l.personal && l.state === "closed" && !l.accountManaged) as old (old.id)}
-        <div class="line">
-          <small>{zh ? "已关闭邮箱链接的历史文件" : "Files from a closed email link"} · #{old.id.slice(-6)}</small>
-          <button disabled={busy || !!old.pending} onclick={() => migrate(old)}>{zh ? "启用账号收件" : "Enable account access"}</button>
-        </div>
-      {/each}
     {:else if data.collectionEnabled}
     <p class="collect-guide">{zh
       ? "把链接发给对方，对方无需登录就能上传。你可以在文件到期前，随时用持有收件密钥的手机或电脑下载。"
       : "Send a link so others can upload without signing in. Download their files before expiry on any phone or computer with your receiving keys."}</p>
     {/if}
-    {#if data.collectionEnabled || personalLink}
-    <section class="collect-purpose personal-area">
+    {#if data.collectionEnabled}
+    <section class="collect-purpose personal-area" bind:this={emailPanel} tabindex="-1">
       <div class="purpose-head">
         <span class="purpose-icon"><Icon name="link" size={20} /></span>
         <div class="purpose-copy">
           <h2>{zh ? "固定邮箱链接" : "Fixed email link"}</h2>
-          {#if personalLink && !personalLink.pinBox}
+          {#if personalLink && inHistory(personalLink)}
+            <p>{zh ? "此邮箱已有旧链接。请在「历史收件链接」迁移或重新设置。" : "This email has an older link. Open Previous upload links to migrate it or set it up again."}</p>
+          {:else if personalLink && !personalLink.pinBox}
             <p>{zh ? "对方凭原密码反复上传。可换成 6 位数字密码，链接不变，旧密码立即失效。" : "Senders can reuse your current password. Set a 6-digit password to replace it and keep the same URL."}</p>
           {:else}
             <p>{zh ? "对方凭 6 位数字密码反复上传。换密码后，链接不变，旧密码立即失效。" : "Each upload requires a 6-digit password. Change it to revoke the old password and keep the same URL."}</p>
           {/if}
         </div>
       </div>
-      {#if personalLink}
+      {#if personalLink && inHistory(personalLink)}
+        <button class="review-previous" onclick={showHistory}>{zh ? "管理旧邮箱链接" : "Manage previous email link"}</button>
+      {:else if personalLink}
         {#key owner + "/" + personalLink.id + "/" + keyVersion}{@render addressCard(personalLink)}{/key}
       {:else if data.mailbox?.email}
         <div class="email-preview">
@@ -1047,7 +1118,7 @@
       {/if}
     </section>
     {/if}
-    {#if data.collectionEnabled || otherLinks.length}
+    {#if data.collectionEnabled}
     <section class="collect-purpose random-area">
       <div class="purpose-head">
         <span class="purpose-icon"><Icon name="clock" size={20}/></span>
@@ -1057,6 +1128,9 @@
         </div>
         <span class="link-capacity" title={data.tier.toUpperCase()}>{zh ? "已用" : "In use"} {temporary}/{p.links}</span>
       </div>
+      {#if historicalSlots}
+        <small>{zh ? "已用额度包含历史收件链接中的 " + historicalSlots + " 条随机链接。" : "Random links in Previous upload links also count toward this limit (" + historicalSlots + ")."}</small>
+      {/if}
       {#if !p.enabled}
         <p>{zh ? "当前套餐的文件收集暂时停用。" : "Collection is paused for this plan."}</p>
       {:else if data.collectionEnabled}
@@ -1156,7 +1230,7 @@
         </div>
       {/if}
     </div>
-    {#if !countShown && !filtered && !awaitingResults}
+    {#if data.collectionEnabled && !countShown && !filtered && !awaitingResults}
       <div class="empty-inbox">
         <Icon name="inbox" size={28} />
         <div>
@@ -1481,6 +1555,7 @@
         </details>
       </div>
     </section>
+    </div>
     {/if}
   {:else if refreshError}
     <button onclick={() => owner && sync(owner)}>{zh ? "重试" : "Retry"}</button>

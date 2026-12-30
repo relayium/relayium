@@ -28,13 +28,25 @@ account has this access. Sign out when you finish on shared devices.
   encryption models. An operator running a local-key-only server offers a
   different agreement. Its receiving keys require local recovery on a new browser.
 
-**Older links.** From a browser that has a link’s original key, select
+**Older links.** Open **Previous upload links** to see old addresses and
+access your submissions, even if you defer activation. Enabling account access
+does not change whether an existing link accepts uploads. Legacy fixed PIN
+addresses appear here separately from random links. Only open and paused
+random links count toward the random link limit, including those awaiting
+migration.
+
+After activation, use a browser that has the link’s original key, choose
 **Enable account access** for that link and review the confirmation. If needed,
 restore the original key first. This irreversible choice covers previous and
 future submissions on this link. The URL, password and file expiry dates stay
 the same. Cancel to keep the original protection. A missing key cannot be
-reconstructed from an account login. Closing the old link lets you set up a
-new one for future uploads. Existing files still require their original key.
+reconstructed from an account login.
+
+If all copies of the key for a fixed email link are lost, open **Manage
+previous email link** and choose **Set up this email again**. Confirm permanent
+closure only if you are ready to stop using the old password. Set a new
+password for the same verified address to resume uploads. Existing files
+retain their expiry dates and still require their original key.
 
 ## Choosing an address
 

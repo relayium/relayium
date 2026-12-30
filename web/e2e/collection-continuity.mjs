@@ -69,7 +69,10 @@ try {
   await fill(tab,".collection form input:not([type])","Legacy address");
   await wait(tab,".create-link .create-submit");
   await tab.evaluate('document.querySelector(".create-link .create-submit").click()');
-  await wait(tab,"article input[readonly]");
+  await wait(tab,".link-history summary");
+  assert.ok(await tab.evaluate('!document.querySelector(".link-history").open && !document.querySelector(".random-area article,.random-area .list-toggle") && document.querySelector(".link-capacity").innerText.includes("0/")'));
+  await tab.evaluate('document.querySelector(".link-history summary").click()');
+  await wait(tab,".previous-links article input[readonly]");
   await tab.waitFor('document.querySelector(".collection-options strong")?.innerText.includes("1/1")',"sync upload",8000);
   await click(tab,"Show PIN");
   const url = await tab.evaluate('document.querySelector("article input[readonly]").value');
@@ -159,6 +162,9 @@ try {
   assert.ok(nextSession && nextSession !== token, "Expected a separate login for the second browser");
   await login(guest.browser, nextSession);
   let connected=await newTab(guest.browser,base+"/collect",boot);
+  await wait(connected,".link-history summary");
+  await connected.evaluate('document.querySelector(".link-history summary").click()');
+  await wait(connected,".previous-links .missing-keys");
   await options(connected);
   await click(connected,"Key sync");
   await fill(connected,".sync-code","A".repeat(43));
