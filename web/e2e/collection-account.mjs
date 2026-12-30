@@ -68,9 +68,10 @@ async function save(page, receipt, content) {
     await page.evaluate(button + ".click()");
   }
   await page.evaluate("window.__e2e.closed=false; window.__e2e.chunks=[]");
-  await onReceipt("Review files");
-  await onReceipt("Save files");
+  const opens = await page.evaluate("window.__e2e.opens");
+  await onReceipt("Download");
   await page.waitFor("window.__e2e.closed", "download", 8000);
+  assert.equal(await page.evaluate("window.__e2e.opens"), opens + 1);
   assert.equal(await page.evaluate("new TextDecoder().decode(window.__e2e.chunks[0])"), content);
 }
 
@@ -84,7 +85,21 @@ export async function checkLogin(base, email, password, upgrade) {
     const result = await page.evaluate('fetch("/api/auth/password/login",{method:"POST",headers:{"Content-Type":"application/json"},body:'+JSON.stringify(body)+'}).then(r=>r.status)');
     assert.equal(result, 200);
     await browser.send("Target.closeTarget", {targetId: page.targetId});
-    return newTab(browser, base + "/collect", boot + SAVE_STUB);
+    return newTab(browser, base + "/collect", boot + SAVE_STUB + `
+      const request = window.fetch;
+      window.blobs = 0;
+      window.fetch = (url, init) => {
+        if (String(url).endsWith("/blob")) window.blobs++;
+        if (String(url).endsWith("/meta")) {
+          if (window.failList) return Promise.resolve(new Response(null, {status: 503}));
+          if (window.holdList) return new Promise((_, reject) => {
+            window.waiting = true;
+            init.signal.addEventListener("abort", () => reject(init.signal.reason), {once:true});
+          });
+        }
+        return request(url, init);
+      };
+    `);
   }
   try {
     const original = await login(one.browser);
@@ -248,8 +263,38 @@ export async function checkLogin(base, email, password, upgrade) {
     assert.ok(await verify.evaluate('document.querySelector(".guest-notice").innerText.includes("能解密")'));
     const rows = await fresh.evaluate('[...document.querySelectorAll(".receipt")].map(el=>({id:el.dataset.file,trip:el.innerText.includes("School trip")}))');
     assert.ok(!rows.some(row => row.id === priorFile));
+    assert.ok(await fresh.evaluate(`[...document.querySelectorAll(".receipt")].every(card =>
+      [...card.querySelectorAll("button")].some(b => b.innerText.trim() === "Download" && b.getClientRects().length && !b.disabled)
+      && !card.querySelector("li"))`), "Every receipt offers Download before review");
+    await fresh.evaluate(`(() => {
+      const mark = document.querySelector(".receipt select");
+      mark.value = "read";
+      mark.dispatchEvent(new Event("change", {bubbles:true}));
+    })()`);
+    await fresh.waitFor('document.querySelector(".receipt select:enabled")?.value === "read"', "marked read", 8000);
+    await click(fresh, "Refresh");
+    await fresh.evaluate('window.failList = true');
+    await click(fresh, "Download");
+    await fresh.waitFor('document.body.innerText.includes("Could not verify the file list")', "invalid list refused", 8000);
+    assert.deepEqual(await fresh.evaluate("[window.__e2e.opens, window.blobs]"), [0, 0]);
+    await fresh.evaluate('window.failList = false; window.holdList = true');
+    await click(fresh, "Download");
+    await fresh.waitFor("window.waiting", "list pending", 8000);
+    await click(fresh, "Stop verifying");
+    await wait(fresh, ".receipt select:enabled");
+    assert.deepEqual(await fresh.evaluate("[window.__e2e.opens, window.blobs]"), [0, 0]);
+    await fresh.evaluate('window.holdList = false');
     await save(fresh, rows.find(row => row.trip)?.id, "Password link");
     await save(fresh, rows.find(row => !row.trip && row.id !== priorFile)?.id, "Account submission");
+    const previousDocument = await fresh.evaluate("performance.timeOrigin");
+    await fresh.send("Page.reload");
+    await fresh.waitFor('performance.timeOrigin !== ' + previousDocument + ' && document.querySelectorAll(".receipt").length === 2', "receipts after reload", 8000);
+    assert.deepEqual(await fresh.evaluate("[window.__e2e.opens, window.blobs]"), [0, 0]);
+    await fresh.evaluate('Object.defineProperty(navigator, "userActivation", {configurable:true, value:{isActive:false}}); true');
+    await click(fresh, "Download");
+    await fresh.waitFor('document.querySelector(".receipt [role=status]")?.textContent.includes("Click Download again")', "expired gesture", 8000);
+    assert.deepEqual(await fresh.evaluate("[window.__e2e.opens, window.blobs]"), [0, 0]);
+    await fresh.evaluate('delete navigator.userActivation');
     console.log("Independent sign-in restored only current links and files. Fixed code rotation and guest disclosure verified.");
     // Changing an upload password is an owner operation. It does not need
     // to reveal the current password or download the receiving key first.

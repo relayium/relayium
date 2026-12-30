@@ -67,7 +67,7 @@ try {
   await reload(owner);
   await click(owner,"Show more");
   await wait(owner,'document.querySelectorAll(".receipt").length===21',"page 2");
-  await owner.evaluate('document.querySelectorAll(".receipt")[20].querySelector("button").click()');
+  await owner.evaluate('[...document.querySelectorAll(".receipt")[20].querySelectorAll("button")].find(b=>b.innerText.trim()==="Review files").click()');
   await has(owner,".receipt bdi");
   await owner.evaluate('document.querySelector(".receipt input[type=checkbox]").click()');
   await submit(21);
@@ -75,6 +75,9 @@ try {
   await wait(owner,'document.querySelectorAll(".receipt").length===22&&!!document.querySelector(".receipt input:checked")',"kept selection after new arrival");
   assert.ok(await owner.evaluate('document.querySelectorAll(".receipt")[21].innerText.includes('+JSON.stringify(oldest)+')'));
   console.log("Edited link, pin/fold preferences and anonymous receipt, loaded window and selection preserved");
+  assert.equal(await owner.evaluate("window.__e2e.opens"), 0);
+  assert.ok(await owner.evaluate('!performance.getEntriesByType("resource").some(r=>r.name.endsWith("/blob"))'),
+    "Review, selection and new arrivals must not fetch file contents");
   await click(owner,"Save this file");
   await wait(owner,"window.__e2e.closed","isolated file");
   assert.equal(await owner.evaluate("new TextDecoder().decode(window.__e2e.chunks[0])"),"report.txt");

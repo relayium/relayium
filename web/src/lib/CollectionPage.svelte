@@ -276,6 +276,7 @@
   let readFailed=$state<string[]>([]);
   let retrySave=$state<SaveRetry>();
   let reviewing=$state(false);
+  let downloadPrompt = $state("");
   const duplicates=$derived(possibleDuplicates(inspected));
   const marks=$derived<Record<Mark,string>>({unread:zh?"未读":"Unread",read:zh?"已读":"Read",saved:zh?"已保存":"Saved",done:zh?"已处理":"Done"});
   let moreBusy = $state(false);
@@ -475,7 +476,7 @@
     lastCreated = ""; linkList = true; filtersOpen = false; groupBy = "day";
     tag = ""; data = undefined; inspected = []; chosen = []; saved = {}; filterLink = "";
     filterStatus=""; loadedQuery=""; readFailed=[]; retrySave=undefined;
-    linkChoices = []; targets = []; forDevice = "";
+    linkChoices = []; targets = []; forDevice = ""; downloadPrompt = "";
     refreshError = ""; thisVisit = {}; dateFilter = ""; search = ""; sort = "recent"; creating = false; status = ""; error = ""; password = "";
     extension=senderFilter="";minMiB=undefined;
     templates=[];memos={};archive="";rename=false;quietFrom=quietTo="";partial.clear();restored={};separate={};rules={};
@@ -772,23 +773,39 @@
     } finally {release(); busy=false; saving=undefined;}
   }
   async function review(link: Link, entry: Receipt) {
-    if (!owner || busy) return;
     const id = owner;
-    busy = true; error = "";
+    if (!id || busy || !enabled) return;
+    const controller = new AbortController();
+    const current = () => !controller.signal.aborted && !disposed && id === owner && enabled &&
+      data?.entries.some(e => e.fileId === entry.fileId && e.link === link.id);
+    saving = controller;
+    reviewing = busy = true; error = ""; status = "";
     try {
-      const v = await inspect(id, link, entry);
-      if (id === owner) {
-        inspected = [...inspected, v];
-        void restoreProgress(id,entry);
-        const memo=await library<Memo>(id,"memo/"+entry.fileId).catch(()=>undefined);
-        if(memo&&owner===id)memos[entry.fileId]=memo;
-        if (entry.status==="unread" && filterStatus!=="unread") await setMark([entry],"seen");
-      }
+      const item = await inspect(id, link, entry, controller.signal);
+      if (!current()) return;
+      inspected = [...inspected, item];
+      void restoreProgress(id, entry);
+      const memo = await library<Memo>(id, "memo/" + entry.fileId).catch(() => undefined);
+      if (!current()) return;
+      if (memo) memos[entry.fileId] = memo;
+      if (entry.status === "unread" && filterStatus !== "unread") await setMark([entry], "seen");
+      if (current()) return item;
     } catch {
-      if (id === owner) error = link.accountManaged
+      if (current()) error = link.accountManaged
         ? (zh ? "未能验证文件清单，请刷新页面或重新登录后重试。" : "Could not verify the file list. Refresh or sign in again.")
         : (zh ? "清单无法验证。请先恢复密钥或使用原浏览器。" : "Cannot verify the file list. Restore your keys or use the original browser.");
-    } finally { busy = false; }
+    } finally { reviewing = busy = false; saving = undefined; }
+  }
+  async function download(link: Link, entry: Receipt) {
+    downloadPrompt = "";
+    const item = reviewById.get(entry.fileId) ?? await review(link, entry);
+    if (!item || disposed || !enabled || reviewById.get(entry.fileId) !== item) return;
+    // A slow list check can outlive the gesture needed by the browser's file picker.
+    if (navigator.userActivation?.isActive === false) {
+      downloadPrompt = entry.fileId;
+      return;
+    }
+    await save([item]);
   }
   async function reject(entries: Receipt[]) {
     const id = owner;
@@ -1133,7 +1150,7 @@
       </div>
     {/if}
     {#if countShown || filtered || hasCache || recover || cacheWarning}
-    <small>{zh ? "请先检查文件清单，只保存信任的文件。不会自动下载。" : "Review each list and save only files you trust. Nothing downloads automatically."}</small>
+    <small>{zh ? "只下载你信任的文件。查看清单不会自动下载。" : "Download only files you trust. Reviewing a list won’t download its files."}</small>
     <div class="line cache-control">
       <label class="check"><input class="recover-download" type="checkbox" disabled={busy} bind:checked={recover}/>{zh?"缓存加密分块以便续传":"Cache encrypted blocks for resume"}</label>
       {#if hasCache||recover}<button disabled={busy} onclick={clearLocal}>{zh?"清除下载缓存":"Clear download cache"}</button>{/if}
@@ -1265,6 +1282,15 @@
           {/if}
           <strong>{link.title} · {entry.files}{zh ? " 个文件" : entry.files === 1 ? " file" : " files"} · {size(entry.plain)}</strong>
           <small>{new Date(entry.committed * 1000).toLocaleString()} · {zh ? "到期 " : "Expires "}{new Date(entry.fileExpires * 1000).toLocaleString()}</small>
+          <div class="actions">
+            <button type="button" class="primary" disabled={busy} onclick={() => download(link, entry)}>{zh ? "下载" : "Download"}</button>
+            {#if !item}
+              <button type="button" disabled={busy} onclick={() => review(link, entry)}>{zh ? "查看清单" : "Review files"}</button>
+            {/if}
+          </div>
+          {#if item && downloadPrompt === entry.fileId}
+            <small role="status">{zh ? "清单已验证，请再次点击下载。" : "File list verified. Click Download again."}</small>
+          {/if}
           {#if saved[entry.fileId]}
             <button disabled={busy} onclick={() => confirmLocal(entry)}>
               {saved[entry.fileId] === "browser" ? (zh ? "我已确认保存" : "Confirm saved") : (zh ? "标记为待保存" : "Mark unsaved")}
@@ -1330,8 +1356,6 @@
                 <button disabled={busy} onclick={()=>owner&&checkpoint(owner,entry,0)}>{zh?"忘记进度":"Forget progress"}</button>
               </details>
             {/if}
-            {#if item}<button class="primary" disabled={busy} onclick={() => save([item])}>{zh ? "保存文件" : "Save files"}</button>
-            {:else}<button disabled={busy} onclick={() => review(link, entry)}>{zh ? "查看清单" : "Review files"}</button>{/if}
             {#if item && canZip([item])}<button disabled={busy} onclick={()=>save([item],true)}>{zh?"下载 ZIP":"Download ZIP"}</button>{/if}
             {#if item}
               <button disabled={busy} onclick={()=>chooseDevice(entry)}>{zh?"发送到我的设备":"Send to my device"}</button>

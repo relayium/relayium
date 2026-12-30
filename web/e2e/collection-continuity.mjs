@@ -204,7 +204,7 @@ try {
       };
       document.querySelector(".recover-download").click();
     })()`);
-    await click(connected,"Save files");
+    await click(connected,"Download");
     await connected.waitFor("window.__e2e.bytes>="+Math.floor(size*cut/100),"partial encrypted blocks",40000);
     await guest.browser.send("Target.closeTarget",{targetId:connected.targetId});
     connected=await newTab(guest.browser,base+"/collect",boot);
@@ -252,7 +252,7 @@ try {
       };
       document.querySelector(".recover-download").click();
     })()`);
-    await click(connected,"Save files");
+    await click(connected,"Download");
     await connected.waitFor('document.body.innerText.includes("Retry unfinished downloads")',"refused cached data",8000);
     assert.deepEqual(await connected.evaluate("[window.__e2e.bytes,window.__e2e.closed,window.ranges.length]"),[0,false,0]);
     await connected.evaluate("window.refuse=false");
@@ -264,7 +264,7 @@ try {
     console.log("Interrupted at",cut,"percent, repaired one block, reused",count-1);
   }
   const downloadStart = Date.now();
-  if(!process.env.COLLECTION_RECOVERY)await click(connected,"Save files");
+  if(!process.env.COLLECTION_RECOVERY)await click(connected,"Download");
   await connected.waitFor("window.__e2e.closed","restored download",40000);
   if(!process.env.COLLECTION_RECOVERY)console.log("Download (ms)",Date.now()-downloadStart);
   else await connected.waitFor(`(async()=>{

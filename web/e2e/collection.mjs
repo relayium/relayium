@@ -216,7 +216,7 @@ try {
   assert.equal(await guest.evaluate("window.admissions"),1);
   assert.equal(await tab.evaluate('document.querySelector(".submission-note").innerText.includes("local-only-note")'),true);
   assert.equal(await tab.evaluate("window.__e2e.opens"),0);
-  await click(tab,"Save files");
+  await click(tab,"Download");
   await tab.waitFor("window.__e2e.closed","saved",8000);
   assert.equal(await tab.evaluate("new TextDecoder().decode(window.__e2e.chunks[0])"),"hello relayium");
   console.log("Personal address, separate guest browser, review before save, verified bytes");
@@ -430,7 +430,7 @@ try {
   };
   await onReceipt("Review files");
   await wait(fresh,fixedCard+" bdi");
-  await onReceipt("Save files");
+  await onReceipt("Download");
   await fresh.waitFor("window.__e2e.closed","restored download",8000);
   assert.equal(await fresh.evaluate("new TextDecoder().decode(window.__e2e.chunks[0])"),"hello relayium");
   console.log("Independent login and legacy backup restored fixed address bytes");

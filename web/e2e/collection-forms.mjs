@@ -76,7 +76,7 @@ try {
   if(independent){
     await owner.evaluate('[...document.querySelectorAll(".receipt details")].find(x=>x.textContent.includes("Choose location and save each file")).open=true');
     await click(owner,"Choose location and save each file");
-  }else await click(owner,"Save files");
+  }else await click(owner,"Download");
   if(process.env.COLLECTION_RELOAD_RETRY==="1"){
     if(independent)await wait(owner,'[...document.querySelectorAll(".receipt button")].some(b=>!b.disabled&&b.textContent.includes("Confirm saved files"))',"independent retry");
     else await wait(owner,'document.body.innerText.includes("Retry unfinished downloads")',"interrupted");
