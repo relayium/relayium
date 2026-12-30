@@ -9,6 +9,7 @@
 // The generated pages are checked alongside the source because they are what a
 // user (and Apple's reviewer) actually reads: a corrected source with a stale
 // public/ page is the same wrong answer, one build step later.
+// The maintained privacy, security and terms pages added account-managed file collection on 2026-12-30.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -29,7 +30,7 @@ const REVISED = "2026-08-13";
 //
 // Expressed as a per-locale lookup rather than a second literal at each call
 // site, so the next correction to either document changes one line here.
-const TERMS_DATE = (lang) => (MAINTAINED_LANGS.includes(lang) ? "2026-09-03" : REVISED);
+const TERMS_DATE = (lang) => (MAINTAINED_LANGS.includes(lang) ? "2026-12-30" : REVISED);
 
 const REFUND = {
   en: /refund/i,

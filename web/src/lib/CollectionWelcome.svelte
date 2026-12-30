@@ -10,7 +10,7 @@
   <div class="intro">
     <div class="copy">
       <h2>{zh ? "分享链接，接收文件" : "Share a link to receive files"}</h2>
-      <p>{zh ? "对方无需注册就能上传。文件到期前，你可以在持有收件密钥的手机或电脑上下载。" : "Senders can upload without an account. Use your receiving keys to download files on your phone or computer before expiry."}</p>
+      <p>{zh ? "对方无需注册就能上传。首次使用请登录并阅读开通协议。账号收件支持在任意浏览器登录下载，服务器保管密钥并可解密文件。" : "Senders can upload without an account. Sign in to review the agreement before enabling collection. With account access you can download in any browser. The server holds the key and can decrypt files."}</p>
       <button class="primary" onclick={() => setLoginOpen(true)}>
         {zh ? "登录后收集文件" : "Sign in to collect files"}
         <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

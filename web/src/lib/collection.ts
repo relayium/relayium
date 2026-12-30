@@ -20,6 +20,7 @@ export interface Policy {
 export type Mark = "unread" | "read" | "saved" | "done";
 export interface CollectionForm {start?:number; fields?:string[]; extensions?:string[]; thanks?:string}
 export interface Link {
+  accountManaged?: boolean;
   personal?: boolean;
   aliasEmail?: string;
   form?:CollectionForm;
@@ -41,6 +42,9 @@ export interface Profile extends CollectionStyle {
 }
 export interface Daily { day: number; batches: number; files: number; bytes: number }
 export interface Dashboard {
+  collectionAgreement?: string;
+  collectionEnabled?: boolean;
+  accountAccess?: boolean;
   mailbox?: import("./collection-mailbox").Mailbox;
   fixedCodeAvailable?: boolean;
   overview?:{pending:number;soon:number}; slices?:boolean;
@@ -49,6 +53,7 @@ export interface Dashboard {
   owner: string; tier: string; policy: Policy; links: Link[]; entries: Receipt[];
 }
 export interface Invite {
+  accountManaged?: boolean;
   form?:CollectionForm; remainingCount?:number;
   style?: CollectionStyle;
   publicKey: string; title: string; description: string; files: number; remaining: number; maxWire?: number; expires: number;
@@ -100,7 +105,9 @@ export async function dashboard(tag = "", signal?: AbortSignal, query?: URLSearc
   });
   if (tag && r.status === 304) return;
   if (!r.ok) throw new UploadError(r.status);
-  return { data: await r.json() as Dashboard, tag: r.headers.get("ETag") ?? "" };
+  const data = await r.json() as Dashboard;
+  if (data.accountAccess) groupActiveLinks(data);
+  return { data, tag: r.headers.get("ETag") ?? "" };
 }
 export const editLink = (link: Link, changes: {
     title:string; description:string; rate:number; password?:string; expires?:number; freezeMinutes?:number; form?:CollectionForm;
@@ -138,26 +145,109 @@ export async function watchSubmissions(version: number, signal: AbortSignal) {
 
 export const discard = (entry: Receipt) => api("/api/collections/files/" + id(entry.fileId), "DELETE");
 
+export const accountNotice = "collection-account-v1";
+export const localNotice = "collection-local-v1";
+export function acceptCollectionAgreement(owner: string, notice: string) {
+  if (notice !== accountNotice && notice !== localNotice) throw new Error("Unsupported agreement");
+  return api<void>("/api/collections/agreement", "PUT", {owner, notice, accepted: true});
+}
+interface AccountKey { owner: string; notice: string; privateKey: string; token: string }
+
+// Restrict a restored key to this account and this dashboard object. Do not
+// persist it on the visitor's device or reuse it across a login or refresh.
+const accountKeys = new WeakMap<Link, {owner: string; request: Promise<AccountKey>}>();
+type KeySet = Record<string, AccountKey>;
+const activeGroups = new WeakMap<Link, {owner: string; load: () => Promise<KeySet>}>();
+const loadKeys = (owner: string, links: string[]) =>
+  api<KeySet>("/api/collections/account-keys", "POST", {owner, links});
+
+// Link cards render together. Avoid a session check and round trip per card.
+// Leave closed and expired links alone until someone opens a receipt.
+function groupActiveLinks(data: Dashboard) {
+  const active = data.links.filter(l => l.accountManaged && (l.state === "open" || l.state === "paused"));
+  const owner = data.owner;
+  for (let i = 0; i < active.length; i += 64) {
+    const group = active.slice(i, i + 64);
+    if (group.length < 2) continue;
+    const ids = group.map(l => id(l.id));
+    let pending: Promise<KeySet> | undefined;
+    const load = () => pending ??= loadKeys(owner, ids).catch(error => {
+      pending = undefined;
+      throw error;
+    });
+    for (const link of group) activeGroups.set(link, {owner, load});
+  }
+}
+
+async function requestKey(owner: string, link: Link) {
+  const group = activeGroups.get(link);
+  const single = () => loadKeys(owner, [id(link.id)]);
+  const keys = group?.owner === owner ? await group.load().catch(error => {
+    // An address may expire between reading the dashboard and opening it.
+    if (!(error instanceof UploadError) || error.status !== 404) throw error;
+    activeGroups.delete(link);
+    return single();
+  }) : await single();
+  const k = keys[link.id];
+  if (!k || k.owner !== owner || k.notice !== accountNotice ||
+      encodeKey((await sodium()).crypto_scalarmult_base(decodeKey(k.privateKey))) !== link.publicKey ||
+      (link.fixed ? k.token !== "" : await tokenHash(k.token) !== link.invitationHash))
+    throw new Error("Invalid receiving key");
+  return k;
+}
+function receivingKey(owner: string, link: Link) {
+  if (!link.accountManaged) return vault(owner, link.publicKey);
+  const pending = accountKeys.get(link);
+  if (pending?.owner === owner) return pending.request;
+  const request = requestKey(owner, link).catch(e => {
+    if (accountKeys.get(link)?.request === request) accountKeys.delete(link);
+    throw e;
+  });
+  accountKeys.set(link, {owner, request});
+  return request;
+}
+
+// Only called after the owner confirms this specific link and the change
+// in privacy for files that have already arrived.
+export async function enableAccountAccess(owner: string, link: Link) {
+  if (link.accountManaged || !link.revision) throw new Error("Invalid migration");
+  const local = await vault(owner, link.publicKey);
+  if (!local) return false;
+  await api<void>("/api/collections/" + id(link.id) + "/account-key", "PUT", {
+    revision: link.revision,
+    key: {owner, notice: accountNotice, privateKey: local.privateKey, token: link.fixed ? "" : local.token},
+  });
+  return true;
+}
+
 export async function createLink(owner: string, input: {
   form?:CollectionForm; personal?: boolean; aliasFor?: string; fixed: boolean; weekly?: boolean; title: string; description: string; password: string;
   files: number; submissions: number; bytes: number; hours: number;
-}) {
+}, accountAccess = false) {
   const s = await sodium();
   const pair = s.crypto_box_keypair();
   const publicKey = encodeKey(pair.publicKey), token = random();
-  const stored = await vault(owner, publicKey, { token, privateKey: encodeKey(pair.privateKey) });
-  if (stored?.token !== token) throw new Error("Key storage unavailable");
-  return api<Link>("/api/collections", "POST", { ...input, tokenHash: input.personal ? undefined : await tokenHash(token), publicKey });
+  const privateKey = encodeKey(pair.privateKey);
+  // Keep the original browser compatible with optional backup and device
+  // sync, but account access works without IndexedDB, including private tabs.
+  const stored = await vault(owner, publicKey, { token, privateKey }).catch(() => undefined);
+  if (!accountAccess && stored?.token !== token) throw new Error("Key storage unavailable");
+  const link = await api<Link>("/api/collections", "POST", {
+    ...input, tokenHash: input.personal ? undefined : await tokenHash(token), publicKey,
+    accountKey: accountAccess ? {owner, notice: accountNotice, privateKey, token: input.fixed ? "" : token} : undefined,
+  });
+  if (accountAccess && !link.accountManaged) throw new Error("Account access not confirmed");
+  return link;
 }
 async function unseal(owner: string, link: Link, encoded: string) {
-  const local = await vault(owner, link.publicKey);
+  const local = await receivingKey(owner, link);
   if (!local) throw new Error("Key unavailable");
   const s = await sodium();
   return s.crypto_box_seal_open(decodeKey(encoded), decodeKey(link.publicKey), decodeKey(local.privateKey));
 }
 export async function reveal(owner: string, link: Link) {
   if (link.personal) {
-    if (!link.aliasEmail || !await vault(owner, link.publicKey)) throw new Error("Personal address unavailable");
+    if (!link.aliasEmail || !await receivingKey(owner, link)) throw new Error("Personal address unavailable");
     const pin = link.pinBox ? new TextDecoder().decode(await unseal(owner, link, link.pinBox)) : "";
     if (link.pinBox && !/^[0-9]{6}$/.test(pin)) throw new Error("Invalid code");
     return { url: namedAddress(link.aliasEmail), pin };
@@ -167,7 +257,7 @@ export async function reveal(owner: string, link: Link) {
     if (!/^\d{6}$/.test(pin)) throw new Error("Invalid PIN");
     return { url: location.origin + "/receive/" + id(link.id), pin };
   }
-  const local = await vault(owner, link.publicKey);
+  const local = await receivingKey(owner, link);
   if (!local) throw new Error("Key unavailable");
   return { url: location.origin + "/receive#v1." + local.token + "." + link.publicKey, pin: "" };
 }
@@ -366,7 +456,8 @@ async function sendBatch(token: string, password: string, info: Invite | undefin
         if (!info || previous) throw new Error("Unexpected init");
         const sealed = await sealContentKey(key, INBOX_KEY_ALGORITHM, info.publicKey);
         const manifest = btoa(Array.from(encrypted, b => String.fromCharCode(b)).join(""));
-        const body = { token, password, session, files: files.length, plain, wire, sealed, manifest };
+        const body = { token, password, session, files: files.length, plain, wire, sealed, manifest,
+          accountNotice: info.accountManaged ? accountNotice : undefined };
         const begin = () => api<{uploadId: string; chunkSize: number}>("/api/collect/uploads", "POST", body, signal);
         // A lost acknowledgement must reuse the original capability, sealed key
         // and ciphertext. Retrying the entire submission creates a new batch.

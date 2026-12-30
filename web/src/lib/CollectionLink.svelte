@@ -7,7 +7,8 @@
   import CollectionEditor from "./CollectionEditor.svelte";
   import { lang } from "./i18n.svelte";
   import { editLink, namedAddress, reveal, size, type Link, type Policy, type modify } from "./collection";
-  let { fresh = false, restoreKeys, rememberPassword, link, owner, busy, codeAvailable, recent, forget, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
+  let { fresh = false, migrate, restoreKeys, rememberPassword, link, owner, busy, codeAvailable, recent, forget, manage, tier, policy, sharedFull, pinned, folded, toggle, change, time }: {
+    migrate?: (link: Link) => Promise<void>;
     restoreKeys: () => void;
     rememberPassword: (account: string, link: Link, password: string, revision: number) => void;
     fresh?: boolean; codeAvailable: boolean; recent: string; forget: () => void;
@@ -116,6 +117,18 @@
     <strong>{!policy.enabled && live ? (zh ? "已停用" : "Disabled") : open && frozen ? (zh?"冻结中":"Frozen") : open && full ? (zh ? "额度已满" : "At limit") : open ? (zh ? "接收中" : "Open") : live ? (zh ? "已暂停" : "Paused") :
       link.state === "expired" ? (zh ? "已到期" : "Expired") : (zh ? "已关闭" : "Closed")}</strong>
   </div>
+  {#if link.accountManaged}
+    <small class="access-mode">{zh ? "账号收件 · 登录即可下载" : "Account access · Sign in to download"}</small>
+  {:else if migrate}
+    <div class="line legacy-access">
+      <small>{zh ? "旧链接 · 仍使用原收件密钥" : "Older link · Original key required"}</small>
+      {#if link.pending}
+        <small>{zh ? "请等上传完成后再启用账号收件。" : "Finish pending uploads before enabling account access."}</small>
+      {:else if !missing}
+        <button class="migrate-account" disabled={busy} onclick={() => migrate?.(link)}>{zh ? "启用账号收件" : "Enable account access"}</button>
+      {/if}
+    </div>
+  {/if}
   {#if !link.personal}
   <div class="line"><h2>{link.title}</h2><small>#{link.id.slice(-6)}</small></div>
   <div class="actions display-controls">
@@ -159,13 +172,27 @@
     {/if}
     {#if link.personal && !emailURL}
       <p role="alert">{zh ? "无法确认此链接绑定的邮箱。请刷新页面，核对收件邮箱。" : "Could not verify the email for this link. Reload and check your receiving email."}</p>
+    {:else if missing && link.accountManaged}
+      <div class="missing-keys" role="alert">
+        {zh ? "暂时无法从账号读取这条链接，请刷新或重新登录后重试。" : "Could not load this link from your account. Refresh or sign in again."}
+      </div>
     {:else if missing}
       <div class="missing-keys">
+        {#if migrate}
+          <strong>{zh ? "旧链接尚未启用账号收件" : "Account access is off for this older link"}</strong>
+          <p>{zh
+            ? "请在原浏览器点「启用账号收件」，或先在这里恢复备份或连接密钥同步。原密钥全部丢失后，无法找回以前的文件。"
+            : "Choose Enable account access in the original browser, or restore a backup or connect key sync here first. If all copies of the key are lost, old files cannot be recovered."}</p>
+          {#if link.personal}
+            <p>{zh ? "如果只需接收新文件，可在「更多设置和统计」中永久关闭旧链接，再用同一收件邮箱设置新密码。" : "To accept new files only, close this link in Settings and activity, then set a new code for the same email."}</p>
+          {/if}
+        {:else}
         <strong>{link.personal ? (zh ? "收件密码 · 此浏览器无法读取" : "Upload password unavailable in this browser")
           : (zh ? "此浏览器无法读取收件链接" : "Link unavailable in this browser")}</strong>
         <p>{zh ? (link.personal
           ? "请使用原浏览器，或恢复收件密钥来查看、修改密码和下载文件。已开启同步的，可在「收件设置与统计」中连接。"
           : "请使用原浏览器，或恢复收件密钥来查看链接和下载文件。") : "Restore a backup or use the original browser to access this link and its files. If you enabled key sync, connect this browser in Settings."}</p>
+        {/if}
         <div class="actions">
           <button class="restore-keys" onclick={restoreKeys}>{zh ? "恢复收件密钥" : "Restore receiving keys"}</button>
           {#if emailURL && open && !frozen && policy.enabled}

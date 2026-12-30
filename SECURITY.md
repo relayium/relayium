@@ -1,7 +1,13 @@
 # Security Policy
 
-Relayium's whole reason to exist is end-to-end encryption, so we take security reports seriously and
-appreciate responsible disclosure.
+We take security reports seriously and appreciate responsible disclosure.
+
+Live transfers and ordinary download links use end-to-end encryption.
+[File collection with account access](docs/file-collection.md#account-access-and-privacy)
+requires explicit opt-in. The service can decrypt those submissions. The
+receiving keys and invitations are encrypted in the database under a separate
+server key. Protect that key, browser sessions and the server as trusted
+components. Report unintended key exposure or cross-account access privately.
 
 > ⚠️ **Status:** Relayium is under active development and has **not**
 > undergone an independent security audit. Please do not rely on it for

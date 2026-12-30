@@ -340,6 +340,7 @@ type Service struct {
 	// deployment has no Apple roots". Wired by SetAppleTransactionVerifier.
 	appleTx            *AppleTransactionVerifier
 	appleSubscriptions AppleSubscriptionReconciler
+	collectionKeys     *collectionKeyring
 }
 
 // rateLimiter is the minimal per-key limiter account needs; *signal.RateLimiter

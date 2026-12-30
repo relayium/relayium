@@ -58,6 +58,9 @@
 
 <details bind:this={panel} class="key-panel" ontoggle={e => { if (!e.currentTarget.open) clear(); }}>
   <summary>{zh ? "备份或恢复收件密钥" : "Back up or restore collection keys"}</summary>
+  {#if links.some(link => link.accountManaged)}
+    <small>{zh ? "账号收件无需手动恢复。这里只备份此浏览器本地保存的密钥。" : "Account access needs no manual restore. Backups here include only keys stored in this browser."}</small>
+  {/if}
   <div class="box">
     <small>{zh ? "换设备或清除站点数据前，请备份本机密钥。备份包含当前地址的密钥和临时链接凭据，不含收到的文件或密码。新增地址后需重新备份。"
       : "Back up keys before switching browsers or clearing site data. Backups include address keys and temporary invitations. They contain no submitted files or passwords. Back up again after creating another address."}</small>

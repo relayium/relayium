@@ -37,6 +37,9 @@ func (s *Service) registerCollectionRoutes(mux *http.ServeMux) {
 	owner("GET /api/collections/mailbox", s.collectionMailboxHandler)
 	owner("POST /api/collections/mailbox", s.collectionMailboxHandler)
 	owner("GET /api/collections", s.listCollections)
+	mux.HandleFunc("PUT /api/collections/agreement", s.RequireSession(s.acceptCollectionAgreement))
+	mux.HandleFunc("POST /api/collections/account-keys", s.RequireSession(s.readCollectionKeys))
+	mux.HandleFunc("PUT /api/collections/{link}/account-key", s.RequireSession(s.migrateCollectionKey))
 	owner("POST /api/collections/manifests", s.collectionManifests)
 	for _, method := range []string{"GET", "PUT", "DELETE"} {
 		owner(method+" /api/collections/push", s.collectionPush)
@@ -173,6 +176,13 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 	// Read the dashboard on one snapshot. An expired PIN may require a
 	// write. Finish that work outside the read transaction and take a
 	// fresh snapshot once, keeping the normal path at one links query.
+	// Session validation reads the store too. Finish it before holding a SQLite snapshot.
+	accepted, err := s.collectionAccepted(ctx, u.ID)
+	if err != nil {
+		collectFail(w, 503)
+		return
+	}
+	accountAccess := accepted && s.collectionKeys != nil && s.collectionBrowser(r, u)
 	pool := db
 	if store, ok := s.store.(interface{ reader() *sql.DB }); ok {
 		pool = store.reader()
@@ -341,6 +351,10 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 			return
 		}
 	}
+	if err = markAccountCollections(ctx, snapshot, u.ID, links); err != nil {
+		collectFail(w, 503)
+		return
+	}
 	if err = enrichCollectionControls(ctx, snapshot, u.ID, links); err != nil {
 		collectFail(w, 503)
 		return
@@ -365,7 +379,7 @@ func (s *Service) listCollections(w http.ResponseWriter, r *http.Request, u User
 			return
 		}
 	}
-	result := map[string]any{"mailbox": mailbox, "fixedCodeAvailable": true, "overview": overview, "slices": true, "profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "version": version, "total": total, "day": day}
+	result := map[string]any{"collectionAgreement": s.collectionAgreement(), "collectionEnabled": accepted, "accountAccess": accountAccess, "mailbox": mailbox, "fixedCodeAvailable": true, "overview": overview, "slices": true, "profile": profile, "owner": u.ID, "tier": plan.ID, "policy": p, "links": links, "version": version, "total": total, "day": day}
 	body, err := json.Marshal([]any{page, result, r.URL.Query().Get("reference")})
 	if err != nil {
 		collectFail(w, 503)
@@ -422,6 +436,7 @@ func bindPersonalCollection(ctx context.Context, tx *sql.Tx, id string, u User, 
 }
 
 type collectionCreate struct {
+	AccountKey                                         *collectionSecret `json:"accountKey,omitempty"`
 	AliasFor                                           string
 	EmailAlias                                         bool
 	Form                                               *collectionForm
@@ -435,14 +450,20 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 		collectFail(w, 429)
 		return
 	}
+	accepted, err := s.collectionAccepted(r.Context(), u.ID)
+	if err != nil || !accepted {
+		collectFail(w, 403)
+		return
+	}
 	var in collectionCreate
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if httpx.DecodeStrictJSONBody(w, r, &in) != nil {
 		collectFail(w, 400)
 		return
 	}
 	ctx, db, now := r.Context(), s.collectDB(), s.now().Unix()
 	in.Title = strings.TrimSpace(in.Title)
-	_, err := inbox.ValidatePublicKey(inbox.KeyAlgX25519SealedBoxV1, in.PublicKey)
+	_, err = inbox.ValidatePublicKey(inbox.KeyAlgX25519SealedBoxV1, in.PublicKey)
 	if err != nil || in.EmailAlias || (!in.Personal && in.AliasFor != "") ||
 		(in.Personal && (!in.Fixed || in.Weekly || in.TokenHash != "" || !validPersonalPassword(in.Password))) ||
 		(in.Fixed && !in.Personal && in.Password != "") || in.Title == "" || utf8.RuneCountInString(in.Title) > 80 || utf8.RuneCountInString(in.Description) > 500 ||
@@ -482,6 +503,23 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 			return
 		}
 		l.Expires = now + in.Hours*3600
+	}
+	l.InvitationHash = in.TokenHash
+	// A stale web client cannot silently create another browser-bound link.
+	if s.collectionKeys != nil && in.AccountKey == nil && s.collectionBrowser(r, u) {
+		collectFail(w, 409)
+		return
+	}
+	if in.AccountKey != nil {
+		if s.collectionKeys == nil || !s.collectionBrowser(r, u) {
+			collectFail(w, 403)
+			return
+		}
+		if !in.AccountKey.matches(l) {
+			collectFail(w, 400)
+			return
+		}
+		l.AccountManaged = true
 	}
 	if in.Personal {
 		if err := l.storePIN([]byte(in.Password), now, false); err != nil {
@@ -530,12 +568,15 @@ func (s *Service) createCollection(w http.ResponseWriter, r *http.Request, u Use
 		}
 		l.AliasEmail = in.AliasFor
 	}
+	if in.AccountKey != nil && s.collectionKeys.save(ctx, tx, l, *in.AccountKey) != nil {
+		collectFail(w, 503)
+		return
+	}
 	if n, err := createdRow.RowsAffected(); err != nil || n != 1 || writeCollectForm(ctx, tx, l.ID, in.Form) != nil || tx.Commit() != nil {
 		collectFail(w, 409)
 		return
 	}
 	l.Form = in.Form
-	l.InvitationHash = in.TokenHash
 	l.Protected = l.PasswordHash != ""
 	httpx.WriteJSON(w, 201, l)
 }

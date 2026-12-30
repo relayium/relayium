@@ -27,7 +27,9 @@ type collectTest struct {
 func newCollectTest(t *testing.T) *collectTest {
 	h := newTaskObjectHarness(t)
 	owner := h.user(t, "collect@example.test")
-	return &collectTest{h, owner, h.bearer(t, owner, "browser"), authx.RandToken(), newInboxKeypair(t), t}
+	c := &collectTest{h, owner, h.bearer(t, owner, "browser"), authx.RandToken(), newInboxKeypair(t), t}
+	c.acceptAgreement(collectionLocalNotice)
+	return c
 }
 func (c *collectTest) do(method, path, bearer, session string, in any, code int) []byte {
 	c.t.Helper()

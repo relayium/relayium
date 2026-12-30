@@ -4,6 +4,7 @@
   import CollectionMailbox from "./CollectionMailbox.svelte";
   import { onDestroy, tick, untrack } from "svelte";
   import { session } from "./auth.svelte";
+  import CollectionAgreement from "./CollectionAgreement.svelte";
   import CollectionWelcome from "./CollectionWelcome.svelte";
   import Icon from "./Icon.svelte";
   import { confirmDialog } from "./confirm-dialog.svelte";
@@ -16,7 +17,7 @@
   import {sweepForward,ForwardStorageError} from "./collection-spool";
   import { updateLimits, markReceipts, PartialMarkError, saveOne, canZip, type Mark } from "./collection";
   import { savedHere, remember } from "./collection-history";
-  import { sweepGuest, watchSubmissions, dashboard, createLink, namedAddress, modify, inspect, discard, size, saveReviewed,
+  import { sweepGuest, watchSubmissions, dashboard, createLink, enableAccountAccess, acceptCollectionAgreement, namedAddress, modify, inspect, discard, size, saveReviewed,
     type Dashboard, type Link, type Review, type Receipt } from "./collection";
   import CollectionOptions from "./CollectionOptions.svelte";
   import { notifyTransfer } from "./notify";
@@ -585,7 +586,7 @@
       if (owner!==id) return;
       flush();
       readFailed=failures;
-      if (failures.length) error=zh?failures.length+" 批未能验证，请恢复密钥或重试。":"Could not verify "+failures.length+" lists. Restore keys or retry.";
+      if (failures.length) error=zh?failures.length+" 批未能验证，请重试。旧链接可能需要先恢复密钥。":"Could not verify "+failures.length+" lists. Retry or restore missing keys for older links.";
     } catch (e) {if(owner===id&&!signal.aborted) error=problem(e);}
     finally {if (owner===id) status=""; reviewing=busy=false; saving=undefined;}
   }
@@ -617,7 +618,7 @@
     busy = true; error = ""; status = "";
     try {
       await action();
-      if (owner === id) { status = note; await sync(id, true); }
+      if (owner === id) { if (note) status = note; await sync(id, true); }
     } catch (e) {
       if (id !== owner) return;
       if (e instanceof PartialMarkError) await reportPartial(id, e);
@@ -626,8 +627,13 @@
     }
     finally { busy = false; }
   }
+  async function enableCollection(version: string) {
+    const id = owner;
+    if (!id || !data || data.collectionEnabled || data.collectionAgreement !== version) return;
+    await change(() => acceptCollectionAgreement(id, version), zh ? "已开通文件收集。" : "File collection enabled.");
+  }
   function begin(protectedLink: boolean) {
-    if (!data || busy) return;
+    if (!data?.collectionEnabled || busy) return;
     requestError = "";
     if (creating) {
       // Switching protection must not discard the title, limits or custom fields.
@@ -650,11 +656,27 @@
     modeButtons?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
     creating = false; password = ""; requestError = "";
   }
+  async function migrate(link: Link) {
+    const id = owner, revision = link.revision;
+    if (!id || !data?.accountAccess || busy || link.accountManaged) return;
+    const label = link.title + " · #" + link.id.slice(-6);
+    const message = zh
+      ? "为「" + label + "」启用账号收件？\n\n浏览器会把该链接的收件密钥交给 Relayium 加密保存。服务器将能解密这条链接过去和今后收到的文件、文件名和留言。任何登录你账号的人都能下载未到期的文件。\n\n网址、上传密码和文件到期时间不变。启用后无法撤回。"
+      : "Enable account access for “" + label + "”?\n\nYour browser will send this link’s receiving key to Relayium for encrypted storage. The server will be able to decrypt past and future files, names and messages. Anyone signed in to your account can download unexpired files.\n\nThe link, upload password and expiry dates stay the same. This cannot be undone.";
+    if (!await confirmDialog(message, zh ? "同意并启用" : "Agree and enable") || busy || owner !== id ||
+        !data?.links.some(l => l.id === link.id && l.revision === revision && !l.accountManaged)) return;
+    await change(async () => {
+      const enabled = await enableAccountAccess(id, link);
+      if (id !== owner) return;
+      if (enabled) status = zh ? "已启用账号收件。现在可以在其他浏览器登录下载。" : "Account access enabled. Sign in on another browser to download.";
+      else error = zh ? "这条旧链接的密钥不在此浏览器。请用原浏览器启用，或先恢复收件密钥。" : "This browser lacks the original key. Enable access in the original browser or restore its receiving key first.";
+    });
+  }
   // The email form has its own secret and uses only the verified mailbox.
   // Never copy the temporary request’s fields, limits or password into it.
   async function create(code?: string) {
-    if (!owner || busy || !data?.policy.enabled) return;
-    const { policy, day, mailbox } = data;
+    if (!owner || busy || !data?.policy.enabled || !data.collectionEnabled) return;
+    const { policy, day, mailbox, accountAccess } = data;
     const personal = code !== undefined;
     if (personal) {
       if (personalLink || !data.fixedCodeAvailable || !mailbox?.email || !validPersonalPassword(code)) return;
@@ -672,7 +694,7 @@
       } : {
         fixed: false, form: $state.snapshot(rules), title, description, password: secret,
         files, submissions: count, bytes: Math.floor(mb * 1e6), hours,
-      });
+      }, accountAccess);
       if (owner !== id) return;
       if (!personal) {
         if (created.protected && created.revision) rememberPassword(id, created, secret, created.revision);
@@ -772,7 +794,9 @@
         if (entry.status==="unread" && filterStatus!=="unread") await setMark([entry],"seen");
       }
     } catch {
-      error = zh ? "清单无法验证。请先恢复密钥或使用原浏览器。" : "Cannot verify the file list. Restore your keys or use the original browser.";
+      if (id === owner) error = link.accountManaged
+        ? (zh ? "未能验证文件清单，请刷新页面或重新登录后重试。" : "Could not verify the file list. Refresh or sign in again.")
+        : (zh ? "清单无法验证。请先恢复密钥或使用原浏览器。" : "Cannot verify the file list. Restore your keys or use the original browser.");
     } finally { busy = false; }
   }
   async function reject(entries: Receipt[]) {
@@ -895,7 +919,9 @@
           </svg>
           {zh ? "刷新" : "Refresh"}
         </button>
-        <button onclick={() => jump(settings)}>{zh ? "收件设置" : "Settings"}</button>
+        {#if data.collectionEnabled || data.links.length}
+          <button onclick={() => jump(settings)}>{zh ? "收件设置" : "Settings"}</button>
+        {/if}
       </div>
     {/if}
   </header>
@@ -906,11 +932,17 @@
     <CollectionWelcome />
   {:else if data && owner === data.owner}
     {@const p = data.policy}
+    {#if !data.collectionEnabled}
+      {#key owner + "/" + data.collectionAgreement}
+        <CollectionAgreement {busy} notice={data.collectionAgreement} hasLinks={!!data.links.length} allowed={p.enabled} enable={enableCollection} />
+      {/key}
+    {/if}
+    {#if data.collectionEnabled || data.links.length}
     {@const d = data.day}
     {@const createFull = p.createsDay > 0 && d.creates >= p.createsDay}
     {@const sharedFull = (p.submissionsDay > 0 && d.count >= p.submissionsDay) || (p.bytesDay > 0 && d.bytes >= p.bytesDay)}
     {#snippet addressCard(link: Link)}
-      <CollectionLink {restoreKeys} {rememberPassword} fresh={lastCreated === link.id} {change} {time} codeAvailable={!!data?.fixedCodeAvailable}
+      <CollectionLink migrate={data?.accountAccess ? migrate : undefined} {restoreKeys} {rememberPassword} fresh={lastCreated === link.id} {change} {time} codeAvailable={!!data?.fixedCodeAvailable}
         recent={currentPassword(link)}
         forget={() => forgetPassword(link.id)} pinned={!!prefs[link.id]?.pinned} folded={!!prefs[link.id]?.folded} toggle={key=>toggle(link.id,key)} {link} {owner} {busy} {manage} policy={p} tier={data!.tier} {sharedFull} />
     {/snippet}
@@ -932,9 +964,37 @@
     {#if d.pending}
       <div class="upload-progress" role="status">{zh ? d.pending + " 批正在上传，已预留收件额度。" : d.pending + " uploads in progress. Capacity reserved."}</div>
     {/if}
+    {#if data.accountAccess}
+      <div class="collect-guide account-notice">
+        <strong>{zh ? "账号收件" : "Account access"}</strong>
+        <span>{zh
+          ? "新链接可发给任何人，对方无需登录就能上传。你在任意浏览器登录同一账号，即可查看链接、管理密码并下载未到期的文件。"
+          : "Anyone you invite can upload without signing in. Sign in to the same account in any browser to see new links, manage passwords and download files before expiry."}</span>
+        <p>{zh
+          ? "文件在上传前加密。Relayium 服务器保管收件密钥，能解密这些文件。账号收件不提供端到端加密。"
+          : "Files are encrypted before upload. Relayium holds the receiving key, so the server can decrypt these files. Account access does not provide end-to-end encryption."}</p>
+        <details>
+          <summary>{zh ? "登录后为什么能下载？" : "How does signing in unlock files?"}</summary>
+          <p>{zh
+            ? "每个链接都有自己的收件密钥。创建时，浏览器将密钥交给服务器加密保存。登录后，服务器核对账号和链接归属，再把密钥发给浏览器，用于解密文件、文件名和留言。创建链接的浏览器也可保留加密副本，供备份或同步。"
+            : "Each link has its own receiving key. At creation your browser sends it to the server for encrypted storage. The server checks your signed-in account owns the link before returning its key. Your browser decrypts files, names and messages. The original browser may also keep an encrypted copy for backup or sync."}</p>
+          <p>{zh
+            ? "收件密码只控制上传。任何能登录你账号的人都能下载，请在公用设备上用完退出。旧链接需单独启用账号收件，其他传输方式不变。"
+            : "Upload passwords only control submission. Anyone signed in to your account can download, so sign out on shared devices. Older links need individual approval. Other transfer modes are unchanged."}</p>
+        </details>
+      </div>
+      {#each data.links.filter(l => l.personal && l.state === "closed" && !l.accountManaged) as old (old.id)}
+        <div class="line">
+          <small>{zh ? "已关闭邮箱链接的历史文件" : "Files from a closed email link"} · #{old.id.slice(-6)}</small>
+          <button disabled={busy || !!old.pending} onclick={() => migrate(old)}>{zh ? "启用账号收件" : "Enable account access"}</button>
+        </div>
+      {/each}
+    {:else if data.collectionEnabled}
     <p class="collect-guide">{zh
       ? "把链接发给对方，对方无需登录就能上传。你可以在文件到期前，随时用持有收件密钥的手机或电脑下载。"
       : "Send a link so others can upload without signing in. Download their files before expiry on any phone or computer with your receiving keys."}</p>
+    {/if}
+    {#if data.collectionEnabled || personalLink}
     <section class="collect-purpose personal-area">
       <div class="purpose-head">
         <span class="purpose-icon"><Icon name="link" size={20} /></span>
@@ -963,7 +1023,7 @@
           <small>{zh ? "正在更新固定链接，请稍后刷新。" : "Fixed links are being updated. Refresh shortly."}</small>
         {:else}
           {#key owner + "/" + data.mailbox.email}
-            <CollectionCode setup {busy} save={create} />
+            <CollectionCode setup managed={!!data.accountAccess} {busy} save={create} />
           {/key}
         {/if}
       {/if}
@@ -986,6 +1046,8 @@
         <small role="alert">{zh ? "未能读取收件邮箱，请刷新页面。" : "Could not load your receiving email. Reload this page."}</small>
       {/if}
     </section>
+    {/if}
+    {#if data.collectionEnabled || otherLinks.length}
     <section class="collect-purpose random-area">
       <div class="purpose-head">
         <span class="purpose-icon"><Icon name="clock" size={20}/></span>
@@ -997,7 +1059,7 @@
       </div>
       {#if !p.enabled}
         <p>{zh ? "当前套餐的文件收集暂时停用。" : "Collection is paused for this plan."}</p>
-      {:else}
+      {:else if data.collectionEnabled}
         <div bind:this={modeButtons} class="actions choices" class:choosing={creating}>
           <button class:primary={!creating || requirePassword} aria-pressed={creating && requirePassword}
             disabled={busy || createFull || temporary >= p.links} onclick={() => begin(true)}>
@@ -1015,7 +1077,7 @@
           <small>{zh ? "随机链接数量已达上限。可继续使用已有链接，或关闭一条后再创建。" : "All random link slots are in use. Keep using an existing link or close one to create another."}</small>
         {/if}
       {/if}
-      {#if creating && p.enabled}
+      {#if creating && p.enabled && data.collectionEnabled}
         <form bind:this={requestForm} class="box create-link" onsubmit={e => {e.preventDefault(); void create();}}>
           <div class="line">
             <h3>{zh ? "设置随机链接" : "Set up random link"}</h3>
@@ -1046,7 +1108,11 @@
             <label>{zh ? "累计大小（MB）" : "Total MB"}<input type="number" disabled={busy} required min="0.000001" step="0.000001" max={p.bytes / 1e6} bind:value={mb} /></label>
             <label>{zh ? "有效小时数" : "Hours"}<input type="number" disabled={busy} required min="1" max={p.hours} bind:value={hours} /></label>
           </div>
+          {#if data.accountAccess}
+            <small>{zh ? "新链接使用账号收件，服务器能解密收到的文件。收件会使用你的存储和传输额度。" : "Account access lets the server decrypt submitted files. Your storage and transfer limits apply."}</small>
+          {:else}
           <small>{zh ? "密钥保存在这个浏览器。创建后请备份，以免换设备或清除站点数据时丢失。接收文件会使用你的存储和传输额度。" : "Back up your keys before changing browsers or clearing site data. Your storage and transfer limits apply."}</small>
+          {/if}
           <div class="actions">
             <CollectionFormFields bind:value={rules} {busy}/>
             <details class="collect-rules"><summary>{zh?"本机模板":"Local templates"}</summary>
@@ -1074,6 +1140,7 @@
         {/each}
       {/if}
     </section>
+    {/if}
     {#key owner}<CollectionDeliveries {owner} bind:this={deliveries}/>{/key}
     {#each notices as notice}<p role="status">{notice}</p>{/each}
     <div class="line inbox-heading" class:collect-sticky={selected.length>0||!!saving}>
@@ -1414,6 +1481,7 @@
         </details>
       </div>
     </section>
+    {/if}
   {:else if refreshError}
     <button onclick={() => owner && sync(owner)}>{zh ? "重试" : "Retry"}</button>
   {:else}

@@ -53,6 +53,7 @@
 // (selectors, hreflang, archive notices). This file owns what the maintained
 // privacy policy claims about the native apps, in the source of record and in
 // the generated en/zh pages a reviewer actually opens.
+// The maintained privacy, security and terms pages added account-managed file collection on 2026-12-30.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
@@ -60,7 +61,7 @@ import { describe, it, expect } from "vitest";
 import privacy from "./content/legal/privacy.mjs";
 import { MAINTAINED_LANGS, FROZEN_LANGS, LANGS } from "./shared.mjs";
 
-const MAINTAINED_DATE = "2026-12-22";
+const MAINTAINED_DATE = "2026-12-30";
 const FROZEN_DATE = "2026-08-13";
 
 /** Every string in a locale's document, flattened, so a sentence cannot hide

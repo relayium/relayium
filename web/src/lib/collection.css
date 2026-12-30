@@ -269,12 +269,17 @@
   margin: 4px 0 0;
 }
 .collect-owner .personal-area .mailbox-details { padding-top: 12px; border-top: 1px solid var(--border); }
+.collection .guest-notice { font-size: 14px; line-height: 1.6; padding: 12px 14px; background: var(--surface-2); border-radius: 12px; }
+.collection .guest-notice p { margin: 4px 0 0; }
 .collect-owner .collect-guide {
   margin: -6px 0 0;
   font-size: 14px;
   line-height: 1.65;
   color: var(--text);
 }
+.collect-owner .account-notice strong { margin-inline-end: .5em; }
+.collect-owner .account-notice p { margin: .3em 0; }
+.collect-owner .account-notice summary { cursor: pointer; font-weight: 600; }
 .collect-owner .email-preview {
   display: grid;
   gap: 5px;

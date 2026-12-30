@@ -91,6 +91,7 @@
         : e.reason === "busy" ? (zh ? "收件人正在接收其他文件，请稍后重试。" : "The recipient has other uploads in progress. Try again shortly.")
         : (zh ? "此地址暂时没有剩余额度，请联系收件人。" : "This address is at its limit. Contact the recipient.");
     if (e instanceof UploadError) {
+      if (e.status === 409) return zh ? "收件设置已变更，请重新打开链接，查看当前加密说明后再提交。" : "Collection settings changed. Reopen the link and review the encryption notice before submitting.";
       if (e.status === 410 || e.status === 404) return zh ? "收件地址已失效或暂停。请联系收件人。" : "This address is inactive. Contact the recipient.";
       if (e.status === 401) return zh ? "密码不正确或已更换。请向收件人确认。" : "Check the current code with the recipient.";
       if (e.status === 429) return zh ? "当前额度已满或尝试次数过多，请稍后再试。" : "Limit reached or too many attempts. Try again later.";
@@ -213,7 +214,7 @@
 <section class="collection page-enter">
   <header class="ui-page-head">
     <h1>{zh ? "提交文件" : "Send files"}</h1>
-    <p class="tagline">{zh ? "无需登录。文件在本机加密，只有收件人能打开。" : "No account needed. Files are encrypted here for the recipient."}</p>
+    <p class="tagline">{zh ? "无需登录。上传前，浏览器会在本机加密文件。" : "No account needed. Your browser encrypts files before upload."}</p>
   </header>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if opens}
@@ -241,6 +242,7 @@
   {:else if pending}
     {@const item = pending}
     <div class="box resume">
+      <p>{zh ? "续传沿用开始上传时的收件方式。使用账号收件时，服务器保管密钥，能解密文件和留言。" : "Resume uses the original collection settings. With account access, the server holds the key and can decrypt files and messages."}</p>
       {#if item.expired}
         <h2>{zh ? "上次上传已失效" : "Upload expired"}</h2>
         <p>{zh ? "请清除本机暂存，重新选择文件。已完成的提交不受影响。" : "Clear the temporary copy to choose files again. Completed submissions are unaffected."}</p>
@@ -279,6 +281,18 @@
     </div>
   {:else if info}
     <div class="box">
+      {#if info.accountManaged}
+        <div class="guest-notice">
+          <strong>{zh ? "此链接使用账号收件" : "This link uses account access"}</strong>
+          <p>{zh
+            ? "收件人可在任意浏览器登录下载。Relayium 服务器加密保存收件密钥，能解密你的文件、文件名和留言。此方式不提供端到端加密。收件密码只控制上传。"
+            : "The recipient can sign in to download in any browser. Relayium stores the receiving key encrypted. The server can decrypt your files, names and messages. This is not end-to-end encrypted. Upload passwords only control submission."}</p>
+        </div>
+      {:else}
+        <small class="local-notice">{zh
+          ? "收件人目前自行保管密钥。如果以后启用账号收件，服务器也能解密本次提交的文件、文件名和留言。"
+          : "The recipient currently holds the key. If they later enable account access for this link, the server will also be able to decrypt these files, names and messages."}</small>
+      {/if}
       {#if info.style && (info.style.brand || info.style.welcome)}
         <div class="collection-brand" data-theme={info.style.theme}>
           {#if info.style.brand}<strong><bdi>{info.style.brand}</bdi></strong>{/if}

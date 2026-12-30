@@ -2,8 +2,8 @@
   import { generateCollectionCode, validPersonalPassword } from "./collection-invitation";
   import { lang } from "./i18n.svelte";
 
-  let { current = "", setup = false, busy, save, cancel }: {
-    current?: string; setup?: boolean; busy: boolean;
+  let { current = "", setup = false, managed = false, busy, save, cancel }: {
+    current?: string; setup?: boolean; managed?: boolean; busy: boolean;
     save: (value: string) => Promise<void>; cancel?: () => void;
   } = $props();
   const zh = $derived(lang() === "zh");
@@ -35,7 +35,8 @@
     <small role="alert">{zh ? "只能输入 6 位数字。" : "Enter six digits only."}</small>
   {:else}
     <small>{setup
-      ? (zh ? "启用后请备份收件密钥，方便在手机或其他设备上取件。" : "Back up your receiving keys after setup to collect files on another device.")
+      ? managed ? (zh ? "密码只用于上传。使用账号收件，登录即可下载，服务器可以解密文件。" : "The code controls uploads. Sign in to download. The server can decrypt files with account access.")
+      : (zh ? "启用后请备份收件密钥，方便在手机或其他设备上取件。" : "Back up your receiving keys after setup to collect files on another device.")
       : (zh ? "链接不变。保存后旧密码立即失效，进行中的上传将中断。" : "The link stays the same. Saving revokes the old password and stops uploads in progress.")}</small>
   {/if}
 </form>

@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS collection_entries (
 );
 CREATE INDEX IF NOT EXISTS collection_by_link ON collection_entries(link,committed);
 CREATE UNIQUE INDEX IF NOT EXISTS collection_by_file ON collection_entries(file_id) WHERE file_id <> '';
-` + collectionManagementSchema + collectionPushSchema
+` + collectionManagementSchema + collectionPushSchema + collectionAccountSchema
 
 type collectPolicy struct {
 	Enabled        bool  `json:"enabled"`
@@ -75,9 +75,10 @@ func (p collectPolicy) valid() bool {
 }
 
 type collectLink struct {
-	AliasEmail string          `json:"aliasEmail,omitempty"`
-	Form       *collectionForm `json:"form,omitempty"`
-	Copied     bool            `json:"copied"`
+	AccountManaged bool            `json:"accountManaged,omitempty"`
+	AliasEmail     string          `json:"aliasEmail,omitempty"`
+	Form           *collectionForm `json:"form,omitempty"`
+	Copied         bool            `json:"copied"`
 	// Only the owner sees this commitment. Validate a recovered URL locally
 	// without transmitting the invitation or needing its optional password.
 	InvitationHash string             `json:"invitationHash,omitempty"`

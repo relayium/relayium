@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { markReceipts, type Receipt, dashboard, parseInvite, openInvite, prepare, selectionSize, size } from "./collection";
+import { markReceipts, type Receipt, acceptCollectionAgreement, accountNotice, reveal, dashboard, parseInvite, openInvite, prepare, selectionSize, size } from "./collection";
 import { routeFromLocation } from "./router.svelte";
 import { pickedFromInput } from "./drag";
 import { UploadError } from "./stored-file";
@@ -83,4 +83,39 @@ it("reports the acknowledged prefix when the second batch of marks fails", async
   const receipts = Array.from({length:101},(_,i)=>({fileId:i.toString(16).padStart(32,"0")} as Receipt));
   await expect(markReceipts(receipts,"done")).rejects.toMatchObject({confirmed:100,total:101});
   expect(api).toHaveBeenCalledTimes(2);
+});
+
+it("rejects unknown agreement versions and only records approval for the named account", async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetch);
+  expect(() => acceptCollectionAgreement("me", "future")).toThrow("Unsupported agreement");
+  expect(fetch).not.toHaveBeenCalled();
+  await acceptCollectionAgreement("me", accountNotice);
+  expect(fetch).toHaveBeenCalledWith("/api/collections/agreement", expect.objectContaining({
+    method: "PUT", credentials: "same-origin", cache: "no-store", redirect: "error",
+    body: JSON.stringify({owner: "me", notice: accountNotice, accepted: true}),
+  }));
+});
+
+it("groups only active account links and does not reuse failed or wrong-account key reads", async () => {
+  const links = ["open", "paused", "closed", "expired", "open"].map((state, i) => ({
+    id: String(i).repeat(32), accountManaged: i !== 4, state, publicKey,
+  }));
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({owner:"me", accountAccess:true, links}))
+    .mockResolvedValueOnce(new Response(null, {status:403}))
+    .mockResolvedValueOnce(Response.json({[links[0].id]: {owner:"other", notice:accountNotice}}));
+  vi.stubGlobal("fetch", fetch);
+  const page = await dashboard();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const [first, second] = page!.data.links;
+  const attempts = await Promise.allSettled([reveal("me", first), reveal("me", second)]);
+  expect(attempts.map(a => a.status)).toEqual(["rejected","rejected"]);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenLastCalledWith("/api/collections/account-keys", expect.objectContaining({
+    credentials: "same-origin", redirect: "error", cache:"no-store",
+    body: JSON.stringify({owner:"me", links:[first.id,second.id]}),
+  }));
+  await expect(reveal("me", first)).rejects.toThrow("Invalid receiving key");
+  expect(fetch).toHaveBeenCalledTimes(3);
 });

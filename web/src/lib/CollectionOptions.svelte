@@ -127,6 +127,9 @@
           <small>{zh ? "邮件提醒需要已验证的邮箱和已配置邮件服务的服务器。" : "Email alerts require a verified address and a configured mail server."}</small>
         {/if}
       {:else if panel === "keys"}
+        {#if links.some(link => link.accountManaged)}
+          <small>{zh ? "账号收件无需同步码。关闭密钥同步不会删除账号托管的密钥。" : "Account access needs no sync code. Turning off sync does not remove account-managed keys."}</small>
+        {/if}
         <small>{zh ? "同步只传加密的地址密钥和临时邀请凭据。新设备需在同一网站登录并输入同步码。同步码和备份恢复码各自独立。" : "Only encrypted address keys and invitations sync. Sign in on this site and enter the sync code once per new browser. Backup codes are separate."}</small>
         {#if !profile.syncId}
           {#if !code}

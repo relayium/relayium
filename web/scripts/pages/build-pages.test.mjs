@@ -1,3 +1,4 @@
+// The maintained privacy, security and terms pages added account-managed file collection on 2026-12-30.
 import { describe, it, expect } from "vitest";
 import privacy from "./content/legal/privacy.mjs";
 import terms from "./content/legal/terms.mjs";
@@ -77,7 +78,7 @@ describe("localized legal URLs are dated from their own locale", () => {
     // These are the two dates that must actually appear, and the split between
     // them is the whole point of the fix.
     for (const lang of MAINTAINED_LANGS) {
-      expect(dated.get(`https://relayium.com${urlPath("privacy", lang)}`), lang).toBe("2026-12-22");
+      expect(dated.get(`https://relayium.com${urlPath("privacy", lang)}`), lang).toBe("2026-12-30");
     }
     for (const lang of FROZEN_LANGS) {
       expect(dated.get(`https://relayium.com${urlPath("privacy", lang)}`), lang).toBe("2026-08-13");
@@ -128,7 +129,7 @@ describe("localized legal URLs are dated from their own locale", () => {
     // per-locale read was written to stop.
     const dated = lastmods(buildSitemap([terms], { home: false }));
     for (const lang of MAINTAINED_LANGS) {
-      expect(dated.get(`https://relayium.com${urlPath("terms", lang)}`), lang).toBe("2026-09-03");
+      expect(dated.get(`https://relayium.com${urlPath("terms", lang)}`), lang).toBe("2026-12-30");
     }
     for (const lang of FROZEN_LANGS) {
       expect(dated.get(`https://relayium.com${urlPath("terms", lang)}`), lang).toBe("2026-08-13");

@@ -2,13 +2,13 @@
 const en = {
   title: "Privacy Policy",
   description:
-    "How Relayium handles files and ephemeral text: content is end-to-end encrypted, live message bodies are never stored by Relayium, and stored download links keep files zero-knowledge encrypted.",
+    "How Relayium handles end-to-end encrypted transfers, temporary download links and optional file collection with server-managed receiving keys.",
   updatedLabel: "Last updated",
-  updated: "2026-12-22",
+  updated: "2026-12-30",
   otherDocLabel: "Terms of Service",
   lead: [
     "Relayium is built so that your files and ephemeral text stay yours. Local browser sessions are direct; cross-network browser sessions may carry end-to-end encrypted ciphertext through TURN; CLI pairing-code sessions do so whenever the server issues a relay for the code; and stored download links hold only zero-knowledge encrypted file ciphertext.",
-    "This page explains the little data the service does handle, and the data it deliberately never sees.",
+    "File collection with account access is optional. The server holds the receiving key and can decrypt those submissions.",
   ],
   sections: [
     {
@@ -41,8 +41,14 @@ const en = {
       ],
     },
     {
-      heading: "Content we cannot read",
-      body: ["Relayium servers never receive the following in plaintext and cannot decrypt them:"],
+      heading: "File collection and the limits of server access",
+      body: [
+        "File collection starts off. We record the agreement version and acceptance time for your account when you activate it. Guests can upload without an account. Upload passwords control submission only.",
+        "With account access, the sender’s browser encrypts files and the file list before upload. The server stores an encrypted copy of each receiving key and random invitation, protected by a separate master key. The server can decrypt files, file names, answers and contact details. This mode does not provide end-to-end encryption.",
+        "After checking the account and link, the server returns the receiving key to the signed-in browser. Anyone signed in to that account can download unexpired files. Closing the link stops new submissions. Existing files retain their expiry dates. The server removes its key copy when the link record is deleted during cleanup.",
+        "The service also processes link titles and settings, counts, sizes and timestamps. The creating browser may retain an encrypted local key for backup and sync. Older local keys are never moved automatically. Enabling account access for an older link also lets the server decrypt previous submissions on that link.",
+        "For live transfers and ordinary stored download links, Relayium servers cannot decrypt the following.",
+      ],
       bullets: [
         "The contents of your files.",
         "The names of your files.",
@@ -63,7 +69,7 @@ const en = {
       ],
       bullets: [
         "What is recorded includes byte volumes, stored-object sizes, measurement times and the per-allocation accounting metadata described above, linked to your account.",
-        "What is not: your file contents, file names, and message bodies stay encrypted and unreadable to us. Separately from account metering, we retain three first-party, identifier-free monthly aggregate action counts for cross-network pairing: successful code mints, the first admitted socket for a live code, and the first transition to two admitted peers. Each aggregate contains only UTC month, one of those three fixed stages, and a nonnegative count—never an identifier, event row, exact timestamp, or content metadata.",
+        "Usage records exclude file contents, file names and message bodies. Separately from account metering, we retain three first-party, identifier-free monthly aggregate action counts for cross-network pairing: successful code mints, the first admitted socket for a live code, and the first transition to two admitted peers. Each aggregate contains only UTC month, one of those three fixed stages, and a nonnegative count—never an identifier, event row, exact timestamp, or content metadata.",
         "Those three product-interaction totals are bounded, best-effort lower-bound action counts, not unique users, a cohort, or an exact conversion rate. Any displayed ratio divides same-month action totals and is not cohort conversion. Our apps and website carry no advertising or third-party analytics SDK, and neither the aggregate nor the account meters are used to track you across other apps or websites.",
         "You can see your account-linked usage totals at any time on your account page, in the app or on the web. The identifier-free aggregate appears only in the administrator overview; the database does not store it against your account and contains no field linking it to an account.",
       ],
@@ -145,13 +151,13 @@ const en = {
 const zh = {
   title: "隐私政策",
   description:
-    "Relayium 如何处理文件与临时文本：内容采用端到端加密，Relayium 不存储实时消息正文，暂存下载链接中的文件保持零知识加密。",
+    "了解 Relayium 如何处理端到端加密传输、暂存下载链接，以及可选的文件收集服务如何托管收件密钥。",
   updatedLabel: "最后更新",
-  updated: "2026-12-22",
+  updated: "2026-12-30",
   otherDocLabel: "服务条款",
   lead: [
     "Relayium 的设计宗旨是让你的文件与临时文本始终属于你。浏览器局域网会话直接连接；跨网络浏览器会话可能通过 TURN 传输端到端加密的密文；CLI 配对码会话在服务器为该码签发中继时也是如此；暂存下载链接只保存零知识加密的文件密文。",
-    "本页说明本服务确实会处理的少量数据，以及它刻意从不接触的数据。",
+    "文件收集默认关闭。开通账号收件后，服务器保管收件密钥，可以解密这种链接收到的内容。",
   ],
   sections: [
     {
@@ -182,8 +188,14 @@ const zh = {
       ],
     },
     {
-      heading: "我们无法读取的内容",
-      body: ["以下内容不会以明文到达 Relayium 服务器，服务器也无法解密："],
+      heading: "文件收集与服务器可读取的范围",
+      body: [
+        "首次开通时，我们会按账号记录协议版本和同意时间。提交者无需注册。收件密码只控制上传权限。",
+        "账号收件时，提交者的浏览器在上传前加密文件和清单。服务器使用单独保管的主密钥，加密存储每条链接的收件密钥及随机邀请凭据。因此服务器能够解密文件、文件名、表单回答和联系方式。此方式不提供端到端加密。",
+        "服务器核对账号和链接归属后，把收件密钥发给已登录的浏览器。任何能登录该账号的人都可以下载未到期的文件。关闭链接会停止新提交，已收文件仍按原期限保留。清理任务删除链接记录时会一并删除对应的托管密钥。",
+        "服务还会处理链接标题、设置、数量、大小和时间等信息。创建链接的浏览器可保留加密的本机密钥副本，供备份和同步。旧链接的本机密钥不会自动迁移。为某条旧链接启用账号收件后，服务器也能解密这条链接以前收到的内容。",
+        "在实时传输和普通暂存下载链接中，服务器无法解密以下内容。",
+      ],
       bullets: ["你的文件内容。", "你的文件名。", "你的实时文本消息正文。", "你的加密密钥。"],
     },
     {
@@ -199,7 +211,7 @@ const zh = {
       ],
       bullets: [
         "会记录的包括字节量、暂存对象大小、测量发生的时间，以及上文说明的按分配计量元数据，并与你的账号关联。",
-        "不会记录的：你的文件内容、文件名与消息正文始终加密，我们无法读取。除账号用量计量外，我们还保存三项第一方、无标识符的跨网络配对月度聚合动作数：成功铸码、某个有效码首次接纳连接，以及首次变为两个已接纳端。每项聚合只包含 UTC 月份、上述三个固定阶段之一和非负整数计数，绝不包含标识符、事件明细、精确时间戳或内容元数据。",
+        "用量记录不包含文件内容、文件名或消息正文。除账号用量计量外，我们还保存三项第一方、无标识符的跨网络配对月度聚合动作数：成功铸码、某个有效码首次接纳连接，以及首次变为两个已接纳端。每项聚合只包含 UTC 月份、上述三个固定阶段之一和非负整数计数，绝不包含标识符、事件明细、精确时间戳或内容元数据。",
         "这三项产品交互总数是有界、尽力写入的动作数下界，不是独立用户数、同期群或精确转化率。页面上的比率只用同月动作总数相除，并不是同期群转化。我们的 App 与网站不含任何广告或第三方分析 SDK；这些聚合与账号用量计数都绝不会用于跨其他 App 或网站追踪你。",
         "你随时可以在 App 或网页的账号页面查看与自己账号关联的用量。无标识符聚合只显示在管理员总览中；数据库不按账号保存这些聚合，也不含将其连接到账号的字段。",
       ],

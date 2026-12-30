@@ -1,3 +1,4 @@
+// The maintained privacy, security and terms pages added account-managed file collection on 2026-12-30.
 import { describe, expect, it } from "vitest";
 import { LANGS, MAINTAINED_LANGS } from "../../shared.mjs";
 import privacy from "./privacy.mjs";
@@ -62,7 +63,7 @@ describe("legal pages describe temporary text accurately", () => {
       // same maintained copy. The seven frozen translations keep the date their
       // prose was last actually true for.
       expect(privacy.langs[lang].updated).toBe(
-        MAINTAINED_LANGS.includes(lang) ? "2026-12-22" : "2026-08-13",
+        MAINTAINED_LANGS.includes(lang) ? "2026-12-30" : "2026-08-13",
       );
       expect(all).toMatch(TEXT_WORD[lang]);
       expect(all).toMatch(ONLINE_WORD[lang]);
@@ -92,7 +93,7 @@ describe("legal pages describe temporary text accurately", () => {
       // stored-encryption guard below. The frozen seven keep the date their
       // prose was last actually true for.
       expect(terms.langs[lang].updated).toBe(
-        MAINTAINED_LANGS.includes(lang) ? "2026-09-03" : "2026-08-13",
+        MAINTAINED_LANGS.includes(lang) ? "2026-12-30" : "2026-08-13",
       );
       expect(all).toMatch(TEXT_WORD[lang]);
       expect(liveText, `terms.${lang}.liveText`).toBeDefined();
@@ -162,7 +163,7 @@ describe("legal pages describe temporary text accurately", () => {
       const limits = sectionBlob(security, lang, 7);
 
       // Only the maintained pages describe optional local key retention.
-      expect(security.langs[lang].updated).toBe(MAINTAINED_LANGS.includes(lang) ? "2026-12-22" : "2026-08-02");
+      expect(security.langs[lang].updated).toBe(MAINTAINED_LANGS.includes(lang) ? "2026-12-30" : "2026-08-02");
       for (const token of ["X25519", "AES-256-GCM", "CLI"]) {
         expect(browserCrypto, `security.${lang}.browserCrypto.${token}`).toContain(token);
       }
@@ -181,6 +182,17 @@ describe("legal pages describe temporary text accurately", () => {
       expect(text).toMatch(ONLINE_WORD[lang]);
       expect(limits).toMatch(/message|消息|メッセージ|메시지|Nachricht|رسائل|mensajes|mensagens/i);
       expect(all).toMatch(/metadata|元数据|メタデータ|메타데이터|Metadaten|métadonnées|وصفية|metadatos|metadados/i);
+    });
+  }
+
+  for (const lang of MAINTAINED_LANGS) {
+    it("discloses optional file collection and server decryption in " + lang, () => {
+      for (const doc of [privacy, terms, security]) {
+        const copy = blob(doc, lang);
+        expect(copy).toMatch(lang === "zh" ? /文件收集默认关闭/ : /file collection (?:starts off|is off by default)/i);
+        expect(copy).toMatch(lang === "zh" ? /服务器.{0,36}能.{0,1}解密/ : /server.{0,75}can (?:also )?decrypt/i);
+        expect(copy).toMatch(lang === "zh" ? /不提供端到端加密/ : /does not provide end-to-end encryption|not end-to-end encryption/i);
+      }
     });
   }
 

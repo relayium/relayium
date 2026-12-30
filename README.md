@@ -25,11 +25,12 @@ the same network without signing in, create a pairing code for a remote session,
 an encrypted link for later pickup. [Compare transfer modes](https://relayium.com/transfer-modes/)
 and [check current limits](https://relayium.com/pricing).
 
-The web [file collection module](docs/file-collection.md) lets other people
-upload without an account. Use a fixed email link with a replaceable six-digit
-password, or a random link with or without a password. Random links can accept
-a single submission. Review and save files before expiry on a device with your
-receiving keys.
+Web [file collection](docs/file-collection.md) is off by default. Review the
+agreement before enabling uploads from guests. Use a fixed email link with a
+replaceable six-digit password or a random link with or without a password.
+Random links can accept a single submission. With account access you can sign
+in to download before expiry in any browser. **The server holds an encrypted
+copy of the receiving key and can decrypt these submissions.**
 
 The **next-generation file and ephemeral text transfer protocol** keeps content
 **end-to-end encrypted by default**. The sender and recipient hold the keys.

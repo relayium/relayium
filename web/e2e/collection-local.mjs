@@ -2,19 +2,24 @@
 // The fixture has its own verified synthetic account. Never consume an external login.
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { startGoServer } from "./go-server.mjs";
 
-const scenarios = ["collection", "collection-delivery", "collection-forms", "collection-continuity"];
+const scenarios = ["collection", "collection-delivery", "collection-forms", "collection-continuity", "collection-account"];
 const selected = process.argv.slice(2);
 for (const name of selected.length ? selected : scenarios) {
   if (!scenarios.includes(name)) throw new Error("Unknown collection scenario");
-  const server = await startGoServer({
-    port: 19193,
-    env: { RELAYIUM_MAIL_TRANSPORT: "dev-log-links" },
-  });
+  const root = name === "collection-account" ? await mkdtemp(join(tmpdir(), "collection-account-")) : undefined;
+  let server;
   try {
+    const start = (key = "") => startGoServer({
+      port: 19193, root,
+      env: { RELAYIUM_MAIL_TRANSPORT: "dev-log-links", RELAYIUM_COLLECTION_KEY_FILE: key },
+    });
+    server = await start();
     const post = async (path, body) => {
       const response = await fetch(server.base + "/api/auth/" + path, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -41,7 +46,18 @@ for (const name of selected.length ? selected : scenarios) {
       }
       if (!token) throw new Error("Missing local verification message");
       const verified = await post("email/verify", { token: decodeURIComponent(token), password });
-      return { email, password, session: localSession(verified) };
+      const session = localSession(verified);
+      if (!root) {
+        // These four local-key compatibility cases start with an enrolled account.
+        const headers = { "Content-Type": "application/json", Cookie: "relayium_session=" + session };
+        const { owner, collectionAgreement } = await (await fetch(server.base + "/api/collections", { headers })).json();
+        if (!owner || collectionAgreement !== "collection-local-v1") throw new Error("Expected local mode");
+        const activation = await fetch(server.base + "/api/collections/agreement", {
+          method: "PUT", headers, body: JSON.stringify({owner, notice: collectionAgreement, accepted: true}),
+        });
+        if (activation.status !== 204) throw new Error("Local collection activation failed");
+      }
+      return { email, password, session };
     }
     const { email, password, session } = await registerFixture();
     // The pagination / resume fixtures require a Plus-sized collection.
@@ -55,6 +71,16 @@ for (const name of selected.length ? selected : scenarios) {
       } finally {
         db.close();
       }
+    }
+    if (root) {
+      const { checkLogin } = await import("./collection-account.mjs");
+      await checkLogin(server.base, email, password, async () => {
+        await server.stop();
+        const file = join(root, "fixture.key");
+        await writeFile(file, randomBytes(32), {mode: 0o600, flag: "wx"});
+        server = await start(file);
+      });
+      continue;
     }
     delete process.env.COLLECTION_TEST_OTHER_SESSION;
     delete process.env.COLLECTION_TEST_NEW_SESSION;
@@ -78,6 +104,7 @@ for (const name of selected.length ? selected : scenarios) {
     delete process.env.COLLECTION_TEST_NEW_SESSION;
     delete process.env.COLLECTION_TEST_SESSION;
     delete process.env.COLLECTION_TEST_URL;
-    await server.stop();
+    try { await server?.stop(); }
+    finally { if (root) await rm(root, { recursive: true, force: true }); }
   }
 }

@@ -98,6 +98,7 @@ func (g *collectThrottle) verify(l collectLink, password, ip string, now int64) 
 }
 
 type collectRequest struct {
+	AccountNotice                    string `json:"accountNotice,omitempty"`
 	Token, Password, Sealed, Session string
 	Files, Plain, Wire               int64
 	Manifest                         []byte
@@ -235,7 +236,15 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 		l.Bytes = p.Bytes
 		l.Submissions = p.Submissions
 	}
+	if err = db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM collection_account_keys WHERE link=?)", l.ID).Scan(&l.AccountManaged); err != nil {
+		collectFail(w, 503)
+		return
+	}
 	starting := r.URL.Path == "/api/collect/uploads"
+	if starting && ((l.AccountManaged && in.AccountNotice != collectionNotice) || (!l.AccountManaged && in.AccountNotice != "")) {
+		collectFail(w, 409)
+		return
+	}
 	if starting {
 		if !in.validUpload() {
 			collectFail(w, 400)
@@ -279,7 +288,7 @@ func (s *Service) openCollection(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = db.ExecContext(ctx, `INSERT INTO collection_controls(link,opens) VALUES(?,1)
    ON CONFLICT(link) DO UPDATE SET opens=opens+1`, l.ID)
-		httpx.WriteJSON(w, 200, map[string]any{"form": form, "remainingCount": count, "style": profile.collectionStyle, "title": l.Title, "description": l.Description, "files": min(p.Files, l.Files), "remaining": min(remaining, st.MaxFileSize), "maxWire": st.MaxFileSize, "expires": l.Expires, "publicKey": l.PublicKey})
+		httpx.WriteJSON(w, 200, map[string]any{"accountManaged": l.AccountManaged, "form": form, "remainingCount": count, "style": profile.collectionStyle, "title": l.Title, "description": l.Description, "files": min(p.Files, l.Files), "remaining": min(remaining, st.MaxFileSize), "maxWire": st.MaxFileSize, "expires": l.Expires, "publicKey": l.PublicKey})
 		return
 	}
 	if in.Files > min(l.Files, p.Files) || in.Plain > remaining || in.Wire > st.MaxFileSize {

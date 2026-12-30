@@ -3299,6 +3299,7 @@ func purgeTransientUserDataTx(ctx context.Context, tx *sql.Tx, userID string) ([
 		{`DELETE FROM inbox_tasks WHERE user_id=?`, []any{userID}},
 		{`DELETE FROM devices WHERE user_id=?`, []any{userID}},
 		{`DELETE FROM magic_tokens WHERE email=(SELECT email FROM users WHERE id=?)`, []any{userID}},
+		{`DELETE FROM collection_agreements WHERE owner=?`, []any{userID}},
 		{`DELETE FROM collection_profiles WHERE owner=?`, []any{userID}},
 		{`DELETE FROM collection_daily WHERE owner=?`, []any{userID}},
 		{`DELETE FROM collection_copies WHERE link IN (SELECT id FROM collections WHERE owner=?)`, []any{userID}},
@@ -3498,6 +3499,7 @@ func (s *SQLiteStore) ArchiveAndPurgeUser(ctx context.Context, userID string, no
 		// A-M8 relay-attribution budget rows name the user; no FK, so explicit.
 		{`DELETE FROM relay_attrib_budget WHERE user_id=?`, []any{userID}},
 		{`DELETE FROM relay_attrib_owed WHERE user_id=?`, []any{userID}},
+		{`DELETE FROM collection_agreements WHERE owner=?`, []any{userID}},
 		{`DELETE FROM collection_profiles WHERE owner=?`, []any{userID}},
 		{`DELETE FROM collection_daily WHERE owner=?`, []any{userID}},
 		{`DELETE FROM collection_copies WHERE link IN (SELECT id FROM collections WHERE owner=?)`, []any{userID}},

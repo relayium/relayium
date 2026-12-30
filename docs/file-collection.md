@@ -1,7 +1,40 @@
 # Collect files
 
-Sign in at `/collect` to create an upload link. Anyone using a link can only
-upload. Sign in with your receiving keys to review and save files before expiry.
+File collection is off by default. Sign in at `/collect`, review the agreement
+and check the acknowledgment before selecting **Agree and enable file collection**.
+Activation applies to this account. It does not create an address or move existing
+keys. Guests can submit files without a Relayium account. No invitation or
+upload password grants download access.
+
+## Account access and privacy
+
+With **Account access**, sign in to the same account on the same site in any
+browser to see your links, manage upload passwords and download unexpired files.
+No sync code, original browser or backup is needed. Anyone signed in to your
+account has this access. Sign out when you finish on shared devices.
+
+- The recipient’s browser creates a distinct key pair per link. The service
+  encrypts the receiving private key and any random invitation with AES-256-GCM
+  using a separately provisioned master key. The encrypted record is bound to
+  the account, link, public key and invitation hash.
+- The sender’s browser encrypts the files and file list with a new random key
+  for each batch. It seals that key to the receiving public key before upload.
+- The server verifies the signed-in browser owns the link, then returns the
+  receiving key for decryption in that browser. **The server can decrypt these
+  files, names, contact details and messages. This mode does not provide
+  end-to-end encryption.** The upload page discloses this before file selection.
+  Reopen the page if the link changes while you have it open.
+- Ordinary download links, live transfers and Device Inbox retain their own
+  encryption models. An operator running a local-key-only server offers a
+  different agreement. Its receiving keys require local recovery on a new browser.
+
+**Older links.** From a browser that has a link’s original key, select
+**Enable account access** for that link and review the confirmation. If needed,
+restore the original key first. This irreversible choice covers previous and
+future submissions on this link. The URL, password and file expiry dates stay
+the same. Cancel to keep the original protection. A missing key cannot be
+reconstructed from an account login. Closing the old link lets you set up a
+new one for future uploads. Existing files still require their original key.
 
 ## Choosing an address
 
@@ -12,8 +45,9 @@ upload. Sign in with your receiving keys to review and save files before expiry.
   Leading zeroes are allowed.
   **Change password** keeps the URL and received files intact. Saving a new
   password immediately invalidates the old one and interrupts pending uploads.
-  A signed-in browser can display the active email URL. To show, copy or change
-  its password and save files, use the browser that created the link or
+  For account-managed links, any signed-in browser can show or change the
+  current six-digit code. Older passwords without a sealed copy must be replaced
+  to enable copying. For local-only links, use the original browser or
   [restore the receiving keys](#moving-to-another-browser).
   **Copy link** and the QR code contain only the URL. **Copy link and password**
   includes the password in a ready-to-send message. Share it only with intended
@@ -81,7 +115,11 @@ new fixed link explicitly by setting its own password.
 
 ## Moving to another browser
 
-Each address has a private key stored locally in IndexedDB, wrapped with a
+Account-managed links open after sign-in. Backup and sync are optional and
+operate only on keys stored in the current browser. Automatic access on a new
+browser does not add a persistent copy to its key vault.
+
+For local-only links, the private key is stored locally in IndexedDB, wrapped with a
 non-extractable AES-GCM key. Signing in alone cannot recover it. Before
 clearing site data or switching browsers, open **Back up or restore collection
 keys** on the original browser.
@@ -121,7 +159,7 @@ Sync is optional. A sync code is independent of each backup code and of the
 sender PIN. The service stores a commitment to the code and encrypted copies
 of address keys and temporary invitations. It cannot recover a lost code.
 Keep separate backups. **Disable and delete synced copies** removes the
-server copies for the account. Browsers retain keys they already obtained.
+sync copies for the account. It does not remove account-managed keys. Browsers retain keys they already obtained.
 Close an old address and create a new one to stop using a compromised key.
 
 ## Receiving files
@@ -232,7 +270,7 @@ back to periodic checks. You can also refresh manually.
   separately. Check any failed items before retrying.
 
 Anyone with access can submit arbitrary content. Verify the sender and inspect
-files before opening them. The server cannot scan encrypted contents.
+files before opening them. The service does not verify that a submission is safe to open.
 
 Pin addresses to the top or collapse them in this browser. **Edit settings**
 changes the title, description, optional password and expiry. Fixed email links always require a password. Legacy random addresses
@@ -345,6 +383,34 @@ one nonempty file. On a plan upgrade, the owner can explicitly raise an
 existing link's limits without changing its URL or clearing prior use.
 New lower plan caps apply to admission immediately.
 
+## Server configuration for account access
+
+Before enabling account access, deploy compatible server and web versions.
+Set `RELAYIUM_COLLECTION_KEY_FILE` to an absolute path to a dedicated regular
+file with exactly 32 random binary bytes, readable only by the service user
+(mode 0400 or 0600). Keep the file outside the database, source tree, web
+root and logs. Use a protected secret mount on each instance with the same
+key and back it up separately. Serve the application and API over HTTPS.
+Never record request or response bodies on collection endpoints.
+
+Without a configured key on a fresh database, the server offers only the
+local-key agreement. After provisioning, startup checks the stored fingerprint
+and fails if the key is missing, invalid or changed. Do not generate a new
+file on restart or replace it in place. There is no automatic key rotation.
+Restore the matching key and database together. Avoid mixed-version writers
+or a downgrade to a release unaware of custody and upload disclosures.
+
+`PUT /api/collections/agreement` records the authenticated owner, agreement
+version and acceptance time. Local-only consent does not authorize custody.
+New web links on a managed server include the receiving material in the
+creation transaction. `PUT /api/collections/{link}/account-key` migrates an
+individual link with its original key, current revision and explicit notice.
+Wait until pending submissions finish. `POST /api/collections/account-keys`
+requires an owner browser session. It returns only requested keys, with
+private no-store responses. Closing a link keeps unexpired files accessible.
+When the link record is cleaned up, its managed envelope is deleted with it.
+The guest API never returns the receiving private key.
+
 ## Integration notes
 
 Serve the built `collect.html` shell at `/collect` and the private `receive.html`
@@ -382,9 +448,9 @@ permissions. A private mail server and Web Push are independent options.
 
 Guest access uses a distinct
 `/api/collect/` namespace and a per-upload credential. The holder cannot list
-or fetch submissions. Temporary invitations are stored as hashes. PINs and
-passwords are verified with bcrypt. PIN recovery for the creating browser
-uses a sealed copy. After a lost start response, the client retries once
+or fetch submissions. The service looks up temporary invitations by hash. Account access also
+retains an encrypted invitation. PINs and passwords are verified with bcrypt.
+Fixed PIN recovery uses a sealed copy. After a lost start response, the client retries once
 with the same session and encrypted payload. The service only returns the
 pending upload ID before the first bytes arrive, for a matching request
 on the same live revision. Scheduled cleanup rotates due PINs. Expired PINs are

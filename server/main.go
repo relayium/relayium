@@ -1026,6 +1026,9 @@ func main() {
 
 			DisableBillingDuplicateAutoCancel: !*billingDuplicateAutoCancel,
 		})
+		if err := acct.ConfigureCollectionKeys(os.Getenv("RELAYIUM_COLLECTION_KEY_FILE")); err != nil {
+			log.Fatal(err)
+		}
 		// Device-IP retention is an account privacy obligation, not a stored-file
 		// feature, so it runs even if blob storage (and its GC) is disabled.
 		bg.Go(func(ctx context.Context) { acct.RunDeviceIPPruner(ctx, time.Minute) })
