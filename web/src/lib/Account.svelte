@@ -513,7 +513,8 @@
           {#if !embedded}<div class="who">{t.account.signedInAs(session().user!.email)}</div>{/if}
 
           {#key session().user!.id}
-            <CollectionMailbox owner={session().user!.id} loginEmail={session().user!.email} />
+            <CollectionMailbox owner={session().user!.id} loginEmail={session().user!.email}
+              reviewAgreement={() => { open = false; navigate("collect"); }} />
           {/key}
           <div class="billing-section">
             <p class="hint plan-line">

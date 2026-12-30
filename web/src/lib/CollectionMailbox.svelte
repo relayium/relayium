@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { lang } from "./i18n.svelte";
   import { collectionMailbox, type Mailbox } from "./collection-mailbox";
 
-  let {owner, loginEmail = "", initial}: {
-    owner: string; loginEmail?: string; initial?: Mailbox;
+  let {owner, loginEmail = "", initial, reviewAgreement}: {
+    owner: string; loginEmail?: string; initial?: Mailbox; reviewAgreement?: () => void;
   } = $props();
+  let disposed = false;
+  onDestroy(() => { disposed = true; });
   const zh = $derived(lang() === "zh");
   let box = $state(untrack(() => initial));
   let mode = $state<"view" | "edit" | "remove">("view");
@@ -28,6 +30,10 @@
       const result = await collectionMailbox(owner, action === "load" ? undefined
         : action === "verify" ? {mode: action, email, request, code}
         : {mode: action, email: action === "remove" ? box!.email : email.trim()});
+      if (result === null) {
+        if (!disposed) reviewAgreement?.();
+        return;
+      }
       if (typeof result === "string") {
         request = result;
         email = email.trim();
@@ -52,28 +58,30 @@
   }
 </script>
 
-<div class="mailbox" data-testid="collection-mailbox">
-  <div class="row">
-    <div class="label">
-      <strong>{zh ? "收件链接邮箱" : "Collection email"}</strong>
-      {#if box?.email}<bdi>{box.email}</bdi>{/if}
+{#if !box}
+  <button type="button" class="btn btn-ghost collection-entry" disabled={busy} onclick={() => run("load")}>
+    {zh ? "文件收集" : "Collect files"}
+  </button>
+{:else}
+  <div class="mailbox" data-testid="collection-mailbox">
+    <div class="row">
+      <div class="label">
+        <strong>{zh ? "收件链接邮箱" : "Collection email"}</strong>
+        {#if box.email}<bdi>{box.email}</bdi>{/if}
+      </div>
+      {#if mode === "view"}
+        {#if box.canSend}
+          <button type="button" class="bind-email" onclick={() => reset("edit")}>
+            {box.relay ? (zh ? "绑定常用邮箱" : "Use another email")
+              : box.email ? (zh ? "更换邮箱" : "Change email")
+              : loginEmail ? (zh ? "验证邮箱" : "Verify email") : (zh ? "绑定邮箱" : "Add email")}
+          </button>
+        {/if}
+        {#if box.bound}
+          <button type="button" class="remove-email" onclick={() => reset("remove")}>{zh ? "解绑" : "Remove"}</button>
+        {/if}
+      {/if}
     </div>
-    {#if !box}
-      <button type="button" disabled={busy} onclick={() => run("load")}>{zh ? "管理" : "Manage"}</button>
-    {:else if mode === "view"}
-      {#if box.canSend}
-        <button type="button" class="bind-email" onclick={() => reset("edit")}>
-          {box.relay ? (zh ? "绑定常用邮箱" : "Use another email")
-            : box.email ? (zh ? "更换邮箱" : "Change email")
-            : loginEmail ? (zh ? "验证邮箱" : "Verify email") : (zh ? "绑定邮箱" : "Add email")}
-        </button>
-      {/if}
-      {#if box.bound}
-        <button type="button" class="remove-email" onclick={() => reset("remove")}>{zh ? "解绑" : "Remove"}</button>
-      {/if}
-    {/if}
-  </div>
-  {#if box}
     {#if mode === "view"}
       <small>{box.relay ? (zh ? "启用邮箱链接会显示这个 Apple 隐私转发地址。" : "Your email link will show this Apple private relay address.")
         : box.email ? (zh ? "已验证。分享固定链接时，对方会看到此邮箱。" : "Verified. People you share the fixed link with will see this email.")
@@ -109,9 +117,9 @@
         </div>
       </form>
     {/if}
-  {/if}
-  {#if error}<small role="alert">{error}</small>{/if}
-</div>
+  </div>
+{/if}
+{#if error}<small role="alert">{error}</small>{/if}
 
 <style>
   .mailbox, .mailbox form { display:grid; gap:9px; min-width:0; text-align:start; overflow-wrap:anywhere; }
@@ -128,5 +136,5 @@
   .mailbox button:disabled { opacity:.6; cursor:default; }
   .mailbox button.primary { background:var(--accent-action); color:white; }
   .mailbox button.bind-email { color:var(--accent-fg); background:var(--accent-bg); border-color:transparent; }
-  .mailbox [role=alert] { color:var(--danger, #b91c1c); }
+  [role=alert] { color:var(--danger, #b91c1c); }
 </style>

@@ -404,7 +404,6 @@
   .collect-owner .collect-head h1 { font-size: 18px; }
 }
 
-.collect-owner .collection-tools:not([hidden]) { display: contents; }
 .collect-owner .link-history {
   min-width: 0;
   border: 1px solid var(--border);
@@ -418,7 +417,6 @@
   font-weight: 600;
   color: var(--accent-fg);
 }
-.collect-owner .link-history > summary small { margin-inline-start: 12px; color: var(--text); }
 .collect-owner .previous-links {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

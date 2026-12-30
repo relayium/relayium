@@ -36,6 +36,8 @@
   const zh = $derived(lang() === "zh");
   const owner = $derived(session().user?.id);
   let data = $state.raw<Dashboard>();
+  // Only the current owner's confirmed activation unlocks the inbox, including legacy links.
+  const enabled = $derived(!!owner && data?.owner === owner && data.collectionEnabled === true);
   let refreshError = $state("");
   let busy = $state(false), error = $state(""), status = $state("");
   let creating = $state(false);
@@ -258,8 +260,7 @@
   let emailPanel = $state<HTMLElement>();
   // Old fixed PINs have their own quota, even after migration.
   function inHistory(link: Link) {
-    return !data?.collectionEnabled || (link.fixed && !link.personal) ||
-      (!!data.accountAccess && !link.accountManaged);
+    return (link.fixed && !link.personal) || (!!data?.accountAccess && !link.accountManaged);
   }
   const historyLinks = $derived((data?.links ?? []).filter(inHistory)
     .sort((a,b) => Number(!!b.personal) - Number(!!a.personal) ||
@@ -272,7 +273,7 @@
   }
   $effect(()=>{
     const d=data,now=time;
-    if (!d || d.owner!==owner) return;
+    if (!enabled || !d) return;
     const next=reminders(d,now,zh);
     untrack(()=>{
       const fresh=next.filter(text=>!notices.includes(text));
@@ -363,11 +364,6 @@
     target.scrollIntoView({ block: "start" });
   }
 
-  async function showSettings() {
-    if (!data?.collectionEnabled) historyOpen = true;
-    await tick();
-    jump(settings);
-  }
   async function showHistory() {
     historyOpen = true;
     await tick();
@@ -459,7 +455,7 @@
       refreshError = "";
       if (!result) return;
       const d = result.data;
-      if (data && (d.version ?? 0) > (data.version ?? 0)) {
+      if (enabled && d.collectionEnabled && (d.version ?? 0) > (data?.version ?? 0)) {
         status = zh ? "收到新文件，请查看下方提交记录。" : "New files received. Review the submissions below.";
         if (browserAlerts && !pushAlerts && !quiet()) void notifyTransfer(zh ? "有新文件待查收。" : "You have new file submissions.","relayium-collection");
       }
@@ -530,7 +526,7 @@
   // Keep exactly one wait across snapshot refreshes, filter changes and
   // visible/hidden transitions with alerts enabled. An aborted browser
   // request may still occupy the server's bounded slot until its deadline.
-  const watchVersion = $derived(data?.version);
+  const watchVersion = $derived(enabled ? data?.version : undefined);
   const shouldWatch = $derived(!hidden || browserAlerts);
   $effect(() => {
     const id = owner, version = watchVersion;
@@ -955,7 +951,7 @@
         <small class="collection-account">{zh ? "当前账户" : "Signed in as"} · <span dir="auto">{session().user?.email}</span></small>
       {/if}
     </div>
-    {#if owner && data?.owner === owner}
+    {#if enabled}
       <div class="actions">
         <button disabled={busy} onclick={() => owner && sync(owner)}>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -963,25 +959,22 @@
           </svg>
           {zh ? "刷新" : "Refresh"}
         </button>
-        {#if data.collectionEnabled || data.links.length}
-          <button onclick={showSettings}>{zh ? "收件设置" : "Settings"}</button>
-        {/if}
+        <button onclick={() => jump(settings)}>{zh ? "收件设置" : "Settings"}</button>
       </div>
     {/if}
   </header>
   {#if refreshError && !awaitingResults}<p role="alert">{refreshError}</p>{/if}
   {#if error}<p role="alert">{error}</p>{/if}
-  {#if status}<p role="status">{status}</p>{/if}
+  {#if enabled && status}<p role="status">{status}</p>{/if}
   {#if !owner}
     <CollectionWelcome />
   {:else if data && owner === data.owner}
     {@const p = data.policy}
-    {#if !data.collectionEnabled}
+    {#if !enabled}
       {#key owner + "/" + data.collectionAgreement}
-        <CollectionAgreement {busy} notice={data.collectionAgreement} hasLinks={!!data.links.length} allowed={p.enabled} enable={enableCollection} />
+        <CollectionAgreement {busy} notice={data.collectionAgreement} allowed={p.enabled} enable={enableCollection} />
       {/key}
-    {/if}
-    {#if data.collectionEnabled || data.links.length}
+    {:else}
     {@const d = data.day}
     {@const createFull = p.createsDay > 0 && d.creates >= p.createsDay}
     {@const sharedFull = (p.submissionsDay > 0 && d.count >= p.submissionsDay) || (p.bytesDay > 0 && d.bytes >= p.bytesDay)}
@@ -996,16 +989,13 @@
       <details class="link-history" bind:open={historyOpen} bind:this={historyPanel}>
         <summary>
           <span>{zh ? "历史收件链接" : "Previous upload links"} · {historyLinks.length}</span>
-          {#if !data.collectionEnabled && countShown}
-            <small>{zh ? "收到的文件" : "Submissions"} · {countShown}</small>
-          {/if}
         </summary>
         {#if historyOpen}
           <div class="previous-links">
             {#if historyLinks.some(l => !l.accountManaged)}
               <p>{data.accountAccess
                 ? (zh ? "在持有原密钥的浏览器逐条迁移，或先恢复备份、连接密钥同步。迁移前仍使用原密钥。" : "Migrate each link in the original browser, or restore a backup or connect key sync here first. Until then, the original keys are required.")
-                : (zh ? "开通与否不影响旧链接。可在原浏览器继续查收，或在这里恢复收件密钥。" : "Existing links keep their current status. Use the original browser or restore your receiving keys here.")}</p>
+                : (zh ? "旧链接仍使用原密钥。可在原浏览器继续查收，或在这里恢复收件密钥。" : "Older links still need their original keys. Use the original browser or restore your receiving keys here.")}</p>
               <div class="actions">
                 <button class="restore-keys" onclick={restoreKeys}>{zh ? "恢复收件密钥" : "Restore receiving keys"}</button>
                 {#if countShown}<button onclick={() => jump(received)}>{zh ? "查看收件" : "View submissions"}</button>{/if}
@@ -1018,7 +1008,6 @@
         {/if}
       </details>
     {/if}
-    <div class="collection-tools" hidden={!data.collectionEnabled && !historyOpen}>
     {#if countShown || filtered || data.overview?.pending || data.overview?.soon}
       <nav class="collect-shortcuts" aria-label={zh ? "收件概览" : "Collection overview"}>
         <button onclick={() => jump(received)}>
@@ -1056,12 +1045,11 @@
             : "Upload passwords only control submission. Anyone signed in to your account can download, so sign out on shared devices. Older links need individual approval. Other transfer modes are unchanged."}</p>
         </details>
       </div>
-    {:else if data.collectionEnabled}
+    {:else}
     <p class="collect-guide">{zh
       ? "把链接发给对方，对方无需登录就能上传。你可以在文件到期前，随时用持有收件密钥的手机或电脑下载。"
       : "Send a link so others can upload without signing in. Download their files before expiry on any phone or computer with your receiving keys."}</p>
     {/if}
-    {#if data.collectionEnabled}
     <section class="collect-purpose personal-area" bind:this={emailPanel} tabindex="-1">
       <div class="purpose-head">
         <span class="purpose-icon"><Icon name="link" size={20} /></span>
@@ -1117,8 +1105,6 @@
         <small role="alert">{zh ? "未能读取收件邮箱，请刷新页面。" : "Could not load your receiving email. Reload this page."}</small>
       {/if}
     </section>
-    {/if}
-    {#if data.collectionEnabled}
     <section class="collect-purpose random-area">
       <div class="purpose-head">
         <span class="purpose-icon"><Icon name="clock" size={20}/></span>
@@ -1133,7 +1119,7 @@
       {/if}
       {#if !p.enabled}
         <p>{zh ? "当前套餐的文件收集暂时停用。" : "Collection is paused for this plan."}</p>
-      {:else if data.collectionEnabled}
+      {:else}
         <div bind:this={modeButtons} class="actions choices" class:choosing={creating}>
           <button class:primary={!creating || requirePassword} aria-pressed={creating && requirePassword}
             disabled={busy || createFull || temporary >= p.links} onclick={() => begin(true)}>
@@ -1151,7 +1137,7 @@
           <small>{zh ? "随机链接数量已达上限。可继续使用已有链接，或关闭一条后再创建。" : "All random link slots are in use. Keep using an existing link or close one to create another."}</small>
         {/if}
       {/if}
-      {#if creating && p.enabled && data.collectionEnabled}
+      {#if creating && p.enabled}
         <form bind:this={requestForm} class="box create-link" onsubmit={e => {e.preventDefault(); void create();}}>
           <div class="line">
             <h3>{zh ? "设置随机链接" : "Set up random link"}</h3>
@@ -1214,7 +1200,6 @@
         {/each}
       {/if}
     </section>
-    {/if}
     {#key owner}<CollectionDeliveries {owner} bind:this={deliveries}/>{/key}
     {#each notices as notice}<p role="status">{notice}</p>{/each}
     <div class="line inbox-heading" class:collect-sticky={selected.length>0||!!saving}>
@@ -1230,7 +1215,7 @@
         </div>
       {/if}
     </div>
-    {#if data.collectionEnabled && !countShown && !filtered && !awaitingResults}
+    {#if !countShown && !filtered && !awaitingResults}
       <div class="empty-inbox">
         <Icon name="inbox" size={28} />
         <div>
@@ -1555,36 +1540,35 @@
         </details>
       </div>
     </section>
-    </div>
+    <dialog bind:this={viewer} class="collect-viewer" onclose={()=>{if(gallery && busy)saving?.abort();closePreview();}}
+      onkeydown={e=>{if(preview?.type.startsWith("image/")){
+        if(e.key==="ArrowLeft")movePhoto(-1);
+        if(e.key==="ArrowRight")movePhoto(1);
+      }}}>
+      {#if preview}
+        <div class="line"><bdi>{preview.name}</bdi><button onclick={()=>viewer?.close()}>{zh?"关闭":"Close"}</button></div>
+        {#if preview.type.startsWith("image/")}
+          <div class="actions">
+            {#if gallery && galleryFiles.length>1}
+              <button disabled={busy} onclick={()=>movePhoto(-1)}>{zh?"上一张":"Previous"}</button>
+              <span>{galleryFiles.indexOf(gallery.index)+1}/{galleryFiles.length}</span>
+              <button disabled={busy} onclick={()=>movePhoto(1)}>{zh?"下一张":"Next"}</button>
+            {/if}
+            <button onclick={()=>zoom=!zoom}>{zoom?(zh?"适应窗口":"Fit"):(zh?"原图":"Actual size")}</button>
+          </div>
+          <div class="photo-scroll"><img class:actual={zoom} src={preview.url} alt={preview.name}/></div>
+        {:else if preview.type.startsWith("audio/")}<audio src={preview.url} controls></audio>
+        {:else if preview.type.startsWith("video/")}<video controls src={preview.url}><track kind="captions"/></video>
+        {:else}
+          <small>{zh?"若浏览器未显示 PDF，请关闭预览并在核实来源后保存到本机查看。":"If the PDF is blank, close the preview and save a local copy after checking the source."}</small>
+          <iframe title={preview.name} sandbox="" src={preview.url}></iframe>
+        {/if}
+      {/if}
+    </dialog>
     {/if}
   {:else if refreshError}
     <button onclick={() => owner && sync(owner)}>{zh ? "重试" : "Retry"}</button>
   {:else}
     <p role="status">{zh ? "正在加载…" : "Loading…"}</p>
   {/if}
-  <dialog bind:this={viewer} class="collect-viewer" onclose={()=>{if(gallery && busy)saving?.abort();closePreview();}}
-    onkeydown={e=>{if(preview?.type.startsWith("image/")){
-      if(e.key==="ArrowLeft")movePhoto(-1);
-      if(e.key==="ArrowRight")movePhoto(1);
-    }}}>
-    {#if preview}
-      <div class="line"><bdi>{preview.name}</bdi><button onclick={()=>viewer?.close()}>{zh?"关闭":"Close"}</button></div>
-      {#if preview.type.startsWith("image/")}
-        <div class="actions">
-          {#if gallery && galleryFiles.length>1}
-            <button disabled={busy} onclick={()=>movePhoto(-1)}>{zh?"上一张":"Previous"}</button>
-            <span>{galleryFiles.indexOf(gallery.index)+1}/{galleryFiles.length}</span>
-            <button disabled={busy} onclick={()=>movePhoto(1)}>{zh?"下一张":"Next"}</button>
-          {/if}
-          <button onclick={()=>zoom=!zoom}>{zoom?(zh?"适应窗口":"Fit"):(zh?"原图":"Actual size")}</button>
-        </div>
-        <div class="photo-scroll"><img class:actual={zoom} src={preview.url} alt={preview.name}/></div>
-      {:else if preview.type.startsWith("audio/")}<audio src={preview.url} controls></audio>
-      {:else if preview.type.startsWith("video/")}<video controls src={preview.url}><track kind="captions"/></video>
-      {:else}
-        <small>{zh?"若浏览器未显示 PDF，请关闭预览并在核实来源后保存到本机查看。":"If the PDF is blank, close the preview and save a local copy after checking the source."}</small>
-        <iframe title={preview.name} sandbox="" src={preview.url}></iframe>
-      {/if}
-    {/if}
-  </dialog>
 </section>

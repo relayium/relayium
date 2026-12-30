@@ -28,11 +28,15 @@ account has this access. Sign out when you finish on shared devices.
   encryption models. An operator running a local-key-only server offers a
   different agreement. Its receiving keys require local recovery on a new browser.
 
-**Older links.** Open **Previous upload links** to see old addresses and
-access your submissions, even if you defer activation. Enabling account access
-does not change whether an existing link accepts uploads. Legacy fixed PIN
-addresses appear here separately from random links. Only open and paused
-random links count toward the random link limit, including those awaiting
+The web inbox stays hidden until the server confirms activation for your
+account. Choosing **Not now**, checking the box without enabling, or failing
+to activate leaves links, passwords, submissions and settings hidden. Return
+to the agreement with **Review agreement**. Expiry dates continue to apply.
+
+**Older links.** After activation, open **Previous upload links** to see old
+addresses. Activation does not change whether a link accepts uploads. Legacy
+fixed PIN addresses appear here separately from random links. Only open and
+paused random links count toward the random link limit, including those awaiting
 migration.
 
 After activation, use a browser that has the link’s original key, choose
@@ -107,10 +111,11 @@ as a local template. Passwords and start times are excluded.
 
 ## Choosing the email for a permanent link
 
-Open **Collection email** in Collect files or in account settings. If your
-sign-in provider has already verified your email, you can use it immediately.
-An Apple private relay address will appear exactly as shown. To use another
-address, choose **Change email** or **Use another email**. If no verified email
+Open **Manage receiving email** in Collect files, or select **Collect files**
+in account settings. Both paths require activation before you can manage
+the email. If your sign-in provider has verified your email, you can use it
+immediately. An Apple private relay address will appear exactly as shown.
+To use another address, choose **Change email** or **Use another email**. If no verified email
 is available, choose **Add email** or **Verify email**. You can always use
 the random link without completing this step.
 

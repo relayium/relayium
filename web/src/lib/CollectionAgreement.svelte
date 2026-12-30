@@ -3,8 +3,8 @@
   import { lang } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
 
-  let { notice, busy, allowed, hasLinks, enable }: {
-    notice?: string; busy: boolean; allowed: boolean; hasLinks: boolean;
+  let { notice, busy, allowed, enable }: {
+    notice?: string; busy: boolean; allowed: boolean;
     enable: (version: string) => Promise<void>;
   } = $props();
   const zh = $derived(lang() === "zh");
@@ -26,7 +26,7 @@
     <small>{managed ? (zh ? "账号收件未开通" : "Account access off") : (zh ? "未开通" : "Off")}</small>
   </div>
   {#if deferred}
-    <p>{zh ? "已暂缓开通。原有链接和文件保持不变。" : "Activation deferred. Existing links and files are unchanged."}</p>
+    <p>{zh ? "文件收集尚未开通。开通后才能查看收件链接、文件和设置。原有链接和文件的到期时间不变。" : "File collection is off. Enable it to see your links, files and settings. Existing expiry dates are unchanged."}</p>
     <button class="review-agreement" onclick={() => defer(false)}>{zh ? "查看协议并开通" : "Review agreement"}</button>
   {:else}
   <p>{zh
@@ -43,7 +43,7 @@
         : "Anyone signed in to your account can manage these links and passwords and download unexpired files. Only file collection is affected."}</p>
     </div>
     <details class="key-details">
-      <summary>{zh ? "了解更多：文件和密钥如何保存" : "How files and keys are protected"}</summary>
+      <summary>{zh ? "文件和密钥如何保存？" : "How files and keys are protected"}</summary>
       <ol>
         <li><strong>{zh ? "上传前" : "Before upload"}</strong> {zh
           ? "提交者的浏览器为每批文件生成随机密钥，加密文件和清单，再用链接的公钥加密这把密钥。"
@@ -67,9 +67,9 @@
         : "The sender’s browser encrypts files and lists. The server stores ciphertext, titles, descriptions, sizes and expiry dates. Your browser holds the receiving keys. Restore a backup or connect key sync on another browser. Losing all copies means losing access to prior files."}</p>
     </div>
   {/if}
-  {#if hasLinks}
-    <p>{zh ? "旧链接保持不变。查收旧文件仍需原密钥。" : "Existing links stay unchanged and still need their original keys."}</p>
-  {/if}
+  <p>{zh
+    ? "同意并开通后，才能查看收件链接、文件和设置。开通不会自动迁移旧链接，查收旧文件仍需原密钥。"
+    : "Agree and enable file collection to see your links, files and settings. Older links still need their original keys until you migrate them."}</p>
   {#if notice !== localNotice && !managed}
     <p role="alert">{zh ? "暂时无法加载当前协议，请稍后刷新。" : "The current agreement is unavailable. Reload shortly."}</p>
   {:else if !allowed}

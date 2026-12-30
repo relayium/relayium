@@ -77,3 +77,25 @@ it("does not accept a mailbox belonging to a different session", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({...empty, owner:"other"})));
   await expect(collectionMailbox(empty.owner)).rejects.toBe(409);
 });
+
+it.each([false, undefined, "false"])("withholds the mailbox unless activation is confirmed (%s)", async collectionEnabled => {
+  const send = vi.fn().mockResolvedValue(Response.json({
+    owner: empty.owner, collectionEnabled, mailbox: {...empty, email:"private@example.test"},
+  }));
+  vi.stubGlobal("fetch", send);
+  const reviewAgreement = vi.fn();
+  app = mount(CollectionMailbox, {target, props: {owner: empty.owner, reviewAgreement}});
+  flushSync();
+  expect(send).not.toHaveBeenCalled();
+  button(".collection-entry").click();
+  await vi.waitFor(() => expect(reviewAgreement).toHaveBeenCalledOnce());
+  expect(target.querySelector(".mailbox, .bind-email, .remove-email")).toBeNull();
+  expect(target.textContent).not.toContain("private@example.test");
+});
+
+it("rejects a mismatched mailbox inside an enabled account snapshot", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({
+    owner: empty.owner, collectionEnabled: true, mailbox: {...empty, owner:"other"},
+  })));
+  await expect(collectionMailbox(empty.owner)).rejects.toBe(409);
+});

@@ -27,12 +27,29 @@ async function pressVisible(t, selector) {
   await t.waitFor(button + "?.getClientRects().length && !" + button + ".disabled", selector, 6000);
   await t.evaluate(button + ".click()");
 }
+// A collapsed panel still exposes its controls and contents. Nothing behind
+// the agreement should mount, even for a returning owner with existing files.
+async function assertAgreementOnly(page) {
+  assert.ok(await page.evaluate('!!document.querySelector(".agreement")'));
+  const privateUI = [
+    ".collect-head .actions", ".link-history", ".previous-links", ".collection-tools",
+    ".personal-area", ".random-area", ".address-card", ".collect-shortcuts",
+    ".inbox-heading", ".receipt", ".collect-settings", ".key-panel", ".collect-viewer",
+    ".show-code", ".fixed-url", ".review-previous", ".migrate-account", ".mailbox",
+  ];
+  assert.ok(await page.evaluate('!document.querySelector(' + JSON.stringify(privateUI.join(",")) + ')'),
+    "Unactivated account must not mount collection controls or history");
+  assert.ok(await page.evaluate('!document.body.textContent.includes("Legacy submission")'));
+}
 async function enable(page) {
   await wait(page, ".agreement .agree-collection");
+  await assertAgreementOnly(page);
   assert.ok(await page.evaluate('!document.querySelector(".agree-collection").checked && document.querySelector(".enable-collection").disabled && !document.querySelector(".choices,.code-editor")'));
   await pressVisible(page, ".agree-collection");
+  await assertAgreementOnly(page);
   await pressVisible(page, ".defer-collection");
   await wait(page, ".review-agreement");
+  await assertAgreementOnly(page);
   assert.ok(await page.evaluate('!document.querySelector(".choices,.code-editor,.enable-collection")'));
   assert.ok(await page.evaluate('fetch("/api/collections").then(r=>r.json()).then(d=>d.collectionEnabled===false)'));
   await pressVisible(page, ".review-agreement");
@@ -93,23 +110,76 @@ export async function checkLogin(base, email, password, upgrade) {
     await setWideViewport(zhPage, 320, 800);
     await fits(zhPage, "Chinese agreement");
     assert.ok(await zhPage.evaluate('document.querySelector(".agreement").innerText.includes("服务器会保管收件密钥") && !document.querySelector(".migrate-account,.choices")'));
+    await assertAgreementOnly(zhPage);
+    await pressVisible(zhPage, ".defer-collection");
+    await wait(zhPage, ".review-agreement");
+    await assertAgreementOnly(zhPage);
+    await zhPage.send("Page.reload", {ignoreCache:true});
+    await wait(zhPage, ".agree-collection");
+    await assertAgreementOnly(zhPage);
+    assert.ok(await zhPage.evaluate('!document.querySelector(".agree-collection").checked && document.querySelector(".enable-collection").disabled'));
+    async function accountSettings(activated) {
+      const tab = await newTab(one.browser, base + "/me", boot);
+      await pressVisible(tab, ".account-settings summary");
+      assert.ok(await tab.evaluate('!document.querySelector(".account-settings .mailbox,.bind-email,.remove-email")'),
+        "Account settings must not expose the collection email before checking consent");
+      await pressVisible(tab, ".account-settings .collection-entry");
+      if (activated) {
+        await wait(tab, ".account-settings .mailbox bdi");
+        assert.equal(await tab.evaluate('document.querySelector(".account-settings .mailbox bdi").textContent'), email);
+        await wait(tab, ".account-settings .bind-email");
+      } else {
+        await wait(tab, ".agreement");
+        await assertAgreementOnly(tab);
+      }
+      await one.browser.send("Target.closeTarget", {targetId:tab.targetId});
+    }
+    await accountSettings(false);
     await one.browser.send("Target.closeTarget", {targetId:zhPage.targetId});
     const page = await newTab(one.browser, base + "/collect", 'localStorage.setItem("relayium-lang","en")');
     await wait(page, ".agreement");
     await setWideViewport(page, 390, 844);
     await fits(page, "English agreement");
     assert.ok(await page.evaluate('document.querySelector(".agreement").innerText.includes("server can decrypt")'));
-    assert.ok(await page.evaluate('!document.querySelector(".key-details").open && !document.querySelector(".link-history").open && !document.querySelector(".personal-area,.random-area,.address-card") && !document.querySelector(".collect-settings").getClientRects().length'));
+    await assertAgreementOnly(page);
+    assert.ok(await page.evaluate('!document.querySelector(".key-details").open'));
     await pressVisible(page, ".key-details summary");
     assert.ok(await page.evaluate('document.querySelector(".key-details").innerText.includes("AES-256-GCM")'));
-    await pressVisible(page, ".link-history summary");
-    await wait(page, ".previous-links .fixed-url");
-    assert.ok(await page.evaluate('document.querySelectorAll(".previous-links article").length===2 && !document.querySelector(".choices,.migrate-account,.replace-email")'));
-    await pressVisible(page, ".previous-links .restore-keys");
-    await page.waitFor('document.activeElement?.tagName === "SUMMARY"', "restore panel", 3000);
+    await assertAgreementOnly(page);
+
+    // A rejected activation must leave both the old and new inbox locked.
+    await page.evaluate(`(() => {
+      const send = window.fetch.bind(window);
+      window.fetch = (url, init) => {
+        if (url === "/api/collections/agreement" && init?.method === "PUT") {
+          window.fetch = send;
+          return new Promise(resolve => {
+            window.rejectActivation = () => resolve(new Response(null, { status: 503 }));
+          });
+        }
+        return send(url, init);
+      };
+    })()`);
+    await pressVisible(page, ".agree-collection");
+    await pressVisible(page, ".enable-collection");
+    await page.waitFor('!!window.rejectActivation && document.querySelector(".enable-collection").disabled', "activation pending", 3000);
+    await assertAgreementOnly(page);
+    await page.evaluate("window.rejectActivation(); delete window.rejectActivation");
+    await wait(page, ".collect-owner [role=alert]");
+    await assertAgreementOnly(page);
+    await pressVisible(page, ".defer-collection");
+    await pressVisible(page, ".review-agreement");
     await enable(page);
+    await accountSettings(true);
     await wait(page, ".review-previous");
     assert.ok(await page.evaluate('!document.querySelector(".link-history").open && !document.querySelector(".random-area article") && document.querySelector(".link-capacity").innerText.includes("1/")'));
+    await pressVisible(page, ".link-history summary");
+    await wait(page, ".previous-links .fixed-url");
+    assert.ok(await page.evaluate('document.querySelectorAll(".previous-links article").length===2'));
+    await pressVisible(page, ".previous-links .restore-keys");
+    await page.waitFor('document.activeElement?.tagName === "SUMMARY"', "restore panel", 3000);
+    await pressVisible(page, ".link-history summary");
+    console.log("No owner tools before consent, after deferral, on reopening or after failure. Legacy links available after approval.");
     two = await launchBrowser({debugPort:19074});
     const lost = await login(two.browser);
     await setWideViewport(lost, 320, 820);
