@@ -251,6 +251,20 @@ func TestCollectionAccountFreshStart(t *testing.T) {
 
 // A site may already have both kinds of address when it upgrades.
 func TestCollectionRetirementMixedAccount(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		legacy bool
+	}{
+		{"managed-only", false},
+		{"mixed", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkCollectionRetirement(t, tc.legacy)
+		})
+	}
+}
+
+func checkCollectionRetirement(t *testing.T, legacy bool) {
 	c := newCollectTest(t)
 	db := c.svc.collectDB()
 	cfg := testCollectionKeyFile(t)
@@ -262,7 +276,11 @@ func TestCollectionRetirementMixedAccount(t *testing.T) {
 	if _, err := db.Exec("UPDATE users SET email_verified=1 WHERE id=?", c.owner); err != nil {
 		t.Fatal(err)
 	}
-	c.create(false, 201)
+	want := 1
+	if legacy {
+		c.create(false, 201)
+		want++
+	}
 	session := c.cookie(t, c.owner)
 	key := newInboxKeypair(t)
 	secret := collectionSecret{Owner: c.owner, Notice: collectionNotice, PrivateKey: base64.RawURLEncoding.EncodeToString(key.priv.Bytes())}
@@ -278,7 +296,7 @@ func TestCollectionRetirementMixedAccount(t *testing.T) {
 	if c.svc.ConfigureCollectionKeys(testCollectionKeyFile(t)) == nil {
 		t.Fatal("accepted wrong key")
 	}
-	if links, _ := c.list(); len(links) != 2 {
+	if links, _ := c.list(); len(links) != want {
 		t.Fatal("retired addresses before verifying the key")
 	}
 	if err := c.svc.ConfigureCollectionKeys(cfg); err != nil {
@@ -289,7 +307,19 @@ func TestCollectionRetirementMixedAccount(t *testing.T) {
 		t.Fatal("managed email was changed")
 	}
 	c.do("POST", "/api/collect/open", "", "", collectRequest{Token: "email:" + email, Password: "003721"}, 200)
-	c.init(c.secret, "", 410)
+	if legacy {
+		c.init(c.secret, "", 410)
+	}
+	// An empty retirement must still consume the one-time migration.
+	var applied, retired int
+	if err := db.QueryRow(`SELECT
+		(SELECT count(*) FROM schema_migrations WHERE id='retire_pre_account_collections_v1'),
+		(SELECT count(*) FROM collection_retired)`).Scan(&applied, &retired); err != nil {
+		t.Fatal(err)
+	}
+	if applied != 1 || retired != want-1 {
+		t.Fatalf("migration records = %d, retired links = %d, want 1 and %d", applied, retired, want-1)
+	}
 	// A future restart must not retire new app-created links.
 	c.secret = authx.RandToken()
 	c.create(false, 201)

@@ -388,6 +388,23 @@ file on restart or replace it in place. There is no automatic key rotation.
 Restore the matching key and database together. Avoid mixed-version writers
 or a downgrade to a release unaware of custody and upload disclosures.
 
+### Upgrading an existing server
+
+Before starting the upgraded service, pause uploads and stop all writers.
+Check which collection links have the legacy fixed flag or lack an account
+key record. Preserve a consistent database snapshot, the matching master key
+and access to the referenced storage objects. A database backup alone does
+not contain the uploaded files.
+
+After verifying the master key, the first upgrade closes those links and
+removes their email aliases. It records completion even when no links qualify.
+The next restart must preserve links created after that checkpoint.
+Verify managed addresses and the completion record before reopening access.
+Starting the previous binary cannot undo retirement. After accepting new
+writes, reconcile them before considering a restore.
+
+### Account endpoints
+
 `PUT /api/collections/agreement` records the authenticated owner, agreement
 version and acceptance time. Local-only consent does not authorize custody.
 New web links on a managed server include the receiving material in the
