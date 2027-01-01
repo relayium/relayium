@@ -460,8 +460,8 @@
     <string name="account_collect">文件收集 · 可领取批次 · %1$d</string>
     <string name="account_collect_files">文件数 · %1$d · %2$s</string>
     <string name="account_collect_expiry">最早到期 · %1$s</string>
-    <string name="account_collect_open">在网页创建或管理链接</string>
-    <string name="collect_link_info">固定链接会显示收件邮箱。临时收件可用隐藏邮箱的随机链接。</string>
+    <string name="account_collect_open">打开网页版文件收集</string>
+    <string name="collect_link_info">网页托管的文件请登录网页版查收。固定链接会显示收件邮箱。临时收件可用隐藏邮箱的随机链接。</string>
     <string name="collect_all">全部</string>
     <string name="collect_pending">待处理</string>
     <string name="collect_soon">1 小时内到期</string>

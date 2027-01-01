@@ -46,8 +46,8 @@ android {
         // names, stale staging cleanup and the advisory client policy. The
         // public feed stays 0.3.0 (9) until this APK is published.
         // 0.3.2 (11): negotiated two-request Share upload pipeline.
-        versionCode = 19
-        versionName = "0.3.10"
+        versionCode = 20
+        versionName = "0.3.11"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

@@ -4,6 +4,13 @@ import XCTest
 @testable import RelayiumKit
 
 final class MacCollectionBrowserTests: XCTestCase {
+    func testManagedCollectionHandOff() {
+        XCTAssertEqual(AppEnvironment.collectionWebURL.absoluteString, "https://relayium.com/collect")
+        for lang in AppLanguage.allCases {
+            XCTAssertTrue(L10n.t(.collectHelp, language: lang).contains(lang == .zh ? "登录网页版" : "Sign in on the web"))
+        }
+    }
+
     func testSeparateInboundAndOutboundLinks() {
         XCTAssertEqual(MacSurface.collection.route.macSurface, .collection)
         XCTAssertNotEqual(MacSurface.storedSend.route, MacSurface.collection.route)

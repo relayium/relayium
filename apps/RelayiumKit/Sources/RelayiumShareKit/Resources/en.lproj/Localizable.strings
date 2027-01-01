@@ -1402,7 +1402,7 @@
 "transfer.ratePeak" = "Peak";
 "account.collectNative" = "Receive in app";
 "account.collectSync" = "Collection key sync code";
-"account.collectHelp" = "First sync keys on the Mac or in the browser where you created the link. The code is temporary unless you choose to remember it in Keychain.";
+"account.collectHelp" = "Sign in on the web to receive files from web-managed links";
 "account.collectReview" = "Review files";
 "account.collectNext" = "Next page";
 "account.collectRefresh" = "Refresh";
@@ -1441,7 +1441,7 @@
 "collection.clear" = "Clear search";
 "collection.locked" = "Enter your sync code to review files";
 "collection.setup" = "Sync keys across devices";
-"collection.setupInfo" = "New keys stay in this Mac’s Keychain. To use these links on another device, save your code and sync the keys. Sync again after creating more links.";
+"collection.setupInfo" = "New keys stay in this device’s Keychain. To use these links on another device, save your code and sync the keys. Sync again after creating more links.";
 "collection.needCopy" = "Sync the link on the device that created it first.";
 "collection.lock" = "Clear code on this Mac for now";
 "collection.pending" = "To review";

@@ -1378,7 +1378,7 @@
 "transfer.ratePeak" = "峰值";
 "account.collectNative" = "在应用中查收";
 "account.collectSync" = "收集密钥同步码";
-"account.collectHelp" = "请先在创建链接的 Mac 或网页上同步密钥。默认仅在当前面板使用。可选择在本机钥匙串保存。";
+"account.collectHelp" = "网页托管的文件，请登录网页版查收";
 "account.collectReview" = "查看清单";
 "account.collectNext" = "下一页";
 "account.collectRefresh" = "刷新";

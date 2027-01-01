@@ -151,7 +151,7 @@ export const accountEn = {
   collectFail: "Check the reference, key sync and destination. Check for partial files before retrying.",
   collectBusy: "Opening collection…",
   collectTitle: "Collect files",
-  collectIntro: "Fixed links show your receiving email. Random links keep it private.",
+  collectIntro: "Sign in on the web for web-managed files. Fixed links show your receiving email. Random links keep it private.",
   collectAll: "All",
   collectPending: "Pending",
   collectSoon: "Expiring in 1h",
@@ -163,7 +163,7 @@ export const accountEn = {
   collectUntil: "Expires",
   collectFirst: "First page",
   collectFiles: "Files",
-  openCollection: "Create or manage links on the web",
+  openCollection: "Open file collection on the web",
   manageFailed: "Could not open your browser.",
 
   // --- Devices ------------------------------------------------------------
@@ -307,7 +307,7 @@ export const accountZh: Record<AccountMessageKey, string> = {
   collectFail: "请核对编号、密钥同步和目标文件夹。重试前请检查已有文件。",
   collectBusy: "正在查收…",
   collectTitle: "文件收集",
-  collectIntro: "固定链接会显示收件邮箱。临时收件可用隐藏邮箱的随机链接。",
+  collectIntro: "网页托管的文件请登录网页版查收。固定链接会显示收件邮箱。临时收件可用隐藏邮箱的随机链接。",
   collectAll: "全部",
   collectPending: "待处理",
   collectSoon: "1 小时内到期",
@@ -319,7 +319,7 @@ export const accountZh: Record<AccountMessageKey, string> = {
   collectUntil: "到期",
   collectFirst: "首页",
   collectFiles: "文件数",
-  openCollection: "在网页创建或管理链接",
+  openCollection: "打开网页版文件收集",
   manageFailed: "无法打开浏览器。",
 
   devicesTitle: "你的设备",

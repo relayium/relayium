@@ -217,6 +217,8 @@ public struct CollectionPanel: View {
                 Text(verbatim: L10n.t(.collectSignedIn) + " · " + user.email)
                     .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
             }
+            Link(L10n.t(.collectHelp), destination: AppEnvironment.collectionWebURL)
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
             if settings {
                 if let mailbox = page?.mailbox, case let .ready(user, _) = session.state, user.id == owner {
                     GroupBox(L10n.t(.mailboxTitle)) {

@@ -455,9 +455,9 @@ locales are archived translations, not product languages. Detailed native
 implementation notes, release evidence, acceptance procedures, and future work
 live in [`docs/`](docs/) rather than on this project overview.
 
-**On iOS:** The App Store offers iOS 0.6.1. Version 0.6.6 is a release candidate.
+**On iOS:** The App Store offers iOS 0.6.1. Version 0.6.7 is a release candidate.
 Internal testers can install build 26 through TestFlight.
-The source in `apps/ios/` is at version `0.6.6`. See the
+The source in `apps/ios/` is at version `0.6.7`. See the
 [platform guide](docs/device-inbox-guide.md) for setup and the
 [native client notes](apps/README.md) for candidate builds.
 

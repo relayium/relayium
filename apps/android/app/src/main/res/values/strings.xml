@@ -526,8 +526,8 @@
     <string name="account_collect">File collection · Available batches · %1$d</string>
     <string name="account_collect_files">Files · %1$d · %2$s</string>
     <string name="account_collect_expiry">First expiry · %1$s</string>
-    <string name="account_collect_open">Create or manage links on the web</string>
-    <string name="collect_link_info">Fixed links show your receiving email. Random links keep it private.</string>
+    <string name="account_collect_open">Open file collection on the web</string>
+    <string name="collect_link_info">Sign in on the web for web-managed files. Fixed links show your receiving email. Random links keep it private.</string>
     <string name="collect_all">All</string>
     <string name="collect_pending">Pending</string>
     <string name="collect_soon">Expires in 1h</string>
