@@ -3,14 +3,14 @@
   "android": {
     "available": true,
     "applicationId": "com.relayium.android",
-    "versionCode": 19,
-    "versionName": "0.3.10",
-    "downloadUrl": "https://github.com/relayium/relayium/releases/download/android-v0.3.10/Relayium-0.3.10-19.apk",
-    "sha256": "e544502d72a4aed0f13a35656eb1f504e6d93683c1d97b7a4b2bb7d14ba4d6a2",
-    "size": 46139978,
+    "versionCode": 20,
+    "versionName": "0.3.11",
+    "downloadUrl": "https://github.com/relayium/relayium/releases/download/android-v0.3.11/Relayium-0.3.11-20.apk",
+    "sha256": "afe6a7274c25063ab558032f8cac24107af4e202309c8af97d0a5c03e4442a05",
+    "size": 46164554,
     "notes": {
-      "en": "Receive files from collection links and resume interrupted Device Inbox downloads using locally cached encrypted data.",
-      "zh": "支持查收收集链接中的文件。设备收件箱下载中断后，可利用本机缓存的加密数据续传。"
+      "en": "Filter collections, resume interrupted downloads after restarting the app, and compare saved files. For web-managed links, sign in on the web.",
+      "zh": "支持筛选收件、重启后续传和比对已保存的文件。网页托管的文件请登录网页版查收。"
     }
   }
 }
