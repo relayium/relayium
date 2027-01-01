@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "android": {
-    "policyRevision": 11,
-    "recommendedVersion": "0.3.10",
-    "recommendedBuild": 19,
+    "policyRevision": 12,
+    "recommendedVersion": "0.3.11",
+    "recommendedBuild": 20,
     "channel": "direct"
   }
 }
